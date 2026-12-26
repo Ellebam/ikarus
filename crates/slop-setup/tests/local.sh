@@ -117,7 +117,7 @@ sign_release release
     cd "$scratch/stage"
     archive=ikarus-$release_target.tar.gz
     tar -xOzf "$archive" LICENSE | cmp - "$repo/LICENSE"
-    tar -xOzf "$archive" README.md | grep -q Ikarus
+    tar -xOzf "$archive" README.md | grep Ikarus > /dev/null
     shasum -a 256 "$archive" > checksums
     printf 'slop %s\n' "$(cat "$scratch/release.pub")" > signers
     sed -e 's|^    from=.*|    from="file://$STAGE"|' -e "s/@REVISION@/$revision/" \
