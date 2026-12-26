@@ -10,8 +10,8 @@ labels='[{"name":"agent:claimed"}]'
 case "$5 $6" in
 'GET repos/example/demo/issues/17')
     state=open
-    if test -f closed; then state=closed; fi
-    if ! test -f claimed; then labels='[]'; fi
+    if test -f closed || { test -f close-on-start && test -f live; }; then state=closed; fi
+    if ! test -f claimed || test -f unlabelled; then labels='[]'; fi
     printf '{"number":17,"state":"%s","labels":%s}\n' "$state" "$labels" ;;
 'GET repos/example/demo/labels?per_page=100&page=1') echo "$labels" ;;
 'DELETE repos/example/demo/issues/17/labels/agent%3Aclaimed')
@@ -366,6 +366,90 @@ fn repin_preserves_issue_claim_across_tool_switch() {
         inspected["receipt"]["previous_deliveries"][0]["delivery"]["tool"],
         "codex"
     );
+
+    let labels = text(t.state.join("claimed"));
+    put(t.state.join("closed"), "");
+    // The label is gone. Keep the write log so a replacement would be visible.
+    put(t.state.join("unlabelled"), "");
+    let again = t.ok(
+        &bot,
+        &[
+            "launch",
+            path(&t.repo),
+            "slopmeister",
+            name,
+            "--redispatch",
+            "--tool",
+            "claude",
+            "--model",
+            "claude-opus-5-6",
+            "--managed-by",
+            "bot:sample",
+            "--confirm-timeout",
+            "3",
+        ],
+    );
+    assert_eq!(again["confirmed"], true);
+    assert_eq!(text(t.state.join("claimed")), labels);
+    let inspected = t.ok(&bot, &["claims", "inspect", "--workspace", path(&t.ws)]);
+    assert_eq!(inspected["receipt"]["phase"], "claimed");
+    assert_eq!(
+        inspected["receipt"]["delivery"]["session"],
+        again["session"]
+    );
+    assert_eq!(inspected["issue"]["state"], "closed");
+    assert_eq!(inspected["issue"]["labels"], json!([]));
+}
+
+#[test]
+fn fresh_launch_refuses_an_issue_closed_before_or_during_start() {
+    for marker in ["closed", "close-on-start"] {
+        let t = github_world("slopmeister-closed");
+        put(t.state.join(marker), "");
+        let refuses = |args: &[&str]| {
+            let reply = t.launch(args);
+            assert_eq!(reply["ok"], false, "{reply}");
+            assert!(
+                reply["error"].as_str().unwrap().contains("issue closed"),
+                "{reply}"
+            );
+        };
+        refuses(&[
+            "--issue-id",
+            "17",
+            "--tool",
+            "codex",
+            "--model",
+            "fixture-model",
+        ]);
+        assert!(!t.state.join("claimed").exists());
+        if marker == "closed" {
+            assert!(!t.ws.exists());
+            continue;
+        }
+
+        let file = t.config(&t.ws).join("issue.json");
+        let mut receipt = read(&file);
+        assert_eq!(receipt["phase"], "pending");
+        // An interrupted label request does not establish a claim.
+        receipt["claim_attempted"] = true.into();
+        put(&file, receipt.to_string());
+        put(t.state.join("closed"), "");
+        refuses(&[
+            "--redispatch",
+            "--tool",
+            "codex",
+            "--model",
+            "fixture-model",
+        ]);
+        assert!(t.state.join("live").exists());
+        assert_eq!(
+            text(t.state.join("calls"))
+                .matches("terminal create")
+                .count(),
+            1
+        );
+    }
 }
 
 fn cleanup(t: &World, bot: &Path, name: &str, head: &str, closed: bool) {
