@@ -39,7 +39,7 @@ if [[ $1 == release ]]; then
     chmod 644 "$package/README.md"
     # Keep workstation names and extended attributes out of both archives.
     export COPYFILE_DISABLE=1
-    if tar --version | grep -q 'GNU tar'; then
+    if tar --version | grep 'GNU tar' > /dev/null; then
         owner=(--numeric-owner --owner=0 --group=0)
     else
         owner=(--uid 0 --gid 0 --uname root --gname root)
