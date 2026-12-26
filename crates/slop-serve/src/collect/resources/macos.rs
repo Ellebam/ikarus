@@ -56,7 +56,11 @@ pub(super) fn memory() -> Option<(u64, u64)> {
             &mut count,
         )
     };
-    if result != libc::KERN_SUCCESS || count != libc::HOST_VM_INFO64_COUNT {
+    // Older kernels return a shorter structure. Only the prefix through inactive_count is needed.
+    const WORDS: u32 = ((std::mem::offset_of!(libc::vm_statistics64, inactive_count)
+        + size_of::<libc::natural_t>())
+        / size_of::<libc::integer_t>()) as u32;
+    if result != libc::KERN_SUCCESS || !(WORDS..=libc::HOST_VM_INFO64_COUNT).contains(&count) {
         return None;
     }
     // Inactive pages can be reclaimed, as can the cache in Linux MemAvailable.

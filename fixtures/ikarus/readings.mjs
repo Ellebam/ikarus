@@ -16,7 +16,9 @@ execFileSync(binary, ['collect', '--recording', inventory], {env});
 const first = JSON.parse(readFileSync(file));
 const {revision, resources} = first.host;
 const version = execFileSync(binary, ['--version'], {env, encoding: 'utf8'});
-if (/dirty|unknown/.test(version)) assert.equal(revision, 'unreleased');
+if (process.env.IKARUS_TEST_REVISION) assert.equal(revision, process.env.IKARUS_TEST_REVISION);
+// A short build override identifies the display version only.
+if (/dirty|unknown/.test(version) || process.env.IKARUS_TEST_REVISION === 'unreleased') assert.equal(revision, 'unreleased');
 else {
   assert.match(revision, /^[a-f0-9]{40}$/);
   assert(version.includes('(' + revision.slice(0, 7)));

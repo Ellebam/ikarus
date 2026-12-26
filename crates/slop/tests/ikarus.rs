@@ -60,6 +60,7 @@ fn run_node(script: &str) {
         .env("PATH", std::env::var_os("PATH").unwrap())
         .env("HOME", &home)
         .env("IKARUS_TEST_BINARY", SLOP)
+        .env("IKARUS_TEST_REVISION", env!("SLOP_REVISION"))
         .arg(script)
         .arg(SLOP)
         .arg(home.join("state"))
