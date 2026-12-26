@@ -581,7 +581,7 @@ fn client_world(name: &str, tool: &str) -> World {
 
 #[test]
 fn clients_require_the_rendered_guards() {
-    for (tool, linked) in [("opencode", false), ("agy", false), ("agy", true)] {
+    let check = |tool: &str, linked: bool| {
         let name = format!("slopmeister-{tool}");
         let mut t = client_world(&name, tool);
         let home = &t.home;
@@ -801,7 +801,12 @@ fn clients_require_the_rendered_guards() {
             t.env.remove("TEST_OLD_CLIENT");
             ends_without_the_key(&mut t);
         }
-    }
+    };
+    std::thread::scope(|scope| {
+        for (tool, linked) in [("opencode", false), ("agy", false), ("agy", true)] {
+            scope.spawn(move || check(tool, linked));
+        }
+    });
 }
 
 /// OpenCode can leave the kickoff in its input field. Only then the launcher presses Enter, once.
@@ -809,11 +814,11 @@ fn clients_require_the_rendered_guards() {
 fn an_unsent_kickoff_gets_one_enter_and_nothing_else_gets_one() {
     // What stands in the tab, what the session does and how often Enter is pressed.
     let cases = [
+        // Pair the second confirmation with the quick success. The full wait runs alone.
         ("kickoff", "", 0, true),
-        ("kickoff", "until Enter", 1, true),
-        ("kickoff", "stays", 1, false),
-        ("short second process", "until Enter", 1, true),
         ("another text", "until Enter", 0, false),
+        ("kickoff", "until Enter", 1, true),
+        ("short second process", "until Enter", 1, true),
         ("a text that changes", "until Enter", 0, false),
         ("question", "until Enter", 0, false),
         ("running session", "until Enter", 0, false),
@@ -830,10 +835,17 @@ fn an_unsent_kickoff_gets_one_enter_and_nothing_else_gets_one() {
         (r#"screen {"source":"log"}"#, "until Enter", 0, false),
         (r#"screen {"status":"exited"}"#, "until Enter", 0, false),
         (r#"screen {"limited":true}"#, "until Enter", 0, false),
+        ("kickoff", "stays", 1, false),
     ];
+    // Starting every client together can exhaust the time allowed for another launch.
+    let cases: Vec<_> = cases.into_iter().enumerate().collect();
     std::thread::scope(|s| {
-        for (number, case) in cases.into_iter().enumerate() {
-            s.spawn(move || check_enter(number, case));
+        for pair in cases.chunks(2) {
+            s.spawn(move || {
+                for &(number, case) in pair {
+                    check_enter(number, case);
+                }
+            });
         }
     });
 }
