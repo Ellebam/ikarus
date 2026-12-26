@@ -6,6 +6,10 @@ fn check(example: &str, cache: &mut HashMap<String, String>) -> Result<(), Strin
         check(first, cache)?;
         return check(next, cache);
     }
+    let mut words = example.split_whitespace();
+    if words.next() == Some("repository") && matches!(words.next(), Some("add" | "status")) {
+        return Err("use ikarus workspace before repository".into());
+    }
     let Some((_, tail)) = ["ikarus ", "slop "]
         .iter()
         .find_map(|name| example.split_once(name))
@@ -58,6 +62,7 @@ fn command_examples_use_registered_paths_and_flags() {
         "assets/skills",
         "assets/home",
         "assets/plots",
+        "docs",
         "README.md",
         "CONTRIBUTING.md",
     ]
@@ -75,7 +80,9 @@ fn command_examples_use_registered_paths_and_flags() {
                     continue;
                 }
                 for (n, example) in line.split('`').enumerate() {
+                    // In guides check repository commands. Other examples include old releases and Cargo package names.
                     if (fence || n % 2 == 1)
+                        && (!path.starts_with(root.join("docs")) || example.contains("repository "))
                         && let Err(reason) = check(example, &mut cache)
                     {
                         errors.push(format!("{}:{}: {reason}", path.display(), i + 1));

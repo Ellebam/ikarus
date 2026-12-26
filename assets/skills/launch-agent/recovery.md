@@ -36,7 +36,7 @@ It opens only `ikarus deliver` for this session, that is the push and the pull r
 
 ## Another branch checked out
 
-A worktree keeps its session branch checked out. A forge's required branch name goes through `--push-branch`, never through a switched worktree. `repository add`, redispatch and resume refuse a primary on another branch. Move it back with no agent running in the worktree, each command through native approval and only after the one before it succeeds:
+A worktree keeps its session branch checked out. A forge's required branch name goes through `--push-branch`, never through a switched worktree. `ikarus workspace repository add`, redispatch and resume refuse a primary on another branch. Move it back with no agent running in the worktree, each command through native approval and only after the one before it succeeds:
 
 ```
 git -C <worktree> show-ref --verify --hash refs/heads/<name>
@@ -45,7 +45,7 @@ git -C <worktree> update-ref refs/heads/<name> HEAD <old>
 git -C <worktree> switch <name>
 ```
 
-`<old>` is the commit the first command prints. The update writes only while the branch still points there. A missing branch, a failed ancestry check or a refused update means the session branch holds other work, so preserve both branches and report to the operator. Then redispatch with `--push-branch <main-checkout> <branch>`. Companions that an older `repository add` saved on the other branch keep it, and redispatch accepts the restored primary. That session's fixed shipping helper still rejects the restored primary when it ships a companion, so it needs [Reload rules](#reload-rules) first, which run only on the operator's order.
+`<old>` is the commit the first command prints. The update writes only while the branch still points there. A missing branch, a failed ancestry check or a refused update means the session branch holds other work, so preserve both branches and report to the operator. Then redispatch with `--push-branch <main-checkout> <branch>`. Companions that an older `ikarus workspace repository add` saved on the other branch keep it, and redispatch accepts the restored primary. That session's fixed shipping helper still rejects the restored primary when it ships a companion, so it needs [Reload rules](#reload-rules) first, which run only on the operator's order.
 
 ## Reload rules
 
