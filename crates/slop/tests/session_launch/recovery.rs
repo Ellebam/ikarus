@@ -2366,8 +2366,7 @@ fn a_reload_refuses_a_changed_acceptance() {
         assert_eq!(files(), before);
         error
     };
-    // The last plot has no value, which means `proof`.
-    for (old, new) in [("operator", "live"), ("live", "operator"), ("by-risk", "")] {
+    let check = |old: &str, new: &str| {
         let mut t = World::new("slopmeister-acceptance");
         t.env.insert("TEST_TOOL", "codex".into());
         t.env.insert("TEST_MODEL", "gpt-6.2-sol".into());
@@ -2444,7 +2443,13 @@ fn a_reload_refuses_a_changed_acceptance() {
                 assert!(text(tree.join("AGENTS.md")).contains(&line(old)));
             }
         }
-    }
+    };
+    std::thread::scope(|scope| {
+        // The last plot has no value, which means `proof`.
+        for (old, new) in [("operator", "live"), ("live", "operator"), ("by-risk", "")] {
+            scope.spawn(move || check(old, new));
+        }
+    });
 }
 
 /// The printed command starts the same kind of worker, so it needs its slot, manager and role.
