@@ -842,8 +842,15 @@ fn an_unsent_kickoff_gets_one_enter_and_nothing_else_gets_one() {
     std::thread::scope(|s| {
         for pair in cases.chunks(2) {
             s.spawn(move || {
+                // A failed check must still let the next case run.
+                let mut failure = None;
                 for &(number, case) in pair {
-                    check_enter(number, case);
+                    if let Err(error) = std::panic::catch_unwind(|| check_enter(number, case)) {
+                        failure = Some(error);
+                    }
+                }
+                if let Some(error) = failure {
+                    std::panic::resume_unwind(error);
                 }
             });
         }
