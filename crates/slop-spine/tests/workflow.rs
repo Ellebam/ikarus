@@ -72,6 +72,7 @@ fn ok(out: Output) -> String {
 struct World {
     _tmp: slop_testkit::api::TestHome,
     home: PathBuf,
+    path: std::ffi::OsString,
     repo: PathBuf,
     dir: PathBuf,
     remote: PathBuf,
@@ -85,7 +86,7 @@ impl World {
             .env("XDG_CONFIG_HOME", self.home.join(".config"))
             .env("GIT_CONFIG_GLOBAL", self.home.join("gitconfig"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("PATH", format!("{}/bin:/usr/bin:/bin", self.home.display()))
+            .env("PATH", &self.path)
             .current_dir(&self.repo);
         cmd
     }
@@ -120,10 +121,30 @@ impl World {
     fn new(profile: &str) -> Self {
         let tmp = slop_testkit::api::TestHome::new().unwrap();
         let home = tmp.path().canonicalize().unwrap();
+        let mut path = vec![home.join("bin")];
+        if cfg!(target_os = "macos") {
+            // /usr/bin/git starts a launcher on every call. Find the same Git once.
+            // Keep the test scripts first and expose no other developer tools.
+            static GIT: OnceLock<PathBuf> = OnceLock::new();
+            let git = GIT.get_or_init(|| {
+                let out = Command::new("/usr/bin/xcrun")
+                    .env_clear()
+                    .args(["--find", "git"])
+                    .output()
+                    .unwrap();
+                PathBuf::from(ok(out).trim_end())
+            });
+            let dir = home.join("system");
+            fs::create_dir(&dir).unwrap();
+            std::os::unix::fs::symlink(git, dir.join("git")).unwrap();
+            path.push(dir);
+        }
+        path.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
         let repo = home.join("work");
         fs::create_dir(&repo).unwrap();
         let mut w = Self {
             _tmp: tmp,
+            path: std::env::join_paths(path).unwrap(),
             repo,
             dir: home.join("work/.git/slopmeister-config"),
             remote: home.join("remote.git"),
