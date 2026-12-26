@@ -239,4 +239,4 @@ Follow [launcher recovery](launcher-recovery.md) for abandonment, redispatch, ru
 
 ## Declared shipping
 
-At launch, `--push-branch <main-checkout> <branch>` sets a repository’s shipping destination. For a registered companion, `repository add --workspace <primary> --repo <main-checkout> --push-branch <branch>` changes it while the worker runs. Redispatch keeps the recorded branch. [Shipping from a saved repository](launcher-recovery.md#shipping-from-a-saved-repository) describes the permission and remote checks.
+At launch, `--push-branch <main-checkout> <branch>` sets a repository’s shipping destination. For a registered companion, `ikarus workspace repository add --workspace <primary> --repo <main-checkout> --push-branch <branch>` changes it while the worker runs. Redispatch keeps the recorded branch. [Shipping from a saved repository](launcher-recovery.md#shipping-from-a-saved-repository) describes the permission and remote checks.
