@@ -24,6 +24,9 @@ hyper-util = { version = "=0.1.22", features = ["tokio"] }
 http-body-util = "=0.1.5"
 serde_urlencoded = "=0.7.1"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "=0.2.191"
+
 [build-dependencies]
 flate2.workspace = true
 sha2.workspace = true

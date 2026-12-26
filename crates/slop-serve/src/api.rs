@@ -86,14 +86,18 @@ fn remote_board_defaults_only_without_an_override() {
     }
 }
 
-pub fn collect(node: &str, batch: &Batch) -> Result<(), Unavailable> {
-    crate::collect::run(node, false, None, Some(batch)).map_err(|_| Unavailable)
+pub fn collect(node: &str, batch: &Batch, revision: &str) -> Result<(), Unavailable> {
+    crate::collect::run(node, false, None, Some(batch), revision).map_err(|_| Unavailable)
 }
 
-pub fn run(command: &[&str], matches: &clap::ArgMatches) -> Option<std::process::ExitCode> {
+pub fn run(
+    command: &[&str],
+    matches: &clap::ArgMatches,
+    revision: &str,
+) -> Option<std::process::ExitCode> {
     let result = match command {
         ["serve", "ikarus"] => crate::ikarus::start(matches.get_one("port")),
-        ["collect"] => crate::collect::start(matches),
+        ["collect"] => crate::collect::start(matches, revision),
         ["spine-timing"] => crate::collect::timing::run(matches),
         ["receive"] => crate::receive::start(matches),
         ["serve", "board"] => {

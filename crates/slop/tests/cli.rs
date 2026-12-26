@@ -4,7 +4,7 @@ mod build_version {
     include!("../version.rs");
 
     pub fn resolve(pkg: &str, root: &std::path::Path, env_commit: Option<&str>) -> String {
-        resolve_version(pkg, root, env_commit)
+        resolve_version(pkg, root, env_commit).0
     }
 }
 

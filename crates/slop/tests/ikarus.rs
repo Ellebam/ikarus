@@ -69,6 +69,11 @@ fn run_node(script: &str) {
 }
 
 #[test]
+fn computer_readings() {
+    run_node("fixtures/ikarus/readings.mjs");
+}
+
+#[test]
 fn recorded_collection() {
     run_node("fixtures/ikarus/collect.mjs");
 }
