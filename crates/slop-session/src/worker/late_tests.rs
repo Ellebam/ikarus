@@ -202,13 +202,17 @@ fn a_failed_read_does_not_hide_a_finished_worker() {
     done["state"] = "done".into();
     done["response"] = "a".into();
     done["responseAt"] = MINUTE.into();
-    // An unreadable host, a workspace that could not be read and a wait that nobody knows.
+    // An unreadable host, a workspace that could not be read, a wait that nobody knows and notes
+    // that could not be read.
     let mut unknown = done.clone();
     unknown["wait"] = "unknown".into();
+    let mut notes = done.clone();
+    notes["waiting"] = Value::Null;
     for failed in [
         json!({"state":"unknown"}),
         json!({"state":"done","activityRead":false}),
         unknown,
+        notes,
     ] {
         let (mut p, mut wakes) = (Progress::default(), vec![]);
         p.since = w.since;

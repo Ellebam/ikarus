@@ -555,6 +555,7 @@ impl Progress {
             || r["compactions"] == "incomplete"
             || state == "unknown"
             || (state != ORPHAN && (r["wait"] == "unknown" || r.get("wait").is_none()))
+            || (state == "done" && r["waiting"].is_null())
         {
             // A failed read says nothing about the worker, so its window goes on.
             return None;
