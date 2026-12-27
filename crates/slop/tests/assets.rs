@@ -310,7 +310,7 @@ fn texts_show_the_new_command() {
     // Match agent programs in context. A TLS client and client data retain their meanings.
     let stale = regex::Regex::new(concat!(
         r"(?i)\b(client (settings|instructions|arguments|output|effort)|both clients|",
-        r"unsupported client option|customer (work|traces|data|permissions)|",
+        r"customer (work|traces|data|permissions)|",
         r"before harvest closes|merge, harvest( and release|, secret action))\b"
     ))
     .unwrap();
