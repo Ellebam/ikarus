@@ -1,5 +1,7 @@
 # Board access
 
+Much of this guide describes one person's setup, with a decision board that a phone and another computer reach over Tailscale. For a board on one computer, start with [Decision board](board.md).
+
 This page owns who can post, read, answer and remove questions on the [decision board](board.md), and how the board checks each request.
 
 In remote mode, Decisions in the Star Map reaches the same HTTPS address from the operator’s phone or authorized Mac. The phone uses its Tailscale login. The Mac uses its stable Tailscale node ID. Other tagged workstations receive a refusal. Serve sets the login and the connecting peer address and forwards the request over the root-only Unix socket. For a request without a login, the board checks the address with the local Tailscale daemon on every read and submit. The address must belong directly to the configured node. Without a matching device ID, the operator login still permits routine answers.

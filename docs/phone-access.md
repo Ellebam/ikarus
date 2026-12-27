@@ -1,5 +1,7 @@
 # Phone access on macOS and Ubuntu
 
+Much of this guide describes one person's setup, with Tailscale, Home Assistant and a background service that an administrator installs by hand. Take only the parts that you use.
+
 You can talk to your **Orca bots**, check active workers, and approve actions from your phone using two independent routes: **Orca Mobile** and the **Claude app**. Both require signed-in apps and a running workstation. Complete [workstation setup](../assets/skills/workstation/SKILL.md) first.
 
 [Overview](../README.md) · [All documentation](README.md) · [Orca and bots](orca.md)

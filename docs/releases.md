@@ -1,5 +1,7 @@
 # Releases
 
+This guide describes one person's setup for publishing Ikarus, with a Mac, a Linux computer and signing keys. To use Ikarus, read only [Install or update from a release](#install-or-update-from-a-release).
+
 ## Try a fix before release
 
 Merge a reviewed fix, update local `main`, then run this command in an operator terminal at the root of a trusted checkout on an Apple silicon Mac. Set `HOST` to the SSH alias of the paired x86-64 Linux host in `~/.ssh/slopmeister-remote.conf`. Use a single explicit `Host` with 1 to 32 lowercase letters, digits or hyphens, starting with a letter or digit. The install and release check use the same file. To test a reviewed pull request before merging, replace `main` with its number.
