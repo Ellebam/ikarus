@@ -3,7 +3,7 @@ use crate::receive::{
     fresh,
     platform::aged,
     read,
-    snapshot::{iso, millis, now, text},
+    snapshot::{iso, millis, now, resources, text},
 };
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
@@ -72,6 +72,7 @@ impl Live {
         }
         if !current {
             value["host"]["status"] = "unavailable".into();
+            value["host"]["resources"] = resources(&Value::Null);
             value["host"]["staleSince"] = value["host"]["sampledAt"].clone();
         }
         let continuous = current

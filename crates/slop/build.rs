@@ -15,7 +15,9 @@ fn main() {
         .canonicalize()
         .unwrap();
     let env_commit = std::env::var("SLOP_BUILD_COMMIT").ok();
-    let version = resolve_version(env!("CARGO_PKG_VERSION"), &root, env_commit.as_deref());
+    let (version, revision) =
+        resolve_version(env!("CARGO_PKG_VERSION"), &root, env_commit.as_deref());
+    println!("cargo::rustc-env=SLOP_REVISION={revision}");
     println!("cargo::rustc-env=SLOP_VERSION={version}");
     if env_commit.is_some() || !root.join(".git").exists() {
         return;
