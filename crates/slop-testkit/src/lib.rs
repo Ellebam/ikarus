@@ -47,6 +47,16 @@ pub fn run_with_input(command: &mut Command, input: impl AsRef<[u8]>) -> Output 
     })
 }
 
+/// The test program that a test started again must have run exactly one test.
+pub fn one_test_ran(out: &Output) {
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && text.contains("test result: ok. 1 passed"),
+        "{text} {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// The text to send with these `slop` arguments. The other commands of the session tests do not read it.
 pub fn text_for<'a>(args: &[&str], text: &'a str) -> &'a str {
     let without = [

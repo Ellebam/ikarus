@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run a full test in the queue of `slop spine gate`, with both places. A gate that stood in it holds them for its test.
+# Run a full test in the queue of `ikarus spine gate`, with both places. A gate that stood in it holds them for its test.
 set -eu
 if [ "$(uname)" != Linux ] || [ -n "${SLOP_FULL_TEST:-}${GITHUB_ACTIONS:-}" ] || ! command -v flock >/dev/null; then
   exec "$@"
@@ -35,7 +35,7 @@ for place in "$1" "$2"; do
   fi
   old=$(sed -n "s/.*\"group\":\[\([0-9]*\),\"\([0-9]*\)\"\].*/\1 \2/p" "$place")
   if [ -n "$old" ] && [ "${old#* }" = "$(sed "s/.*) //" "/proc/${old% *}/stat" 2>/dev/null | cut -d" " -f20)" ]; then
-    echo "The test of a killed gate still runs as process group ${old% *}. The next slop spine gate ends it. Then start this again." >&2
+    echo "The test of a killed gate still runs as process group ${old% *}. The next ikarus spine gate ends it. Then start this again." >&2
     exit 1
   fi
 done

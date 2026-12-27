@@ -269,6 +269,38 @@ const KEEP: &[(&str, &str, &str)] = &[
         FIRST,
     ),
     ("docs/home-install.md", "`slop doctor`", FIRST),
+    // The current parts of the release guide.
+    ("docs/releases.md", "whose own `slop update` cannot", OLDER),
+    ("docs/releases.md", "    slop --version", OLDER),
+    (
+        "docs/releases.md",
+        "older installed version runs `slop update --signed` or `slop update --to` itself, run `slop install .local/bin/ikarus` afterwards",
+        OLDER,
+    ),
+    ("docs/releases.md", "    ~/.local/bin/slop --version", PATH),
+    (
+        "docs/releases.md",
+        "move that program away and run `~/.local/bin/slop install .local/bin/ikarus`",
+        PATH,
+    ),
+    ("docs/releases.md", "Then run `./slop install` with", PATH),
+    ("docs/releases.md", "./slop install --diff", PATH),
+    (
+        "docs/releases.md",
+        "return from there with `slop update --rollback`",
+        OLDER,
+    ),
+    (
+        "docs/releases.md",
+        "Back on the new version, `slop install` restores the link",
+        FIRST,
+    ),
+    // Task files. Only the list item that a task runs itself, not a text in it.
+    ("taskfiles/check.yml", "      - target/debug/slop ", PATH),
+    ("taskfiles/render.yml", "      - slop ", CALL),
+    ("taskfiles/session.yml", "      - slop ", CALL),
+    ("taskfiles/vault.yml", "      - slop ", CALL),
+    ("taskfiles/workstation.yml", "      - slop ", CALL),
 ];
 const HOOK: &str = "installed hook command, compared or hashed as it is";
 const PATH: &str = "a path to the installed file, which keeps its name";
@@ -276,6 +308,8 @@ const RUNNING: &str = "sent to a running bot or worker";
 const BOARD: &str = "stored with a board question, compared at pickup and run by a running worker";
 const RULE: &str = "a rule for the old word, which still works";
 const FIRST: &str = "the second name can be missing there or lead to another program";
+const OLDER: &str = "an older version knows only the first name";
+const CALL: &str = "the task runs it itself, and the second name can be missing on that computer";
 
 #[test]
 fn texts_show_the_new_command() {
@@ -313,9 +347,17 @@ fn texts_show_the_new_command() {
         assert!(old.is_match(text), "{text}");
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut todo: Vec<_> = ["assets", "docs", "host", "README.md", "CONTRIBUTING.md"]
-        .map(|name| root.join(name))
-        .into();
+    let mut todo: Vec<_> = [
+        "assets",
+        "docs",
+        "host",
+        "taskfiles",
+        "Taskfile.yml",
+        "README.md",
+        "CONTRIBUTING.md",
+    ]
+    .map(|name| root.join(name))
+    .into();
     for part in fs::read_dir(root.join("crates")).unwrap() {
         todo.push(part.unwrap().path().join("src"));
     }
@@ -327,18 +369,31 @@ fn texts_show_the_new_command() {
             }
             continue;
         }
-        // Tests hold old commands as input, and the notes of a release name the command of their time.
-        if path.ends_with("tests.rs")
-            || path.to_str().unwrap().ends_with(".test.mjs")
-            || path.ends_with("docs/releases.md")
-        {
+        // Tests hold old commands as input.
+        if path.ends_with("tests.rs") || path.to_str().unwrap().ends_with(".test.mjs") {
             continue;
         }
         let Ok(text) = fs::read_to_string(&path) else {
             continue;
         };
         let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
+        // The notes of an old release name the command of their time.
+        let mut notes = 0..0;
+        if name == "docs/releases.md" {
+            let [from, to] = ["## Upgrading to 1.2.0", "## Publishing"].map(|head| {
+                let at = text.lines().position(|line| line == head);
+                at.unwrap_or_else(|| panic!("{name}: the heading \"{head}\" is missing"))
+            });
+            assert!(
+                from < to,
+                "{name}: the old notes must stand before \"## Publishing\""
+            );
+            notes = from..to;
+        }
         for (i, line) in text.lines().enumerate() {
+            if notes.contains(&i) {
+                continue;
+            }
             if let Some(found) = stale.find(line) {
                 errors.push(format!(
                     "{name}:{}: outdated wording: {}",

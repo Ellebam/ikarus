@@ -777,7 +777,8 @@ user) echo '{{"type":"SERVICE_ACCOUNT","state":"ACTIVE","id":"aaaaaaaaaaaaaaaaaa
 vault) echo '[{{"id":"bbbbbbbbbbbbbbbbbbbbbbbbbb","name":"Example"}}]' ;;
 run)
   sleep 0.2
-  SLOP_TEST_EXPECT_PID={parent_pid} "{}" --exact action::profile::provider::peer_socket_probe_helper --ignored >/dev/null
+  out=$(SLOP_TEST_EXPECT_PID={parent_pid} "{}" --exact action::profile::provider::peer_socket_probe_helper --ignored)
+  echo "$out" | grep "test result: ok. 1 passed" >/dev/null
   cat >/dev/null
   echo '{{"result":"JIRA_CONTEXT_PASS","operation":"issue","data":{{"key":"DEMO-1","fields":{{}}}}}}'
   ;;

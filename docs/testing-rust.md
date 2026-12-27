@@ -10,7 +10,7 @@ Run `cargo test --locked -p slop --test adversarial --test session_launch`. [Ref
 
 Run `cargo test --locked -p slop --test session` to check kickoff input, rule diagnostics, planet permissions and slot assignments. Run `cargo run --locked -p xtask -- assets` to check the tracked asset inventory, file types, executable bits and commands in instructions.
 
-When a test writes a program and then starts it, write it with `slop_testkit::api::write_program`, or the start can fail with `Text file busy`.
+When a test writes a program and then starts it, write it with `slop_testkit::api::write_program`, or the start can fail with `Text file busy`. When a test starts its own test program again, check the output with `slop_testkit::api::one_test_ran`, because a run without any test also ends with exit code 0.
 
 ## Prove a delivery
 

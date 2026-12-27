@@ -828,6 +828,7 @@ expect_fail 'invalid merge_base' 0
 
 reset_defaults; merge_base='main%2fother'
 expect_fail 'invalid merge_base' 0
+echo all cases ran
 "#;
     let out = sandbox
         .command("/bin/sh")
@@ -835,5 +836,8 @@ expect_fail 'invalid merge_base' 0
         .args(["-c", &format!("{setup}{merge}{cases}")])
         .output()
         .unwrap();
-    assert!(out.status.success(), "{out:?}");
+    assert!(
+        out.status.success() && out.stdout.ends_with(b"all cases ran\n"),
+        "{out:?}"
+    );
 }
