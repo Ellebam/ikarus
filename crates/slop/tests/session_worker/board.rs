@@ -245,6 +245,26 @@ fn post_pickup_and_withdraw() {
 }
 
 #[test]
+fn a_question_carries_the_planet_of_its_worker() {
+    let w = World::new();
+    let home = w.home.canonicalize().unwrap();
+    let mut asked = row();
+    asked["plot"] = "garden".into();
+    for (plot, list) in [("garden", asked), ("Not a key", row())] {
+        let state = json!({"worktree":home,"directory":true,"plot":plot});
+        fs::create_dir_all(home.join(".slopmeister-config")).unwrap();
+        let private = fs::Permissions::from_mode(0o700);
+        fs::set_permissions(home.join(".slopmeister-config"), private).unwrap();
+        slop_core::state::save(&home.join(".slopmeister-config/state.json"), &state).unwrap();
+        // The board lost the reply, so only a question with this planet is the same one.
+        let lost = Some(json!([list]));
+        let receipt = exchange(&w, "post", lost, None, 0, &["post", "list", "post"]);
+        assert_eq!(receipt["number"], 19);
+        fs::remove_file(w.home.join("state/slopmeister/board/agent.sock")).unwrap();
+    }
+}
+
+#[test]
 fn lost_post_retries_only_one_matching_question() {
     assert_eq!(
         drive("post", Some(json!([row()])), 0, &["post", "list", "post"]),

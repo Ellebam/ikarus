@@ -152,7 +152,17 @@ async fn handle(req: Request<Incoming>, cfg: &Config, viewer: &RefCell<Viewer>) 
     }
     let mut v = viewer.borrow_mut();
     match path {
-        "/api/config" => data(200, &cfg.client),
+        "/api/config" => {
+            // Only a server with names or a clash sends them, so every other answer stays as it was.
+            let mut client = cfg.client.clone();
+            if !v.live.planets.is_empty() {
+                client["planets"] = json!(v.live.planets)
+            }
+            if !v.live.clashes.is_empty() {
+                client["planetClashes"] = json!(v.live.clashes)
+            }
+            data(200, &client)
+        }
         "/api/version" => data(200, &cfg.version),
         "/api/state" => data(200, &v.live.current()),
         "/api/icon" => {

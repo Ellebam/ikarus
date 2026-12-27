@@ -95,7 +95,7 @@ fn active_identity_joins_recent_work_and_omits_private_text() {
     let terminal = json!({"agentIdentity":"claude","worktreePath":workspace,"connected":true});
     let terminals = [terminal.clone(), terminal];
     let mask = Regex::new("private").unwrap();
-    let rows = live(&home, &terminals, &tasks, Some(&mask)).unwrap();
+    let rows = live(&home, &terminals, &tasks, Some(&mask), Names::new()).unwrap();
     assert_eq!(rows.len(), 1);
     assert!(!rows[0].to_string().contains("private"));
     assert_eq!(rows[0]["extra_rounds"], 1);
@@ -103,15 +103,15 @@ fn active_identity_joins_recent_work_and_omits_private_text() {
     assert_eq!(rows[0]["expected_finish_at"], 1735689603);
     assert_eq!(rows[0]["estimate_sessions"], 1);
     assert_eq!(rows[0]["step_usual_seconds"], 2);
-    let hidden = live(&home, &terminals, &tasks, None).unwrap();
+    let hidden = live(&home, &terminals, &tasks, None, Names::new()).unwrap();
     assert!(hidden[0]["name"].is_null());
     fs::remove_file(&identity).unwrap();
     symlink(config.join("state.json"), identity).unwrap();
     assert_eq!(
-        live(&home, &terminals, &tasks, Some(&mask)).unwrap()[0]["state"],
+        live(&home, &terminals, &tasks, Some(&mask), Names::new()).unwrap()[0]["state"],
         "unknown"
     );
-    assert!(live(&home, &vec![Value::Null; 201], &tasks, None).is_err());
+    assert!(live(&home, &vec![Value::Null; 201], &tasks, None, Names::new()).is_err());
 }
 
 #[test]

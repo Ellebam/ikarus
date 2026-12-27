@@ -4,6 +4,7 @@ import {sendTarget, sshArguments} from './send.mjs';
 import {senderList, botTables, planetNames} from './server.mjs';
 import {localHost, hostLabels} from './snapshot.mjs';
 import {dispatcherName} from './source-bots.mjs';
+import {PLANETS, sessionName} from './sim.mjs';
 
 // Every setting is checked at start, so a wrong value stops Ikarus before it listens or calls ssh.
 const refuses = (read, env, message) => assert.throws(() => read(env), {message}, JSON.stringify(env));
@@ -36,6 +37,15 @@ test('bot settings are refused unless each names a bot and a valid value', () =>
   assert.deepEqual(botTables({IKARUS_COLOURS: '{"arlo":1}', IKARUS_OVERSEES: '{"Arlo":["one","two"]}'}), {colours: {arlo: 1}, oversees: {Arlo: ['one', 'two']}});
   assert.equal(dispatcherName({}), '');
   assert.equal(dispatcherName({IKARUS_DISPATCHER: 'Lead'}), 'Lead');
+});
+
+test('a worker name shows the display name of its planet in both spellings', () => {
+  Object.assign(PLANETS, {garden: 'The Garden', cafe: 'Café', shed: 'Barn'});
+  try {
+    for (const [name, key, shown] of [['garden-12-tabs', 'garden', 'The Garden-12-tabs'], ['the-garden-12-tabs', 'garden', 'The Garden-12-tabs'],
+      ['cafe-3', 'cafe', 'Café-3'], ['barn-4', 'shed', 'Barn-4'], ['barn-4', 'garden', 'barn-4'], ['gardens-1', 'garden', 'gardens-1'], ['yard-1', 'yard', 'yard-1'], ['yard-1', undefined, 'yard-1']])
+      assert.equal(sessionName(name, key), shown);
+  } finally { for (const key of Object.keys(PLANETS)) delete PLANETS[key]; }
 });
 
 test('display names of planets are refused unless a person can tell the planets apart', () => {

@@ -365,6 +365,11 @@ pub(crate) fn project(input: &Value, node: &str, previous: &Value) -> Result<Val
         "finished":finished(&h["finished"])?,"activity":activity,
         "resources":resources(&h["resources"]),
         "progress":{"status":if progress.is_empty(){"off"}else{progress},"sessions":number(&h["progress"]["sessions"],200)}}});
+    // A computer without display names sends the same snapshot as before.
+    let planets = crate::planets::names(&h["planets"]);
+    if !planets.is_empty() {
+        result["host"]["planets"] = json!(planets)
+    }
     if let Some(block) = platform::clean(&input["platform"]) {
         result["platform"] = block
     }
