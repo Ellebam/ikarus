@@ -1,5 +1,7 @@
 # Weekly sessions
 
+Much of this guide describes one person's setup, with a notes vault, a second computer reached over SSH and a decision board. Take only the parts that you use.
+
 Two jobs can run every week. The recap looks at your own work, lists problems that came back and proposes one improvement. The update job prepares and tests dependency updates for one project. You decide which changes to apply. Set up a schedule with [optional weekly sessions](home-install.md#optional-weekly-sessions) or start a run by hand.
 
 ## Weekly dependency updates

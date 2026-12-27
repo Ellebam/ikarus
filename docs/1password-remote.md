@@ -1,5 +1,7 @@
 # Remote secret consumers
 
+This guide describes one person's setup, with secrets in 1Password, approvals through Home Assistant and a second computer reached over SSH. Skip it unless you want the same.
+
 The [secret-access contract](1password-access.md) owns session routes and tiers.
 
 Resolve in the launched session and send bytes through SSH standard input. Let `secrets/ssh.env` contain `REMOTE_SECRET=op://Production/Item/credential`:

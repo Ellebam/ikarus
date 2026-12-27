@@ -1,5 +1,7 @@
 # Agent machines
 
+Much of this guide describes one person's setup, with several computers, 1Password, Home Assistant and phone access. To start with one computer, read [Install](../README.md#install).
+
 You can run agents on as many of your computers as you like. Each computer runs its own workers, and your bots start and check them across computers through [remote dispatch](remote-dispatch.md). You can start with one computer and add the next one later. Each computer needs its own setup and sign-ins.
 
 Ikarus runs on **macOS** and **Linux**. Ubuntu is the tested system. The setup up to the first sign-in was also tried on Debian and Fedora. Install commands in the tool list are for Ubuntu and Debian, so use the same tools from your own package manager elsewhere. On Linux an administrator must install Orca (the `.deb` or `.rpm` from its [releases](https://github.com/stablyai/orca/releases/latest)), `lsof` and the build tools. Without administrator rights, unpack [`gh`](https://github.com/cli/cli/releases/latest), [`rg`](https://github.com/BurntSushi/ripgrep/releases/latest), [`jq`](https://github.com/jqlang/jq/releases/latest) and [Node.js](https://nodejs.org/en/download) below `~/.local` and link their programs, also `npm`, in `~/.local/bin`. The optional Linux host layer (Home Assistant approvals, Holodeck page hosting, and the decision board) requires Linux, and Holodeck's pinned Caddy binary targets x86-64. Each machine owns the workers it runs.

@@ -1,5 +1,7 @@
 # Browser login
 
+This guide describes one person's setup, with logins in 1Password, a private list of these logins and Microsoft approvals. Skip it unless you want the same.
+
 An agent can sign in to a website for its task. It uses its own Chrome profile and fills in passwords from 1Password without seeing them. Codes and approvals follow fixed rules. Workers use the [browser-login skill](../assets/skills/browser-login/SKILL.md), which owns the steps, and the [secret-access contract](1password-access.md) owns the `op` routes. The private notes hold one login index for all your own planets, so an agent looks up the 1Password reference and the source of the code there and never searches 1Password for a login. This guide covers setup and how it works inside.
 
 When Playwright startup fails, check stderr for the failed step and a safe diagnostic. Follow [browser recovery](../assets/skills/browser-login/recover.md#failures) for the JSON reason.
