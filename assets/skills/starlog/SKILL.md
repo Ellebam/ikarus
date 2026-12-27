@@ -110,7 +110,7 @@ Before writing the note, follow [the fact review](fact-review.md). The other too
 
 ## 6. Report
 
-Before you edit, run `ikarus cellar status --porcelain -- <path>`. Write `fields/<plot>/research/weekly/<W2 Monday>.md` with these sections:
+Before edits, run `ikarus mainframe status --porcelain -- <path>`. Write `fields/<plot>/research/weekly/<W2 Monday>.md` with these sections:
 
 1. Recap, the planet sections from step 4 under the heading `## Recap`.
 2. Summary, three to five sentences on what changed and what did not.
@@ -124,7 +124,7 @@ Before you edit, run `ikarus cellar status --porcelain -- <path>`. Write `fields
 10. Not measured, the sources marked `not read` or `unknown`, the bot blocks that no issue records and the out-of-scope figures.
 11. Next week, the one change to try and the number it should move. This is a proposal to the operator.
 
-Link the note from the Research section of `fields/<plot>/README.md` when it is the first weekly note. Commit the named paths with `ikarus cellar commit "One line" -- <paths>` and confirm they show clean.
+Link the note from the Research section of `fields/<plot>/README.md` when it is the first weekly note. Commit by path with `ikarus mainframe commit "One line" -- <paths>` and confirm they show clean.
 
 When the operator configured private publication for this report, publish the note as one private page. Otherwise return the vault note. Follow [Hologram](../hologram/SKILL.md) for the Git-ignore check, the fixed publisher and the isolated verification, with the file `bloom-glean-<W2 Monday>.html`. Do not design the page. Update the JSON of step 5 to the note's final content and fill this skill's fixed page `recap-page.html` with it:
 

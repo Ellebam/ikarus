@@ -26,13 +26,13 @@ Settings are in `~/.config/ikarus`. If the computer has only `~/.config/slop`, u
 
 The vault is optional. Skip this section without one. Use an existing local Markdown vault (with `_system/`) or copy `examples/vault/` to an absent destination outside the checkout. Never overwrite an existing vault. Point `~/.slopmeister/vault` (or `SLOPMEISTER_VAULT`) at it and set `paths.cellar` in `~/.config/ikarus/config.toml`. For Drive sync, follow `docs/drive-access.md` and finish the first mirror before initializing history (Linux needs rclone 1.74.2+ from [rclone.org](https://rclone.org/downloads/)).
 
-Run `ikarus doctor --cellar <absolute-vault>`. Before agent note edits, obtain approval and run `ikarus cellar init <absolute-vault>` (`docs/vault-version-control.md`), keeping Git metadata out of the vault. Tailor context and conventions in the vault, not in this repository.
+Run `ikarus doctor --mainframe <absolute-vault>`. Before agents edit notes, get approval and run `ikarus mainframe init <absolute-vault>` (`docs/vault-version-control.md`), keeping Git data outside the vault. Tailor context and conventions in the vault, not in this repository.
 
 ## Install the chosen home entries
 
 On an existing workstation, `ikarus onboard --adopt-existing` reviews host, board, vault and session paths and writes only under `~/.config/ikarus/`. Adding `--headless` confirms those settings without a prompt. Review `ikarus install --diff` separately.
 
-Follow `docs/home-install.md`. Name targets and get the operator's yes before `ikarus install <managed-path>`, `ikarus install --all`, `ikarus cellar init <vault>` or updates. Only the install of a merged build by a manager needs none where the project text allows it ([routine steps](../merge/SKILL.md#routine-steps)). Review `ikarus install --diff` first. Onboarding can write managed files, including during `ikarus onboard --step bots`. Confirm the targets before it runs. Verify with `ikarus doctor` and `ikarus install drift`. Keep the backup. To restore it, run `ikarus install --rollback <managed-path>` with the original path relative to the home directory.
+Follow `docs/home-install.md`. Name targets and get the operator's yes before `ikarus install <managed-path>`, `ikarus install --all`, `ikarus mainframe init <vault>` or updates. Only the install of a merged build by a manager needs none where the project text allows it ([routine steps](../merge/SKILL.md#routine-steps)). Review `ikarus install --diff` first. Onboarding can write managed files, including during `ikarus onboard --step bots`. Confirm targets before it runs. Verify with `ikarus doctor` and `ikarus install drift`. Keep the backup. To restore it, run `ikarus install --rollback <managed-path>` with the original path relative to the home directory.
 
 The `session-permissions` row shows effective Claude and Codex modes, denies and hook trust. `context-meter` is optional for compaction-count redispatch, while manual `--redispatch` works without it.
 

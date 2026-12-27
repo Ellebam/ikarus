@@ -193,8 +193,8 @@ fn housekeeping_and_deny_shipping_match_rust_guards() {
             .split_once("This session is a weekly update session for housekeeping.")
             .unwrap();
         for expected in [
-            "ikarus cellar status",
-            "ikarus cellar commit",
+            "ikarus mainframe status",
+            "ikarus mainframe commit",
             "ikarus install drift",
             "ikarus workspace remove",
             "ikarus slot down",

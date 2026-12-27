@@ -45,7 +45,7 @@ You perform every account sign-in and credential install. Because the two local 
 
 ## Vault storage and history
 
-The vault is optional. Without one, `ikarus doctor` reports `cellar: ok, not configured`, just like optional commit signing, `op` tokens, the agent browser, Holodeck, and Context Meter. A plain local folder works on its own. Initialize [vault history](vault-version-control.md#enable-history-before-editing) before agents edit notes.
+The vault is optional. Without one, `ikarus doctor` reports `mainframe: ok, not configured`, just like optional commit signing, `op` tokens, the agent browser, Holodeck, and Context Meter. A plain local folder works on its own. Initialize [vault history](vault-version-control.md#enable-history-before-editing) before agents edit notes.
 
 For multi-machine notes, Google Drive sync is optional and encouraged: use Google Drive for desktop (mirroring My Drive, since shared drives stay streamed) on macOS, and `rclone bisync` on Linux with its credentials in a protected file ([Drive sync on Linux](drive-access.md#sync-on-linux)). Both expose the vault at `~/.slopmeister/vault`.
 

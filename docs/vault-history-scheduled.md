@@ -8,4 +8,4 @@ The `slop-cellar` job runs `slop cellar sweep --kind scheduled`. It snapshots no
 
 ## When the job stops
 
-Run `ikarus doctor` and `ikarus cellar status`. Check paths, ownership, the last successful commit and the age of the recovery bundle. Retry a busy lease later. Never remove another process's lock or stage another writer's edits. Preserve both sides of any sync conflict. See [recovery](vault-version-control.md#recover-after-loss).
+Run `ikarus doctor` and `ikarus mainframe status`. Check paths, ownership, the last successful commit and the age of the recovery bundle. Retry a busy lease later. Never remove another process's lock or stage another writer's edits. Preserve both sides of any sync conflict. See [recovery](vault-version-control.md#recover-after-loss).
