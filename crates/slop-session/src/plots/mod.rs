@@ -288,7 +288,12 @@ fn beside(root: &Path) -> Result<BTreeMap<String, Table>, String> {
             );
         }
     }
-    all.append(&mut load(root)?);
+    for (key, data) in load(root)? {
+        // A folder with other text only keeps the shipped declaration.
+        if !data.is_empty() || !all.contains_key(&key) {
+            all.insert(key, data);
+        }
+    }
     Ok(all)
 }
 

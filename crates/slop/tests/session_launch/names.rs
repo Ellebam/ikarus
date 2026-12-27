@@ -122,14 +122,17 @@ fn a_new_name_cannot_be_the_key_of_a_shipped_planet() {
     };
     // A new planet without its text is there, as the guide has it between two declarations.
     assert!(declare(&["first"]).status.success());
+    // A private text for a shipped planet leaves its name in place.
+    put(plots.join("example-notes/target.md"), "Other text.\n");
     // `vault` is a base without a declaration.
-    for name in ["Slopmeister", "Vault"] {
+    for (name, why) in [
+        ("Slopmeister", "is the key of the planet"),
+        ("Vault", "is the key of the planet"),
+        ("EXAMPLE NOTES", "have the same display name"),
+    ] {
         let out = declare(&["other", name]);
         let error = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            !out.status.success() && error.contains("is the key of the planet"),
-            "{error}"
-        );
+        assert!(!out.status.success() && error.contains(why), "{error}");
         assert!(!plots.join("other").exists());
     }
     assert!(declare(&["other", "Other Place"]).status.success());
