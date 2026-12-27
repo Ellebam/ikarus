@@ -331,6 +331,7 @@ fn main() -> ExitCode {
     if path == ["remote-stdio"] {
         return remote::dispatch();
     }
+    let _ = slop_core::api::planets::SOURCE.set(slop_setup::api::planet_names);
     if let Some(code) = slop_serve::api::run(&path, matches, env!("SLOP_REVISION")) {
         return code;
     }

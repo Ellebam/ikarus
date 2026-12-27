@@ -9,6 +9,14 @@ use std::time::Duration;
 
 const PUBLIC: &[(&str, &[u8], u32)] = include!(concat!(env!("OUT_DIR"), "/public.rs"));
 
+/// The declaration of each shipped planet.
+pub(super) fn declarations() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    PUBLIC.iter().filter_map(|(name, bytes, _)| {
+        let key = name.strip_prefix("plots/")?.strip_suffix("/plot.toml")?;
+        Some((key, *bytes))
+    })
+}
+
 /// The folder of each shared skill by its older name, which its `name:` line keeps.
 pub(crate) fn former() -> &'static BTreeMap<&'static str, &'static str> {
     static FORMER: LazyLock<BTreeMap<&str, &str>> = LazyLock::new(|| {

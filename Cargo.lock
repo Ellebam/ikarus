@@ -858,6 +858,7 @@ dependencies = [
 name = "slop-core"
 version = "1.2.0"
 dependencies = [
+ "regex",
  "rustix",
  "serde",
  "serde_json",

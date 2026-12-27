@@ -246,7 +246,7 @@ pub(crate) fn strip_retry_marker(text: &str) -> Option<(&str, RetryPhase)> {
     None
 }
 
-fn safe_arg(text: &str) -> String {
+pub(crate) fn safe_arg(text: &str) -> String {
     quote(&super::sanitize_text(text, 4096))
 }
 
@@ -356,8 +356,8 @@ pub(crate) fn retry_command(
 }
 
 /// The command that starts another worker with the role, the manager, the slot and the host of the
-/// saved one.
-pub(crate) fn new_worker(o: &Options, repo: Option<&Path>, saved: &Value) -> String {
+/// saved one. Its name begins with `start`.
+pub(crate) fn new_worker(o: &Options, start: &str, repo: Option<&Path>, saved: &Value) -> String {
     let entry = if saved["allocation"].is_null() {
         "ikarus launch"
     } else {
@@ -365,7 +365,7 @@ pub(crate) fn new_worker(o: &Options, repo: Option<&Path>, saved: &Value) -> Str
     };
     let mut parts = vec![entry.to_owned()];
     parts.extend(repo.map(|repo| safe_arg(&repo.to_string_lossy())));
-    parts.push(format!("{0} {0}-<new-name>", safe_arg(&o.plot)));
+    parts.push(format!("{} {start}-<new-name>", safe_arg(&o.plot)));
     if repo.is_none() {
         parts.push("--directory".into());
     }
@@ -1051,7 +1051,12 @@ mod tests {
                 native: vec![],
             };
             assert_eq!(
-                new_worker(&opts, Some(Path::new("/tmp/repo")), &serde_json::json!({})),
+                new_worker(
+                    &opts,
+                    "shop",
+                    Some(Path::new("/tmp/repo")),
+                    &serde_json::json!({})
+                ),
                 format!(
                     "ikarus launch /tmp/repo shop shop-<new-name> --tool {tool}{model} < <kickoff-file>"
                 )
@@ -1138,7 +1143,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                new_worker(&opts, repo, &saved),
+                new_worker(&opts, "shop", repo, &saved),
                 format!("{want} < <kickoff-file>")
             );
         }

@@ -136,6 +136,13 @@ fn steps(
         return Err("note requires vault tasks".into());
     }
     let reuse = o.reuse();
+    let start = plots::start(&o.plot, &plot);
+    // A saved worker keeps its name, and its saved state names the planet.
+    if !reuse && !o.name.starts_with(&format!("{start}-")) {
+        return Err(format!(
+            "session name must begin with the planet and a dash, here {start}-"
+        ));
+    }
     let ws = match &repo {
         Some(r) => r.join(".worktrees").join(&o.name),
         None => sessions(&home)?.join(&o.name),
@@ -456,7 +463,7 @@ fn steps(
             if field == "acceptance" {
                 // A restart keeps the agreement. Only a reload writes the value of the plot into it.
                 if o.has("reload") {
-                    let next = clients::new_worker(o, repo.as_deref(), &saved);
+                    let next = clients::new_worker(o, &start, repo.as_deref(), &saved);
                     workspace::same_acceptance(&ws, &saved, &plot, &next)?;
                 }
                 continue;

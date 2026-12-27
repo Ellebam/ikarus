@@ -2,6 +2,10 @@ use super::*;
 
 /// Launches one slotted worker and ends it. Returns its slot state folder and release arguments.
 fn slotted(t: &mut World, name: &str, n: i64) -> (PathBuf, Vec<String>) {
+    slotted_in(t, name, n, PLOT)
+}
+
+pub(super) fn slotted_in(t: &mut World, name: &str, n: i64, plot: &str) -> (PathBuf, Vec<String>) {
     let slots = t.home.join("slots");
     t.env.insert("SLOT_STATE_DIR", path(&slots).into());
     t.ws = t.repo.join(".worktrees").join(name);
@@ -25,7 +29,7 @@ fn slotted(t: &mut World, name: &str, n: i64) -> (PathBuf, Vec<String>) {
         put(
             t.home
                 .join(".config/slop/overlay/plots/slopmeister/plot.toml"),
-            PLOT.replace(
+            plot.replace(
                 "none = true",
                 &format!(
                     "max = 4\n[slots.ports]\nSAMPLE_PORT = {}",
