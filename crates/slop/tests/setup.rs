@@ -51,7 +51,7 @@ impl Setup {
     fn new() -> Self {
         let sandbox = Sandbox::new(Path::new("/usr/bin/false")).unwrap();
         let root = sandbox.home().canonicalize().unwrap();
-        let tools = root.join("clients");
+        let tools = root.join("tools");
         fs::create_dir(&tools).unwrap();
         for (name, result) in [
             ("glab", "Logged in to example.test"),
@@ -92,7 +92,7 @@ impl Setup {
         cmd.env_clear()
             .env(
                 "PATH",
-                format!("{}/clients:/usr/bin:/bin", self.root.display()),
+                format!("{}/tools:/usr/bin:/bin", self.root.display()),
             )
             .env("HOME", &self.home)
             .env("XDG_STATE_HOME", &self.home)

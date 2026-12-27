@@ -5,7 +5,7 @@ use slop_core::api::state;
 use std::path::Path;
 
 #[test]
-fn action_config_binds_each_client_and_readonly_mode() {
+fn action_config_binds_each_tool_and_readonly_mode() {
     use std::fs;
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path().canonicalize().unwrap();

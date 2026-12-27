@@ -170,7 +170,7 @@ impl Options {
                 ("codex", "--no-alt-screen" | "--search")
                 | ("claude", "--verbose" | "--debug" | "--chrome" | "--no-chrome") => continue,
                 ("codex", "-c" | "--config") => {
-                    let (_, setting) = native.next().ok_or("missing client setting")?;
+                    let (_, setting) = native.next().ok_or("missing tool setting")?;
                     if matches!(
                         setting.as_str(),
                         "approvals_reviewer=\"user\"" | "approvals_reviewer='user'"
@@ -186,13 +186,13 @@ impl Options {
                         .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
                         .unwrap_or(value)
                 }
-                ("claude", "--effort") => native.next().ok_or("missing client effort")?.1.as_str(),
+                ("claude", "--effort") => native.next().ok_or("missing tool effort")?.1.as_str(),
                 _ => return Err("unsupported client option or override".into()),
             };
             let valid = matches!(value, "low" | "medium" | "high" | "xhigh")
                 || (self.tool() == "claude" && value == "max");
             if !valid || effort.is_some() || self.has("tier") || self.has("kind") {
-                return Err("invalid or duplicate client effort".into());
+                return Err("invalid or duplicate tool effort".into());
             }
             effort = Some((index, value.to_string()));
         }

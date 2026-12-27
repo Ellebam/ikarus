@@ -6,9 +6,9 @@ The worker and support each run the [test guide](../assets/skills/test-guide/SKI
 
 ## Run real session QA
 
-With approval run `task test:live` once on the Mac and once on the Linux workstation from the same clean commit. Each run uses one paid session each for Claude, Codex and agy. Stop if a client needs a fresh login. Each gets the same notes app in a disposable worktree with a stopped local board. Claude uses the login home at startup and a disposable home for tools. Codex uses the signed-in profile. agy uses the existing login with its sandbox and credits off.
+With approval run `task test:live` once on the Mac and once on the Linux workstation from the same clean commit. Each run uses one paid session each for Claude, Codex and agy. Stop if a tool needs a fresh login. Each gets the same notes app in a disposable worktree with a stopped local board. Claude uses the login home at startup and a disposable home for tools. Codex uses the signed-in profile. agy uses the existing login with its sandbox and credits off.
 
-The test first prints the host and the launch arguments checked by local test clients for workers, proof sessions, dispatchers and guided reviewers. It checks full permission, explicit opt-outs and the refusal of agy proof sessions. These checks make no model calls. The signed-in notes exercise uses disposable workspaces and its own edit limits.
+The test first prints the host and the launch arguments checked by local test tools for workers, proof sessions, dispatchers and guided reviewers. It checks full permission, explicit opt-outs and the refusal of agy proof sessions. These checks make no model calls. The signed-in notes exercise uses disposable workspaces and its own edit limits.
 
 With separate approval, run `cargo test --locked -p slop-spine --test workflow live_guided_reviewers_run_tests -- --ignored --show-output` in the same private proof environment. Each host uses one real guided reviewer per tool. Check the mode, build number, test receipt, advisory result and test status for each tool.
 
@@ -16,7 +16,7 @@ Check the first opening even if a status follows it. For agy, use the final comp
 
 Set `SLOP_PROOF_COMMIT` to the full commit SHA. On each host build that commit and install its test binary under `SLOP_PROOF_HOME`, a private directory with mode `0700` directly below a directory named by the SHA. Use a separate home per tester. The test compares the installed binary with the build and leaves the normal installation in place. Any exact commit works, including one without a remote. CI runs only offline checks.
 
-Keep the private home outside Git checkouts. If a signed-in opening returns a reply and the reply or workspace check fails, read `$SLOP_PROOF_HOME/failed-<tool>-<pid>-<timestamp>.txt` on that host. Each failure creates a separate file with mode `0600`. Keep the text out of repositories, tickets, logs and mail. A client failure before a reply is available leaves no reply file.
+Keep the private home outside Git checkouts. If a signed-in opening returns a reply and the reply or workspace check fails, read `$SLOP_PROOF_HOME/failed-<tool>-<pid>-<timestamp>.txt` on that host. Each failure creates a separate file with mode `0600`. Keep the text out of repositories, tickets, logs and mail. A tool failure before a reply is available leaves no reply file.
 
 For a private worker start, set `HOME` to that private installation and `SLOP_PROOF_LOGIN_HOME` to the signed-in home. Every Claude start uses the account that is active in Orca. `CLAUDE_CONFIG_DIR` counts only while no account is active and never for a folder of an Orca account. For the signed-in openings use the same profile as the Orca terminal. Setting `CLAUDE_CONFIG_DIR` on a host that normally leaves it unset can select a different trust store. Keep the launcher records and sessions inside the private home. The host command `ikarus --json worker live-starts --paid SHA256 UUID` needs the installed binary’s digest and the same fresh run ID on both hosts. Check both receipts for the run ID, host digest, tools and modes. The test checks Claude’s `bypassPermissions` and Codex’s `never` and `danger-full-access` in their native transcripts. agy reports no transcript mode, so the launcher checks its `always-proceed` settings before starting.
 
@@ -28,7 +28,7 @@ Use the local release command from a clean trusted release tag on the Mac. It ve
 SLOP_LINUX_HOST="$host" cargo run --locked -p xtask -- live-starts "$mac_sha256" "$linux_sha256"
 ```
 
-The release command checks the tag and supplies lowercase SHA-256 digests. The live check verifies the clean checkout and installed candidates without looking up remote refs. The installed `~/.local/bin/slop worker live-starts --paid` helper starts fresh directory workers. Each must confirm the candidate, prompt and model, then answer the notes exercise in its first reply. The same opening checks apply without file edits. A missing or wrong answer, a tool call, an incomplete host result or a cleanup error stops publication. Inspect both hosts for unfinished `slopmeister-start-*` sessions after interruption. Rerun the whole release check. The command reports success only after all six replies and prints no reply text. A failure names the tool, the stage and, for a wrong first reply, the rule it broke. A failure on the other host starts with `Linux:`. Native client histories stay on their hosts.
+The release command checks the tag and supplies lowercase SHA-256 digests. The live check verifies the clean checkout and installed candidates without looking up remote refs. The installed `~/.local/bin/slop worker live-starts --paid` helper starts fresh directory workers. Each must confirm the candidate, prompt and model, then answer the notes exercise in its first reply. The same opening checks apply without file edits. A missing or wrong answer, a tool call, an incomplete host result or a cleanup error stops publication. Inspect both hosts for unfinished `slopmeister-start-*` sessions after interruption. Rerun the whole release check. The command reports success only after all six replies and prints no reply text. A failure names the tool, the stage and, for a wrong first reply, the rule it broke. A failure on the other host starts with `Linux:`. Native tool histories stay on their hosts.
 
 ### Live read matrix
 
@@ -41,7 +41,7 @@ Run all four rows on each workstation. Record the session record and success cod
 
 ## Evidence and diagnosis
 
-Keep proof in the task notes and raw test output in private scratch storage until acceptance. Do not copy customer data, credential values or native transcripts into a pull request.
+Keep proof in the task notes and raw test output in private scratch storage until acceptance. Do not copy client data, credential values or native transcripts into a pull request.
 
 ## Automatic post-plan workflow checks
 

@@ -105,7 +105,7 @@ pub(super) fn skills(
         if source != dir {
             read_tree(&dir, &dir, &mut payload)?;
         }
-        // The lean client trees sit deeper than the source bundle. Relocate shared
+        // The lean tool trees sit deeper than the source bundle. Relocate shared
         // workspace-root links and inherited overlay links to non-overlaid shared skills.
         let relocate = |file: &Path, text: &str| {
             if !lean || !text.contains("../") {
@@ -115,7 +115,7 @@ pub(super) fn skills(
             let from = if inherited { &source } else { &dir };
             let from = from.strip_prefix(root).ok()?.join(file);
             let dest = Path::new("dist")
-                .join(out.clients[0].0)
+                .join(out.tools[0].0)
                 .join(&base)
                 .join(&name)
                 .join(file);
@@ -138,7 +138,7 @@ pub(super) fn skills(
                 *bytes = moved.into_bytes();
             }
         }
-        for &(tool, _, _) in out.clients {
+        for &(tool, _, _) in out.tools {
             let prefix = format!("{tool}/{base}/{name}");
             let body = tool_body(body, tool, &path)?;
             let rendered = if tool == "codex" {

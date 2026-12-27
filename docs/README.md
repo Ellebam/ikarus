@@ -23,7 +23,7 @@ Four words come up everywhere. A **bot** is the manager you talk to, and it star
 
 ## Set up my computer
 
-The short way is [Try it](../README.md#try-it). Its last command starts the [setup procedure](../assets/skills/workstation/SKILL.md). It works only after `ikarus render`. These guides explain the parts.
+The short way is [Install](../README.md#install). Its last command starts the [setup procedure](../assets/skills/workstation/SKILL.md). It works only after `ikarus render`. These guides explain the parts.
 
 | I want to… | Guide |
 |---|---|

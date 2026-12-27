@@ -194,12 +194,12 @@ fn inputs(paths: &Paths, overlay: &Path) -> io::Result<Tree> {
 }
 
 fn render(root: &Path, manifest: Option<&Manifest>) -> io::Result<Tree> {
-    let mut files = build(root, |client, source| {
-        slop_policy::api::render(client, source)
+    let mut files = build(root, |tool, source| {
+        slop_policy::api::render(tool, source)
             .map_err(|_| io::Error::other("invalid permission source"))
     })?;
     if let Some(m) = manifest {
-        for &(tool, name, label) in CLIENTS {
+        for &(tool, name, label) in TOOLS {
             let path = Path::new(tool).join(name);
             if let Some((bytes, _)) = files.get_mut(&path) {
                 *bytes = m.rules.replace("{{TOOL}}", label).into_bytes();

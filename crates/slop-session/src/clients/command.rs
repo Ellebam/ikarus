@@ -5,7 +5,7 @@ use slop_spine::profile::Resolved;
 use std::{fs, path::Path};
 
 /// Zsh drops a command whose file pattern matches nothing or whose function has the name of an alias.
-/// The old bash of macOS is no help, because the client refuses some commands there.
+/// The old bash of macOS is no help, because the tool refuses some commands there.
 pub(super) fn newer_bash() -> Option<&'static str> {
     ["/opt/homebrew/bin/bash", "/usr/local/bin/bash"]
         .into_iter()
@@ -94,7 +94,7 @@ pub(crate) fn script(
     let ws = Path::new(s["worktree"].as_str().ok_or("missing workspace")?);
     let dispatcher = s["run"] == "dispatcher";
     let tool = o.tool();
-    let client = binary(tool, home).ok_or("missing client")?;
+    let program = binary(tool, home).ok_or("missing tool")?;
     let choice = &settings.roles["worker"];
     let release = slop_core::api::release::Digest::try_from(
         s["release"].as_str().ok_or("missing release")?.to_owned(),
@@ -102,8 +102,8 @@ pub(crate) fn script(
     let binary = workspace::home()?.release(&release);
     let op = op_path(&release, &binary)?;
     let slop = binary.to_string_lossy().into_owned();
-    let client = client.to_string_lossy().into_owned();
-    let mut argv = vec![client.clone()];
+    let program = program.to_string_lossy().into_owned();
+    let mut argv = vec![program.clone()];
     let route = if o.user_wait() && s["unattended"] != true {
         s["manager_run"].as_str().unwrap_or("")
     } else {
@@ -247,7 +247,7 @@ pub(crate) fn script(
                 super::provider::SESSION.into(),
                 session.into(),
                 "--".into(),
-                client,
+                program,
                 ws.to_string_lossy().into_owned(),
                 super::STANDALONE.into(),
             ];
@@ -273,7 +273,7 @@ pub(crate) fn script(
             ]);
             prompt = "-i";
         }
-        _ => return Err("unsupported client launch".into()),
+        _ => return Err("unsupported tool launch".into()),
     }
     argv.extend_from_slice(&o.native);
     if dispatcher {
@@ -300,7 +300,7 @@ pub(crate) fn script(
         .join(" ");
     let enter = enter(ws);
     let ws = quote(&ws.to_string_lossy());
-    // On macOS the Claude client ignores TMPDIR for its own scratch folder.
+    // On macOS the Claude tool ignores TMPDIR for its own scratch folder.
     let scratch = quote(&path(".slopmeister-tmp"));
     let file = quote(&kickoff.to_string_lossy());
     let vault = std::env::var_os("SLOPMEISTER_VAULT")

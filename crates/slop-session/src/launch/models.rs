@@ -137,7 +137,7 @@ fn foreign(settings: &Resolved, tool: &str, model: &str) -> bool {
 }
 
 impl Overrides {
-    // A named model wins unless it belongs to another client or has been taken out of service.
+    // A named model wins unless it belongs to another tool or has been taken out of service.
     pub(super) fn select(
         &self,
         o: &Options,

@@ -99,7 +99,7 @@ pub(crate) fn stopped(i: &Identity) -> bool {
         .is_ok_and(|v| stopped_for(i, &v))
 }
 
-/// Whether the hook stopped this very session in that tab and no client runs in the workspace or
+/// Whether the hook stopped this very session in that tab and no tool runs in the workspace or
 /// the tab now. An account switch gives the tab a new handle, so only the hook knows it.
 pub(crate) fn left(ws: &Path, tab: &Value) -> bool {
     let stop = || {

@@ -14,7 +14,7 @@ Codex reads local reviewer instructions from the top-level `[auto_review].policy
 
 The example policy records approval for requested Ikarus and vault reviews through OpenAI Codex and Anthropic Claude Code. It preserves every other approval requirement and reviewer safeguard. The requested diff check includes execution of its guide in the isolated checkout. This grants no implementation, unrelated send or additional destination authority.
 
-The [global agreement](../assets/home/global.md#real-world-changes) owns current operator orders and marked relays. The [board skill](../assets/skills/board/SKILL.md) owns verified answers. [Permission input](../assets/skills/launch-agent/manage.md#permission-input) covers an actual client prompt to a managed worker.
+The [global agreement](../assets/home/global.md#real-world-changes) owns current operator orders and marked relays. The [board skill](../assets/skills/board/SKILL.md) owns verified answers. [Permission input](../assets/skills/launch-agent/manage.md#permission-input) covers an actual tool prompt to a managed worker.
 
 ## Apply the policy once
 

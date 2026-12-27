@@ -2,7 +2,7 @@ use super::payload::*;
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 pub(crate) fn distribution(root: &Path) -> std::path::PathBuf {
-    use slop_policy::api::{Client, render};
+    use slop_policy::api::{Tool, render};
     let dist = root.join("distribution");
     for tool in ["claude", "codex"] {
         let dir = dist.join(tool);
@@ -28,7 +28,7 @@ pub(crate) fn distribution(root: &Path) -> std::path::PathBuf {
     .unwrap();
     fs::write(
         dist.join("claude/settings.json"),
-        render(Client::Claude, slop_policy::rules::SOURCE).unwrap(),
+        render(Tool::Claude, slop_policy::rules::SOURCE).unwrap(),
     )
     .unwrap();
     dist

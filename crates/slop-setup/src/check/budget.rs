@@ -82,8 +82,8 @@ pub(super) fn public_asset_budgets(root: &Path, files: &[PathBuf]) -> io::Result
         fs::write(target, text)?;
     }
     render::run(dir, false)?;
-    for client in ["claude", "codex"] {
-        for entry in fs::read_dir(dir.join("dist").join(client).join("plots"))? {
+    for tool in ["claude", "codex"] {
+        for entry in fs::read_dir(dir.join("dist").join(tool).join("plots"))? {
             let file = entry?;
             check(
                 &Path::new("plots").join(file.file_name()),

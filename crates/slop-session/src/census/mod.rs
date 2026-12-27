@@ -124,7 +124,7 @@ struct Limited {
 }
 
 /// A task name leaves the census only when it holds no client ID in any case or with any separator.
-fn named(plot: &str, name: &str, clients: Option<&BTreeSet<String>>) -> bool {
+fn named(plot: &str, name: &str, client_ids: Option<&BTreeSet<String>>) -> bool {
     let dashed = |text: &str| {
         let text = text.to_lowercase();
         let words = text.split(|c: char| !c.is_alphanumeric());
@@ -132,7 +132,8 @@ fn named(plot: &str, name: &str, clients: Option<&BTreeSet<String>>) -> bool {
         format!("-{}-", words.join("-"))
     };
     let name = dashed(name);
-    plot != "unknown" && clients.is_some_and(|ids| !ids.iter().any(|id| name.contains(&dashed(id))))
+    plot != "unknown"
+        && client_ids.is_some_and(|ids| !ids.iter().any(|id| name.contains(&dashed(id))))
 }
 
 /// What one log adds beside `Details`, read in the same pass.
@@ -163,7 +164,7 @@ pub(crate) fn run(m: &ArgMatches) -> Result<(u8, Value), String> {
     Ok((u8::from(!lost.is_empty()), counts))
 }
 
-fn count(m: &ArgMatches, clients: Option<BTreeSet<String>>) -> Result<Value, String> {
+fn count(m: &ArgMatches, client_ids: Option<BTreeSet<String>>) -> Result<Value, String> {
     let arg = |k: &str| m.get_one::<String>(k).map(String::as_str);
     let home = usage::home(m)?;
     let since = arg("since")
@@ -185,7 +186,7 @@ fn count(m: &ArgMatches, clients: Option<BTreeSet<String>>) -> Result<Value, Str
     let notes = policy::summary(m.get_many::<String>("notes-root").into_iter().flatten())?;
     let interval = Interval { since, until };
     let mut messages = prompts::Messages::default();
-    let mut vault = vault::Vault::new(clients.clone());
+    let mut vault = vault::Vault::new(client_ids.clone());
     let mut stops = BTreeMap::<_, BTreeMap<_, BTreeMap<_, usize>>>::new();
     let mut failures = BTreeMap::<_, BTreeMap<_, BTreeMap<_, BTreeMap<_, usize>>>>::new();
     let mut failed = BTreeSet::new();
@@ -197,20 +198,20 @@ fn count(m: &ArgMatches, clients: Option<BTreeSet<String>>) -> Result<Value, Str
     let mut missing = 0;
     let mut unknown = 0;
     let mut missing_output = 0;
-    let each = |log: &mut Log, client: &str, row: &Value, d: &Details| {
-        log.prompts.observe(client, row, d);
-        log.calls.observe(client, row, d);
-        log.stops.observe(client, row, d);
-        log.failures.observe(client, row);
+    let each = |log: &mut Log, tool: &str, row: &Value, d: &Details| {
+        log.prompts.observe(tool, row, d);
+        log.calls.observe(tool, row, d);
+        log.stops.observe(tool, row, d);
+        log.failures.observe(tool, row);
     };
-    let visit = |client: &str, path: &Path, _, d: Details, log: Log| {
+    let visit = |tool: &str, path: &Path, _, d: Details, log: Log| {
         files += 1;
         let (plot, role) = classify(&d, &plots);
         if MAIN.contains(&role) {
-            decisions.record(client, &d, since, until, &limits)
+            decisions.record(tool, &d, since, until, &limits)
         }
         messages.add(&log.prompts, &d, &interval);
-        vault.add((client, path), (plot, role), log.calls, &interval);
+        vault.add((tool, path), (plot, role), log.calls, &interval);
         for (time, cause) in log.stops.0 {
             if let Some(week) = interval.week(time) {
                 let plots = stops.entry(week).or_default();
@@ -220,10 +221,10 @@ fn count(m: &ArgMatches, clients: Option<BTreeSet<String>>) -> Result<Value, Str
         for failure in log.failures.0 {
             let (week, kind) = (interval.week(failure.time), failure.kind);
             if let Some(week) = week
-                && failed.insert((client.to_owned(), failure))
+                && failed.insert((tool.to_owned(), failure))
             {
-                let clients = failures.entry(week).or_default();
-                let plots = clients.entry(client.to_owned()).or_default();
+                let tools = failures.entry(week).or_default();
+                let plots = tools.entry(tool.to_owned()).or_default();
                 let kinds = plots.entry(plot).or_default();
                 *kinds.entry(kind).or_default() += 1;
             }
@@ -245,7 +246,7 @@ fn count(m: &ArgMatches, clients: Option<BTreeSet<String>>) -> Result<Value, Str
                 _ => (),
             }
             let key = (
-                client.to_owned(),
+                tool.to_owned(),
                 event.model.unwrap_or_else(|| "unknown".into()),
                 plot,
                 role,
@@ -253,7 +254,7 @@ fn count(m: &ArgMatches, clients: Option<BTreeSet<String>>) -> Result<Value, Str
             );
             let c = groups.entry(key).or_insert_with(Cell::default);
             // A Claude limit is no work, so it adds no session.
-            if client != "claude" || event.kind != Kind::Limit {
+            if tool != "claude" || event.kind != Kind::Limit {
                 c.sessions.insert(files);
             }
             match event.kind {
@@ -276,7 +277,7 @@ fn count(m: &ArgMatches, clients: Option<BTreeSet<String>>) -> Result<Value, Str
         // A helper or an approval reviewer belongs to the run that started it.
         if let Some(week) = limit.filter(|_| !answered && !matches!(role, "subagent" | "review")) {
             let week = limited.entry(week).or_default();
-            if named(plot, &task, clients.as_ref()) {
+            if named(plot, &task, client_ids.as_ref()) {
                 week.runs.push(json!({"host":host,"task":task}));
             } else {
                 week.unnamed += 1;
@@ -289,7 +290,7 @@ fn count(m: &ArgMatches, clients: Option<BTreeSet<String>>) -> Result<Value, Str
     coverage["unknown_output_records"] = missing_output.into();
     coverage["unknown_request_identity_records"] = unknown.into();
     let mut cells = Vec::new();
-    for ((client, model, plot, role, week), c) in groups {
+    for ((tool, model, plot, role, week), c) in groups {
         let input = (!c.unknown_id && !c.missing_input)
             .then(|| u64::try_from(c.input).ok())
             .flatten();
@@ -299,7 +300,7 @@ fn count(m: &ArgMatches, clients: Option<BTreeSet<String>>) -> Result<Value, Str
         let mean = input
             .filter(|_| c.requests > 0)
             .map(|n| (n as f64 / c.requests as f64).round_ties_even() as u64);
-        cells.push(json!({"host":host,"client":client,"model":model,"plot":plot,"role":role,"week":week,
+        cells.push(json!({"host":host,"client":tool,"model":model,"plot":plot,"role":role,"week":week,
             "sessions":c.sessions.len(),"usage_records":c.requests,"requests":(!c.unknown_id).then_some(c.requests),
             "input":input,"output":output,"peak_context":input.and(c.peak),"mean_context":mean,
             "compactions":c.compactions,"limit_hits":c.limit_hits}));

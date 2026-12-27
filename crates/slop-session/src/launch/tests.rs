@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 #[test]
-fn reuse_checks_client_options_against_the_restored_tool() {
+fn reuse_checks_tool_options_against_the_restored_tool() {
     let options = |native: &[&str], extra: &[&str]| {
         let mut flags = BTreeMap::from([("redispatch".into(), vec![])]);
         for key in extra {

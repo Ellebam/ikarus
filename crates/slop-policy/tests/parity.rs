@@ -1,4 +1,4 @@
-use slop_policy::api::{Client, render};
+use slop_policy::api::{Tool, render};
 
 const SOURCE: &str = include_str!("../../../assets/permissions.toml");
 
@@ -39,7 +39,7 @@ fn reject_invalid_contract() {
     ] {
         let invalid = SOURCE.replacen(before, after, 1);
         assert_ne!(invalid, SOURCE);
-        assert!(render(Client::Codex, &invalid).is_err(), "{before}");
+        assert!(render(Tool::Codex, &invalid).is_err(), "{before}");
     }
 }
 
@@ -51,7 +51,7 @@ fn host_global_defaults_rules_never_preapprove_bare_writes() {
     let wrapped_command = |argv: &[OsString]| wrapped_command(argv, None);
 
     let claude: serde_json::Value =
-        serde_json::from_slice(&render(Client::Claude, SOURCE).unwrap()).unwrap();
+        serde_json::from_slice(&render(Tool::Claude, SOURCE).unwrap()).unwrap();
     let claude_allow: Vec<&str> = claude["permissions"]["allow"]
         .as_array()
         .unwrap()
@@ -84,14 +84,14 @@ fn host_global_defaults_rules_never_preapprove_bare_writes() {
         );
     }
 
-    let codex = String::from_utf8(render(Client::Codex, SOURCE).unwrap()).unwrap();
+    let codex = String::from_utf8(render(Tool::Codex, SOURCE).unwrap()).unwrap();
     assert!(!codex.contains(r#"pattern=["defaults", "write"], decision="allow""#));
     assert!(!codex.contains(r#"pattern=["defaults", "delete"], decision="allow""#));
     assert!(codex.contains(r#"pattern=["defaults", "write", "-g"], decision="forbidden""#));
     assert!(codex.contains("xcrun simctl spawn <udid> defaults write -g"));
 
     let opencode: serde_json::Value =
-        serde_json::from_slice(&render(Client::OpenCode, SOURCE).unwrap()).unwrap();
+        serde_json::from_slice(&render(Tool::OpenCode, SOURCE).unwrap()).unwrap();
     let bash = opencode["bash"].as_object().unwrap();
     assert_eq!(bash["defaults write"], "ask");
     assert_eq!(bash["defaults delete"], "ask");
@@ -100,7 +100,7 @@ fn host_global_defaults_rules_never_preapprove_bare_writes() {
     assert_eq!(bash["defaults delete *.GlobalPreferences*"], "deny");
 
     let agy: serde_json::Value =
-        serde_json::from_slice(&render(Client::Agy, SOURCE).unwrap()).unwrap();
+        serde_json::from_slice(&render(Tool::Agy, SOURCE).unwrap()).unwrap();
     let agy_deny: Vec<&str> = agy["permissions"]["deny"]
         .as_array()
         .unwrap()

@@ -153,7 +153,7 @@ fn mainframe_and_cellar_share_help_and_literal_arguments() {
         assert!(t.ok(&["doctor", flag, "notes"]).contains("mainframe: ok\n"));
     }
     write_program(
-        &t.root.join("clients/obsidian"),
+        &t.root.join("tools/obsidian"),
         "#!/bin/sh\necho \"$@\"\n",
         0o700,
     );
@@ -224,7 +224,7 @@ fn doctor_warns_when_another_program_has_the_second_name() {
             .find(|line| line.starts_with("command:ikarus:"));
         row.unwrap().to_owned()
     };
-    let tools = t.root.join("clients");
+    let tools = t.root.join("tools");
     assert!(row(&[&bin, &tools]).contains("run slop install"));
     // Without our own link the folder does not help.
     assert!(row(&[&other, &bin, &tools]).ends_with("first in PATH, use slop"));

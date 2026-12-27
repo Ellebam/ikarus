@@ -4,13 +4,13 @@ description: "Onboard me, set up, update or diagnose agent tools, logins and lau
 
 # Workstation
 
-Use this procedure from setup to dispatcher, or enter at Check for an existing installation. Both agent subscriptions and Orca are required. macOS and Linux support the clients. Home Assistant and Holodeck need Linux. Both secret tiers resolve locally on macOS and Ubuntu. Keep machine facts and credentials outside this public checkout. `assets/workstation-tools.toml` is the single list of required and optional daily tools, features, install commands and sign-ins. Do not keep or invent a second list.
+Use this procedure from setup to dispatcher, or enter at Check for an existing installation. Both agent subscriptions and Orca are required. macOS and Linux support the tools. Home Assistant and Holodeck need Linux. Both secret tiers resolve locally on macOS and Ubuntu. Keep machine facts and credentials outside this public checkout. `assets/workstation-tools.toml` is the single list of required and optional daily tools, features, install commands and sign-ins. Do not keep or invent a second list.
 
 Run repository commands from your main checkout. You can keep it in any folder. Reuse an existing checkout instead of cloning over it. Confirm the machine, the vault location or no vault, optional Drive sync and access to a Linux approval host. Use existing authorization. Before a home install, vault initialization, update or deployment without that authorization, show the exact targets and effects and obtain the operator's approval. For Linux packages requiring root give the operator one exact command and never run `sudo`. Without administrator rights follow `docs/agent-hosts.md` and name what stays off. Logins, device pairing and privacy consent also belong to the operator.
 
 ## Prepare the tools
 
-Use `assets/workstation-tools.toml` for the selected features. On macOS use the approved package sources and vendor installers. On Linux check `/usr/bin/systemd-inhibit` and use `/usr/bin/orca-ide` for Orca. Check the selected clients. Preserve existing settings when adding `~/.local/bin` to the login path. Verify the installed release with `ikarus --version` and check the selected clients in a fresh terminal.
+Use `assets/workstation-tools.toml` for the selected features. On macOS use the approved package sources and vendor installers. On Linux check `/usr/bin/systemd-inhibit` and use `/usr/bin/orca-ide` for Orca. Check the selected tools. Preserve existing settings when adding `~/.local/bin` to the login path. Verify the installed release with `ikarus --version` and check the selected tools in a fresh terminal.
 
 The operator signs in through `claude auth login`, `~/.local/bin/codex login` and `gh auth login`, and runs `claude` once so its one-time theme and security prompts finish before the first worker launch. Complete workspace trust prompts. GitLab users follow `docs/gitlab.md` (`~/.config/slopmeister/glab.env` mode `0600`, then the approved sign-in procedure). Inspect Git identity and let the operator set name and email if missing. Never copy another user's identity or report an untested login as working.
 
