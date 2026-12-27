@@ -91,6 +91,22 @@ fn meter_startup_usage_and_interval() {
     assert_eq!(usage["sessions"], 1);
     assert_eq!(usage["input"], 24);
     assert_eq!(usage["output"], 13);
+    let help = world.slop(&["meter", "usage", "--help"]).output().unwrap();
+    assert!(help.status.success());
+    let help = String::from_utf8(help.stdout).unwrap();
+    assert!(
+        help.contains("--tool <tool>") && !help.contains("--client"),
+        "{help}"
+    );
+    for flag in ["--tool", "--client"] {
+        let filtered = |tool: &str| result(&mut world.slop(&["meter", "usage", flag, tool]), 0);
+        assert_eq!(filtered("claude"), usage);
+        assert_eq!(filtered("codex")["sessions"], 0);
+        let error = |tool: &str| result(&mut world.slop(&["meter", "usage", flag, tool]), 1);
+        assert_eq!(error("unknown")["error"], "unknown tool");
+        assert_eq!(error("opencode")["error"], "OpenCode needs --session");
+    }
+
     let mut census = world.slop(&[
         "meter",
         "census",
@@ -406,13 +422,13 @@ fn bot_reset_uses_current_conversation() {
             .env("ORCA_AGENT_SESSION_ID", "chat")
             .env("CLAUDE_CODE_SESSION_ID", session);
     };
-    let decide = |client: &str, clear: bool, runs: Value, action: &str, count: u64| {
+    let decide = |tool: &str, clear: bool, runs: Value, action: &str, count: u64| {
         let mut cmd = world.slop(&["redispatch", "bot"]);
         configure(&mut cmd);
         if clear {
             cmd.arg("--questions-clear");
         }
-        cmd.env("TEST_CLIENT", client)
+        cmd.env("TEST_CLIENT", tool)
             .env("TEST_RUNS", runs.to_string());
         assert_eq!(
             result(&mut cmd, i32::from(action == "protected")),
@@ -434,6 +450,10 @@ exec "$TEST_SLOP" "$@"
             .current_dir(home)
             .env("CLAUDE_PROJECT_DIR", &bot)
             .env("TEST_SLOP", SLOP)
+            .env(
+                "PATH",
+                format!("{}/.local/bin:/usr/bin:/bin", home.display()),
+            )
             .arg(Path::new(ROOT).join("assets/home/claude/bot-housekeeping-hook.sh"))
             .arg(mode)
             .output()
@@ -454,6 +474,17 @@ exec "$TEST_SLOP" "$@"
     assert!(hook("compact").is_empty());
     save(21);
     assert!(hook("compact").contains("slop redispatch bot"));
+    std::os::unix::fs::symlink("slop", home.join(".local/bin/ikarus")).unwrap();
+    assert!(hook("compact").contains("slop redispatch bot"));
+    fs::create_dir_all(bot.join(".claude")).unwrap();
+    fs::write(
+        bot.join(".claude/settings.json"),
+        r#"{"permissions":{"allow":["Bash(ikarus launch *)"]}}"#,
+    )
+    .unwrap();
+    assert!(
+        hook("compact").contains(r#"ikarus redispatch bot --workspace "$PWD" --questions-clear"#)
+    );
     decide("claude", false, json!([]), "protected", 21);
     for previous in [
         json!({"status":"running"}),

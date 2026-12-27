@@ -36,11 +36,11 @@ const KEPT: [&str; 17] = [
 pub(super) struct Run {
     pub solved: bool,
     pub error: bool,
-    /// New tokens, without cached reading. None when the client gave no numbers.
+    /// New tokens, without cached reading. None when the tool gave no numbers.
     pub fresh: Option<u64>,
     pub all: u64,
     pub seconds: u64,
-    /// Every model that took part, by the names that the client reports.
+    /// Every model that took part, by the names that the tool reports.
     pub model: Option<String>,
 }
 
@@ -54,12 +54,12 @@ pub(super) struct Trial {
     pub seconds: u64,
 }
 
-pub(super) struct Client {
+pub(super) struct Tool {
     pub model: String,
     pub effort: String,
 }
 
-impl Client {
+impl Tool {
     pub fn worker() -> Result<Self, String> {
         let worker = slop_spine::api::worker("claude")?;
         Ok(Self {
@@ -69,7 +69,7 @@ impl Client {
     }
 }
 
-/// The models of the client's last answer with their tokens, new ones and all.
+/// The models of the tool's last answer with their tokens, new ones and all.
 pub(super) fn tokens(reply: &Value) -> Option<(String, u64, u64)> {
     let mut names = Vec::new();
     let (mut fresh, mut all) = (0, 0);
@@ -91,7 +91,7 @@ pub(super) fn tokens(reply: &Value) -> Option<(String, u64, u64)> {
     usable.then_some((names, fresh, all))
 }
 
-/// A folder below /tmp, because the client tells the agent about the Git project around its folder.
+/// A folder below /tmp, because the tool tells the agent about the Git project around its folder.
 pub(super) fn folder() -> Result<tempfile::TempDir, String> {
     let bad = |e: std::io::Error| format!("cannot create the copy: {e}");
     let copy = tempfile::Builder::new()
@@ -104,8 +104,8 @@ pub(super) fn folder() -> Result<tempfile::TempDir, String> {
     Ok(copy)
 }
 
-/// The client with nothing of the user but the login, the network and the language.
-pub(super) fn client(program: &Path) -> Command {
+/// The tool with nothing of the user but the login, the network and the language.
+pub(super) fn command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
     cmd.env_clear();
     for name in KEPT {
@@ -116,17 +116,11 @@ pub(super) fn client(program: &Path) -> Command {
     cmd
 }
 
-fn once(
-    case: &Case,
-    dir: &Path,
-    client: &Client,
-    new: bool,
-    left: Duration,
-) -> Result<Run, String> {
+fn once(case: &Case, dir: &Path, tool: &Tool, new: bool, left: Duration) -> Result<Run, String> {
     let copy = folder()?;
     let work = copy.path().join("project");
     case.copy(dir, &work, new)?;
-    let mut cmd = self::client(Path::new("claude"));
+    let mut cmd = self::command(Path::new("claude"));
     cmd.current_dir(&work)
         .args(["-p", "--safe-mode", "--restricted", "--strict-mcp-config"])
         .args(["--setting-sources", "", "--disable-slash-commands"])
@@ -136,7 +130,7 @@ fn once(
             "acceptEdits",
             "--no-session-persistence",
         ])
-        .args(["--model", &client.model, "--effort", &client.effort])
+        .args(["--model", &tool.model, "--effort", &tool.effort])
         .args(["--output-format", "json"]);
     // Safe mode loads no rules at all, so the start text of the project is given by hand.
     let start = work.join(case::START);
@@ -171,12 +165,7 @@ fn once(
     })
 }
 
-pub(super) fn run(
-    case: &Case,
-    dir: &Path,
-    client: &Client,
-    limits: &Limits,
-) -> Result<Trial, String> {
+pub(super) fn run(case: &Case, dir: &Path, tool: &Tool, limits: &Limits) -> Result<Trial, String> {
     let begun = Instant::now();
     let time = Duration::from_secs(limits.max_minutes.saturating_mul(60));
     let mut trial = Trial {
@@ -195,8 +184,8 @@ pub(super) fn run(
         }
         // Both sides run at the same moment, so the service treats them alike.
         let (old, new) = std::thread::scope(|s| {
-            let old = s.spawn(|| once(case, dir, client, false, left));
-            let new = once(case, dir, client, true, left);
+            let old = s.spawn(|| once(case, dir, tool, false, left));
+            let new = once(case, dir, tool, true, left);
             (old.join(), new)
         });
         let (mut old, mut new) = (old.map_err(|_| "a run broke off")??, new?);

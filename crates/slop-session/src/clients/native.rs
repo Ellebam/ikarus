@@ -229,7 +229,7 @@ pub(super) fn find(
         .file_name()
         .and_then(|v| v.to_str())
         .ok_or("invalid task name")?;
-    // A native client may use a signed-in profile outside the private installation.
+    // A native tool may use a signed-in profile outside the private installation.
     let launcher = std::env::var_os("HOME").ok_or("missing HOME")?;
     let path =
         terminal::resolved_records(Path::new(&launcher))?.join(format!("{name}.{tool}.jsonl"));

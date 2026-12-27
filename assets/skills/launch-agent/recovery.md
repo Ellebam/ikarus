@@ -36,7 +36,7 @@ It opens only `ikarus deliver` for this session, that is the push and the pull r
 
 ## Another branch checked out
 
-A worktree keeps its session branch checked out. A forge's required branch name goes through `--push-branch`, never through a switched worktree. `repository add`, redispatch and resume refuse a primary on another branch. Move it back with no agent running in the worktree, each command through native approval and only after the one before it succeeds:
+A worktree keeps its session branch checked out. A forge's required branch name goes through `--push-branch`, never through a switched worktree. `ikarus workspace repository add`, redispatch and resume refuse a primary on another branch. Move it back with no agent running in the worktree, each command through native approval and only after the one before it succeeds:
 
 ```
 git -C <worktree> show-ref --verify --hash refs/heads/<name>
@@ -45,7 +45,7 @@ git -C <worktree> update-ref refs/heads/<name> HEAD <old>
 git -C <worktree> switch <name>
 ```
 
-`<old>` is the commit the first command prints. The update writes only while the branch still points there. A missing branch, a failed ancestry check or a refused update means the session branch holds other work, so preserve both branches and report to the operator. Then redispatch with `--push-branch <main-checkout> <branch>`. Companions that an older `repository add` saved on the other branch keep it, and redispatch accepts the restored primary. That session's fixed shipping helper still rejects the restored primary when it ships a companion, so it needs [Reload rules](#reload-rules) first, which run only on the operator's order.
+`<old>` is the commit the first command prints. The update writes only while the branch still points there. A missing branch, a failed ancestry check or a refused update means the session branch holds other work, so preserve both branches and report to the operator. Then redispatch with `--push-branch <main-checkout> <branch>`. Companions that an older `ikarus workspace repository add` saved on the other branch keep it, and redispatch accepts the restored primary. That session's fixed shipping helper still rejects the restored primary when it ships a companion, so it needs [Reload rules](#reload-rules) first, which run only on the operator's order.
 
 ## Reload rules
 
@@ -89,7 +89,7 @@ The recovery owner is the worker's manager on the route saved at launch, otherwi
 
 As the recovery owner, run `ikarus account status` on the worker's host immediately before the restart. Continue only if the workspace has a `needs-redispatch` row and no `healthy` row, because a redispatch also stops a healthy worker. With a mail but no row, continue only if `ikarus workspace occupants <absolute-workspace>` prints `[]`. Read the notes first and start no worker whose work is done.
 
-Run a fresh `--redispatch --upgrade` once, with a kickoff that says to continue from the notes. Take the repository and name from the workspace path and the planet from its saved `state.json`. Name no model, effort or client options, because the launcher keeps them. Keep `--managed-by` for a managed worker and `--host <alias>` for a paired host. The launcher closes the leftover tab and starts the worker on the account that is active in Orca.
+Run a fresh `--redispatch --upgrade` once, with a kickoff that says to continue from the notes. Take the repository and name from the workspace path and the planet from its saved `state.json`. Name no model, effort or tool options, because the launcher keeps them. Keep `--managed-by` for a managed worker and `--host <alias>` for a paired host. The launcher closes the leftover tab and starts the worker on the account that is active in Orca.
 
 Never use `--resume` after a switch. Claude Code then asks whether to copy the chat to the other account, and the launcher cannot confirm that start.
 

@@ -133,7 +133,7 @@ fn opening_headings(text: &str) -> std::collections::BTreeSet<String> {
 // Choose the opening by structure anywhere in the full message timeline (never
 // discarding an opening because later tool items ran). Supports a single message
 // or a contiguous run of neighbouring messages with disjoint opening headings.
-// Same rule for all three clients.
+// Same rule for all three tools.
 fn select_opening(events: Vec<StreamEvent>, fallback_last: bool) -> Opening {
     let mut tool_items = 0usize;
     let mut timeline: Vec<String> = Vec::new();
@@ -526,7 +526,7 @@ fn run(tool: &str) {
     let t = prepare();
     let last = t.root.join("last.txt");
     let mut cmd = Command::new(home.join(".local/bin").join(tool));
-    // Only the signed-in client store is shared. No inherited board, broker or terminal route.
+    // Only the signed-in tool store is shared. No inherited board, broker or terminal route.
     cmd.current_dir(&t.ws)
         .env_clear()
         .env("HOME", &t.home)

@@ -6,6 +6,10 @@ fn check(example: &str, cache: &mut HashMap<String, String>) -> Result<(), Strin
         check(first, cache)?;
         return check(next, cache);
     }
+    let mut words = example.split_whitespace();
+    if words.next() == Some("repository") && matches!(words.next(), Some("add" | "status")) {
+        return Err("use ikarus workspace before repository".into());
+    }
     let Some((_, tail)) = ["ikarus ", "slop "]
         .iter()
         .find_map(|name| example.split_once(name))
@@ -58,6 +62,7 @@ fn command_examples_use_registered_paths_and_flags() {
         "assets/skills",
         "assets/home",
         "assets/plots",
+        "docs",
         "README.md",
         "CONTRIBUTING.md",
     ]
@@ -75,7 +80,9 @@ fn command_examples_use_registered_paths_and_flags() {
                     continue;
                 }
                 for (n, example) in line.split('`').enumerate() {
+                    // In guides check repository commands. Other examples include old releases and Cargo package names.
                     if (fence || n % 2 == 1)
+                        && (!path.starts_with(root.join("docs")) || example.contains("repository "))
                         && let Err(reason) = check(example, &mut cache)
                     {
                         errors.push(format!("{}:{}: {reason}", path.display(), i + 1));
@@ -292,11 +299,19 @@ fn texts_show_the_new_command() {
         .filter_map(|line| line.strip_prefix("  "))
         .filter(|line| line.starts_with(|c: char| c.is_ascii_lowercase()))
         .map(|line| line.split_whitespace().next().unwrap().to_owned())
+        .chain(["cellar".to_owned()])
         .collect();
     assert!(names.iter().any(|name| name == "launch"), "{names:?}");
     let old = regex::Regex::new(&format!(
         r#"\bslop\b"?(?:\.to_owned\(\)|\.into\(\))?(?:[^A-Za-z0-9/.\n-]{{1,12}}(?:--[a-z]|(?:{}|program)\b)| \{{)"#,
         names.join("|")
+    ))
+    .unwrap();
+    // Match agent programs in context. A TLS client and client data retain their meanings.
+    let stale = regex::Regex::new(concat!(
+        r"(?i)\b(client (settings|instructions|arguments|output|effort)|both clients|",
+        r"customer (work|traces|data|permissions)|",
+        r"before harvest closes|merge, harvest( and release|, secret action))\b"
     ))
     .unwrap();
     for text in [
@@ -334,6 +349,13 @@ fn texts_show_the_new_command() {
         };
         let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
         for (i, line) in text.lines().enumerate() {
+            if let Some(found) = stale.find(line) {
+                errors.push(format!(
+                    "{name}:{}: outdated wording: {}",
+                    i + 1,
+                    found.as_str()
+                ));
+            }
             for found in old.find_iter(line) {
                 // `cargo test -p slop` names the crate.
                 if line[..found.start()].ends_with("-p ") {
@@ -360,7 +382,7 @@ fn texts_show_the_new_command() {
     }
     assert!(
         errors.is_empty(),
-        "write `ikarus` here:\n{}",
+        "use current names here:\n{}",
         errors.join("\n")
     );
 }

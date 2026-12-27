@@ -22,9 +22,9 @@ fn cli(home: &Path) -> Command {
 fn opencode_start_routes_only_selected_references_and_preserves_args() {
     let sandbox = slop_testkit::api::Sandbox::new(Path::new("/usr/bin/false")).unwrap();
     let home = sandbox.home().canonicalize().unwrap();
-    let client = home.join(".local/bin/opencode");
+    let tool = home.join(".local/bin/opencode");
     write_file(
-        &client,
+        &tool,
         r#"#!/bin/sh
 set -eu
 test "$UNRELATED" = "op://example/item/unrelated"
@@ -84,7 +84,7 @@ exec "$@"
         )
         .env("UNRELATED", "op://example/item/unrelated")
         .args(["opencode", "start", "--"])
-        .arg(&client)
+        .arg(&tool)
         .args(["--prompt", "a b"]);
     let marker = home.join("wrapper");
     assert!(!cmd.output().unwrap().status.success() && !marker.exists());
@@ -111,7 +111,7 @@ exec "$@"
 
     // A named model travels in a session of its own. Without that session no window may open.
     write_file(
-        &client,
+        &tool,
         r#"#!/bin/sh
 set -eu
 test "$PROVIDER" = fixture
@@ -137,13 +137,13 @@ printf '%s\n' "$@" >"$HOME/window"
             .env_remove("PROVIDER")
             .args(["opencode", "start", "--model", "one/two/three"])
             .args(["--session", id, "--"])
-            .arg(&client)
+            .arg(&tool)
             .arg(&ws)
             .args(["--standalone", "--prompt", "a b"]);
         start
     };
     let window = home.join("window");
-    // A number that the launcher could not read again reaches no client.
+    // A number that the launcher could not read again reaches no tool.
     let refused = start("ses_../0").output().unwrap();
     assert!(
         String::from_utf8_lossy(&refused.stderr).contains("invalid OpenCode session"),
@@ -207,8 +207,8 @@ fn dispatcher_permission_modes_without_starting_a_worker() {
     let home = sandbox.home().canonicalize().unwrap();
     let digest = release(&home, b"pinned", true);
     private_dir(&home.join(".local/bin"));
-    for client in ["claude", "codex"] {
-        symlink("/usr/bin/true", home.join(".local/bin").join(client)).unwrap();
+    for tool in ["claude", "codex"] {
+        symlink("/usr/bin/true", home.join(".local/bin").join(tool)).unwrap();
     }
     write_file(&home.join(".config/slop/host"), "guest", 0o600);
     // An older Orca knows no Claude accounts, and the caller names the folder of an unused one.
@@ -293,6 +293,25 @@ fn dispatcher_permission_modes_without_starting_a_worker() {
             .unwrap()
             .contains("--dangerously-skip-permissions")
     );
+    let paths = slop_core::api::paths::Paths::new(&home).unwrap();
+    let dist = slop_setup::api::workspace_tree(&paths, &digest.try_into().unwrap()).unwrap();
+    let dispatcher = Path::new(other["result"]["workspace"].as_str().unwrap());
+    for file in [
+        dist.join("claude/settings.json"),
+        dist.join("claude/bots/bot-settings.json.tmpl"),
+        dispatcher.join(".claude/access-settings.json"),
+    ] {
+        let settings = read(file.clone());
+        let deny = settings["permissions"]["deny"].as_array().unwrap();
+        for tool in [
+            "ListAgents",
+            "ReadNotifications",
+            "ReportFindings",
+            "ScheduleWakeup",
+        ] {
+            assert!(!deny.iter().any(|rule| rule == tool), "{file:?} {tool}");
+        }
+    }
     println!(
         "{} dispatcher argv claude bypassPermissions codex full",
         std::env::consts::OS

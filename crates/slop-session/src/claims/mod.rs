@@ -75,15 +75,16 @@ impl Claim {
         let repo = Repo::open(root)?;
         let guard = repo.lock(id)?;
         let records = repo.records()?;
-        let mut own = false;
+        let (mut own, mut claimed) = (false, false);
         for r in records.iter().filter(|r| r["issue"] == id) {
             if r["workspace"] != json!(ws) || own {
                 return Err(ALREADY_CLAIMED.into());
             }
-            own = r["phase"] == "claimed" || r["claim_attempted"] == true;
+            claimed = r["phase"] == "claimed";
+            own = claimed || r["claim_attempted"] == true;
         }
         let item = repo.issue(id)?;
-        if item["state"] != "open" {
+        if item["state"] != "open" && !claimed {
             return Err("issue closed".into());
         }
         if !own && labels(&item)?.contains(&CLAIM) {
@@ -152,7 +153,11 @@ impl Claim {
         state::save(&path, &r).map_err(|_| "cannot bind delivery")?;
         let issue = self.repo.issue(self.id)?;
         if issue["state"] != "open" {
-            return Err("issue closed".into());
+            return if r["phase"] == "claimed" {
+                Ok(())
+            } else {
+                Err("issue closed".into())
+            };
         }
         if labels(&issue)?.contains(&CLAIM) {
             if r["phase"] != "claimed" && r["claim_attempted"] != true {

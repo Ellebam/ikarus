@@ -47,7 +47,7 @@ pub(crate) fn verify(saved: &Value) -> Result<(), String> {
     {
         return Err("saved kickoff changed".into());
     }
-    let tool = p["tool"].as_str().ok_or("missing client")?;
+    let tool = p["tool"].as_str().ok_or("missing tool")?;
     let path = Path::new(p["evidence"].as_str().ok_or("missing delivery evidence")?);
     if matches!(tool, "agy" | "opencode") && path.parent() != file.parent() {
         return Err("unsafe delivery evidence: outside the records folder".into());
@@ -373,7 +373,7 @@ pub(crate) fn startable(program: &Path, upgrade: bool, take_over: bool) -> Resul
 
 pub(crate) fn standalone(home: &Path) -> Result<(), String> {
     if knows(
-        &binary("opencode", home).ok_or("missing client")?,
+        &binary("opencode", home).ok_or("missing tool")?,
         &[],
         STANDALONE,
     ) {

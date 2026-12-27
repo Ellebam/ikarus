@@ -13,7 +13,7 @@ Run `ikarus improve settle`. When it says that improvements are switched off, no
 | `check` | Run `ikarus improve run --run <own Orca Run>` without a folder. It repeats the comparison of the change agreed last week. Report its result and stop. |
 | `case` | Go on with step 2. |
 
-After the outcome `applied`, commit a vault note with `ikarus cellar commit`. Leave a file of a repository uncommitted and name it in the report. When the result holds `put_in`, the yes came with a note or from an unconfirmed device. Report the file, both texts and the note, and write nothing.
+After the outcome `applied`, commit the note with `ikarus mainframe commit`. Leave a file of a repository uncommitted and name it in the report. When the result holds `put_in`, the yes came with a note or from an unconfirmed device. Report the file, both texts and the note, and write nothing.
 
 ## 2. Choose one problem
 

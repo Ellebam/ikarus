@@ -4,14 +4,14 @@ use slop_core::api::{
     paths::Paths,
     units::Unit,
 };
-use slop_policy::api::Client;
+use slop_policy::api::Tool;
 use slop_spine::api::Profile;
 
 pub use crate::COMMANDS;
 pub const CHECKS: &[Check] = &[];
 pub const UNITS: &[Unit] = &[];
 
-pub fn render(_client: Client, _profile: &Profile) -> Result<Vec<u8>, Unavailable> {
+pub fn render(_tool: Tool, _profile: &Profile) -> Result<Vec<u8>, Unavailable> {
     Err(Unavailable)
 }
 

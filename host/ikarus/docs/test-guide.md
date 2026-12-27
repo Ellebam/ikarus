@@ -51,13 +51,22 @@ node --test host/ikarus/token-card.test.mjs host/ikarus/browser.test.mjs host/ik
 
 Expect every case to pass on desktop (1440 by 900 and 1280 by 800), phone (393 by 852 and 390 by 844), landscape phone and tall desktop viewports. The synthetic snapshots go through the real store, server and stream. The page reads `Live` with `2 of 3 hosts`, flies one light per event and opens the matching card from the Agents panel. On a worker card, the total matches the counts by tool. A card without counts omits the section. The page still starts when `/api/config` is slow. On a phone the scene draws again after the browser took its graphics context, and a page that was away refreshes by itself.
 
-### Orbit and Boss: agents keep their places
+### Loading: many connections and a missing script
+
+```sh
+cargo test --locked -p slop --test ikarus many_connections
+node --test host/ikarus/load-page.test.mjs
+```
+
+Expect every case to pass. The first file tests the real server. It opens 62 connections, then sends a request on each, and gets 62 complete answers. Two pages load completely with ten page streams and four sender streams open. Clients sending nothing delay nobody and lose their place after five seconds. Connections above the limit of 128 close at once. An answer above the limit of 20 waits at most five seconds. The second file opens the real page in Chromium at 390 and 1440 pixels wide, holding back one script. After ten seconds the page says it could not load completely. Choosing Try again loads it. To check by hand, block `app.mjs` in the network tools of the browser and reload.
+
+### Agents keep their places in Orbit and Commander
 
 ```sh
 node --test host/ikarus/orbit.test.mjs host/ikarus/orbit-bots.test.mjs host/ikarus/boss.test.mjs host/ikarus/orbit-page.test.mjs host/ikarus/routes.test.mjs
 ```
 
-Expect every case to pass. Each agent keeps its orbit after a reload. In Boss, you stand over the dispatcher, the bots stand in one row sorted by name and each worker hangs in the column of its bot. A crew of nine wraps into two columns. A worker without a manager stands beside the dispatcher. When the view changes, each agent that glides takes 0.7 to 1 second, some after a short wait. Between Planet and Boss, every planet, computer and service travels in sight, and nothing fades out or passes through the heart of the fleet.
+Expect every case to pass. Each agent keeps its orbit after a reload. In Commander, you stand over the dispatcher, the bots stand in one row sorted by name and each worker hangs in the column of its bot. A crew of nine wraps into two columns. A worker without a manager stands beside the dispatcher. When the view changes, each agent that glides takes 0.7 to 1 second, some after a short wait. Between Planet and Commander, every planet, computer and service travels in sight, and nothing fades out or passes through the heart of the fleet.
 
 ### Rings: computers, CI and outside services
 
@@ -65,7 +74,7 @@ Expect every case to pass. Each agent keeps its orbit after a reload. In Boss, y
 node --test host/ikarus/rings.test.mjs host/ikarus/rings-page.test.mjs
 ```
 
-Expect every case to pass. The first file calculates the places without a browser for fleets from zero to 12 planets. Every object stays on its ring at every window shape, and the planets turn once in 12 minutes. In Boss, no outside service stands on the Vault, a computer or a planet. The second file opens the page in Chromium. Demo runs at six window sizes from 390 by 844 to 1920 by 1080 and follows a whole turn. Every object stays in the window and the camera stays still. In Live, the test taps three computers. It taps one with numbers, the one that runs CI and one without data that must read unknown. With reduced motion, the planets stand still. When the data gets 70 seconds old, the computers turn into dashed outlines although the server sends nothing new.
+Expect every case to pass. The first file calculates the places without a browser for fleets from zero to 12 planets. Every object stays on its ring at every window shape, and the planets turn once in 12 minutes. In Commander, no outside service stands on the Vault, a computer or a planet. The second file opens the page in Chromium. Demo runs at six window sizes from 390 by 844 to 1920 by 1080 and follows a whole turn. Every object stays in the window and the camera stays still. In Live, the test taps three computers. It taps one with numbers, the one that runs CI and one without data that must read unknown. With reduced motion, the planets stand still. When the data gets 70 seconds old, the computers turn into dashed outlines although the server sends nothing new.
 
 To check by hand, open the page on a computer and on a phone. Resize the window or turn the phone. The rings glide to the new form in about a second. Tap a computer and compare its CPU and memory with the computer itself. Stop its collector and expect unknown within about a minute.
 

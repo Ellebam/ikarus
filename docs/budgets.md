@@ -12,4 +12,4 @@
 | Planet source or composed planet | 5,700 |
 | Each `SKILL.md` header before the closing `\n---\n` | 136 |
 
-The repository check composes both clients’ planets in a private directory. It leaves the checkout’s `dist/` unchanged. To inspect the delivered text, [stage the Rust workspace](testing-rust.md#stage-the-rust-workspace).
+The repository check composes both tools’ planets in a private directory. It leaves the checkout’s `dist/` unchanged. To inspect the delivered text, [stage the Rust workspace](testing-rust.md#stage-the-rust-workspace).

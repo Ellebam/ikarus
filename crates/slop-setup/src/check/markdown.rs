@@ -395,8 +395,8 @@ fn public_skill_links_resolve_in_both_installed_trees() {
         .filter_map(|l| Some(l.strip_prefix("alias\t")?.split('\t').next()?.to_owned()))
         .collect();
     assert_eq!(aliases.len(), 9);
-    for client in ["claude", "codex"] {
-        let bundle = root.join(client).join("skills");
+    for tool in ["claude", "codex"] {
+        let bundle = root.join(tool).join("skills");
         let mut todo = vec![bundle.clone()];
         let mut docs = BTreeMap::new();
         while let Some(path) = todo.pop() {
@@ -413,7 +413,7 @@ fn public_skill_links_resolve_in_both_installed_trees() {
             // The older name of a skill has no source. Its one link leads to the skill itself.
             let folder = path.strip_prefix(&bundle).unwrap().iter().next().unwrap();
             if aliases.iter().any(|name| folder == name.as_str()) {
-                assert_eq!(client, "codex", "{}", path.display());
+                assert_eq!(tool, "codex", "{}", path.display());
                 assert_eq!(doc.blocks.len(), 1, "{}", path.display());
                 continue;
             }
@@ -423,7 +423,7 @@ fn public_skill_links_resolve_in_both_installed_trees() {
             let text = std::fs::read_to_string(&source).unwrap();
             let original = parse(&source, &text).unwrap();
             assert_eq!(
-                super::parity::declared(&original.blocks, client),
+                super::parity::declared(&original.blocks, tool),
                 doc.blocks,
                 "{}",
                 path.display()

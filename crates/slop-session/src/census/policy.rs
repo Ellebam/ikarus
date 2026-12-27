@@ -86,7 +86,7 @@ pub(super) struct Decisions {
 impl Decisions {
     pub(super) fn record(
         &mut self,
-        client: &str,
+        tool: &str,
         d: &Details,
         start: i128,
         end: i128,
@@ -117,7 +117,7 @@ impl Decisions {
         }
         self.unknown_notes += usize::from(sizes.is_empty());
         if context
-            .zip(limits["compact_tokens"][client].as_u64())
+            .zip(limits["compact_tokens"][tool].as_u64())
             .is_some_and(|(n, max)| n >= max)
         {
             *self.counts.entry("native-compaction/client").or_default() += 1;

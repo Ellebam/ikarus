@@ -21,11 +21,11 @@ A fresh Claude worker, proof session or dispatcher uses `--dangerously-skip-perm
 
 ## Native write startup
 
-Immediately before opening the worker terminal, the launcher starts enabled required writers through the selected client's native protocol. This makes no model request and invokes no service action. Optional servers alone do not trigger it. Explicit disable-only settings remain effective, and OpenCode keeps its existing route.
+Immediately before opening the worker terminal, the launcher starts enabled required writers through the selected agent tool's native protocol. This makes no model request and invokes no service action. Optional servers alone do not trigger it. Explicit disable-only settings remain effective, and OpenCode keeps its existing route.
 
-Codex receives each complete delivered server definition after the accepted configuration tail, so the tail cannot widen it. An accepted disable follows the pins. The preflight uses the same definitions, approval settings and selected client home. Its ephemeral thread request supplies no trust-mutating cwd. Claude uses the delivered settings and strict server file. Preflight strips Orca identity variables so it cannot appear as the worker.
+Codex receives each complete delivered server definition after the accepted configuration tail, so the tail cannot widen it. An accepted disable follows the pins. The preflight uses the same definitions, approval settings and selected agent tool home. Its ephemeral thread request supplies no trust-mutating cwd. Claude uses the delivered settings and strict server file. Preflight strips Orca identity variables so it cannot appear as the worker.
 
-Protocol reads have a shared sixty-second deadline and bounded frames. Cleanup retains the unreaped process-group leader until its children are stopped. A failed startup opens no worker. If cleanup cannot be verified, the launcher retains the workspace and slot resources. Diagnose the named client/tool failure before retrying the saved session with `--redispatch`.
+Protocol reads have a shared sixty-second deadline and bounded frames. Cleanup retains the unreaped process-group leader until its children are stopped. A failed startup opens no worker. If cleanup cannot be verified, the launcher retains the workspace and slot resources. Diagnose the reported failure of the agent tool or writer before retrying the saved session with `--redispatch`.
 
 Launch, redispatch and the printed resume command pin the complete definition of each required server. Preflight runs before closing the predecessor. Resume commands keep the accepted configuration overrides and the session's routes.
 

@@ -272,9 +272,9 @@ fn local_with(
                         out[*ws]["incomplete"] = true.into();
                     }
                     out[*ws]["login"] = m["login"].take();
-                    let client = m["tool"].as_str().unwrap();
-                    out[*ws]["meter"][client] = m["count"].clone();
-                    if client == "agy" {
+                    let tool = m["tool"].as_str().unwrap();
+                    out[*ws]["meter"][tool] = m["count"].clone();
+                    if tool == "agy" {
                         out[*ws]["agy"] = m
                     }
                 }

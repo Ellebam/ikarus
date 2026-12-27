@@ -192,14 +192,14 @@ fn doctor_checks_the_effective_git_identity_without_disclosing_it() {
 #[test]
 fn doctor_reports_unsigned_claude_config_and_waits_for_glab() {
     let t = minimal();
-    let clients = t.root.join("clients");
+    let tools = t.root.join("tools");
     slop_testkit::api::write_program(
-        &clients.join("claude"),
+        &tools.join("claude"),
         "#!/bin/sh\necho '{\"loggedIn\":false}'\nexit 1\n",
         0o700,
     );
     slop_testkit::api::write_program(
-        &clients.join("glab"),
+        &tools.join("glab"),
         "#!/bin/sh\nsleep 6\necho 'Logged in to example.test' >&2\n",
         0o700,
     );
@@ -207,7 +207,7 @@ fn doctor_reports_unsigned_claude_config_and_waits_for_glab() {
     assert!(report.contains("login:glab: ok"), "{report}");
     assert!(report.contains("login:claude: problem, check login (checked ~/.claude)"));
     slop_testkit::api::write_program(
-        &clients.join("glab"),
+        &tools.join("glab"),
         "#!/bin/sh\n(touch started; sleep 16; touch late) & wait\n",
         0o700,
     );
@@ -228,7 +228,7 @@ fn doctor_reports_unsigned_claude_config_and_waits_for_glab() {
 #[test]
 fn doctor_names_missing_gate_tools_and_detects_bsd_tar() {
     let t = minimal();
-    let tools = t.root.join("clients");
+    let tools = t.root.join("tools");
     let check = || {
         let mut cmd = t.cmd(&t.slop);
         cmd.arg("doctor").env("PATH", &tools);
@@ -271,16 +271,20 @@ fn doctor_checks_the_history_copy_that_the_job_writes() {
         rows.collect::<Vec<_>>().join("\n")
     };
     let sweep = ["cellar", "sweep"];
-    let unset = "cellar-history: problem, no copy outside this disk, set paths.bundle";
+    let unset = "mainframe-history: problem, no copy outside this disk, set paths.bundle";
     configure("");
-    t.ok(&["cellar", "init"]);
+    assert_eq!(t.ok(&["cellar", "init"]), "mainframe ready\n");
+    assert_eq!(
+        text(t.home.join("vault/_system/README.md")),
+        "# Mainframe\n"
+    );
     t.ok(&sweep);
     assert_eq!(history(), unset);
 
     configure("bundle='~/synced/one.bundle'\n");
     put(t.home.join("vault/new.md"), "newest");
     t.ok(&sweep);
-    assert_eq!(history(), "cellar-history: ok");
+    assert_eq!(history(), "mainframe-history: ok");
     let copy = t.home.join("synced/one.bundle");
     let clone = t.root.join("clone");
     let clone = clone.to_str().unwrap();
@@ -314,7 +318,7 @@ fn doctor_checks_the_history_copy_that_the_job_writes() {
     assert_eq!(fs::read(&copy).unwrap(), foreign);
     assert_eq!(
         history(),
-        "cellar-history: problem, missing or stale cellar bundle"
+        "mainframe-history: problem, missing or stale mainframe bundle"
     );
 
     // Only macOS places the copy in the synced folder by itself in Drive mode.
@@ -322,7 +326,7 @@ fn doctor_checks_the_history_copy_that_the_job_writes() {
     fs::create_dir(t.home.join("documents")).unwrap();
     t.ok(&sweep);
     let mac = cfg!(target_os = "macos");
-    assert_eq!(history(), if mac { "cellar-history: ok" } else { unset });
+    assert_eq!(history(), if mac { "mainframe-history: ok" } else { unset });
 }
 
 #[test]
@@ -331,18 +335,18 @@ fn doctor_separates_unused_features_from_broken_ones() {
     t.release();
     let ask = |vault: Option<&str>| {
         let mut cmd = t.cmd(&t.slop);
-        cmd.arg("doctor").env("PATH", t.root.join("clients"));
+        cmd.arg("doctor").env("PATH", t.root.join("tools"));
         if let Some(vault) = vault {
             cmd.env("SLOPMEISTER_VAULT", vault);
         }
         t.run(cmd, "", "")
     };
     let report = || ask(None);
-    let apt = t.root.join("clients/apt-get");
+    let apt = t.root.join("tools/apt-get");
     put(&apt, "#!/bin/sh\n");
     mode(&apt, 0o755);
     let fresh = report();
-    for row in ["tool:op: optional", "cellar: ok, not configured"] {
+    for row in ["tool:op: optional", "mainframe: ok, not configured"] {
         assert!(fresh.contains(row), "{fresh}");
     }
     assert!(!fresh.contains("service-actions: problem"), "{fresh}");
@@ -352,7 +356,7 @@ fn doctor_separates_unused_features_from_broken_ones() {
         }),
         "{fresh}"
     );
-    assert!(ask(Some("/gone")).contains("cellar: problem, check paths.cellar"));
+    assert!(ask(Some("/gone")).contains("mainframe: problem, check paths.cellar"));
     fs::remove_file(apt).unwrap();
     if cfg!(target_os = "linux") {
         assert!(report().contains("tool:jq: problem, install this tool: use your package manager"));
@@ -364,15 +368,15 @@ fn doctor_separates_unused_features_from_broken_ones() {
     // The hooks call ~/.local/bin/slop, so a stored release alone is not enough.
     put(t.home.join(".local/share/slop/current/slop"), "");
     let _ = fs::remove_file(t.home.join(".local/bin/slop"));
-    symlink(&t.slop, t.root.join("clients/op")).unwrap();
-    let node = t.root.join("clients/node");
+    symlink(&t.slop, t.root.join("tools/op")).unwrap();
+    let node = t.root.join("tools/node");
     let _ = fs::remove_file(&node);
     put(&node, "#!/bin/sh\necho v18.19.1\n");
     mode(&node, 0o755);
     let broken = report();
     for row in [
         "tool:op: problem",
-        "cellar: problem, check paths.cellar",
+        "mainframe: problem, check paths.cellar",
         "checkout: problem",
         "tool:node: problem, install this tool: ",
     ] {

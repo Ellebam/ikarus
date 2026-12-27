@@ -18,7 +18,7 @@ If other users can read the agy folder and database, the meter checks the worksp
 
 ### Background work is still open
 
-`background-open` means that the turn has ended, but the client still waits for something. The `kind` field names it as `command`, `helper agent`, `timer` or `watch`, or several of them. It is read from the Claude session log and is only a label. It never allows a restart. `unknown` means that the log shows no match or that the worker runs another client. A turn that still runs gives `turn-not-ended`.
+`background-open` means that the turn has ended, but the tool still waits for something. The `kind` field names it as `command`, `helper agent`, `timer` or `watch`, or several of them. It is read from the Claude session log and is only a label. It never allows a restart. `unknown` means that the log shows no match or that the worker runs another tool. A turn that still runs gives `turn-not-ended`.
 
 The job stops nothing. After 30 minutes in this state it sends the worker's manager one mail with the kind. The restart follows by itself once the work ends.
 
@@ -30,14 +30,14 @@ The mail names itself as an automatic notice and uses the saved terminal of the 
 
 ### The Claude sign-in has ended
 
-`ikarus worker status` shows `claude-login` as the `wait` of a worker whose last answer is the client's own sign-in error. The armed worker watch wakes the manager once for each host. It wakes again only after a worker of that host got an answer in between.
+`ikarus worker status` shows `claude-login` as the `wait` of a worker whose last answer is the tool's own sign-in error. The armed worker watch wakes the manager once for each host. It wakes again only after a worker of that host got an answer in between.
 
 ### A restart fails
 
 `launch-failed` means that the launcher refused or stopped. The `reason` field holds its first cause, masked and cut to 200 characters. The manager gets one mail with that reason and the command that starts the worker by hand. The job tries once more in a later run and never again after that.
 
 - If the old session still runs, it stays untouched. The second try needs all normal checks again.
-- If the old session is gone, the second try starts only when no client process and no live terminal is in the workspace. A terminal whose closing is not confirmed counts as live. Otherwise the row shows `skipped` with the reason `workspace-not-empty` and nothing starts.
+- If the old session is gone, the second try starts only when no tool process and no live terminal is in the workspace. A terminal whose closing is not confirmed counts as live. Otherwise the row shows `skipped` with the reason `workspace-not-empty` and nothing starts.
 - While the planet owner is held, the second try waits for a later run.
 - If someone started a new session or removed the workspace, the job drops the case.
 

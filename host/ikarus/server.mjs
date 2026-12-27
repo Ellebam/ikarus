@@ -71,8 +71,9 @@ export function allowed(req, config = configuration({})) {
 
 // One frame of the stream: full state on connect/structural changes, or lightweight event deltas for ?delta=1 clients.
 const frame = (state, last) => `event: state\ndata: ${JSON.stringify(last === null ? state : {...state, events: state.events.filter(event => !(event.sequence <= last))})}\n\n`;
-const deltaFrame = (state, last) => {
+const deltaFrame = (state, last, patch) => {
   const events = state.events.filter(event => !(event.sequence <= last));
+  if (patch) return `event: patch\ndata: ${JSON.stringify({events, sequence: state.sequence, hosts: state.hosts, sampledAt: state.sampledAt})}\n\n`;
   return events.length ? `event: events\ndata: ${JSON.stringify({events, sequence: state.sequence, sampledAt: state.sampledAt})}\n\n` : 'event: ping\ndata: {}\n\n';
 };
 // Structural state signature ignores timestamps, resources and read counters so normal event-bearing snapshots qualify for delta frames.
@@ -110,8 +111,8 @@ export function createServer(snapshot, config = configuration({}), icon = () => 
     if (path === '/api/events') {
       if (streams.size >= 10) { res.writeHead(503, {'Retry-After': '5'}); res.end('Stream capacity'); return; }
       res.writeHead(200, {'Content-Type': 'text/event-stream', Connection: 'keep-alive', 'X-Accel-Buffering': 'no'});
-      const state = snapshot(), delta = new URLSearchParams(query).get('delta') === '1';
-      const entry = {blocked: 0, last: top(state), delta, struct: delta ? structureOf(state) : ''};
+      const state = snapshot(), params = new URLSearchParams(query), delta = params.get('delta') === '1';
+      const entry = {blocked: 0, last: top(state), delta, patch: params.get('patch') === '1', struct: delta ? structureOf(state) : ''};
       streams.set(res, entry); req.on('close', () => streams.delete(res));
       res.on('drain', () => { entry.blocked = 0; });
       if(!res.write(frame(state, null)))entry.blocked = Date.now(); return;
@@ -139,8 +140,10 @@ export function createServer(snapshot, config = configuration({}), icon = () => 
       if (entry.delta) {
         struct ??= structureOf(state);
         if (entry.struct === struct) {
-          if (!deltas.has(entry.last)) deltas.set(entry.last, deltaFrame(state, entry.last));
-          body = deltas.get(entry.last);
+          // A computer can have new readings without any new agent events.
+          const patch = entry.patch && state.hosts?.length, key = patch ? 'patch' + entry.last : entry.last;
+          if (!deltas.has(key)) deltas.set(key, deltaFrame(state, entry.last, patch));
+          body = deltas.get(key);
         } else {
           if (!frames.has(entry.last)) frames.set(entry.last, frame(state, entry.last));
           body = frames.get(entry.last);

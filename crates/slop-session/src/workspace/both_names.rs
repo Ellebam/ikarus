@@ -1,11 +1,11 @@
-//! Both names of the program must meet the same rules in every client.
+//! Both names of the program must meet the same rules in every tool.
 use super::{payload::Files, permissions};
 use crate::clients::policy;
 use regex::Regex;
 use serde_json::{Value, json};
 use slop_core::api::names;
 use slop_policy::{
-    api::{Client, Decision, render, wrapped_command},
+    api::{Decision, Tool, render, wrapped_command},
     rules::{SOURCE, parse},
 };
 use std::{collections::HashSet, ffi::OsString, path::Path, sync::LazyLock};
@@ -38,8 +38,7 @@ fn session(state: &Value) -> Vec<(&'static str, String)> {
     state["grants"] = json!([]);
     let state = &state;
     let (ws, home) = (Path::new("/work"), Path::new("/home/test"));
-    let mut claude: Value =
-        serde_json::from_slice(&render(Client::Claude, SOURCE).unwrap()).unwrap();
+    let mut claude: Value = serde_json::from_slice(&render(Tool::Claude, SOURCE).unwrap()).unwrap();
     let mut files = Files::new();
     let release = Path::new("/release/slop");
     let perms = &mut claude["permissions"];
@@ -76,7 +75,7 @@ fn every_rule_holds_for_both_names() {
             json!({"commit":"allow","shipping":"deny","run":"dispatcher"}),
         ),
     ] {
-        for (client, text) in session(&state) {
+        for (tool, text) in session(&state) {
             let mut rules = Vec::new();
             match serde_json::from_str(&text) {
                 Ok(value) => lines(&value, "", &mut rules),
@@ -86,20 +85,20 @@ fn every_rule_holds_for_both_names() {
             let (mut first, mut second) = (0, 0);
             for rule in &rules {
                 let other = exchange(rule);
-                assert!(known.contains(&other), "{role} {client} lacks {other}");
+                assert!(known.contains(&other), "{role} {tool} lacks {other}");
                 if other != *rule {
                     let old = other.contains(names::NAMES[1]);
                     *(if old { &mut first } else { &mut second }) += 1;
                 }
             }
-            assert_eq!(first, second, "{role} {client}");
+            assert_eq!(first, second, "{role} {tool}");
             println!(
-                "{role}, {client}: {} rules, {first} for each name",
+                "{role}, {tool}: {} rules, {first} for each name",
                 rules.len()
             );
             // An open session needs no guard, and agy starts no proof session.
-            if client != "agy guard" || !matches!(role, "open" | "proof") {
-                assert!(first > 0, "{role} {client} has no rule for this program");
+            if tool != "agy guard" || !matches!(role, "open" | "proof") {
+                assert!(first > 0, "{role} {tool} has no rule for this program");
             }
         }
     }

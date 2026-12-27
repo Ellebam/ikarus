@@ -6,6 +6,8 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
+const NOTES_ALIAS: &str = "cellar is a permanent alias for mainframe.";
+
 /// The allocator of musl holds one lock for all threads, which stalls parallel reads.
 #[cfg(target_env = "musl")]
 #[global_allocator]
@@ -61,14 +63,16 @@ fn add(
         ("serve", "board") => Some("Serve the Board on its own sockets or locally"),
         ("serve", "board-request") => Some("Relay one Board request"),
         ("serve", "board-notify") => Some("Deliver pending Board notices"),
-        ("bloom", "build") => Some("Turn a file of words into one finished page"),
+        ("hologram", "build") => Some("Turn a file of words into one finished page"),
         ("serve", "holodeck") => Some("Serve the published hologram pages on loopback"),
         ("serve", "grove") => Some("Old name of serve holodeck, which installed services call"),
         ("op", _) => Some("Use the configured 1Password route"),
         ("action", "jira-read" | "asc-read" | "confluence-read") => {
             Some("Run a selected service read")
         }
-        ("action", "jira-write" | "confluence-write") => Some("Native client only"),
+        ("action", "jira-write" | "confluence-write") => {
+            Some("Only through the agent tool's native integration")
+        }
         _ => None,
     };
     let parent_name = parent.get_name().to_owned();
@@ -90,6 +94,7 @@ fn add(
         command = command.about(help);
     }
     let after = match (parent_name.as_str(), name) {
+        ("slop", "doctor") => Some("--cellar is a permanent alias for --mainframe."),
         ("action", "jira-read") => Some(
             "Supported options (see docs/service-actions.md):\n  \
              --backlog [--start N] [--limit N]\n  \
@@ -116,7 +121,7 @@ fn add(
              --children PAGE_ID [--start N] [--limit N]\n  \
              --permissions PAGE_ID",
         ),
-        ("bloom", "build") => Some(slop_tools::api::BLOCKS),
+        ("hologram", "build") => Some(slop_tools::api::BLOCKS),
         ("action", "asc-read") => Some(
             "Supported options (see docs/service-actions-asc.md), N from 1 to 50:\n  \
              --builds [--limit N]\n  \
@@ -148,6 +153,15 @@ fn add(
             ArgAction::Append
         };
         let mut arg = Arg::new(flag).long(flag).action(action).num_args(arity);
+        if parent_name == "meter" && name == "usage" && flag == "client" {
+            arg = arg.long("tool").alias("client").value_name("tool");
+        }
+        if name == "doctor" && flag == "cellar" {
+            arg = arg
+                .long("mainframe")
+                .alias("cellar")
+                .value_name("mainframe");
+        }
         if (name == "launch" || slot) && flag == "repin" {
             arg = arg.help(
                 "Operator-ordered re-pin of the workspace tool, model, effort, support, end reviewer and gate on --redispatch",
@@ -198,14 +212,24 @@ fn cli() -> Command {
             }
         }
     }
+    root = root.mut_subcommand("hologram", |cmd| cmd.alias("bloom"));
     // Agents read the first help only, so it names the commands of every group.
     for group in root.get_subcommands_mut() {
+        // Existing workspace declarations use the original command and flag IDs.
+        if group.get_name() == "cellar" {
+            *group = std::mem::take(group)
+                .name("mainframe")
+                .alias("cellar")
+                .long_about("mainframe manages shared notes and their history.")
+                .after_help(NOTES_ALIAS);
+        }
         if let Some(names) = names(group).filter(|_| group.get_about().is_none()) {
             *group = std::mem::take(group).about(names);
         }
     }
     // The help texts above are found by the first name.
     root.subcommand(Command::new("remote-stdio").about("Read one JSON request from standard input"))
+        .after_help(NOTES_ALIAS)
         .name(slop_core::api::names::called())
 }
 
@@ -307,7 +331,7 @@ fn main() -> ExitCode {
     if path == ["remote-stdio"] {
         return remote::dispatch();
     }
-    if let Some(code) = slop_serve::api::run(&path, matches) {
+    if let Some(code) = slop_serve::api::run(&path, matches, env!("SLOP_REVISION")) {
         return code;
     }
     if let Some(code) = slop_tools::api::run(&path, matches) {
@@ -331,7 +355,8 @@ fn main() -> ExitCode {
         return code;
     }
     let name = path.join(" ");
-    let raw = matches!(path[0], "hook" | "op" | "receive" | "collect") || name == "cellar obsidian";
+    let raw =
+        matches!(path[0], "hook" | "op" | "receive" | "collect") || name == "mainframe obsidian";
     if parsed.get_flag("json") && !raw {
         println!(
             "{}",

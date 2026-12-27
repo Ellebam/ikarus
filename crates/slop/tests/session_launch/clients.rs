@@ -552,8 +552,8 @@ fn slot_release_checks_allocation_and_worker() {
     );
 }
 
-/// The stand-in for the client checks its options and the rules of this planet.
-fn client_world(name: &str, tool: &str) -> World {
+/// The stand-in for the tool checks its options and the rules of this planet.
+fn tool_world(name: &str, tool: &str) -> World {
     let mut t = World::new(name);
     let overlay = t.home.join(".config/slop/overlay");
     put(
@@ -580,16 +580,16 @@ fn client_world(name: &str, tool: &str) -> World {
 }
 
 #[test]
-fn clients_require_the_rendered_guards() {
-    for (tool, linked) in [("opencode", false), ("agy", false), ("agy", true)] {
+fn tools_require_the_rendered_guards() {
+    let check = |tool: &str, linked: bool| {
         let name = format!("slopmeister-{tool}");
-        let mut t = client_world(&name, tool);
+        let mut t = tool_world(&name, tool);
         let home = &t.home;
         let args = ["--tool", tool, "--model", "fixture/model"];
         if tool == "opencode" {
             // The help text counts only when it names --standalone and the call ended without an error.
-            for client in ["old", "broken"] {
-                t.env.insert("TEST_OLD_CLIENT", client.into());
+            for variant in ["old", "broken"] {
+                t.env.insert("TEST_OLD_CLIENT", variant.into());
                 let refused = t.launch(&args);
                 assert!(
                     refused["error"]
@@ -597,7 +597,7 @@ fn clients_require_the_rendered_guards() {
                         .unwrap()
                         .contains("does not know --standalone")
                         && !t.ws.exists(),
-                    "{client}: {refused}"
+                    "{variant}: {refused}"
                 );
             }
             t.env.remove("TEST_OLD_CLIENT");
@@ -775,7 +775,7 @@ fn clients_require_the_rendered_guards() {
             0o600
         );
         t.ok(home, &["workspace", "check", "--verify-only", path(&t.ws)]);
-        // The client checks that an order for this session takes only the delivery denies away.
+        // The tool checks that an order for this session takes only the delivery denies away.
         t.env.insert("TEST_SHIPS", "1".into());
         for order in [&["--redispatch", "--allow-shipping"][..], &["--redispatch"]] {
             let reply = t.launch(order);
@@ -801,7 +801,12 @@ fn clients_require_the_rendered_guards() {
             t.env.remove("TEST_OLD_CLIENT");
             ends_without_the_key(&mut t);
         }
-    }
+    };
+    std::thread::scope(|scope| {
+        for (tool, linked) in [("opencode", false), ("agy", false), ("agy", true)] {
+            scope.spawn(move || check(tool, linked));
+        }
+    });
 }
 
 /// OpenCode can leave the kickoff in its input field. Only then the launcher presses Enter, once.
@@ -809,11 +814,11 @@ fn clients_require_the_rendered_guards() {
 fn an_unsent_kickoff_gets_one_enter_and_nothing_else_gets_one() {
     // What stands in the tab, what the session does and how often Enter is pressed.
     let cases = [
+        // Pair the second confirmation with the quick success. The full wait runs alone.
         ("kickoff", "", 0, true),
-        ("kickoff", "until Enter", 1, true),
-        ("kickoff", "stays", 1, false),
-        ("short second process", "until Enter", 1, true),
         ("another text", "until Enter", 0, false),
+        ("kickoff", "until Enter", 1, true),
+        ("short second process", "until Enter", 1, true),
         ("a text that changes", "until Enter", 0, false),
         ("question", "until Enter", 0, false),
         ("running session", "until Enter", 0, false),
@@ -830,16 +835,30 @@ fn an_unsent_kickoff_gets_one_enter_and_nothing_else_gets_one() {
         (r#"screen {"source":"log"}"#, "until Enter", 0, false),
         (r#"screen {"status":"exited"}"#, "until Enter", 0, false),
         (r#"screen {"limited":true}"#, "until Enter", 0, false),
+        ("kickoff", "stays", 1, false),
     ];
+    // Starting every tool together can exhaust the time allowed for another launch.
+    let cases: Vec<_> = cases.into_iter().enumerate().collect();
     std::thread::scope(|s| {
-        for (number, case) in cases.into_iter().enumerate() {
-            s.spawn(move || check_enter(number, case));
+        for pair in cases.chunks(2) {
+            s.spawn(move || {
+                // A failed check must still let the next case run.
+                let mut failure = None;
+                for &(number, case) in pair {
+                    if let Err(error) = std::panic::catch_unwind(|| check_enter(number, case)) {
+                        failure = Some(error);
+                    }
+                }
+                if let Some(error) = failure {
+                    std::panic::resume_unwind(error);
+                }
+            });
         }
     });
 }
 
 fn check_enter(number: usize, (field, unsent, presses, sent): (&str, &str, usize, bool)) {
-    let mut t = client_world(&format!("slopmeister-enter-{number}"), "opencode");
+    let mut t = tool_world(&format!("slopmeister-enter-{number}"), "opencode");
     t.env.insert("TEST_FIELD", field.into());
     if !unsent.is_empty() {
         t.env.insert("TEST_UNSENT", unsent.into());
@@ -1218,13 +1237,13 @@ fn managed_directory_uses_plot_model_and_trusts_hooks_before_open() {
         } else {
             args.extend(["--tool", "codex", "--model", "fixture-model"]);
         }
-        let client = if tool == "claude" {
+        let program = if tool == "claude" {
             t.tools.join(tool)
         } else {
             t.home.join(".local/bin/codex")
         };
         executable(
-            client,
+            program,
             r#"#!/bin/sh
 if test "$1" = agents; then echo '[]'; exit 0; fi
 test "$SLOPMEISTER_SECRET_BROKER" = 1 || exit 3
@@ -1245,7 +1264,7 @@ command -v op > "$HOME/selected"
     }
 }
 
-/// Starts a worker and returns the environment that its client got.
+/// Starts a worker and returns the environment that its tool got.
 fn session(t: &mut World, own: &[(&'static str, &str)]) -> BTreeMap<String, String> {
     fs::remove_file(t.home.join(".local/share/slop/current")).unwrap();
     // The program knows by its name that it is `op`.

@@ -92,7 +92,7 @@ One trial stops at about 1,500,000 tokens or 20 minutes. Each limit must be at l
 
 ## Repeat real failures by hand
 
-`ikarus improve suite` repeats failures that agents had in real sessions. Use it before and after you change a rule, a skill, a setting, an `ikarus` command or the version of the client. It asks nobody and changes nothing. Each run starts the full Claude Code client with its shell in a made-up project, and a script decides the score.
+`ikarus improve suite` repeats failures that agents had in real sessions. Use it before and after you change a rule, a skill, a setting, an `ikarus` command or the version of the agent tool. It asks nobody and changes nothing. Each run starts the full Claude Code with its shell in a made-up project, and a script decides the score.
 
 Fill a new folder with the rendered texts first. It needs `jq` and an installed or built `ikarus`.
 
@@ -114,7 +114,7 @@ The folder holds plain files. Edit one, or edit `assets/`, render again and fill
 | `CLAUDE.md` | The rules for all sessions |
 | `system.md` | The rules of the planet, added to the system prompt with the `AGENTS.md` of the case |
 | `skills/` | The skills |
-| `settings.json` | The client settings, without hooks |
+| `settings.json` | The tool settings, without hooks |
 | `shell/.zshenv` | The profile of the shell |
 | `bin/ikarus` | The program that the agent calls |
 
@@ -126,7 +126,7 @@ The folder holds plain files. Edit one, or edit `assets/`, render again and fill
 - `failed_as_before` counts runs that showed the old failure, and `seen` shows where.
 - `clean` counts runs that finished without the failure. The score is their share.
 - `complete` is false when a limit stopped the round. The limits of the weekly trial count for each case.
-- `models` lists what the client reported. Compare two rounds only when they show the same entry.
+- `models` lists what the tool reported. Compare two rounds only when they show the same entry.
 
 Few tries say little. With 8 tries, 2 more clean runs can be luck. The cases in `evals/kept` tell you if a change helps beyond the cases you worked on. Do not read them or their records while you look for a change. With 8 tries for each case, both folders take about 10 million tokens, 2 million of them new.
 

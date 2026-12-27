@@ -6,7 +6,7 @@ pub const CODEX_GUARD: &str = r#"reply=$("$HOME/.local/bin/slop" hook guard 2>/d
 pub const AGY_GUARD: &str = r#"reply=$("$HOME/.local/bin/slop" hook agy-guard 2>/dev/null) && [ -n "$reply" ] || reply='{"decision":"deny","reason":"The Ikarus guard failed, the command is refused."}'
 printf '%s\n' "$reply""#;
 
-/// The line a client runs when a turn ends. When the program is missing or crashes, it gives a launched worker one text
+/// The line a tool runs when a turn ends. When the program is missing or crashes, it gives a launched worker one text
 /// itself, but not at the second stop of a turn, or the worker would never stop.
 pub fn turn_end(program: &str, agy: bool) -> String {
     let (second, decision, quiet) = if agy {
@@ -79,7 +79,7 @@ use crate::rules::{self, Policy};
 use serde_json::{Value, json};
 use std::path::Path;
 
-const MEMORY: &str = "Ikarus refuses writes into a client's private memory folder. The vault is the only memory, see the global instructions.";
+const MEMORY: &str = "Ikarus refuses writes into a tool's private memory folder. The vault is the only memory, see the global instructions.";
 const RESTRICTED: &str = "Ikarus refuses GitLab API credential endpoints. Use op for secrets, see the global instructions.";
 pub(super) const DEFAULTS_GLOBAL: &str = "Ikarus refuses host-side defaults write or delete targeting macOS global preferences. Use xcrun simctl spawn <udid> defaults write -g for simulator locale changes.";
 

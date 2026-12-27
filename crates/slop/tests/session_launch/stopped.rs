@@ -556,7 +556,7 @@ fn a_restart_that_cannot_confirm_the_closed_terminal_names_the_stop() {
 }
 
 #[test]
-fn a_failed_change_of_the_client_names_a_command_that_works() {
+fn a_failed_change_of_the_tool_names_a_command_that_works() {
     let mut t = world("slopmeister-client");
     private_dir(&t.root.join("claude/projects"));
     let first = t.launch(&TOOL);
@@ -941,7 +941,7 @@ fn an_unowned_terminal_is_named_with_the_way_out() {
         row[key] = value;
         put(&pending, row.to_string());
     };
-    // A stopped change of the client left the record of the old one, or the launch stopped between
+    // A stopped change of the tool left the record of the old one, or the launch stopped between
     // the saved handle and this record. Only a restart goes on.
     for (key, value) in [("tool", json!("claude")), ("terminal", Value::Null)] {
         let saved = text(&pending);

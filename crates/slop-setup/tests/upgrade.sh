@@ -168,7 +168,7 @@ printf -- '---\nname: own\ndescription: A skill of this bot.\n---\nOwn.\n' >"$bo
 block '**First install.**' >"$log/first.sh"
 (cd "${old_file%/*}" && "${clean[@]}" "file=${old_file##*/}" bash "$log/first.sh")
 # A release that knows the name ikarus must answer to it as soon as it is selected.
-knows() { (exec -a ikarus "$home/.local/share/slop/current/slop" --version) 2>/dev/null | grep -q '^ikarus '; }
+knows() { (exec -a ikarus "$home/.local/share/slop/current/slop" --version) 2>/dev/null | grep '^ikarus ' > /dev/null; }
 # The guide of an older release made no link of that name.
 knows || rm -f "$home/.local/bin/ikarus"
 # The guide: preview, then install. The preview asks a person to review some changes and prints a number to accept them.

@@ -112,7 +112,7 @@ pub(crate) fn other_op(binary: &Path) -> Result<Vec<String>, String> {
             shells.push(shell);
         }
     }
-    // The clients open a shell for a command with one of these.
+    // The tools open a shell for a command with one of these.
     let look = |shell: &Path, form: &str| {
         let mut cmd = Command::new("/bin/sh");
         cmd.args(["-c", &start]).arg(shell);

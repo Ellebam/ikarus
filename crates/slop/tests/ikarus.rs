@@ -60,12 +60,18 @@ fn run_node(script: &str) {
         .env("PATH", std::env::var_os("PATH").unwrap())
         .env("HOME", &home)
         .env("IKARUS_TEST_BINARY", SLOP)
+        .env("IKARUS_TEST_REVISION", env!("SLOP_REVISION"))
         .arg(script)
         .arg(SLOP)
         .arg(home.join("state"))
         .status()
         .unwrap();
     assert!(status.success());
+}
+
+#[test]
+fn computer_readings() {
+    run_node("fixtures/ikarus/readings.mjs");
 }
 
 #[test]
@@ -79,8 +85,18 @@ fn platform_from_metrics_and_github() {
 }
 
 #[test]
+fn the_ci_computer_is_there_without_agents_and_metrics() {
+    run_node("fixtures/ikarus/runner.mjs");
+}
+
+#[test]
 fn viewer_and_receiver_reveal() {
     run_node("fixtures/ikarus/show.mjs");
+}
+
+#[test]
+fn many_connections_at_once_all_get_an_answer() {
+    run_node("fixtures/ikarus/connections.mjs");
 }
 
 #[test]

@@ -40,7 +40,7 @@ pub(crate) fn load_agy(db: &Path) -> Result<Vec<reader::Binding>, &'static str> 
     reader::agy_bindings(db).map_err(|_| "unavailable-meter")
 }
 
-/// OpenCode numbers its sessions as `ses_` with letters and digits, the other clients use a UUID.
+/// OpenCode numbers its sessions as `ses_` with letters and digits, the other tools use a UUID.
 pub(crate) fn session(tool: &str, id: &str) -> bool {
     slop_core::api::validate::is_uuid_lower(id)
         || tool == "opencode"
@@ -84,7 +84,7 @@ impl Identity {
         let known = self.open_work().filter(|k| !k.is_empty());
         known.unwrap_or_else(|| "unknown".into())
     }
-    /// Empty when the log shows no open work, nothing when this client's log does not tell.
+    /// Empty when the log shows no open work, nothing when this tool's log does not tell.
     pub(crate) fn open_work(&self) -> Option<String> {
         if self.tool != "claude" {
             return None;
@@ -228,15 +228,15 @@ fn log(home: &Path, tool: &str, session: &str) -> Result<PathBuf, &'static str> 
         stem.is_some_and(|s| s.ends_with(&suffix))
     };
     let mut matched = None;
-    for (client, folder) in usage::ROOTS {
+    for (source_tool, folder) in usage::ROOTS {
         let root = home.join(folder);
-        if client != tool || !root.try_exists().map_err(|_| "unavailable-meter")? {
+        if source_tool != tool || !root.try_exists().map_err(|_| "unavailable-meter")? {
             continue;
         }
-        let logs = if client == "claude" {
+        let logs = if source_tool == "claude" {
             usage::session_logs(&root, session)
         } else {
-            usage::paths(&root, client, matches_session)
+            usage::paths(&root, source_tool, matches_session)
         };
         for path in logs.map_err(|_| "unavailable-meter")? {
             if matched.replace(path).is_some() {

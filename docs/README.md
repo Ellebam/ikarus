@@ -23,7 +23,7 @@ Four words come up everywhere. A **bot** is the manager you talk to, and it star
 
 ## Set up my computer
 
-The short way is [Try it](../README.md#try-it). Its last command starts the [setup procedure](../assets/skills/workstation/SKILL.md). It works only after `ikarus render`. These guides explain the parts.
+[Install Ikarus](../README.md#install), then follow [First task](../README.md#first-task). After `ikarus render`, the prompt `onboard me` starts the [setup procedure](../assets/skills/workstation/SKILL.md). These guides explain the parts.
 
 | I want to… | Guide |
 |---|---|
