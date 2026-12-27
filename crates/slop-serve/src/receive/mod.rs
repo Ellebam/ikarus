@@ -112,11 +112,13 @@ pub(crate) fn read(dir: &Path, node: &str) -> Result<Value> {
     Ok(value)
 }
 
+pub(crate) const FRESH_MS: i64 = 25_000;
+
 pub(crate) fn fresh(s: &Value) -> bool {
     let t = now();
     [s["receivedAt"].as_i64(), millis(&s["host"]["sampledAt"])]
         .into_iter()
-        .all(|v| v.is_some_and(|at| (0..=25000).contains(&(t - at))))
+        .all(|v| v.is_some_and(|at| (0..=FRESH_MS).contains(&(t - at))))
 }
 pub(crate) fn handle(s: &str) -> bool {
     s != "remote"

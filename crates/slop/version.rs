@@ -6,7 +6,6 @@ fn valid_commit(value: &str) -> Option<&str> {
         .contains(&value.len())
         .then_some(value)
         .filter(|s| s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
-        .map(|s| &s[..7])
 }
 
 fn git(root: &Path, args: &[&str]) -> Option<String> {
@@ -21,28 +20,26 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8(out.stdout).ok())?
 }
 
-fn format_version(pkg: &str, commit: Option<&str>, dirty: bool) -> String {
-    match (commit, dirty) {
-        (Some(short), true) => format!("{pkg} ({short}-dirty)"),
-        (Some(short), false) => format!("{pkg} ({short})"),
-        (None, _) => format!("{pkg} (unknown)"),
-    }
-}
-
-fn resolve_version(pkg: &str, root: &Path, env_commit: Option<&str>) -> String {
-    if let Some(raw) = env_commit {
-        return format_version(pkg, valid_commit(raw.trim()), false);
-    }
-    if !root.join(".git").exists() {
-        return format_version(pkg, None, false);
-    }
-    let Some(head) = git(root, &["rev-parse", "HEAD"]) else {
-        return format_version(pkg, None, false);
+fn resolve_version(pkg: &str, root: &Path, env_commit: Option<&str>) -> (String, String) {
+    let head = if env_commit.is_none() && root.join(".git").exists() {
+        git(root, &["rev-parse", "HEAD"])
+    } else {
+        None
     };
-    let Some(short) = valid_commit(head.trim()) else {
-        return format_version(pkg, None, false);
+    let Some(commit) = env_commit
+        .or(head.as_deref())
+        .and_then(|s| valid_commit(s.trim()))
+    else {
+        return (format!("{pkg} (unknown)"), "unreleased".into());
     };
-    let dirty = git(root, &["status", "--porcelain", "--untracked-files=no"])
-        .is_some_and(|s| !s.is_empty());
-    format_version(pkg, Some(short), dirty)
+    let dirty = env_commit.is_none()
+        && git(root, &["status", "--porcelain", "--untracked-files=no"])
+            .is_none_or(|s| !s.is_empty());
+    let suffix = if dirty { "-dirty" } else { "" };
+    let revision = if !dirty && commit.len() == 40 {
+        commit
+    } else {
+        "unreleased"
+    };
+    (format!("{pkg} ({}{suffix})", &commit[..7]), revision.into())
 }

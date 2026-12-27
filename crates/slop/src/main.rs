@@ -326,7 +326,7 @@ fn main() -> ExitCode {
     if path == ["remote-stdio"] {
         return remote::dispatch();
     }
-    if let Some(code) = slop_serve::api::run(&path, matches) {
+    if let Some(code) = slop_serve::api::run(&path, matches, env!("SLOP_REVISION")) {
         return code;
     }
     if let Some(code) = slop_tools::api::run(&path, matches) {

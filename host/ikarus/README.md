@@ -31,6 +31,7 @@ The viewer checks its embedded files at startup. The doctor compares the served 
 The Star Map has three parts:
 
 - A **collector** on each machine that runs agents. It reads the local Orca terminal list, the coordination runs, the bot list, the inbox and the native session files of the agents, then writes one small snapshot with only the facts that may leave the machine.
+  The Rust collector sends the full build commit, or `unreleased` for a dirty or unidentified build. Each snapshot includes the processor share since the last pass, used and total memory in bytes and the load over 1, 5 and 15 minutes. Free memory includes space the system can reclaim, using available memory on Linux and free and inactive pages on macOS. The first processor reading and any missing or stale readings stay unavailable.
 - A **receiver** on the viewer's machine. A second machine sends its snapshots there over SSH with a key that can do nothing else.
 - A **viewer**, the web server that turns the snapshots into a live feed for the page. It listens on loopback, and Tailscale HTTPS (the private address that only your own devices can reach) puts it on port 8444.
 
