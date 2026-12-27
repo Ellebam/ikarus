@@ -38,15 +38,14 @@ export async function rollback(root) {
 }
 
 async function checkEmbedded(origin, version) {
-  const root = new URL('../../assets/web/', import.meta.url);
+  const dil = new URL('../../assets/web/dil/', import.meta.url);
+  const page = await readFile(new URL('page-files.txt', import.meta.url), 'utf8');
   const files = new Map(), hash = createHash('sha256');
   const add = (name, bytes) => hash.update(name).update(createHash('sha256').update(bytes).digest('hex'));
-  for (const dir of ['dil', 'ikarus']) {
-    const entries = await readdir(new URL(dir + '/', root), {withFileTypes: true});
-    for (const entry of entries) {
-      if (!entry.isFile() || !/^[a-z0-9.-]+$/.test(entry.name)) throw Error('Invalid web asset');
-      const name = dir + '/' + entry.name;
-      files.set(name, await readFile(new URL(name, root)));
+  for (const [dir, root, names] of [['dil/', dil, await readdir(dil)], ['ikarus/', import.meta.url, page.replace(/\n$/, '').split('\n')]]) {
+    for (const name of names) {
+      if (!/^[a-z0-9.-]+$/.test(name) || files.has(dir + name) || !(await lstat(new URL(name, root))).isFile()) throw Error('Invalid web asset');
+      files.set(dir + name, await readFile(new URL(name, root)));
     }
   }
   for (const name of [...files.keys()].sort()) add(name, files.get(name));
