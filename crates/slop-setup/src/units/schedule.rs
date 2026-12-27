@@ -27,32 +27,59 @@ fn directory(home: &Path, path: &Path) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-fn paused(home: &Path, job: &str) -> io::Result<bool> {
-    for dir in [Paths::new(home)?.config(), home.join(".config/slopmeister")] {
+/// The names of a job in the order of preference. The first one names its files, its settings and its session.
+fn names(job: &str) -> io::Result<&'static [&'static str]> {
+    match job {
+        "weekly" => Ok(&["weekly"]),
+        "starlog" | "glean" => Ok(&["starlog", "glean"]),
+        _ => Err(io::Error::other("expected weekly or starlog")),
+    }
+}
+
+fn folders(home: &Path) -> io::Result<[PathBuf; 2]> {
+    Ok([Paths::new(home)?.config(), home.join(".config/slopmeister")])
+}
+
+fn paused(home: &Path, names: &[&str]) -> io::Result<bool> {
+    for dir in folders(home)? {
         install::parents(&dir, false)?;
-        match dir.join(format!("{job}-paused")).symlink_metadata() {
-            Ok(_) => return Ok(true),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
-            Err(e) => return Err(e),
+        for name in names {
+            match dir.join(format!("{name}-paused")).symlink_metadata() {
+                Ok(_) => return Ok(true),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e),
+            }
         }
     }
     Ok(false)
 }
 
-fn settings(home: &Path, job: &str) -> PathBuf {
-    home.join(format!(".config/slopmeister/{job}.json"))
+/// The settings file in use, or the one to create.
+fn settings(home: &Path, names: &[&str]) -> io::Result<PathBuf> {
+    let folders = folders(home)?;
+    let files = folders.iter().flat_map(|dir| {
+        names
+            .iter()
+            .map(move |name| dir.join(format!("{name}.json")))
+    });
+    // Anything but a missing file counts, so that a broken one is named instead of passed over.
+    let found = files.clone().find(
+        |file| !matches!(file.symlink_metadata(), Err(e) if e.kind() == io::ErrorKind::NotFound),
+    );
+    Ok(found.or_else(|| files.clone().next()).unwrap())
 }
 
 pub(super) fn prepare(home: &Path, job: &str) -> io::Result<Option<Command>> {
+    let names = names(job)?;
+    let job = names[0];
     let kickoff: &[u8] = match job {
         "weekly" => include_bytes!("../../../../assets/home/launchd/update-kickoff.md"),
-        "glean" => include_bytes!("../../../../assets/home/launchd/glean-kickoff.md"),
-        _ => return Err(io::Error::other("expected weekly or glean")),
+        _ => include_bytes!("../../../../assets/home/launchd/starlog-kickoff.md"),
     };
-    if paused(home, job)? {
+    if paused(home, names)? {
         return Ok(None);
     }
-    let file = settings(home, job);
+    let file = settings(home, names)?;
     let meta = match file.symlink_metadata() {
         Ok(meta) => meta,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -115,14 +142,16 @@ pub(crate) fn run(matches: &clap::ArgMatches) -> io::Result<String> {
         .next()
         .and_then(|a| a.to_str())
         .filter(|_| args.next().is_none())
-        .ok_or_else(|| io::Error::other("usage: ikarus node schedule weekly|glean"))?;
+        .ok_or_else(|| io::Error::other("usage: ikarus node schedule weekly|starlog"))?;
     let home = config::home()?;
+    let names = names(job)?;
+    let job = names[0];
     match prepare(&home, job)? {
-        None if paused(&home, job)? => Ok(format!("{job} paused")),
+        None if paused(&home, names)? => Ok(format!("{job} paused")),
         // The setup of the units accepts a job without settings. Its run must not look successful.
         None => Err(io::Error::other(format!(
             "{job} has no settings file {}, to pause the job create {job}-paused beside it",
-            settings(&home, job).display()
+            settings(&home, names)?.display()
         ))),
         Some(mut command) => Err(command.exec()),
     }

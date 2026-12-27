@@ -44,12 +44,42 @@ fn success(code: i32) -> io::Result<()> {
     }
 }
 
+/// The name that the same unit had before the change to Ikarus.
+pub(crate) fn former_name(name: &str) -> String {
+    let mut rest = name.strip_prefix("ikarus-").unwrap_or(name).to_owned();
+    for (new, old) in [
+        ("starlog", "glean"),
+        ("mainframe", "cellar"),
+        ("holodeck", "grove"),
+    ] {
+        rest = rest.replace(new, old);
+    }
+    format!("slop-{rest}")
+}
+
+/// False when launchd still knows the job after the last wait.
+fn unload_mac(
+    job: &str,
+    mut call: impl FnMut(&[&str]) -> io::Result<i32>,
+    mut wait: impl FnMut(Duration),
+) -> io::Result<bool> {
+    success(call(&["bootout", job])?)?;
+    for ms in [25, 50, 100, 200, 400, 800, 1000, 1000] {
+        wait(Duration::from_millis(ms));
+        match call(&["print", job])? {
+            113 => return Ok(true),
+            code => success(code)?,
+        }
+    }
+    Ok(false)
+}
+
 fn reload_mac(
     label: &str,
     path: &str,
     changed: bool,
     mut call: impl FnMut(&[&str]) -> io::Result<i32>,
-    mut wait: impl FnMut(Duration),
+    wait: impl FnMut(Duration),
 ) -> io::Result<()> {
     let domain = format!("gui/{}", rustix::process::getuid().as_raw());
     let job = format!("{domain}/{label}");
@@ -61,14 +91,8 @@ fn reload_mac(
     if !changed {
         return Ok(());
     }
-    success(call(&["bootout", &job])?)?;
-    for ms in [25, 50, 100, 200, 400, 800, 1000, 1000] {
-        wait(Duration::from_millis(ms));
-        match call(&["print", &job])? {
-            113 => return success(call(&["bootstrap", &domain, path])?),
-            0 => (),
-            code => return success(code),
-        }
+    if unload_mac(&job, &mut call, wait)? {
+        return success(call(&["bootstrap", &domain, path])?);
     }
     Err(io::Error::other(format!(
         "launchd did not stop {label} in time. Start it again with: launchctl bootstrap {domain} {}",
@@ -78,7 +102,7 @@ fn reload_mac(
 
 fn validate(unit: &Unit) -> io::Result<()> {
     if !crate::render::safe_name(unit.name)
-        || !unit.name.starts_with("slop-")
+        || !unit.name.starts_with("ikarus-")
         || unit.args.is_empty()
         || !unit.args.iter().all(|arg| crate::render::safe_name(arg))
         || matches!(unit.schedule, Schedule::EverySeconds(0))
@@ -92,7 +116,9 @@ fn validate(unit: &Unit) -> io::Result<()> {
 mod render;
 use render::{plist, systemd};
 
+mod former;
 mod inspect;
+use former::{Former, Manager};
 pub(crate) mod schedule;
 
 fn apply(
@@ -104,24 +130,8 @@ fn apply(
     // Removing a file does not unload the old schedule.
     let mut duplicates = vec![];
     for name in jobs.iter().filter_map(|j| j.conflict) {
-        let loaded = if mac {
-            let uid = rustix::process::getuid().as_raw();
-            match call("/bin/launchctl", &["print", &format!("gui/{uid}/{name}")])? {
-                113 => false,
-                0 => true,
-                code => return success(code),
-            }
-        } else {
-            match call(
-                "/usr/bin/systemctl",
-                &["--user", "is-active", &format!("{name}.timer")],
-            )? {
-                3 | 4 => false,
-                0 => true,
-                code => return success(code),
-            }
-        };
-        if loaded {
+        let manager = Manager { mac, user: true };
+        if manager.loaded(name, &format!("{name}.timer"), &mut call)? {
             duplicates.push(format!("{name}: duplicate loaded schedule"));
         }
     }
@@ -136,7 +146,11 @@ fn apply(
                 change.before.as_deref(),
             )?;
         }
-        if let Err(error) = activate(home, job, mac, &mut call) {
+        let manager = Manager {
+            mac,
+            user: job.user,
+        };
+        if let Err(error) = former::start(home, job, manager, &mut call) {
             // Otherwise a retry can mistake an old active job for the new schedule.
             for change in job.changes.iter().rev() {
                 if let Err(restore) = change.restore() {
@@ -148,6 +162,9 @@ fn apply(
             }
             return Err(error);
         }
+        if let Some(old) = &job.former {
+            old.retire(manager, &mut call)?;
+        }
     }
     Ok(())
 }
@@ -155,11 +172,11 @@ fn apply(
 fn activate(
     home: &Path,
     job: &inspect::Job,
-    mac: bool,
+    manager: Manager,
     call: &mut impl FnMut(&str, &[&str]) -> io::Result<i32>,
 ) -> io::Result<()> {
     let changed = !job.changes.is_empty();
-    if mac {
+    if manager.mac {
         let path = home.join("Library/LaunchAgents").join(&job.target);
         reload_mac(
             job.label,
@@ -169,11 +186,7 @@ fn activate(
             std::thread::sleep,
         )?;
     } else {
-        let mut ctl = |args: &[&str]| {
-            let mut flags = if job.user { vec!["--user"] } else { vec![] };
-            flags.extend_from_slice(args);
-            call("/usr/bin/systemctl", &flags)
-        };
+        let mut ctl = |args: &[&str]| manager.ctl(args, call);
         let target = &job.target;
         if changed {
             success(ctl(&["daemon-reload"])?)?;
@@ -203,15 +216,15 @@ const fn weekly(name: &'static str, args: &'static [&'static str]) -> Unit {
 
 const WORKSTATION: &[Unit] = &[
     Unit {
-        name: "slop-meter",
+        name: "ikarus-meter",
         args: &["meter", "run"],
         part: hosts::Part::AgentHosts,
         feature: "core",
         account: Account::Agent,
         schedule: Schedule::EverySeconds(120),
     },
-    weekly("slop-weekly", &["node", "schedule", "weekly"]),
-    weekly("slop-glean", &["node", "schedule", "glean"]),
+    weekly("ikarus-weekly", &["node", "schedule", "weekly"]),
+    weekly("ikarus-starlog", &["node", "schedule", "starlog"]),
 ];
 
 pub(crate) fn run(modules: &[Module], check: bool) -> io::Result<String> {
@@ -244,7 +257,7 @@ pub(crate) fn run(modules: &[Module], check: bool) -> io::Result<String> {
             || !matches!(unit.part, hosts::Part::AgentHosts | hosts::Part::Bots);
         if (server && !enabled("serve"))
             || !enabled(unit.feature)
-            || (mac && unit.name == "slop-drive-cellar")
+            || (mac && unit.name == "ikarus-drive-mainframe")
         {
             continue;
         }
@@ -252,7 +265,17 @@ pub(crate) fn run(modules: &[Module], check: bool) -> io::Result<String> {
             units.push(unit);
         }
     }
-    let jobs = inspect::plan(&home, &units, mac, check, secondary)?;
+    let jobs = inspect::plan(&home, &units, mac, check, secondary);
+    if check {
+        let all = WORKSTATION.iter().chain(modules.iter().flat_map(|m| m.2));
+        let off = all.filter(|unit| !units.iter().any(|on| on.name == unit.name));
+        let mut errors = inspect::switched_off(&home, off, mac);
+        if !errors.is_empty() {
+            errors.extend(jobs.err().map(|e| e.to_string()));
+            return Err(io::Error::other(errors.join("\n")));
+        }
+    }
+    let jobs = jobs?;
     if !check {
         apply(&home, &jobs, mac, service)?;
     }

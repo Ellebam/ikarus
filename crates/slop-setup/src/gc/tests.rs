@@ -49,7 +49,7 @@ fn a_release_stays_while_anything_can_use_it() {
     state::save(&record, &serde_json::json!({"workspace":ws})).unwrap();
     let units = home.join(".config/systemd/user");
     fs::create_dir_all(&units).unwrap();
-    let unit = units.join("slop-demo.service");
+    let unit = units.join("ikarus-demo.service");
     fs::write(
         &unit,
         format!("ExecStart=%h/.local/share/slop/releases/{scheduled}/slop meter run\n"),

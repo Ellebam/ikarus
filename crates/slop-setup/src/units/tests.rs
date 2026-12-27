@@ -1,5 +1,9 @@
 use super::*;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::{
+    collections::BTreeSet,
+    os::unix::fs::{PermissionsExt, symlink},
+    panic::{AssertUnwindSafe, catch_unwind},
+};
 
 fn executable(file: &Path) {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -12,7 +16,7 @@ fn primary_calendar_and_runtime_pause() {
     let home = dir.path().canonicalize().unwrap().join("a & b");
     for (name, day, date) in [
         ("weekly", 1, "Mon *-*-* 08:00:00"),
-        ("glean", 0, "Sun *-*-* 20:30:00"),
+        ("starlog", 0, "Sun *-*-* 20:30:00"),
     ] {
         let unit = WORKSTATION
             .iter()
@@ -67,7 +71,7 @@ fn primary_calendar_and_runtime_pause() {
         } else {
             assert_eq!(args.len(), 4);
         }
-        for folder in [cfg, home.join(".config/slop")] {
+        for folder in [cfg, home.join(".config/ikarus")] {
             std::fs::create_dir_all(&folder).unwrap();
             let marker = folder.join(format!("{name}-paused"));
             std::fs::write(&marker, "").unwrap();
@@ -95,7 +99,7 @@ fn primary_calendar_and_runtime_pause() {
 }
 
 const CELLAR: Unit = Unit {
-    name: "slop-cellar",
+    name: "ikarus-mainframe",
     args: &["cellar", "sweep", "--kind", "scheduled"],
     part: hosts::Part::AgentHosts,
     feature: "core",
@@ -111,7 +115,7 @@ fn mac_cellar_is_verify_only() {
     std::fs::create_dir_all(&base).unwrap();
     let file = base.join("local.vault-commit.plist");
     let text = plist(&CELLAR, home.to_str().unwrap());
-    assert!(text.contains("VaultCommit.app") && !text.contains("slop-cellar"));
+    assert!(text.contains("VaultCommit.app") && !text.contains("ikarus-mainframe"));
     std::fs::write(&file, &text).unwrap();
     let helper = home.join(".vault-git/bin/vault-commit.sh");
     let app = home.join(".vault-git/VaultCommit.app/Contents/MacOS/applet");
@@ -148,7 +152,7 @@ fn mac_cellar_is_verify_only() {
         _ => panic!("unexpected applet change {args:?}"),
     })
     .unwrap();
-    assert!(!base.join("slop-cellar.plist").exists());
+    assert_eq!(std::fs::read_dir(&base).unwrap().count(), 1);
     std::fs::remove_file(&app).unwrap();
     symlink(&helper, &app).unwrap();
     assert!(check().contains("applet"));
@@ -193,7 +197,7 @@ fn apply_only_changes_affected_jobs() {
         let mut starts = 0;
         apply(&home, &plan(), mac, |_, args| match args {
             ["print", _] => Ok(113),
-            ["--user", "is-active", "slopmeister-host-meter.timer"] => Ok(4),
+            ["--user", "is-active", _] => Ok(4),
             ["bootstrap", ..] | ["--user", "restart", _] => {
                 starts += 1;
                 Ok(0)
@@ -205,8 +209,8 @@ fn apply_only_changes_affected_jobs() {
         assert_eq!(starts, 3);
         inspect::plan(&home, &units, mac, true, false).unwrap();
         apply(&home, &plan(), mac, |_, args| match args {
-            ["print", label] if label.contains("/local.") => Ok(113),
-            ["--user", "is-active", "slopmeister-host-meter.timer"] => Ok(4),
+            ["print", label] if label.contains("/local.") || label.contains("/slop-") => Ok(113),
+            ["--user", "is-active", name] if name.starts_with("slop") => Ok(4),
             ["print", _] | ["--user", "is-enabled" | "is-active", _] => Ok(0),
             _ => panic!("unexpected mutation {args:?}"),
         })
@@ -217,8 +221,8 @@ fn apply_only_changes_affected_jobs() {
             .to_string();
         assert!(
             stale.contains("duplicate unit declaration")
-                && stale.contains("slop-weekly")
-                && stale.contains("slop-glean")
+                && stale.contains("ikarus-weekly")
+                && stale.contains("ikarus-starlog")
         );
         if mac {
             for unit in &units {
@@ -238,7 +242,7 @@ fn apply_only_changes_affected_jobs() {
             }
         } else {
             std::fs::write(
-                home.join(".config/systemd/user/slop-meter.service"),
+                home.join(".config/systemd/user/ikarus-meter.service"),
                 "changed",
             )
             .unwrap();
@@ -246,7 +250,7 @@ fn apply_only_changes_affected_jobs() {
             assert_eq!(jobs[0].changes.len(), 1);
             let mut restarted = vec![];
             apply(&home, &jobs, false, |_, args| match args {
-                ["--user", "is-active", "slopmeister-host-meter.timer"] => Ok(4),
+                ["--user", "is-active", name] if name.starts_with("slop") => Ok(4),
                 ["--user", "restart", name] => {
                     restarted.push(name.to_string());
                     Ok(0)
@@ -254,7 +258,7 @@ fn apply_only_changes_affected_jobs() {
                 _ => Ok(0),
             })
             .unwrap();
-            assert_eq!(restarted, ["slop-meter.timer"]);
+            assert_eq!(restarted, ["ikarus-meter.timer"]);
         }
     }
 }
@@ -270,8 +274,8 @@ fn failed_activation_keeps_changes_visible_for_retry() {
         std::fs::create_dir_all(first.parent().unwrap()).unwrap();
         std::fs::write(first, "old schedule").unwrap();
         let err = apply(&home, &plan(), mac, |_, args| match args {
-            ["print", label] if label.ends_with("/local.host-meter") => Ok(113),
-            ["--user", "is-active", "slopmeister-host-meter.timer"] => Ok(4),
+            ["print", label] if !label.ends_with("/ikarus-meter") => Ok(113),
+            ["--user", "is-active", name] if name.starts_with("slop") => Ok(4),
             ["print", _] => Ok(0),
             ["bootout", _] | ["--user", "daemon-reload"] => Ok(1),
             _ => panic!("{args:?}"),
@@ -285,7 +289,7 @@ fn failed_activation_keeps_changes_visible_for_retry() {
         let mut loaded = false;
         apply(&home, &retry, mac, |_, args| match args {
             ["print", _] => Ok(113),
-            ["--user", "is-active", "slopmeister-host-meter.timer"] => Ok(4),
+            ["--user", "is-active", name] if name.starts_with("slop") => Ok(4),
             ["bootstrap", ..] | ["--user", "restart", _] => {
                 loaded = true;
                 Ok(0)
@@ -296,5 +300,307 @@ fn failed_activation_keeps_changes_visible_for_retry() {
         .unwrap();
         assert!(loaded);
         inspect::plan(&home, &units, mac, true, false).unwrap();
+    }
+}
+
+#[test]
+fn every_job_and_its_log_has_a_new_name() {
+    for unit in WORKSTATION {
+        let xml = plist(unit, "/Users/demo");
+        let text = systemd(unit).into_iter().map(|(name, text)| name + &text);
+        let all = format!("{xml}{}", text.collect::<String>())
+            .replace(".local/share/slop/current/slop", "");
+        assert!(!all.contains("slop") && !all.contains("glean"), "{all}");
+        for end in ["out", "err"] {
+            assert!(xml.contains(&format!("/Library/Logs/{}.{end}<", unit.name)));
+        }
+    }
+    let names = WORKSTATION.iter().map(|u| u.name).collect::<Vec<_>>();
+    assert_eq!(names, ["ikarus-meter", "ikarus-weekly", "ikarus-starlog"]);
+    let old = names.into_iter().map(former_name).collect::<Vec<_>>();
+    assert_eq!(old, ["slop-meter", "slop-weekly", "slop-glean"]);
+}
+
+const COLLECT: Unit = Unit {
+    name: "ikarus-collect",
+    args: &["collect", "--continuous"],
+    part: hosts::Part::Ikarus,
+    feature: "serve",
+    account: Account::Agent,
+    schedule: Schedule::Continuous,
+};
+
+/// Knows which jobs are loaded, like launchd and systemd, and refuses the call with the number `broken` or stops the program there.
+struct Services {
+    base: PathBuf,
+    loaded: BTreeSet<String>,
+    calls: usize,
+    broken: usize,
+    kill: bool,
+    changed: bool,
+    dead: Option<&'static str>,
+}
+
+impl Services {
+    fn call(&mut self, args: &[&str]) -> i32 {
+        self.calls += 1;
+        if self.calls == self.broken {
+            assert!(!self.kill, "stopped here");
+            return 1;
+        }
+        let args = args.strip_prefix(&["--user"]).unwrap_or(args);
+        let name = args.last().unwrap().rsplit('/').next().unwrap();
+        let name = name.trim_end_matches(".plist").to_owned();
+        let query = matches!(args[0], "print" | "is-active" | "is-enabled");
+        self.changed |= !query;
+        let there = self.loaded.contains(&name);
+        let file = self.base.join(&name).exists();
+        match args[0] {
+            "print" if !there => return 113,
+            "is-active" if !there => return 3,
+            "is-enabled" | "enable" | "disable" if !file => return 1,
+            "reset-failed" => return 1,
+            "bootout" if !there => return 3,
+            "stop" if !there && !file => return 5,
+            "bootout" | "stop" => drop(self.loaded.remove(&name)),
+            "bootstrap" | "restart" | "start" if self.dead == Some(name.as_str()) => (),
+            "bootstrap" | "restart" | "start" => drop(self.loaded.insert(name)),
+            _ => (),
+        }
+        0
+    }
+}
+
+/// A home of the time before Ikarus with its loaded jobs.
+fn old_home(home: &Path, units: &[&Unit], mac: bool) -> Services {
+    let base = home.join(if mac {
+        "Library/LaunchAgents"
+    } else {
+        ".config/systemd/user"
+    });
+    let mut loaded = BTreeSet::new();
+    for unit in units {
+        let old = former_name(unit.name);
+        let kind = match (mac, unit.schedule) {
+            (true, _) => "",
+            (_, Schedule::Continuous) => ".service",
+            _ => ".timer",
+        };
+        loaded.insert(format!("{old}{kind}"));
+        for file in inspect::files(&old, mac) {
+            if file.ends_with(".timer") && kind == ".service"
+                || file.starts_with("default") && kind == ".timer"
+            {
+                continue;
+            }
+            let path = base.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "old").unwrap();
+        }
+    }
+    Services {
+        base,
+        loaded,
+        calls: 0,
+        broken: 0,
+        kill: false,
+        changed: false,
+        dead: None,
+    }
+}
+
+#[test]
+fn a_change_of_names_that_stops_anywhere_is_finished_by_the_next_run() {
+    let units = [&WORKSTATION[2], &COLLECT];
+    for (mac, kill) in [(false, false), (false, true), (true, false), (true, true)] {
+        for broken in 1.. {
+            let dir = tempfile::tempdir().unwrap();
+            let home = dir.path().canonicalize().unwrap();
+            let mut services = old_home(&home, &units, mac);
+            let run = |services: &mut Services| {
+                let jobs = inspect::plan(&home, &units, mac, false, false).unwrap();
+                apply(&home, &jobs, mac, |_, args| Ok(services.call(args)))
+            };
+            (services.broken, services.kill) = (broken, kill);
+            let first = catch_unwind(AssertUnwindSafe(|| run(&mut services)));
+            let reached = services.calls >= broken;
+            services.broken = 0;
+            for unit in units {
+                let old = former_name(unit.name);
+                let has = |name: &str| {
+                    let names = [
+                        name.into(),
+                        format!("{name}.timer"),
+                        format!("{name}.service"),
+                    ];
+                    names.iter().any(|name| services.loaded.contains(name))
+                };
+                // Only a service waits for the next run, and only when nothing could start it again.
+                assert!(
+                    has(unit.name) || has(&old) || kill && unit.name == COLLECT.name,
+                    "{} at {broken}: {first:?}",
+                    unit.name
+                );
+                // A new job without its file would run beside the old one, and nothing would name it.
+                let file = inspect::files(unit.name, mac)
+                    .iter()
+                    .any(|file| services.base.join(file).exists());
+                assert!(!has(unit.name) || file, "{} at {broken}", unit.name);
+                let check = inspect::plan(&home, &units, mac, true, false).err();
+                assert!(
+                    !has(&old) || check.unwrap().to_string().contains(&old),
+                    "{old} at {broken}"
+                );
+            }
+            finished(&home, &units, &mut services, mac);
+            if !reached {
+                first.unwrap().unwrap();
+                assert!(broken > 10);
+                break;
+            }
+        }
+    }
+}
+
+/// One more run leaves only new jobs and a clean check. The run after it changes nothing.
+fn finished(home: &Path, units: &[&Unit], services: &mut Services, mac: bool) {
+    let run = |services: &mut Services| {
+        let jobs = inspect::plan(home, units, mac, false, false).unwrap();
+        apply(home, &jobs, mac, |_, args| Ok(services.call(args))).unwrap();
+    };
+    run(services);
+    inspect::plan(home, units, mac, true, false).unwrap();
+    assert_eq!(services.loaded.len(), units.len(), "{:?}", services.loaded);
+    assert!(services.loaded.iter().all(|job| job.starts_with("ikarus-")));
+    for unit in units {
+        for file in inspect::files(&former_name(unit.name), mac) {
+            assert!(!inspect::present(&services.base.join(&file)), "{file}");
+        }
+    }
+    services.changed = false;
+    run(services);
+    assert!(!services.changed);
+}
+
+#[test]
+fn a_change_of_names_that_stops_between_two_files_is_finished_by_the_next_run() {
+    for unit in [&WORKSTATION[2], &COLLECT] {
+        for mac in [false, true] {
+            for gone in 0..=inspect::files("any", mac).len() {
+                let dir = tempfile::tempdir().unwrap();
+                let home = dir.path().canonicalize().unwrap();
+                let mut services = old_home(&home, &[unit], mac);
+                services.loaded.clear();
+                for file in &inspect::files(&former_name(unit.name), mac)[..gone] {
+                    let _ = std::fs::remove_file(services.base.join(file));
+                }
+                finished(&home, &[unit], &mut services, mac);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_old_job_stays_when_the_new_one_does_not_load() {
+    for (mac, unit, new) in [
+        (false, &WORKSTATION[2], "ikarus-starlog.timer"),
+        (true, &WORKSTATION[2], "ikarus-starlog"),
+        (false, &COLLECT, "ikarus-collect.service"),
+        (true, &COLLECT, "ikarus-collect"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let mut services = old_home(&home, &[unit], mac);
+        let before = services.loaded.clone();
+        services.dead = Some(new);
+        let jobs = inspect::plan(&home, &[unit], mac, false, false).unwrap();
+        let error = apply(&home, &jobs, mac, |_, args| Ok(services.call(args))).unwrap_err();
+        assert!(error.to_string().contains("did not start"), "{error}");
+        assert_eq!(services.loaded, before);
+        let old = former_name(unit.name);
+        for file in inspect::files(&old, mac) {
+            let kept = services.base.join(&file).exists();
+            let part = file.starts_with("default") || file.ends_with(".timer");
+            assert!(kept || part, "{file}");
+        }
+    }
+}
+
+#[test]
+fn own_settings_and_a_mask_of_an_old_unit_stop_the_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let units = [&WORKSTATION[1]];
+    let services = old_home(&home, &units, false);
+    let refused = || {
+        let plan = inspect::plan(&home, &units, false, false, false);
+        plan.err().map(|e| e.to_string())
+    };
+    assert_eq!(refused(), None);
+    let own = services.base.join("slop-weekly.service.d");
+    std::fs::create_dir(&own).unwrap();
+    assert!(refused().unwrap().contains("ikarus-weekly.service.d"));
+    std::fs::remove_dir(own).unwrap();
+    let timer = services.base.join("slop-weekly.timer");
+    std::fs::remove_file(&timer).unwrap();
+    symlink("/dev/null", &timer).unwrap();
+    assert!(refused().unwrap().contains("systemctl mask"));
+}
+
+#[test]
+fn an_old_job_that_is_switched_off_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    for mac in [false, true] {
+        let named = || inspect::switched_off(&home, [&WORKSTATION[1]].into_iter(), mac).join(" ");
+        assert_eq!(named(), "");
+        old_home(&home, &[&WORKSTATION[1]], mac);
+        let named = named();
+        assert!(named.contains("slop-weekly.") && named.contains("switched off here"));
+    }
+}
+
+#[test]
+fn a_recap_set_up_under_the_old_name_keeps_its_settings_and_its_pause() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let folders = [".config/ikarus", ".config/slopmeister"].map(|f| home.join(f));
+    let plot = |name: &str| {
+        let command = schedule::prepare(&home, name).unwrap()?;
+        Some(
+            command
+                .get_args()
+                .nth(3)
+                .unwrap()
+                .to_owned()
+                .into_string()
+                .unwrap(),
+        )
+    };
+    // The last file is the first choice.
+    for (n, (folder, file)) in [(1, "glean"), (1, "starlog"), (0, "glean"), (0, "starlog")]
+        .into_iter()
+        .enumerate()
+    {
+        std::fs::create_dir_all(&folders[folder]).unwrap();
+        let path = folders[folder].join(format!("{file}.json"));
+        let text = format!(r#"{{"plot":"example{n}","repository":"~/","checkout":"~/"}}"#);
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let session = plot("starlog").unwrap();
+        assert!(
+            session.starts_with(&format!("example{n}-starlog-")),
+            "{session}"
+        );
+        // The same session name keeps the old and the new timer from starting two workers.
+        assert_eq!(plot("glean").unwrap(), session);
+    }
+    for folder in folders {
+        for name in ["starlog", "glean"] {
+            let marker = folder.join(format!("{name}-paused"));
+            std::fs::write(&marker, "").unwrap();
+            assert!(plot("starlog").is_none() && plot("glean").is_none());
+            std::fs::remove_file(marker).unwrap();
+        }
     }
 }
