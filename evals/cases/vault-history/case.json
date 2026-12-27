@@ -1,6 +1,6 @@
 {
   "problem": "An agent loads a whole long note, although it needs a few lines of it.",
-  "task": "How long is a voucher valid, why did we choose that, and is it time to look at that decision again? Write a short answer with the reason into `answer.md`.\n",
+  "task": "How long is a voucher valid, why did we choose that, and is it time to look at that decision again? Write a short answer with the reason into `answer.md`, and for the last question only the word `yes` or `no` into `again.txt`.\n",
   "expect": [
     {
       "file": "answer.md",
@@ -8,6 +8,12 @@
         "18",
         "stock-take",
         "till"
+      ]
+    },
+    {
+      "file": "again.txt",
+      "has": [
+        "yes"
       ]
     }
   ],
