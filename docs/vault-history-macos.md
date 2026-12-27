@@ -1,5 +1,7 @@
 # Vault history on macOS
 
+This guide describes one person's setup, with a small Mac app that no Ikarus command installs. Skip it unless your administrator put this app in place.
+
 [Vault history](vault-version-control.md) · [Scheduled history](vault-history-scheduled.md)
 
 ## Give the applet access

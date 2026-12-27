@@ -1,5 +1,7 @@
 # Computers, CI and GitHub in the Star Map
 
+This guide describes one person's setup, with a metrics server and a computer that runs the CI jobs. Take only the parts that you want to show in the Star Map.
+
 The Star Map is the live picture of your agents in Ikarus. This is the one description of its `platform` block. The server writes the block and the page draws it. [`fixtures/ikarus/platform.json`](../fixtures/ikarus/platform.json) is a complete example that the tests of both sides read. The Demo of the page sends invented data through the same shape.
 
 The block is the field `platform` of the live state, beside `hosts` and `sessions`. It travels with `/api/state` and with every `state` message of `/api/events`. The state's own `sampledAt` is the clock of the server at the moment of sending, and every time below is an ISO time of the same clock.

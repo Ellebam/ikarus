@@ -1,5 +1,7 @@
 # OpenCode
 
+One step of this guide, the key in 1Password, describes one person's setup. A key that is set in your shell is used as it is.
+
 OpenCode is one of the supported agent tools and lets a worker or bot run on the model provider you set up in it. Support for OpenCode is experimental, and it takes the worker role. The setup check treats OpenCode as optional, so a computer without it stays healthy. So far, one small task with a real model provider worked. In a real Orca tab with a stand-in provider, workers opened with the global and workspace rules, ran an allowed command and were refused `git push` in a planet without shipping permission.
 
 ## Setup

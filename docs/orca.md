@@ -1,5 +1,7 @@
 # Orca and bots
 
+One step of this guide, the phone pairing, describes one person's setup with Tailscale. Skip that step unless you want the same.
+
 Orca is the terminal and mobile hub where you talk to your **bots**, watch active **workers**, and review diffs. Ikarus owns worker launches, fixed session configuration and issue claims.
 
 [Overview](../README.md) · [All documentation](README.md) · [Phone access](phone-access.md)

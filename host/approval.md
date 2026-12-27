@@ -1,5 +1,7 @@
 # Home Assistant approval setup for agents
 
+This guide describes one person's setup, with a Home Assistant server that already runs the approval service. Skip it unless you have one.
+
 Use the existing managed Home Assistant service. Keep one approval service. Ikarus asks for a decision and runs the command locally only after approval. The service never needs a vault token or the secret.
 
 1. Find the host's approved Home Assistant configuration. Confirm that the approval service is enabled, that it names the intended operator and devices, and that only the host administrator can read its settings. Keep credentials and webhook addresses out of chat, Git and logs. Stop if the service or the private settings are missing.

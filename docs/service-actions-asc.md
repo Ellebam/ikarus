@@ -1,5 +1,7 @@
 # App Store Connect read action
 
+This guide describes one person's setup, with an App Store Connect key in 1Password. Skip it unless your agents need to read data there.
+
 `asc-read` is a [selected read action](service-actions.md) for one App Store Connect app. It reads builds with their "What to Test" texts, App Store versions and TestFlight feedback with screenshots. It runs with no approval, like the other reads, and it never writes.
 
 ## Forms and results

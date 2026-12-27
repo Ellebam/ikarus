@@ -1,5 +1,7 @@
 # Set up secret access
 
+This guide describes one person's setup, with two 1Password service accounts and a Home Assistant server that already runs the approval service. Skip it unless you want the same.
+
 [Secret requests and limits](1password-access.md) · [Host route](../host/README.md#home-assistant-approval-route)
 
 ## Set up a machine
