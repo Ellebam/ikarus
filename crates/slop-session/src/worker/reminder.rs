@@ -184,6 +184,18 @@ fn class(v: &Value) -> u8 {
     }
 }
 
+pub(super) fn utc(time: time::OffsetDateTime) -> String {
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        time.year(),
+        time.month() as u8,
+        time.day(),
+        time.hour(),
+        time.minute(),
+        time.second()
+    )
+}
+
 // `current` tells if an earlier entry is still true, whether the manager has read it or not.
 pub(super) fn deliver(
     dir: &Path,
@@ -212,16 +224,7 @@ pub(super) fn deliver(
             return Ok(());
         }
     }
-    let time = time::OffsetDateTime::now_utc() + time::Duration::minutes(1);
-    let at = format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-        time.year(),
-        time.month() as u8,
-        time.day(),
-        time.hour(),
-        time.minute(),
-        time.second()
-    );
+    let at = utc(time::OffsetDateTime::now_utc() + time::Duration::minutes(1));
     let reply = orca(&[
         "automations",
         "create",

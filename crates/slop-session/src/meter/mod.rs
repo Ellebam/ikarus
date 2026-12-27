@@ -463,11 +463,42 @@ pub(crate) fn run(dry: bool) -> Result<Value, String> {
         crate::launch::pin::ensure(&dir)?;
         Some(Lock::acquire(&dir.join("host-meter.lock")).map_err(|_| "host meter busy or unsafe")?)
     };
+    if !dry {
+        watches();
+    }
     let result = sweep(&dir, dry);
     if !dry && let Err(e) = limits::record(&dir) {
         eprintln!("The weekly limits have no new cost record: {e}");
     }
     result
+}
+
+/// Starts the watch timer of each manager again that has workers on its list but no timer.
+fn watches() {
+    let bots = identity::home().map(|home| home.join(".orca/bots"));
+    let (Ok(bots), Ok(program)) = (bots, std::env::current_exe()) else {
+        return;
+    };
+    for bot in bots.read_dir().into_iter().flatten().flatten() {
+        let bot = bot.path();
+        if bot.is_symlink()
+            || !bot
+                .join(".slopmeister-tmp/worker-watch/roster.json")
+                .is_file()
+        {
+            continue;
+        }
+        let mut cmd = process::Command::new(&program);
+        cmd.args(["worker", "watch-ensure"])
+            .current_dir(&bot)
+            .env_remove("ORCA_AGENT_SESSION_ID");
+        let limit = Duration::from_secs(15);
+        let done = slop_core::api::process::run(&mut cmd, limit, 65536);
+        if done.is_ok_and(|out| out.code == 0) {
+            continue;
+        }
+        eprintln!("The worker watch in {} did not start.", bot.display());
+    }
 }
 
 fn sweep(dir: &Path, dry: bool) -> Result<Value, String> {

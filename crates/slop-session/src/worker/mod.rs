@@ -524,7 +524,11 @@ pub(crate) fn run(command: &str, args: &[&str], m: &ArgMatches) -> Result<Value,
             if host.is_some() && env.is_some() {
                 return Err("choose one host".into());
             }
-            status(host.or(env).map_or("local", String::as_str))
+            let mut out = status(host.or(env).map_or("local", String::as_str))?;
+            if let Some(end) = watch::ended() {
+                out["watchEnded"] = end;
+            }
+            Ok(out)
         }
         _ => Err("invalid worker command".into()),
     }

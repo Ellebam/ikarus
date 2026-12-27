@@ -151,7 +151,6 @@ struct Wait {
     last: bool,
 }
 
-/// The pull requests whose merge the worker knows from the watch, and the mail that has no answer yet.
 // A test or build that runs shows that the worker goes on. A bare wait and a forgotten server do not.
 fn busy(command: &Value) -> bool {
     let name = command["name"].as_str().unwrap_or("");
@@ -556,9 +555,9 @@ impl Progress {
             || r["compactions"] == "incomplete"
             || state == "unknown"
             || (state != ORPHAN && (r["wait"] == "unknown" || r.get("wait").is_none()))
+            || (state == "done" && r["waiting"].is_null())
         {
-            self.unread |= self.eligible == Some(true);
-            self.eligible = Some(false);
+            // A failed read says nothing about the worker, so its window goes on.
             return None;
         }
         let removed = r["removed"].as_str();

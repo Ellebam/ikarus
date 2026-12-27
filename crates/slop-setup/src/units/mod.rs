@@ -326,6 +326,7 @@ fn supplied_timer_has_separate_service() {
     let unit = &WORKSTATION[0];
     let files = systemd(unit);
     assert!(files[0].1.contains("slop\" meter run"));
+    assert!(files[0].1.contains("\nKillMode=process\n"));
     assert!(files[1].1.contains("OnUnitActiveSec=120"));
     let xml = plist(unit, "/a&b");
     assert!(xml.contains("/a&amp;b") && xml.contains("<integer>120</integer>"));
