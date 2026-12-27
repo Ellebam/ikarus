@@ -271,6 +271,27 @@ fn describe(data: &Table, opt: &str) -> String {
     }
 }
 
+/// The planets beside a new declaration. In the private overlay the shipped ones count too, because a launch reads both.
+fn beside(root: &Path) -> Result<BTreeMap<String, Table>, String> {
+    let overlay = crate::workspace::home().and_then(|paths| {
+        fs::canonicalize(paths.overlay().join("plots")).map_err(|e| e.to_string())
+    });
+    let mut all = BTreeMap::new();
+    if let Some(shipped) = planets::SHIPPED.get()
+        && overlay.is_ok_and(|dir| fs::canonicalize(root).is_ok_and(|root| root == dir))
+    {
+        for (key, bytes) in shipped() {
+            let data = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+            all.insert(
+                key.into(),
+                data.parse().map_err(|_| "invalid shipped planet")?,
+            );
+        }
+    }
+    all.append(&mut load(root)?);
+    Ok(all)
+}
+
 fn declare(root: &Path, key: &str, name: Option<&str>, json: bool) -> Result<String, String> {
     use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
     let path = root.join(key).join("plot.toml");
@@ -336,11 +357,14 @@ fn declare(root: &Path, key: &str, name: Option<&str>, json: bool) -> Result<Str
     let text =
         format!("[plot]\nbase = \"{base}\"\n{display}\n[target]\ntasks = \"{tasks}\"\n{extra}");
     // A wrong or taken name is refused before anything is written.
-    let mut all = load(root)?;
     let data = text.parse::<Table>().map_err(|e| e.to_string())?;
     validate(&data).map_err(|e| format!("{p}: {}", safe(&e)))?;
-    all.insert(key.into(), data);
-    together(&all).map_err(|e| format!("{p}: plot.display-name: {}", safe(&e)))?;
+    let free = || {
+        let mut all = beside(root)?;
+        all.insert(key.into(), data.clone());
+        together(&all).map_err(|e| format!("{p}: plot.display-name: {}", safe(&e)))
+    };
+    free()?;
     if ask(&format!(
         "\nDeclaration for {p}:\n{text}Write this declaration? (yes/no): "
     ))? != "yes"
@@ -349,7 +373,8 @@ fn declare(root: &Path, key: &str, name: Option<&str>, json: bool) -> Result<Str
             "{p}: <document>.<confirmation>: not confirmed, nothing declared"
         ));
     }
-    load(root)?;
+    // Another declaration can be there since the question.
+    free()?;
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let parent = open(root, flags, Mode::empty()).map_err(|e| e.to_string())?;
     if let Err(e) = mkdirat(&parent, key, Mode::from_raw_mode(0o755))
@@ -396,6 +421,8 @@ pub(crate) fn run(
         ("declare", [called] | [_, called]) => {
             let key = if let [key, _] = args {
                 (*key).to_owned()
+            } else if name(called) {
+                (*called).to_owned()
             } else {
                 planets::spelling("", Some(called))
             };

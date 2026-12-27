@@ -70,6 +70,11 @@ pub fn workspace_tree(
     crate::render::workspace::produce(paths, release)
 }
 
+/// The planets that this program brings.
+pub fn shipped_planets() -> slop_core::api::planets::Shipped {
+    crate::render::workspace::shipped()
+}
+
 /// The display names in the planet files of this computer.
 pub fn planet_names() -> std::io::Result<slop_core::api::planets::Names> {
     crate::render::names::read(&Paths::new(&crate::config::home()?)?)

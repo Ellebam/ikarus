@@ -39,7 +39,7 @@ A middle planet keeps exactly the markers its `open-points` names and has no ren
 
 Two planets cannot have names that read the same, also when only capitals differ. A name cannot be the folder name of another planet, and the workers of two planets cannot start the same way. `ikarus plots list` refuses such a file with the reason.
 
-Each computer sends the names from its own planet files with its Star Map data. A changed name needs `ikarus install` and then a reload of an open page. `ikarus doctor` names a Star Map or board on this computer that still shows another name. An installed version from before this field refuses a file with the line, so first install the new version on every computer that reads the file.
+Each computer sends the names from its own planet files with its Star Map data. A changed name needs `ikarus install` and then a reload of an open page. `ikarus doctor` names a Star Map or board on this computer that still shows another name. An installed version from before this field refuses a file with the line, so first install the new version on every computer that reads the file. A worker keeps the version it started with, so its automatic restart fails after you add the line. Before you add it, finish older workers or restart them once with `--redispatch --upgrade`.
 
 ### Fields
 

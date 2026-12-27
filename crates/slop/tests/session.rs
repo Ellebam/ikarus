@@ -168,6 +168,54 @@ fn one_answer_gives_the_folder_and_the_display_name() {
     assert!(!plots.join("other").exists());
 }
 
+#[test]
+fn two_open_declarations_cannot_take_the_same_name() {
+    use std::io::{BufRead, BufReader, Read};
+    let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
+    let plots = sandbox.home().join("plots");
+    std::fs::create_dir(&plots).unwrap();
+    let open = |key: &str| {
+        let mut child = sandbox
+            .command(SLOP)
+            .args(["plots", "declare", key, "The Garden"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .as_mut()
+            .unwrap()
+            .write_all(b"manual\nno\n")
+            .unwrap();
+        // The question comes after the text of the declaration.
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        while !line.starts_with("tasks = ") {
+            line.clear();
+            assert_ne!(out.read_line(&mut line).unwrap(), 0, "{key} ended");
+        }
+        let mut question = [0; 5];
+        out.read_exact(&mut question).unwrap();
+        assert_eq!(&question, b"Write");
+        (child, out)
+    };
+    let both = ["garden", "yard"].map(open);
+    let ends = both.map(|(mut child, out)| {
+        child.stdin.take().unwrap().write_all(b"yes\n").unwrap();
+        let end = child.wait_with_output().unwrap();
+        drop(out);
+        (end.status.success(), String::from_utf8(end.stderr).unwrap())
+    });
+    assert!(ends[0].0, "{ends:?}");
+    assert!(
+        !ends[1].0 && ends[1].1.contains("have the same display name"),
+        "{ends:?}"
+    );
+    assert!(!plots.join("yard").exists());
+}
+
 fn query(args: &[&str], code: i32) -> String {
     let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
     let output = sandbox

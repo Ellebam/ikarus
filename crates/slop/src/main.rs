@@ -332,6 +332,7 @@ fn main() -> ExitCode {
         return remote::dispatch();
     }
     let _ = slop_core::api::planets::SOURCE.set(slop_setup::api::planet_names);
+    let _ = slop_core::api::planets::SHIPPED.set(slop_setup::api::shipped_planets);
     if let Some(code) = slop_serve::api::run(&path, matches, env!("SLOP_REVISION")) {
         return code;
     }

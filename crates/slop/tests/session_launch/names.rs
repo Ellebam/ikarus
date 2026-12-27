@@ -87,3 +87,57 @@ fn a_slot_of_either_spelling_is_released() {
         assert!(!data.exists());
     }
 }
+
+#[test]
+fn a_key_with_double_hyphens_works_as_before() {
+    let mut t = World::new("green--house-one");
+    let plots = t.home.join(".config/slop/overlay/plots");
+    private_dir(&plots);
+    let answers = "manual\nyes\nallow\nyes\n";
+    let words = ["plots", "declare", "green--house"];
+    let out = run_with_input(t.cmd(plots.parent().unwrap(), SLOP).args(words), answers);
+    assert!(out.status.success(), "{out:?}");
+    let text = fs::read_to_string(plots.join("green--house/plot.toml")).unwrap();
+    assert!(!text.contains("display-name"), "{text}");
+    put(
+        plots.join("green--house/target.md"),
+        "The project of this session.\n",
+    );
+    t.env.insert("TEST_WS", path(&t.ws).into());
+    let target = ["launch", path(&t.repo), "green--house", "green--house-one"];
+    let new = t.reply(&t.home, &[&target[..], &START].concat());
+    assert_eq!(new["ok"], true, "{new}");
+}
+
+/// A launch reads the shipped planets beside the private ones, so a declaration must not break them.
+#[test]
+fn a_new_name_cannot_be_the_key_of_a_shipped_planet() {
+    let t = World::new("slopmeister-one");
+    let plots = t.home.join(".config/slop/overlay/plots");
+    private_dir(&plots);
+    let declare = |words: &[&str]| {
+        let mut cmd = t.cmd(plots.parent().unwrap(), SLOP);
+        cmd.args(["plots", "declare"]).args(words);
+        run_with_input(&mut cmd, "manual\nno\nyes\n")
+    };
+    // A new planet without its text is there, as the guide has it between two declarations.
+    assert!(declare(&["first"]).status.success());
+    // `vault` is a base without a declaration.
+    for name in ["Slopmeister", "Vault"] {
+        let out = declare(&["other", name]);
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && error.contains("is the key of the planet"),
+            "{error}"
+        );
+        assert!(!plots.join("other").exists());
+    }
+    assert!(declare(&["other", "Other Place"]).status.success());
+    for key in ["first", "other"] {
+        put(
+            plots.join(key).join("target.md"),
+            "The project of this session.\n",
+        );
+    }
+    t.ok(&t.home, &["plots", "list"]);
+}

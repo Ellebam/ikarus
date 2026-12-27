@@ -12,6 +12,12 @@ pub type Names = BTreeMap<String, String>;
 /// Reads the planet files of this computer. The program sets it at the start, because the crate that knows the shipped planets is not below every reader.
 pub static SOURCE: OnceLock<fn() -> io::Result<Names>> = OnceLock::new();
 
+/// The folder of each shipped planet, with its declaration or nothing for a base.
+pub type Shipped = BTreeMap<&'static str, &'static [u8]>;
+
+/// The shipped planets, which a launch reads beside the private ones. Set like `SOURCE`.
+pub static SHIPPED: OnceLock<fn() -> Shipped> = OnceLock::new();
+
 /// The display names in the planet files of this computer.
 pub fn installed() -> io::Result<Names> {
     SOURCE.get().map_or_else(|| Ok(Names::new()), |read| read())
@@ -51,7 +57,9 @@ pub fn clash(names: &Names, key: impl Fn(&str) -> bool) -> Option<String> {
 /// The first part of a new worker name. "The Garden" gives `the-garden`.
 /// A name with other letters than a to z has no such spelling, so the key stays.
 pub fn spelling(key: &str, name: Option<&str>) -> String {
-    let name = name.unwrap_or(key);
+    let Some(name) = name else {
+        return key.into();
+    };
     if name.chars().any(|c| !c.is_ascii() && c.is_alphanumeric()) {
         return key.into();
     }
@@ -89,6 +97,8 @@ fn a_worker_name_starts_with_the_display_name() {
     for worker in ["garden-1-a", "the-garden-1-a"] {
         assert!(owns("garden", Some("The Garden"), worker));
     }
+    // A key without a display name stays exact, also with hyphens that no spelling has.
+    assert_eq!(spelling("green--house", None), "green--house");
     assert!(!owns("garden", None, "the-garden-1-a"));
     assert!(!owns("garden", Some("The Garden"), "gardens-1-a"));
 }

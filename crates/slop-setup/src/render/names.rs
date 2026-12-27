@@ -6,7 +6,8 @@ use slop_core::api::{
 
 /// The display names in the planet files of this computer, shipped and private ones. It writes nothing. The shipped samples only show how a file looks, so their names stay out.
 pub(crate) fn read(paths: &Paths) -> io::Result<Names> {
-    let mut files: BTreeMap<String, Vec<u8>> = workspace::declarations()
+    let mut files: BTreeMap<String, Vec<u8>> = workspace::shipped()
+        .into_iter()
         .map(|(key, bytes)| (key.to_owned(), bytes.to_owned()))
         .collect();
     let dir = paths.overlay_root()?.join("plots");
