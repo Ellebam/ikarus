@@ -21,7 +21,7 @@ The recap compares the last complete week with the week before. It measures your
 To run a recap by hand, start it from your Ikarus checkout.
 
 ```sh
-ikarus launch /path/to/shop example-app example-app-recap-20261116 < assets/home/launchd/glean-kickoff.md
+ikarus launch /path/to/shop example-app example-app-recap-20261116 < assets/home/launchd/starlog-kickoff.md
 ```
 
 ## Measure speed and cost

@@ -237,9 +237,9 @@ fn workstation_units_check() {
         "slopmeister-host-meter.timer"
     };
     let drift = if mac {
-        "slop-meter.plist"
+        "ikarus-meter.plist"
     } else {
-        "slop-meter.service"
+        "ikarus-meter.service"
     };
     for name in [conflict, drift, "drive-sync-documents.timer"] {
         fs::write(base.join(name), "unchanged").unwrap();
@@ -262,23 +262,23 @@ fn workstation_units_check() {
         "missing",
         "drift",
         "duplicate",
-        "slop-weekly",
-        "slop-glean",
+        "ikarus-weekly",
+        "ikarus-starlog",
     ] {
         assert!(report.contains(problem), "{problem}: {report}");
     }
-    assert_eq!(report.contains("slop-drive-cellar"), !mac);
-    assert!(!report.contains("slop-serve") && !report.contains("slop-collect"));
+    assert_eq!(report.contains("ikarus-drive-mainframe"), !mac);
+    assert!(!report.contains("ikarus-serve") && !report.contains("ikarus-collect"));
     assert!(!report.contains("documents"));
     assert_eq!(fs::read_dir(&base).unwrap().count(), 3);
     assert_eq!(fs::read_to_string(base.join(drift)).unwrap(), "unchanged");
     fs::write(config.join("config.toml"), "[features]\nserve=true\n").unwrap();
     let shared = check();
     assert!(
-        shared.contains("slop-collect") && shared.contains("slop-serve-board"),
+        shared.contains("ikarus-collect") && shared.contains("ikarus-serve-board"),
         "{shared}"
     );
-    assert!(!shared.contains("slop-drive-cellar"));
+    assert!(!shared.contains("ikarus-drive-mainframe"));
     fs::write(
         config.join("hosts.json"),
         r#"{"agent_hosts":{"hosts":{"agent-host":{}}},"bots":{"hosts":{"other":{}}}}"#,
@@ -286,9 +286,9 @@ fn workstation_units_check() {
     .unwrap();
     let report = check();
     assert!(
-        report.contains("slop-meter")
-            && !report.contains("slop-weekly")
-            && !report.contains("slop-glean"),
+        report.contains("ikarus-meter")
+            && !report.contains("ikarus-weekly")
+            && !report.contains("ikarus-starlog"),
         "{report}"
     );
 }
@@ -298,24 +298,30 @@ fn scheduled_job_without_settings_fails_and_a_pause_succeeds() {
     use std::{fs, path::Path};
     let lab = slop_testkit::api::Sandbox::new(Path::new("/usr/bin/false")).unwrap();
     let home = lab.home().canonicalize().unwrap();
-    for job in ["weekly", "glean"] {
+    // The old name stays accepted and speaks of the job by its new one.
+    for (typed, job) in [
+        ("weekly", "weekly"),
+        ("glean", "starlog"),
+        ("starlog", "starlog"),
+    ] {
         let run = || {
             let out = lab
                 .command(env!("CARGO_BIN_EXE_slop"))
                 .env("HOME", &home)
-                .args(["node", "schedule", job])
+                .args(["node", "schedule", typed])
                 .output()
                 .unwrap();
             let text = [out.stdout, out.stderr].concat();
             (out.status.code(), String::from_utf8(text).unwrap())
         };
-        let file = home.join(format!(".config/slopmeister/{job}.json"));
+        let file = home.join(format!(".config/ikarus/{job}.json"));
         let (code, text) = run();
         assert_eq!(code, Some(1), "{text}");
         assert!(text.contains(file.to_str().unwrap()), "{text}");
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file.with_file_name(format!("{job}-paused")), "").unwrap();
         assert_eq!(run(), (Some(0), format!("{job} paused\n")));
+        fs::remove_file(file.with_file_name(format!("{job}-paused"))).unwrap();
     }
 }
 
@@ -337,9 +343,9 @@ fn doctor_checks_installed_workstation_jobs() {
             "systemctl",
             r#"case "$2:$3" in
 is-active:*) echo active ;;
-is-enabled:slop-glean.timer) exit 1 ;;
+is-enabled:ikarus-starlog.timer) exit 1 ;;
 is-enabled:*) echo enabled ;;
-is-failed:slop-weekly.service) echo failed ;;
+is-failed:ikarus-weekly.service) echo failed ;;
 *) exit 1 ;;
 esac"#,
         ),
@@ -347,8 +353,8 @@ esac"#,
         (
             "launchctl",
             r#"case "$2" in
-*/slop-weekly) printf 'runs = 4\nlast exit code = 1\n' ;;
-*/slop-glean) exit 113 ;;
+*/ikarus-weekly) printf 'runs = 4\nlast exit code = 1\n' ;;
+*/ikarus-starlog) exit 113 ;;
 *) echo 'state = waiting' ;;
 esac"#,
         ),
@@ -356,13 +362,14 @@ esac"#,
         let file = home.join("bin").join(name);
         slop_testkit::api::write_program(&file, format!("#!/bin/sh\n{body}\n"), 0o700);
     }
-    let mut jobs = vec!["slop-meter", "slop-weekly", "slop-glean"];
+    let mut jobs = vec!["ikarus-meter", "ikarus-weekly", "ikarus-starlog"];
     if mac {
         jobs.push("local.vault-commit");
     } else {
-        jobs.extend(["slop-cellar", "slop-drive-cellar"]);
+        jobs.extend(["ikarus-mainframe", "ikarus-drive-mainframe"]);
     }
-    for job in &jobs {
+    // An old unit that is still there is a problem, also while it runs well.
+    for job in jobs.iter().chain(&["slop-meter"]) {
         for ext in if mac {
             &["plist"][..]
         } else {
@@ -380,7 +387,7 @@ esac"#,
     assert!(out.status.success(), "{:?}", out.stderr);
     let report = String::from_utf8(out.stdout).unwrap();
     for job in jobs {
-        let status = if matches!(job, "slop-weekly" | "slop-glean") {
+        let status = if matches!(job, "ikarus-weekly" | "ikarus-starlog") {
             "problem"
         } else {
             "ok"
@@ -390,6 +397,7 @@ esac"#,
             "{job}: {report}"
         );
     }
+    assert!(report.contains("slop-meter: problem, old name of ikarus-meter"));
     assert!(mac || report.contains("linger: ok"));
     assert!(!report.contains("vault-delete-guard") && !report.contains("vault-repository"));
 }

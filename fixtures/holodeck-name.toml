@@ -36,10 +36,10 @@ texts = ['/usr/local/bin/grove receive\b']
 
 [[keep]]
 name = "Commands and services in code"
-reason = "Installed units have these names and call these words, and doctor looks for them."
+reason = "Installed units call these words, and an old unit is found by its old name."
 files = '^crates/slop(|-serve|-setup|-tools)/src/.+\.rs$'
 texts = [
-    '"slop-(serve-grove|grove-cleanup)"',
+    '\("holodeck", "grove"\)',
     '"serve", "grove"',
     '"decision-board" \| "grove"',
     '\("grove", Some\("(receive|cleanup)"\)\)',

@@ -20,7 +20,8 @@ fn units(home: &Path, pins: &mut BTreeSet<String>) -> io::Result<()> {
             budget = budget.checked_sub(1).ok_or_else(invalid)?;
             let p = item?.path();
             let name = p.file_name().and_then(|s| s.to_str()).ok_or_else(invalid)?;
-            if !name.starts_with("slop-") {
+            // Units had the first prefix before the change to Ikarus.
+            if !["slop-", "ikarus-"].iter().any(|p| name.starts_with(p)) {
                 continue;
             }
             let meta = p.symlink_metadata()?;
