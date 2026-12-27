@@ -26,7 +26,8 @@ pub fn record(state: &Path, rows: &[Value]) -> io::Result<()> {
         .create(state)?;
     let path = state.join("cost.jsonl");
     let lock = state.join("cost.lock");
-    let _lock = Lock::within(Duration::from_secs(5), || Lock::acquire(&lock))?;
+    // On a busy disk each writer before this one can need a good part of a second.
+    let _lock = Lock::within(Duration::from_secs(30), || Lock::acquire(&lock))?;
     let text = match paths::read(&path, LIMIT, true) {
         Ok(bytes) => String::from_utf8(bytes).map_err(|_| ErrorKind::InvalidData)?,
         Err(e) if e.kind() == ErrorKind::NotFound => String::new(),

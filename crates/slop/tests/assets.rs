@@ -251,11 +251,6 @@ const KEEP: &[(&str, &str, &str)] = &[
     ("docs/testing-rust.md", "/current/slop\" --version", PATH),
     ("docs/home-install.md", "~/.local/bin/slop --version", PATH),
     ("docs/testing-sessions.md", "~/.local/bin/slop worker", PATH),
-    (
-        "docs/vault-history-scheduled.md",
-        "`slop cellar sweep",
-        PATH,
-    ),
     ("docs/agy.md", "`slop hook ", HOOK),
     ("docs/launcher-recovery.md", "slop hook", HOOK),
     ("docs/board-actions.md", "`slop deliver --push-only", BOARD),

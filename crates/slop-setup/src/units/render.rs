@@ -8,7 +8,7 @@ fn xml(value: &str) -> String {
 }
 
 pub(super) fn plist(unit: &Unit, home: &str) -> String {
-    if unit.name == "slop-cellar" {
+    if unit.name == "ikarus-mainframe" {
         return include_str!("../../../../assets/home/launchd/local.vault-commit.plist.tmpl")
             .replace("$HOME", &xml(home));
     }
@@ -36,7 +36,7 @@ pub(super) fn plist(unit: &Unit, home: &str) -> String {
             format!("<key>StartCalendarInterval</key><array>{entries}</array>")
         }
         Schedule::Weekly => {
-            let (day, hour, minute) = if unit.name == "slop-weekly" {
+            let (day, hour, minute) = if unit.name == "ikarus-weekly" {
                 (1, 8, 0)
             } else {
                 (0, 20, 30)
@@ -80,7 +80,7 @@ pub(super) fn systemd(unit: &Unit) -> Vec<(String, String)> {
                 .collect(),
         ),
         Schedule::Weekly => {
-            let when = if unit.name == "slop-weekly" {
+            let when = if unit.name == "ikarus-weekly" {
                 "Mon *-*-* 08:00:00"
             } else {
                 "Sun *-*-* 20:30:00"
@@ -93,7 +93,7 @@ pub(super) fn systemd(unit: &Unit) -> Vec<(String, String)> {
         && schedule.is_some()
     {
         service.push_str("Type=oneshot\nEnvironment=PATH=%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\n");
-        if unit.name == "slop-meter" {
+        if unit.name == "ikarus-meter" {
             // The watch timers that this job starts live on after it.
             service.push_str("KillMode=process\n");
         }

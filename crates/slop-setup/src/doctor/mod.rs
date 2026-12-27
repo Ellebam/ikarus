@@ -237,9 +237,13 @@ fn tools(home: &Path, secrets: bool) -> io::Result<Vec<String>> {
         let required = tool.get("required").and_then(|v| v.as_bool()) == Some(true)
             || id == "op" && secrets
             || id == "rclone"
-                && ["drive-sync-vault.timer", "slop-drive-cellar.timer"]
-                    .iter()
-                    .any(|name| home.join(".config/systemd/user").join(name).is_file());
+                && [
+                    "drive-sync-vault.timer",
+                    "slop-drive-cellar.timer",
+                    "ikarus-drive-mainframe.timer",
+                ]
+                .iter()
+                .any(|name| home.join(".config/systemd/user").join(name).is_file());
         if let Some(login) = tool.get("login_check").and_then(|v| v.as_str())
             && !login.starts_with("external:")
         {

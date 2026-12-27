@@ -3,7 +3,7 @@ use slop_core::api::{Unavailable, doctor::Check, units::Unit};
 pub use crate::{COMMANDS, bloom::build::BLOCKS};
 pub const CHECKS: &[Check] = &[];
 pub const UNITS: &[Unit] = &[Unit {
-    name: "slop-grove-cleanup",
+    name: "ikarus-holodeck-cleanup",
     args: &["bloom", "cleanup"],
     part: slop_core::api::hosts::Part::Grove,
     feature: "serve",

@@ -61,7 +61,7 @@ To turn the restart on, set `core = true` under `[features]` in `~/.config/ikaru
 
 Run `ikarus redispatch inspect --workspace "$PWD"` inside the worker to check its count. Compare it with `ikarus worker status --environment local` on the same host. Check the reported worker, owner and outstanding questions before enabling the job.
 
-Check `ikarus node units --check` for the managed `slop-meter` job. On macOS, check the [job log destinations](home-install.md#macos-job-logs) before setup or updates. Review the selected services and host before installing or updating units with `ikarus node units`. Check the service log for failed runs.
+Check `ikarus node units --check` for the managed `ikarus-meter` job. On macOS, check the [job log destinations](home-install.md#macos-job-logs) before setup or updates. Review the selected services and host before installing or updating units with `ikarus node units`. Check the service log for failed runs.
 
 ## How it works
 
@@ -89,23 +89,23 @@ If a line cannot be written, the command keeps its result and says so on standar
 
 ## Uninstall and rollback
 
-The commands below stop the restart timer `slop-meter` on this computer and remove its files. You or a bot can still recover a worker by hand. `ikarus redispatch verify` tells you whether a worker needs recovery. Launching with `--redispatch` restarts the worker.
+The commands below stop the restart timer `ikarus-meter` on this computer and remove its files. You or a bot can still recover a worker by hand. `ikarus redispatch verify` tells you whether a worker needs recovery. Launching with `--redispatch` restarts the worker.
 
 On Linux:
 
 ```sh
-systemctl --user disable --now slop-meter.timer
-rm -f ~/.config/systemd/user/slop-meter.timer ~/.config/systemd/user/slop-meter.service
+systemctl --user disable --now ikarus-meter.timer
+rm -f ~/.config/systemd/user/ikarus-meter.timer ~/.config/systemd/user/ikarus-meter.service
 systemctl --user daemon-reload
 ```
 
 On macOS:
 
 ```sh
-launchctl bootout "gui/$(id -u)/slop-meter"
-rm -f ~/Library/LaunchAgents/slop-meter.plist
+launchctl bootout "gui/$(id -u)/ikarus-meter"
+rm -f ~/Library/LaunchAgents/ikarus-meter.plist
 ```
 
-An older installation can have the same schedule under `slopmeister-host-meter` on Linux or `local.host-meter` on macOS. In that case, `ikarus node units` stops with `duplicate or conflicting schedule` or `duplicate loaded schedule`. Run the same steps with the old name to remove it.
+Version 1.2.0 and older call the job `slop-meter`. `ikarus node units` [changes that name](home-install.md#jobs-with-an-old-name). An even older installation can have the same schedule under `slopmeister-host-meter` on Linux or `local.host-meter` on macOS. In that case, `ikarus node units` stops with `duplicate or conflicting schedule` or `duplicate loaded schedule`. Run the same steps with the old name to remove it.
 
-`ikarus node units` installs the `slop-meter` timer again as long as `core = true` stays set and `agent_hosts` lists this computer. You may remove `~/.local/state/slop/host-meter.lock` and `~/.local/state/slop/host-meter-handled.json` only while no run is active. After you remove the timer, each worker's kickoff must name a local bot or dispatcher session as its only recovery owner. That owner then checks and restarts workers on that computer.
+`ikarus node units` installs the `ikarus-meter` timer again as long as `core = true` stays set and `agent_hosts` lists this computer. You may remove `~/.local/state/slop/host-meter.lock` and `~/.local/state/slop/host-meter-handled.json` only while no run is active. After you remove the timer, each worker's kickoff must name a local bot or dispatcher session as its only recovery owner. That owner then checks and restarts workers on that computer.

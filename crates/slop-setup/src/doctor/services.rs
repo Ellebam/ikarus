@@ -1,4 +1,5 @@
 use super::{host::row, probe, read};
+use crate::units::former_name;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -88,13 +89,28 @@ fn launchd(text: &str, continuous: bool) -> &'static str {
 
 pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
     let timers = [
-        "slop-meter",
-        "slop-weekly",
-        "slop-glean",
-        "slop-cellar",
-        "slop-drive-cellar",
+        "ikarus-meter",
+        "ikarus-weekly",
+        "ikarus-starlog",
+        "ikarus-mainframe",
+        "ikarus-drive-mainframe",
     ];
-    let server = ["slop-collect", "slop-board-notify", "slop-grove-cleanup"];
+    let server = [
+        "ikarus-collect",
+        "ikarus-board-notify",
+        "ikarus-holodeck-cleanup",
+    ];
+    let known = timers
+        .into_iter()
+        .chain(server.into_iter().filter(|_| serve))
+        .collect::<Vec<_>>();
+    let former = known
+        .iter()
+        .map(|name| (former_name(name), *name))
+        .collect::<Vec<_>>();
+    let leftover = |old: &str, name: &str| {
+        format!("{old}: problem, old name of {name}, run ikarus node units --check")
+    };
     let uid = rustix::process::getuid().as_raw();
     let mut history = home.join(".vault-git/obsidian.git").exists();
     let mut rows = vec![];
@@ -109,18 +125,21 @@ pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
                 let Some(label) = path.file_stem().and_then(|s| s.to_str()) else {
                     continue;
                 };
-                if !matches!(
-                    label,
-                    "local.claude-remote-control" | "local.vault-commit" | "local.host-meter"
-                ) && !timers.contains(&label)
-                    && !(serve && server.contains(&label))
-                {
-                    continue;
-                }
                 if label == "slop-cellar" {
                     rows.push(
                         "launchd:slop-cellar: problem, duplicate of local.vault-commit".into(),
                     );
+                    continue;
+                }
+                if let Some((old, name)) = former.iter().find(|(old, _)| old == label) {
+                    rows.push(format!("launchd:{}", leftover(old, name)));
+                    continue;
+                }
+                if !matches!(
+                    label,
+                    "local.claude-remote-control" | "local.vault-commit" | "local.host-meter"
+                ) && !known.contains(&label)
+                {
                     continue;
                 }
                 let continuous = label == "local.claude-remote-control"
@@ -148,12 +167,16 @@ pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
         let meter = installed("slopmeister-host-meter");
         let sweep = installed("vault-commit");
         history |= sweep;
-        let slop = timers
+        let units = known
             .into_iter()
-            .chain(server.into_iter().filter(|_| serve))
             .filter(|name| installed(name))
             .collect::<Vec<_>>();
-        if history || drive || documents || phone || meter || !slop.is_empty() {
+        let old = former
+            .iter()
+            .filter(|(old, _)| installed(old))
+            .map(|(old, name)| format!("systemd:{}", leftover(old, name)))
+            .collect::<Vec<_>>();
+        if history || drive || documents || phone || meter || !units.is_empty() || !old.is_empty() {
             rows.push(
                 match probe(
                     "loginctl",
@@ -180,13 +203,14 @@ pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
             .filter(|(enabled, _, _)| *enabled)
             .map(|(_, name, unit)| (name.to_owned(), unit));
         for (name, unit) in legacy.chain(
-            slop.into_iter()
+            units
+                .into_iter()
                 .map(|unit| (format!("systemd:{unit}"), unit)),
         ) {
             let service = format!("{unit}.service");
             let target = if matches!(
                 unit,
-                "claude-remote-control" | "slop-collect" | "slop-board-notify"
+                "claude-remote-control" | "ikarus-collect" | "ikarus-board-notify"
             ) {
                 service.clone()
             } else {
@@ -201,6 +225,7 @@ pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
                 && !check("is-failed", &service, b"failed");
             rows.push(row(&name, ok, "check the user service"));
         }
+        rows.extend(old);
         if drive || documents {
             rows.push(row(
                 "vault-delete-guard",
