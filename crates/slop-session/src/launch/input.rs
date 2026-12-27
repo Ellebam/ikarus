@@ -179,7 +179,7 @@ impl Options {
                     }
                     let value = setting
                         .strip_prefix("model_reasoning_effort=")
-                        .ok_or("unsupported client option or override")?;
+                        .ok_or("unsupported tool option or override")?;
                     value
                         .strip_prefix('"')
                         .and_then(|v| v.strip_suffix('"'))
@@ -187,7 +187,7 @@ impl Options {
                         .unwrap_or(value)
                 }
                 ("claude", "--effort") => native.next().ok_or("missing tool effort")?.1.as_str(),
-                _ => return Err("unsupported client option or override".into()),
+                _ => return Err("unsupported tool option or override".into()),
             };
             let valid = matches!(value, "low" | "medium" | "high" | "xhigh")
                 || (self.tool() == "claude" && value == "max");
