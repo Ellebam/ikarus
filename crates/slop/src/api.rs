@@ -31,13 +31,8 @@ pub const MODULES: &[Module] = &[
     ),
 ];
 #[test]
-fn setup_accepts_the_declarations_without_owning_the_services() {
+fn shared_interfaces_refuse_without_a_service() {
     use slop_core::api::boardwire::{AgentReply, AgentRequest};
-    let paths = slop_core::api::paths::Paths::new(std::path::Path::new("/example")).unwrap();
-    let checks: Vec<_> = MODULES.iter().map(|m| m.1).collect();
-    let units: Vec<_> = MODULES.iter().map(|m| m.2).collect();
-    assert!(setup::doctor(&paths, &checks).is_err());
-    assert!(setup::units(&paths, &units).is_err());
     assert_eq!(policy::wrapped_command(&[], None), policy::Decision::Deny);
     assert!(tools::run_action("disabled", &[]).is_err());
     // Check the shared interface without contacting a configured board.

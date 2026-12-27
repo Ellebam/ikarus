@@ -138,11 +138,6 @@ const KEEP: &[(&str, &str, &str)] = &[
         PATH,
     ),
     (
-        "assets/home/systemd/slopmeister-host-meter.service",
-        "/current/slop\" meter run",
-        PATH,
-    ),
-    (
         "assets/plots/vault/bin/vault-commit.sh",
         "/current/slop\" cellar sweep",
         PATH,

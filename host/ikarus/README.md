@@ -160,7 +160,7 @@ Every device that can reach the address of the Star Map can see this metadata. N
 
 The collectors run outside the web server, as the agent account. The Mac sends with its own SSH key, limited by `authorized_keys` to one forced command and one source address, and never falls back to another key or the SSH agent. The receiver cannot pick a destination or run its input. The viewer runs as its own unprivileged account with a read-only snapshot folder and a filesystem sandbox.
 
-The browser side only serves GET routes, checks the Host and Origin headers, serves files from a fixed list, shows every name as text and sends a content security policy that allows connections only to the viewer and the board. Question text is shown as text or as Markdown with HTML escaped and links to http and https only.
+The browser side serves GET routes and takes one POST, `/api/show`, which opens a session in Orca. It checks the Host and Origin headers, serves files from a fixed list, shows every name as text and sends a content security policy that allows connections only to the viewer and the board. Question text is shown as text or as Markdown with HTML escaped and links to http and https only.
 
 Fixed limits keep one busy machine from starving another. A snapshot holds at most 1,000 events in 512 KiB, the viewer keeps three minutes of events per machine, and it cuts a stream that blocks for two seconds. It accepts 128 connections besides the open streams and works on 20 answers at a time. Further requests wait up to five seconds for their turn.
 
