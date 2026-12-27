@@ -126,7 +126,7 @@ fn a_new_name_cannot_be_the_key_of_a_shipped_planet() {
     put(plots.join("example-notes/target.md"), "Other text.\n");
     // `vault` is a base without a declaration.
     for (name, why) in [
-        ("Slopmeister", "is the key of the planet"),
+        ("Inject", "is the key of the planet"),
         ("Vault", "is the key of the planet"),
         ("EXAMPLE NOTES", "have the same display name"),
     ] {
