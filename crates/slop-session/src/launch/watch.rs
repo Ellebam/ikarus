@@ -27,6 +27,7 @@ fn joining_preserves_peer_and_nudge_and_refuses_owner_change() {
 }
 
 use crate::{clients::orca, workspace::private};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use slop_core::api::{lock::Lock, state, validate};
 use std::{
@@ -76,6 +77,42 @@ pub(crate) fn registered(route: &str) -> Result<(), String> {
     if found { Ok(()) } else { Err(refused()) }
 }
 
+/// Orca's bot list as far as `gone` needs it. A field of another type makes the reply unclear.
+#[derive(Deserialize)]
+struct BotList {
+    bots: Vec<Bot>,
+    /// Only a reply that looked at the other computers has it.
+    unreachable: Vec<Away>,
+    /// Orca leaves it out when no paired computer is connected.
+    #[serde(default)]
+    clients: Vec<Client>,
+}
+
+#[derive(Deserialize)]
+struct Bot {
+    id: String,
+    name: String,
+    server: Option<Server>,
+}
+
+#[derive(Deserialize)]
+struct Server {
+    name: String,
+    on: String,
+}
+
+#[derive(Deserialize)]
+struct Away {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Client {
+    bots: Vec<Bot>,
+    #[serde(default, rename = "moreBots")]
+    more_bots: bool,
+}
+
 /// Refuses unless the computer of the saved manager answers nothing, as far as this host can see.
 pub(crate) fn gone(saved: &str) -> Result<(), String> {
     let keeps = |why: String| {
@@ -97,11 +134,19 @@ pub(crate) fn gone(saved: &str) -> Result<(), String> {
     // The other direction: a paired computer that is connected to this host right now.
     let name = bot.trim_start_matches("bot:");
     let list = orca(&["bot", "list", "--environment", "local"])?;
-    let clients = list["clients"].to_string();
-    if !list["clients"].is_array()
-        || clients.contains(&json!(name).to_string())
-        || clients.contains("\"moreBots\":true")
-    {
+    let away = serde_json::from_value::<BotList>(list).is_ok_and(|list| {
+        list.unreachable.iter().any(|r| r.name == host)
+            && !list
+                .bots
+                .iter()
+                .filter_map(|b| b.server.as_ref())
+                .any(|s| s.on == host || s.name == host)
+            && !list
+                .clients
+                .iter()
+                .any(|c| c.more_bots || c.bots.iter().any(|b| b.id == name || b.name == name))
+    });
+    if !away {
         return keeps("its computer is connected to this one or Orca cannot tell".into());
     }
     Ok(())
