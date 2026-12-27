@@ -91,6 +91,22 @@ fn meter_startup_usage_and_interval() {
     assert_eq!(usage["sessions"], 1);
     assert_eq!(usage["input"], 24);
     assert_eq!(usage["output"], 13);
+    let help = world.slop(&["meter", "usage", "--help"]).output().unwrap();
+    assert!(help.status.success());
+    let help = String::from_utf8(help.stdout).unwrap();
+    assert!(
+        help.contains("--tool <tool>") && !help.contains("--client"),
+        "{help}"
+    );
+    for flag in ["--tool", "--client"] {
+        let filtered = |tool: &str| result(&mut world.slop(&["meter", "usage", flag, tool]), 0);
+        assert_eq!(filtered("claude"), usage);
+        assert_eq!(filtered("codex")["sessions"], 0);
+        let error = |tool: &str| result(&mut world.slop(&["meter", "usage", flag, tool]), 1);
+        assert_eq!(error("unknown")["error"], "unknown tool");
+        assert_eq!(error("opencode")["error"], "OpenCode needs --session");
+    }
+
     let mut census = world.slop(&[
         "meter",
         "census",

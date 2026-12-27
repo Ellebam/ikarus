@@ -153,6 +153,9 @@ fn add(
             ArgAction::Append
         };
         let mut arg = Arg::new(flag).long(flag).action(action).num_args(arity);
+        if parent_name == "meter" && name == "usage" && flag == "client" {
+            arg = arg.long("tool").alias("client").value_name("tool");
+        }
         if name == "doctor" && flag == "cellar" {
             arg = arg
                 .long("mainframe")

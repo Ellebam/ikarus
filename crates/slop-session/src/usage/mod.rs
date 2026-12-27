@@ -348,7 +348,7 @@ pub(crate) fn totals(
     session: Option<&str>,
 ) -> Result<(Usage, usize, Value), String> {
     if filter.is_some_and(|s| !matches!(s, "codex" | "claude" | "agy" | "opencode")) {
-        return Err("unknown client".into());
+        return Err("unknown tool".into());
     }
     let mut totals = [None::<u64>; 4];
     let mut count = 0;
