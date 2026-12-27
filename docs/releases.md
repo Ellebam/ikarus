@@ -81,23 +81,23 @@ The installed version decides what a host accepts.
 | 1.1.0, before the split | Accepted | Refused | Accepted |
 | After the split, with the trial key | Accepted | Accepted | Refused |
 
-`slop update --rollback` works in both directions, because it checks the saved digest and no signature. After a rollback to a version from before the split, the first row applies again.
+A rollback works in both directions, because it checks the saved digest and no signature. After a rollback to a version from before the split, the first row applies again.
 
 An installed trial becomes the updater of that host and brings its own keys. The separate key protects releases and every host that has not run a hostile trial. Install only trials of code you trust.
 
 ### Check or undo the install
 
-Each host keeps the immediately preceding binary. Check `readlink ~/.local/share/slop/current` against the reported digest on each host. If interrupted, inspect both links first. Run `slop update --rollback` once on each host that switched. A second rollback selects the other binary again. The two hosts switch separately.
+Each host keeps the immediately preceding binary. Check `readlink ~/.local/share/slop/current` against the reported digest on each host. If interrupted, inspect both links first. Run `ikarus update --rollback` once on each host that switched. A second rollback selects the other binary again. On a version from before the name `ikarus`, use `slop` instead. The two hosts switch separately.
 
-Update and rollback refresh the release digest and delivered skill links of existing installed bot folders whose roster matches their install records, running the newly selected binary to sync skills while leaving notes, memory, own skills and unreviewed roster edits untouched. If a bot's skills cannot be refreshed (for example because its folder is unsafe), the update still completes and refreshes the other bots. It names each affected folder with the reason and prints a repair command that works from any folder. Bot commands through the installed links pick up the change on the next call. The roster and permissions stay unchanged. If a profile refresh fails, the new binary is already selected. Inspect `slop install --diff` and follow [home installation](home-install.md) before using the affected bots. A roster edit requires a separate profile refresh.
+Update and rollback refresh the release digest and delivered skill links of existing installed bot folders whose roster matches their install records, running the newly selected binary to sync skills while leaving notes, memory, own skills and unreviewed roster edits untouched. If a bot's skills cannot be refreshed (for example because its folder is unsafe), the update still completes and refreshes the other bots. It names each affected folder with the reason and prints a repair command that works from any folder. Bot commands through the installed links pick up the change on the next call. The roster and permissions stay unchanged. If a profile refresh fails, the new binary is already selected. Inspect `ikarus install --diff` and follow [home installation](home-install.md) before using the affected bots. A roster edit requires a separate profile refresh.
 
-New workers use the selected binary. Running workers keep their pins. After installation or rollback, run `slop worker status --json` on each host. For each worker that needs the change, save its next step in the workspace notes and [restart from those notes](launcher-recovery.md#switch-the-worker-build) with `--redispatch --upgrade`. Check that its `release` matches the selected digest before resuming work. Leave other workers running.
+New workers use the selected binary. Running workers keep their pins. After installation or rollback, run `ikarus worker status --json` on each host. For each worker that needs the change, save its next step in the workspace notes and [restart from those notes](launcher-recovery.md#switch-the-worker-build) with `--redispatch --upgrade`. Check that its `release` matches the selected digest before resuming work. Leave other workers running.
 
 ### Trust choices
 
-- For an attested `main` build, set `update.revision` to the exact `main` commit SHA and `update.run` to its Actions run ID in `config.toml` in your [settings folder](home-install.md#the-settings-folder), omit `update.pr`, and run `slop update --to "$sha256"`. Candidates stay downloadable for 7 days. For an attested PR merge, add `update.pr` and follow the [CI drill](testing-rust.md#hotfix-drill-before-switching-workstations) on either platform.
-- For a signed binary, keep `FILE.sig` beside `FILE` and run `slop update --signed FILE --revision COMMIT`. Supply the full lowercase commit SHA. Add `--trial` only for a local trial. OpenSSH verifies the bytes with the embedded [release key](../crates/slop-setup/src/update/release.pub) or [trial key](#the-trial-key) in namespace `slop-<trial or release>-<target>-<commit>`. Check the chosen revision yourself. A valid older signature still works. Linux trials use the native GNU target and releases use musl.
-- For unsigned development in a trusted checkout, use `slop update --local . --allow-unsigned` outside worker terminals. Approve the desktop dialog on macOS or Linux with Zenity. Cancel to leave the binary unchanged. This runs local build scripts. A failed verification never falls back to this route.
+- For an attested `main` build, set `update.revision` to the exact `main` commit SHA and `update.run` to its Actions run ID in `config.toml` in your [settings folder](home-install.md#the-settings-folder), omit `update.pr`, and run `ikarus update --to "$sha256"`. Candidates stay downloadable for 7 days. For an attested PR merge, add `update.pr` and follow the [CI drill](testing-rust.md#hotfix-drill-before-switching-workstations) on either platform.
+- For a signed binary, keep `FILE.sig` beside `FILE` and run `ikarus update --signed FILE --revision COMMIT`. Supply the full lowercase commit SHA. Add `--trial` only for a local trial. OpenSSH verifies the bytes with the embedded [release key](../crates/slop-setup/src/update/release.pub) or [trial key](#the-trial-key) in namespace `slop-<trial or release>-<target>-<commit>`. Check the chosen revision yourself. A valid older signature still works. Linux trials use the native GNU target and releases use musl.
+- For unsigned development in a trusted checkout, use `ikarus update --local . --allow-unsigned` outside worker terminals. Approve the desktop dialog on macOS or Linux with Zenity. Cancel to leave the binary unchanged. This runs local build scripts. A failed verification never falls back to this route.
 
 ### Timing the loop
 
@@ -177,7 +177,7 @@ cd ~/.local/share/slop/current
 ./slop install --diff
 ```
 
-**Go back.** Run `slop update --rollback`. It selects the version you had before. Running it again returns to the new one. If you return to a version that does not recognize `ikarus`, going back removes the `~/.local/bin/ikarus` link because the older rules only cover `slop`. Back on the new version, `slop install` restores the link. Right after a first install there is no earlier version. To return to a program you moved to `slop.old`, run this instead.
+**Go back.** Run `ikarus update --rollback`. It selects the version you had before. Running it again returns to the new one. If you return to a version that does not recognize `ikarus`, going back removes the `~/.local/bin/ikarus` link because the older rules only cover `slop`. You return from there with `slop update --rollback`. Back on the new version, `slop install` restores the link. Right after a first install there is no earlier version. To return to a program you moved to `slop.old`, run this instead.
 
 ```sh
 mv ~/.local/bin/slop.old ~/.local/bin/slop &&
