@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFileSync, spawn} from 'node:child_process';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -17,7 +17,11 @@ planet('shed');
 writeFileSync(inventory, JSON.stringify({worktrees: [], runs: [], messages: []}), {mode: 0o600});
 const read = host => JSON.parse(readFileSync(join(directory, host + '.json')));
 // The computer of the viewer reads its own planet files. The other one sends its names over the receiver.
-const collect = () => execFileSync(binary, ['collect', '--recording', inventory], {env: {HOME: home, IKARUS_HOST: 'pine', IKARUS_PUBLISH_DIR: directory}, stdio: ['ignore', 'pipe', 'pipe']});
+const collect = () => {
+  const {status, stderr} = spawnSync(binary, ['collect', '--recording', inventory], {env: {HOME: home, IKARUS_HOST: 'pine', IKARUS_PUBLISH_DIR: directory}, encoding: 'utf8'});
+  assert.equal(status, 0, stderr);
+  return stderr;
+};
 const receive = planets => {
   const value = read('pine');
   value.host = {...value.host, id: 'ash', planets};
@@ -60,6 +64,6 @@ try {
   await wait(config => config.planets.garden === 'New Garden' && !config.planets.yard && config.planetClashes.length === 1);
   // A file that nobody can read takes no snapshot down.
   writeFileSync(join(plots, 'garden/plot.toml'), 'broken');
-  collect();
+  assert.equal(collect().match(/Cannot read the display names of the planets: planet "garden"/g)?.length, 1);
   assert.equal(read('pine').host.planets, undefined);
 } finally { child.kill(); }
