@@ -86,7 +86,7 @@ pub(crate) fn read(file: &Path) -> Result<Vec<u8>, String> {
     fs::read(file).map_err(|_| "cannot read configuration file".into())
 }
 
-/// Files that a client writes while it runs. No client loads them as instructions.
+/// Files that a tool writes while it runs. No tool loads them as instructions.
 const RUNTIME: [&str; 2] = [
     ".claude/settings.local.json",
     ".claude/scheduled_tasks.lock",

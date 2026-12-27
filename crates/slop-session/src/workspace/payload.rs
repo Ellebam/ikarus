@@ -281,7 +281,7 @@ pub fn build(
         .ok_or("missing Claude stop hooks")?
         .push(turn_end(&command));
     // A merge can replace the project settings. A change of any settings file reads them again.
-    // Skills stay out, so a reload of ours still reaches the client while it saves its state.
+    // Skills stay out, so a reload of ours still reaches the tool while it saves its state.
     let ws_arg = quote(ws.to_str().ok_or("invalid workspace path")?);
     let check = format!("{command} workspace check --verify-only {ws_arg} >/dev/null || exit 2");
     hooks["ConfigChange"] = json!([{"matcher":"user_settings|project_settings|local_settings","hooks":[{"type":"command","command":check,"timeout":30}]}]);
@@ -297,10 +297,12 @@ pub fn build(
     let mut writable = s["grants"].as_array().ok_or("missing grants")?.clone();
     writable.push(json!(ws.join(".slopmeister-tmp")));
     perms["additionalDirectories"] = json!(writable);
-    perms["deny"]
-        .as_array_mut()
-        .ok_or("missing deny rules")?
-        .push(json!("Edit(~/.local/state/slop/**)"));
+    let deny = perms["deny"].as_array_mut().ok_or("missing deny rules")?;
+    deny.push(json!("Edit(~/.local/state/slop/**)"));
+    // A worker can switch to Claude without rebuilding its settings. Self-paced /loop needs ScheduleWakeup.
+    if matches!(s["run"].as_str(), Some("worker" | "proof")) {
+        deny.extend(["ListAgents", "ReadNotifications", "ReportFindings"].map(Value::from));
+    }
     let mut excludes = vec![];
     for path in std::iter::once(&json!(ws)).chain(&writable) {
         let dir = path.as_str().ok_or("invalid writable path")?;

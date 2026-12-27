@@ -35,6 +35,19 @@ export function addPlatform(W, clock, agentOf) {
     W.fx.push({type: 'note', o: from, kc: 'world', t0: W.t, life: 2.4, label: WORDS[e.kind], top: true}); }
   // The metrics of a computer, or null when it sends none.
   W.load = m => { const c = W.computers.find(x => x.id === m.id); return c ? {up: c.cpu !== null && c.memory !== null && fresh(c, COMPUTER_MS), cpu: c.cpu, memory: c.memory} : null; };
+  W.capacity = m => {
+    const sample = m.reading;
+    // Keep the separate platform report for computers with only percentage readings.
+    if (!m.tone || (sample?.data?.cpuPercent == null && sample?.data?.memoryTotal == null && W.load(m)?.up)) return null;
+    const r = W.link !== false && m.feed?.status !== 'unavailable' && clock() <= sample?.until ? sample.data : null;
+    const cpu = percent(r?.cpuPercent), total = r?.memoryTotal, used = r?.memoryUsed;
+    const valid = Number.isSafeInteger(total) && total > 0 && Number.isSafeInteger(used) && used >= 0 && used <= total;
+    const gb = n => n > 0 && n < .05 * 2 ** 30 ? '<0.1' : +(n / 2 ** 30).toFixed(1);
+    const high = [cpu !== null && cpu >= 90, valid && used / total >= .9];
+    return [cpu === null ? 'Processor not available' : 'Processor ' + Math.round(cpu) + ' percent',
+      valid ? gb(total - used) + ' of ' + gb(total) + ' GB memory free' : 'Memory not available']
+      .map((text, i) => ({text: (high.indexOf(true) === i ? '▲ ' : '') + text, warn: high[i]}));
+  };
   // unknown, up or, for something that nobody measures, an empty word. A computer without metrics follows the feed of its agents.
   W.health = o => { if (o.type === 'machine') { const load = W.load(o), feed = W.link !== false && o.feed && o.feed.status !== 'unavailable'; return (load ? load.up : feed) ? 'up' : 'unknown'; }
     const s = o.type === 'hub' && services.get(o.key); return s ? fresh(s, SERVICE_MS) ? 'up' : 'unknown' : ''; };

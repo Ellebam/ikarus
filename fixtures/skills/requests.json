@@ -10,7 +10,7 @@
   {"skill": "recalibrate", "request": "The change made two pages of the manual and one note wrong. Correct them."},
   {"skill": "recalibrate", "request": "Look through the notes folder for broken links and duplicates."},
   {"skill": "filter", "request": "You wrote a pull request text. Look for private names and unclear wording before others see it."},
-  {"skill": "filter", "request": "This mail goes to a customer. Check it first."},
+  {"skill": "filter", "request": "This mail goes to a client. Check it first."},
   {"skill": "offload", "request": "A reviewer listed fourteen findings. Which are really needed and which are noise?"},
   {"skill": "offload", "request": "This draft solution looks too big. What can go?"},
   {"skill": "dummy", "request": "The owner did not understand the choice. Tell them again in easy words."},

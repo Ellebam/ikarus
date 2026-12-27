@@ -323,14 +323,14 @@ echo {tool} >> "$HOME/calls"
 fn every_reviewer_needs_a_checked_workspace() {
     for tool in ["claude", "codex", "agy"] {
         let w = World::new(&format!("[profile.default]\nsupport.tool='{tool}'"));
-        let client = w.home.join("bin").join(tool);
-        let reply = fs::read_to_string(&client).unwrap();
+        let program = w.home.join("bin").join(tool);
+        let reply = fs::read_to_string(&program).unwrap();
         let counted = reply.replacen(
             "cat >/dev/null",
             "cat >/dev/null\necho >> \"$HOME/calls\"",
             1,
         );
-        slop_testkit::api::write_program(&client, counted, 0o700);
+        slop_testkit::api::write_program(&program, counted, 0o700);
         w.slop(&["candidate", "freeze"]);
         fs::write(w.home.join("blocked"), "").unwrap();
         w.fails(DIFF, "workspace check failed");
@@ -520,6 +520,8 @@ esac"#,
     let head = w.git(&["rev-parse", "HEAD"]);
     let open = json!({"number":8,"state":"OPEN","headRefOid":head,"headRefName":"feature","baseRefName":"main","headRepository":row["headRepository"],"title":"Next","url":"https://github.com/example/demo/pull/8","body":"Follows #7"});
     fs::write(w.home.join("open.json"), json!([row, open]).to_string()).unwrap();
+    // A local view of the prior branch must not change the recorded squash.
+    w.git(&["replace", &prior, &forged]);
     assert_eq!(w.slop(&args)["pr_action"], "created");
     assert!(w.home.join("create").exists());
     assert!(

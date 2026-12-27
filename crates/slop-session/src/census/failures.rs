@@ -52,13 +52,13 @@ pub(super) struct Failure {
 pub(super) struct Failures(pub(super) Vec<Failure>);
 
 impl Failures {
-    pub(super) fn observe(&mut self, client: &str, row: &Value) {
+    pub(super) fn observe(&mut self, tool: &str, row: &Value) {
         let payload = &row["payload"];
         let output = matches!(
             payload["type"].as_str(),
             Some("custom_tool_call_output" | "function_call_output")
         );
-        match client {
+        match tool {
             "claude" if row["type"] == "user" => {
                 let parts = row["message"]["content"].as_array().into_iter().flatten();
                 for part in parts.filter(|part| part["type"] == "tool_result") {

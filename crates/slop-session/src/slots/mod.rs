@@ -1124,7 +1124,7 @@ fn compose_wait_accepts_one_shot_zero_and_rejects_failures() {
 mod down;
 pub(crate) use down::{execute, holds, owned, run};
 
-// Charge only verification time. Allocation, setup and opening the client have their own limits.
+// Charge only verification time. Allocation, setup and opening the tool have their own limits.
 #[derive(Default)]
 pub(crate) struct Readiness {
     elapsed: Duration,

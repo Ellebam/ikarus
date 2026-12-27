@@ -1092,7 +1092,7 @@ mod tests {
         saved.flags.insert("allow-shipping".into(), vec![]);
         let cmd = retry_command(&saved, None, RetryPhase::Redispatch, None, None);
         assert!(cmd.contains(" --tool claude --allow-shipping "), "{cmd}");
-        // The new client is not saved before the re-pin, so the command must not name it.
+        // The new tool is not saved before the re-pin, so the command must not name it.
         saved.flags.insert("tool".into(), vec!["codex".into()]);
         saved.flags.insert("repin".into(), vec![]);
         let cmd = retry_command(&saved, None, RetryPhase::Redispatch, None, None);

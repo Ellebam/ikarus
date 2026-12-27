@@ -10,10 +10,10 @@ const OLD: &str = "Write it in the form of the newest note.";
 const WORD: &str = "marzipan-4471";
 /// Solves the task when the start text names the right page, or always, as the file `mode` says.
 /// It writes down everything it was given. After the mode, the file can name the first run that gives
-/// no numbers, the model that the client reports, and a helper model that uses more tokens. `split`
+/// no numbers, the model that the tool reports, and a helper model that uses more tokens. `split`
 /// reports another model for the new text, and `long` reports a name of 300 characters.
 /// With `moves`, the real file changes while the trial runs.
-const CLIENT: &str = r#"#!/bin/sh
+const TOOL: &str = r#"#!/bin/sh
 { pwd; env; printf '%s\n' "$@"; cat; cat AGENTS.md; } >> "$HOME/given"
 echo run >> "$HOME/runs"
 read -r mode silent name helper < "$HOME/mode"
@@ -62,7 +62,7 @@ impl World {
         setup(&home, home.metadata().unwrap().uid());
         let server = remote(&sandbox, &home);
         devices(&home);
-        write_program(&home.join("bin/claude"), CLIENT, 0o700);
+        write_program(&home.join("bin/claude"), TOOL, 0o700);
         for tool in ["cat", "env", "grep"] {
             let real = ["/usr/bin", "/bin"].map(|dir| Path::new(dir).join(tool));
             let real = real.iter().find(|p| p.exists()).unwrap();
@@ -255,7 +255,7 @@ fn a_second_comparison_without_all_numbers_asks_nobody() {
 }
 
 #[test]
-fn a_trial_counts_the_model_that_the_client_reports() {
+fn a_trial_counts_the_model_that_the_tool_reports() {
     let w = World::new();
     for (mode, unknown) in [
         ("gain 1", 2),
@@ -547,8 +547,8 @@ fn a_trial_is_given_nothing_of_the_user() {
     assert!(!Path::new(place).exists(), "{place} stays behind");
 }
 
-/// Answers like the full client. It guesses a command unless the start text names the right one.
-const SUITE_CLIENT: &str = r#"#!/bin/sh
+/// Answers like the full tool. It guesses a command unless the start text names the right one.
+const SUITE_TOOL: &str = r#"#!/bin/sh
 out=${0%/bin/claude}
 printf '%s\n' "$PWD" "$@" > "$out/seen.$$"
 { env; cat; ls "$HOME/.claude/login"; cat CLAUDE.md .claude/skills/lamp/SKILL.md "$ZDOTDIR/.zshenv"; ikarus; ls -a ../home; git log --format=%an; git ls-files; } >> "$out/seen.$$"
@@ -575,7 +575,7 @@ impl Suite {
         let w = World::new();
         let (cases, setup) = (w.home.join("cases"), w.home.join("setup"));
         let s = Self { w, cases, setup };
-        write_program(&s.w.home.join("bin/claude"), SUITE_CLIENT, 0o700);
+        write_program(&s.w.home.join("bin/claude"), SUITE_TOOL, 0o700);
         for (file, text) in [
             ("CLAUDE.md", "rules-word"),
             ("system.md", "system-word"),
@@ -800,7 +800,7 @@ fn a_setup_cannot_open_the_fence_of_the_suite() {
     let refused = |more: &[&str], word: &str| {
         let error = s.call(more).unwrap_err();
         assert!(error.contains(word), "{word}: {error}");
-        assert_eq!(s.files("seen.").len(), runs, "{word} started a client");
+        assert_eq!(s.files("seen.").len(), runs, "{word} started a tool");
     };
     refused(&["--runs", "0"], "--runs takes 1 to 20");
     refused(&["--case", "other"], "no case other");

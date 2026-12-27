@@ -81,13 +81,13 @@ pub(crate) const ROOTS: [(&str, &str); 3] = [
     ("codex", ".orca/runtime/.codex/sessions"),
 ];
 
-/// The logs of one client without those of workflow helpers.
+/// The logs of one tool without those of workflow helpers.
 pub(crate) fn paths(
     root: &Path,
-    client: &str,
+    tool: &str,
     include: impl Fn(&Path) -> bool,
 ) -> Result<Vec<PathBuf>, String> {
-    let files = inventory(root, client, false, MAX_FILES * 4, include)?;
+    let files = inventory(root, tool, false, MAX_FILES * 4, include)?;
     if files.len() > MAX_FILES {
         return Err("too many session files".into());
     }
@@ -97,8 +97,8 @@ pub(crate) fn paths(
 /// The logs written since a time, and how many of them exceed the file limit.
 /// Helper logs go first, so that they never push out a main log. Then those written first stay,
 /// because a later log can lie wholly after the asked interval.
-fn recent(root: &Path, client: &str, since: i128) -> Result<(Vec<PathBuf>, usize), String> {
-    let mut files: Vec<_> = inventory(root, client, true, MAX_CENSUS_ENTRIES, |_| true)?
+fn recent(root: &Path, tool: &str, since: i128) -> Result<(Vec<PathBuf>, usize), String> {
+    let mut files: Vec<_> = inventory(root, tool, true, MAX_CENSUS_ENTRIES, |_| true)?
         .into_iter()
         .filter_map(|p| {
             // A log without a readable time stays, so the reader reports it.
@@ -180,7 +180,7 @@ fn missing(path: &Path) -> bool {
 
 fn inventory(
     root: &Path,
-    client: &str,
+    tool: &str,
     workflows: bool,
     limit: usize,
     include: impl Fn(&Path) -> bool,
@@ -211,7 +211,7 @@ fn inventory(
             let name = entry.file_name();
             // Claude keeps <project>/<session>.jsonl, and helper logs in <project>/<session>/subagents/
             // and its workflows/<run>/. Tool output lies beside them and can be much more.
-            let enter = match (client, depth) {
+            let enter = match (tool, depth) {
                 ("claude", 2) => name == "subagents",
                 ("claude", 3) => workflows && name == "workflows",
                 ("claude", _) => depth < 5,
@@ -221,7 +221,7 @@ fn inventory(
                 queue.push((p, depth + 1))
             } else if ty.is_file()
                 && p.extension().is_some_and(|s| s == "jsonl")
-                && match (client, depth) {
+                && match (tool, depth) {
                     ("claude", 1) => true,
                     ("claude", 3 | 5) => name.to_string_lossy().starts_with("agent-"),
                     ("codex", _) => name.to_string_lossy().starts_with("rollout-"),
@@ -245,30 +245,30 @@ pub(crate) fn scan<S: Default>(
     each: impl Fn(&mut S, &str, &Value, &Details),
     mut visit: impl FnMut(&str, &Path, Usage, Details, S),
 ) -> Value {
-    let measure = |client: &str, path: &Path| {
+    let measure = |tool: &str, path: &Path| {
         let mut state = S::default();
-        reader::measure_rows(path, &mut |row, d| each(&mut state, client, row, d))
+        reader::measure_rows(path, &mut |row, d| each(&mut state, tool, row, d))
             .map(|(report, d)| (report, d, state))
     };
     let mut unreadable = 0;
     let mut left_out = 0;
     let mut roots = json!({});
-    for (client, folder) in ROOTS {
+    for (tool, folder) in ROOTS {
         let root = home.join(folder);
         let key = if folder.starts_with(".orca") {
             "orca"
         } else {
-            client
+            tool
         };
         if missing(&root) {
             roots[key] = "missing".into();
             continue;
         }
         let found = settled(MOVED.into(), || match census {
-            Some(since) => recent(&root, client, since),
+            Some(since) => recent(&root, tool, since),
             // A helper log carries the session number of its parent. The usage of one session
             // stays unknown with direct helpers, those of a workflow stay out.
-            None => paths(&root, client, |_| true).map(|logs| (logs, 0)),
+            None => paths(&root, tool, |_| true).map(|logs| (logs, 0)),
         });
         let Ok((logs, over)) = found else {
             roots[key] = "unreadable".into();
@@ -277,9 +277,9 @@ pub(crate) fn scan<S: Default>(
         left_out += over;
         roots[key] = "present".into();
         for path in logs {
-            match measure(client, &path) {
+            match measure(tool, &path) {
                 Ok((report, d, state)) if !report.batch.truncated => {
-                    visit(client, &path, report.batch.usage, d, state)
+                    visit(tool, &path, report.batch.usage, d, state)
                 }
                 _ => unreadable += 1,
             }
@@ -348,7 +348,7 @@ pub(crate) fn totals(
     session: Option<&str>,
 ) -> Result<(Usage, usize, Value), String> {
     if filter.is_some_and(|s| !matches!(s, "codex" | "claude" | "agy" | "opencode")) {
-        return Err("unknown client".into());
+        return Err("unknown tool".into());
     }
     let mut totals = [None::<u64>; 4];
     let mut count = 0;
@@ -369,8 +369,8 @@ pub(crate) fn totals(
         home,
         None,
         |(), _, _, _| (),
-        |client, path, u, d, ()| {
-            if filter.is_some_and(|f| f != client) {
+        |tool, path, u, d, ()| {
+            if filter.is_some_and(|f| f != tool) {
                 return;
             }
             if session.is_some_and(|id| {

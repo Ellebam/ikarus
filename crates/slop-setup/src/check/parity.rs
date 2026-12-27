@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) fn declared(blocks: &[Block], client: &str) -> Vec<Block> {
+pub(super) fn declared(blocks: &[Block], tool: &str) -> Vec<Block> {
     let mut active = None;
     let mut nodes = vec![];
     for block in blocks {
@@ -25,7 +25,7 @@ pub(super) fn declared(blocks: &[Block], client: &str) -> Vec<Block> {
                 continue;
             }
         }
-        if active.is_none_or(|name| name == client) {
+        if active.is_none_or(|name| name == tool) {
             nodes.push(block.clone());
         }
     }
@@ -50,14 +50,14 @@ pub(super) fn check(root: &Path, docs: &BTreeMap<PathBuf, Document>) -> io::Resu
             continue;
         };
         let source = docs.get(&root.join("src").join(relative));
-        for (client, label) in [
+        for (tool, label) in [
             ("claude", "Claude Code"),
             ("codex", "Codex"),
             ("agy", "agy"),
             ("opencode", "OpenCode"),
         ] {
-            let target = root.join("dist").join(client).join(
-                if client != "claude" && relative == Path::new("CLAUDE.md") {
+            let target = root.join("dist").join(tool).join(
+                if tool != "claude" && relative == Path::new("CLAUDE.md") {
                     Path::new("AGENTS.md")
                 } else {
                     relative
@@ -65,14 +65,14 @@ pub(super) fn check(root: &Path, docs: &BTreeMap<PathBuf, Document>) -> io::Resu
             );
             let other = docs
                 .get(&target)
-                .ok_or_else(|| invalid(&target, 1, "missing client output"))?;
+                .ok_or_else(|| invalid(&target, 1, "missing tool output"))?;
             let equal = if let Some(source) = source {
-                declared(&source.blocks, client) == other.blocks
+                declared(&source.blocks, tool) == other.blocks
             } else {
                 normalized(doc, "Claude Code") == normalized(other, label)
             };
             if !equal {
-                return Err(invalid(&target, 1, "client instructions differ"));
+                return Err(invalid(&target, 1, "tool instructions differ"));
             }
         }
     }

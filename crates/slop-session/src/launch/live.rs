@@ -136,7 +136,7 @@ fn host(digest: &Digest, nonce: &str, render: Renderer) -> Result<Value, String>
         .iter()
         .any(|tool| clients::binary(tool, home).is_none())
     {
-        return Err("missing client".into());
+        return Err("missing tool".into());
     }
     for tool in TOOLS {
         probe(home, tool, digest, render).map_err(|reason| {
@@ -250,7 +250,7 @@ fn names_only_the_fixed_reason_of_the_other_host() {
     let line = "codex live start failed during first reply: missing storage alternatives";
     assert_eq!(read(line).as_deref(), Some(line));
     for other in [
-        "missing client",
+        "missing tool",
         "other live start failed during launch",
         "codex live start failed during first reply: \"Keep notes.\"",
         "codex live start failed during first reply: my private words",

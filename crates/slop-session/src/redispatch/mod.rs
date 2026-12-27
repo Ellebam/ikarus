@@ -135,7 +135,7 @@ pub(crate) fn tool(a: &Value) -> &str {
 pub(crate) fn live<'a>(
     inventory: &'a Value,
     path: &str,
-    client: &str,
+    worker_tool: &str,
     session: &str,
     agy: bool,
 ) -> Result<&'a Value, &'static str> {
@@ -160,7 +160,7 @@ pub(crate) fn live<'a>(
     };
     if agents.iter().any(|a| {
         !std::ptr::eq(*a, current)
-            && (tool(a).trim().is_empty() || tool(a) == client)
+            && (tool(a).trim().is_empty() || tool(a) == worker_tool)
             && !valid(a)
                 .zip(valid(current))
                 .is_some_and(|(old, new)| old < new)
@@ -169,10 +169,10 @@ pub(crate) fn live<'a>(
     }
     Ok(current)
 }
-pub(crate) fn wait(agent: &Value, client: &str) -> &'static str {
+pub(crate) fn wait(agent: &Value, worker_tool: &str) -> &'static str {
     // Orca keeps `working` after the turn while a background task or a timer is open.
     let open = agent["workingMode"] == "monitoring" && agent["mainAgent"]["state"] == "done";
-    if tool(agent) != client || agent["state"] != "done" && !open {
+    if tool(agent) != worker_tool || agent["state"] != "done" && !open {
         "turn-not-ended"
     } else if agent.get("agentWait") != Some(&Value::Null) {
         "wait-not-clear"
@@ -218,7 +218,7 @@ fn decide(op: &str, m: &ArgMatches) -> Result<Value, String> {
         _ if op == "stall" => return Err("stall requires local observation".into()),
         h => h,
     };
-    let client = arg("tool");
+    let worker_tool = arg("tool");
     let session = arg("session-id");
     let mut agy = false;
     if op == "verify" {
@@ -226,7 +226,7 @@ fn decide(op: &str, m: &ArgMatches) -> Result<Value, String> {
             return verdict("unknown-session");
         }
         let evidence = worker::measure(host, path)?;
-        if evidence["session"] != session || evidence["tool"] != client {
+        if evidence["session"] != session || evidence["tool"] != worker_tool {
             return verdict("unknown-session");
         }
         let Some(n) = evidence["count"].as_u64() else {
@@ -235,7 +235,7 @@ fn decide(op: &str, m: &ArgMatches) -> Result<Value, String> {
         if n < 3 {
             return verdict("below-threshold");
         }
-        agy = client == "agy" && evidence["live"] == true;
+        agy = worker_tool == "agy" && evidence["live"] == true;
     }
     let refused = |action: &str| {
         let mut out = json!({"action":action});
@@ -249,11 +249,11 @@ fn decide(op: &str, m: &ArgMatches) -> Result<Value, String> {
     let mut orca = arg("orca-session").to_owned();
     for attempt in 0..=60 {
         let data = worker::inventory(host)?;
-        let agent = match live(&data, path, client, &orca, agy) {
+        let agent = match live(&data, path, worker_tool, &orca, agy) {
             Ok(a) => a,
             Err(s) => return verdict(s),
         };
-        let action = wait(agent, client);
+        let action = wait(agent, worker_tool);
         if op == "stall" {
             if action != "redispatch" {
                 return refused(action);
@@ -267,7 +267,7 @@ fn decide(op: &str, m: &ArgMatches) -> Result<Value, String> {
             {
                 return verdict("unknown-agent");
             }
-            return verdict(crate::account::idle(&ws, client)?);
+            return verdict(crate::account::idle(&ws, worker_tool)?);
         }
         if action != "turn-not-ended" || attempt == 60 {
             return refused(action);

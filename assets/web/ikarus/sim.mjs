@@ -137,9 +137,10 @@ export function createWorld(opts) {
     for (const p of W.projects) p.tvis = 0; for (const m of list) crewRound(m, k);
     // The window in pixels, as far as its shape tells. The lines under a computer have a fixed size in pixels, so they need more room in a small picture.
     const asp = .462 * Math.pow(3.463, tall) * (1 + flat), side = 690 - 300 * small, pw = side * max(1, asp), ph = max(200, side / min(1, asp) - 185 - low);
+    const space = list.some(m => W.capacity?.(m)) ? 74 : 46;
     let foot = 5, spots = [], box = null;
     for (let i = 0; i < 4; i++) { spots = spread(list.map(m => m.span + .8 * k + foot / 2)); box = [0, 1].map(n => [min(-14 * k * (1 - n), ...spots.map(s => s[n] - s[2])), max(14 * k * (1 - n), ...spots.map(s => s[n] + s[2]))]);
-      foot = 46 / .84 / min(pw / (box[0][1] - box[0][0] + 12 * k), ph / .84 / (box[1][1] - box[1][0] + 20 * k)); }
+      foot = space / .84 / min(pw / (box[0][1] - box[0][0] + 12 * k), ph / .84 / (box[1][1] - box[1][0] + 20 * k)); }
     // Two stand side by side in a tall window, in rows. The whole arrangement turns with the window, so a wide one shows columns, and a very flat one a single row.
     function spread(R) { let v = 0; const at = [], turn = tall * PI / 2, c = cos(turn), s = sin(turn), total = R.reduce((sum, r) => sum + 2 * r, 0);
       for (let i = 0; i < R.length; i += pair) { const row = R.slice(i, i + pair), h = max(...row); row.forEach((r, j) => at.push([row.length < 2 ? 0 : j ? row[0] : -row[1], v + h, r])); v += 2 * h; }
@@ -271,7 +272,9 @@ export const OVERSEES = {};
 // The name that a person reads for a planet, by its key. The service sends the table. `name` of a planet stays the key, for every comparison, order and saved state.
 export const PLANETS = {};
 export const planetName = key => Object.hasOwn(PLANETS, key) ? PLANETS[key] : key;
-export const shownName = o => o.type === 'project' ? planetName(o.name) : o.name;
+// Only the session's own planet can replace a prefix. Keep the suffix and the stored name intact.
+export const sessionName = (name, key) => key && (name === key || name.startsWith(key + '-')) ? planetName(key) + name.slice(key.length) : name;
+export const shownName = o => o.type === 'project' ? planetName(o.name) : o.type === 'agent' && !o.bot ? sessionName(o.name, o.project?.name) : o.name;
 export const byName = (a, b) => a.name.localeCompare(b.name, 'en', {sensitivity: 'base'}) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const TIER = {top: 10, mid: 3, step: 4.2};
 // The rows of the tree: tops (dispatchers), cols (one column each, in left-to-right order) and crew (the agents of each column in its order).

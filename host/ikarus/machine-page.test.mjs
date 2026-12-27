@@ -57,7 +57,7 @@ test('the button Machine groups the map and the list by computer, the choice sta
   const ikarus = await start(5), context = await browser.newContext({viewport: {width: 1440, height: 900}}), page = await context.newPage(), errors = []; page.setDefaultTimeout(60000); page.on('pageerror', error => errors.push(error.message));
   try {
     await page.goto(ikarus.origin + '/'); await clearSoftware3d(page); await page.waitForFunction(() => window.__ikarus.W.agents.length > 30 && window.__ikarus.W.machines.length === 5);
-    assert.deepEqual(await page.locator('#controls button[data-mode]').allTextContents(), ['Planet', 'Machine', 'Boss']); assert.equal(await page.evaluate(() => window.__ikarus.W.mode), 'project');
+    assert.deepEqual(await page.locator('#controls button[data-mode]').allTextContents(), ['Planet', 'Machine', 'Commander']); assert.equal(await page.evaluate(() => window.__ikarus.W.mode), 'project');
     const click = async mode => { await page.locator(`#controls button[data-mode="${mode}"]`).click(); await page.waitForFunction(m => window.__ikarus.W.mode === m, mode); };
     assert.ok(await bars(page) > 0, 'Planet keeps the empty bars'); await click('machine'); await rest(page); assert.equal(await bars(page), 0, 'an agent without a tracked task has a bar in Machine'); assert.ok(await page.evaluate(() => window.__ikarus.W.agents.every(a => a.anchor === a.machine) && window.__ikarus.W.projects.every(p => p.vis < .05)));
     // The view changes again while the agents still move, and everything arrives.
@@ -117,6 +117,52 @@ test('Replay shows an action at the place where the agent works in the view of n
     for (const [ran, shown, type] of [['project', 'machine', 'machine'], ['machine', 'project', 'project'], ['machine', 'machine', 'machine']]) { await click(ran); await rest(page);
       await page.evaluate(async () => { const E = window.__ikarus, {W} = E, a = W.agents.find(a => a.name === 'mac-task-0'); W.launch(a, W.local(a), 'files', 'read · notes', {noReturn: true}); for (const n = E.frames; E.frames < n + 3;) await new Promise(requestAnimationFrame); }); await click(shown); await rest(page);
       await page.waitForFunction(() => !window.__ikarus.W.flights.length); assert.deepEqual(await replayed(), ['mac-task-0', type, true], `${ran} to ${shown}`); }
+    assert.deepEqual(ikarus.errors, []);
+  } finally { await ikarus.stop(); }
+});
+
+test('computer readings on the map and card follow the collector even without agent changes', {timeout: 120000}, async () => {
+  const gb = 2 ** 30, memoryTotal = 64 * gb;
+  let resources, age = 0;
+  const create = (read, config, icon) => createServer(() => {
+    const state = read(), now = Date.now();
+    return {...state, sampledAt: new Date(now).toISOString(), hosts: state.hosts
+      .map(h => ({...h, sampledAt: new Date(now - age).toISOString(), resources: h.id === 'mac' ? resources : {cpuPercent: 26, memoryTotal, memoryUsed: 31 * gb}}))};
+  }, config, icon);
+  const ikarus = await startIkarus({browser, create, host: 'mac', sessions: workers('mac', 22), extraHosts: [{host: 'spruce', sessions: workers('spruce', 13)}]});
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const page = await ikarus.open({width, height});
+      await page.locator('#controls button[data-mode="machine"]').click();
+      await rest(page);
+      const none = ['Processor not available', 'Memory not available'];
+      const check = async lines => {
+        const seen = await picture(page);
+        for (const line of lines) assert.ok(seen.texts.includes(line), `${width} missing ${line}`);
+        assert.deepEqual(seen.covers, []);
+      };
+      await check([...none, 'Processor 26 percent', '33 of 64 GB memory free']);
+      const point = await page.evaluate(() => { const {W, cam} = window.__ikarus, m = W.machines[0]; return cam.project(m.x, m.y, m.z); });
+      await tapped(page, () => page.mouse.click(point.x, point.y));
+      const card = page.locator('#card-body');
+      await card.waitFor();
+      for (const line of none) assert.ok((await card.innerText()).includes(line));
+      const update = async (cpuPercent, free, lines, warnings, stale = false) => {
+        resources = {cpuPercent, memoryTotal, memoryUsed: memoryTotal - free * gb};
+        age = stale ? 60000 : 0;
+        ikarus.server.broadcast();
+        await page.waitForFunction(lines => lines.every(line => document.querySelector('#card-body').innerText.includes(line)), lines);
+        assert.equal(await card.locator('.st.need').count(), warnings);
+        assert.equal(((await card.innerText()).match(/▲/g) || []).length, Math.min(1, warnings));
+        await check(lines);
+      };
+      await update(0, 12, ['Processor 0 percent', '12 of 64 GB memory free'], 0);
+      await update(90, 3, ['▲ Processor 90 percent', '3 of 64 GB memory free'], 2);
+      await update(null, 3, ['Processor not available', '▲ 3 of 64 GB memory free'], 1);
+      await update(99, 1, none, 0, true);
+      resources = undefined; age = 0;
+      await page.close();
+    }
     assert.deepEqual(ikarus.errors, []);
   } finally { await ikarus.stop(); }
 });

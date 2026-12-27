@@ -1,4 +1,4 @@
-name: slop
+name: Ikarus
 on:
   pull_request:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 # A new push stops the older build of its pull request. Main and tag builds never share a group.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: slop-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -206,6 +206,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.github/scripts/sign.sh
+            /LICENSE
             /crates/slop-setup/src/update/release.pub
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:

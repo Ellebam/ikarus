@@ -82,7 +82,7 @@ impl Options {
         let (repo, plot, name) = match args {
             [repo, plot, name] => (Some((*repo).into()), *plot, *name),
             [plot, name] => (None, *plot, *name),
-            _ => return Err("expected [repo] plot name".into()),
+            _ => return Err("expected [repo] planet name".into()),
         };
         let mut flags = BTreeMap::new();
         for &(key, n) in COMMANDS[0].flags.iter().chain(slot.then_some(&("slot", 1))) {
@@ -231,7 +231,7 @@ impl Options {
             return Err("weekly roles require one new Claude repository worker".into());
         }
         if !supported(self.tool()) {
-            return Err("unsupported client".into());
+            return Err("unsupported tool".into());
         }
         if self.tool() == "opencode" && (self.has("kind") || self.has("tier")) {
             return Err("OpenCode worker does not support kind, tier or proof sessions".into());

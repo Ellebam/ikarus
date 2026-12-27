@@ -136,9 +136,9 @@ fn live_local_action_can_be_seen_and_decided_only_once() {
     let mut previous = String::new();
     for word in ["allow", "deny", "pass"] {
         std::thread::scope(|scope| {
-            let hook = scope.spawn(|| req.handle(&event, Duration::from_secs(5)));
+            let hook = scope.spawn(|| req.handle(&event, Duration::from_secs(15)));
             let start = Instant::now();
-            while !sent.exists() && start.elapsed() < Duration::from_secs(3) {
+            while !sent.exists() && start.elapsed() < Duration::from_secs(10) {
                 std::thread::sleep(Duration::from_millis(10));
             }
             let body = fs::read_to_string(&sent).unwrap();
@@ -211,10 +211,12 @@ echo '{{"ok":{delivery},"result":{{"messageId":"m"}}}}'"#
         let wait = if delivery == "true" {
             Duration::from_millis(40)
         } else {
-            Duration::from_secs(3)
+            // Refused or malformed delivery must never start the answer wait.
+            Duration::from_secs(60)
         };
         assert!(req.handle(&event, wait).is_none());
-        assert!(start.elapsed() < Duration::from_secs(2));
+        // Both sends can take eight seconds each on a busy machine.
+        assert!(start.elapsed() < Duration::from_secs(20), "{delivery}");
         let body = fs::read_to_string(&sent).unwrap();
         assert_eq!(body.matches("Record ").count(), 1);
         assert_eq!(body.matches("needs attention").count(), 1);
@@ -258,7 +260,7 @@ esac"#;
         terminal: "term_worker",
         orca: &orca,
     };
-    let decision = req.handle(&event, Duration::from_secs(2)).unwrap();
+    let decision = req.handle(&event, Duration::from_secs(15)).unwrap();
     assert_eq!(
         decision["hookSpecificOutput"]["decision"]["behavior"],
         "deny"

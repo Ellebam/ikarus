@@ -176,7 +176,11 @@ export function boot(THEME, makeWorld, tag) {
     glance.dataset.stale = allStale ? '1' : ''; setTxt($('tag'), tag(W));
     setTxt(bAuto, 'Auto' + (E.phone ? ' ' : ': ') + (!cs.auto ? 'off' : W.sel ? 'paused' : left > 0 ? (E.phone ? '' : 'in ') + Math.ceil(left) + ' s' : 'on'));
     // Data that gets too old turns unknown without any message, so the still picture of reduced motion has to notice it.
-    const facts = W.objs.map(o => o.type === 'hub' || o.type === 'machine' ? W.health(o) + (o.type === 'machine' ? W.ciJobs(o) || '' : '') : '').join(); if (facts !== lastFacts) { lastFacts = facts; sceneDirty = true; }
+    const facts = W.objs.map(o => {
+      if (o.type !== 'machine') return o.type === 'hub' ? W.health(o) : '';
+      const load = W.mode === 'machine' && W.capacity?.(o);
+      return W.health(o) + (W.ciJobs(o) || '') + (load ? load.map(r => r.text).join() : '');
+    }).join(); if (facts !== lastFacts) { lastFacts = facts; sceneDirty = true; }
     if (!card.hidden) { $('b-focus').hidden = W.sel?.type !== 'agent' || W.sel.state === 'gone'; fillCard(); } if (!board.hidden) bd.refresh(); }
 
   // ---- loop

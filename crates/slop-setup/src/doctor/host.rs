@@ -42,7 +42,7 @@ pub(super) fn login(home: &Path, id: &str, required: bool, installed: bool) -> S
     };
     let status = if !installed {
         if required {
-            "unknown, install the client first"
+            "unknown, install the tool first"
         } else {
             optional
         }
@@ -69,7 +69,7 @@ pub(super) fn login(home: &Path, id: &str, required: bool, installed: bool) -> S
             1024 * 1024,
         );
         match result {
-            Err(_) => "unknown, check client",
+            Err(_) => "unknown, check tool",
             Ok(output) if output.code == 124 => "unknown, client timed out",
             Ok(output) => {
                 let data = serde_json::from_slice::<Value>(&output.stdout).unwrap_or_default();
@@ -329,7 +329,7 @@ pub(super) fn rows(home: &Path, secrets: bool) -> Vec<String> {
         } else if settings["permissions"].is_object() && config.is_some() {
             "session-permissions: ok"
         } else {
-            "session-permissions: unknown, check client settings"
+            "session-permissions: unknown, check tool settings"
         }
         .into(),
     );

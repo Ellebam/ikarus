@@ -116,10 +116,10 @@ pub fn run(root: &Path, check: bool) -> io::Result<String> {
 pub(crate) mod bots;
 mod sources;
 pub(crate) mod stored;
-use slop_policy::api::Client;
+use slop_policy::api::Tool;
 
 type Destination = (&'static str, &'static str, &'static str);
-const CLIENTS: &[Destination] = &[
+const TOOLS: &[Destination] = &[
     ("claude", "CLAUDE.md", "Claude Code"),
     ("codex", "AGENTS.md", "Codex"),
     ("agy", "AGENTS.md", "agy"),
@@ -147,7 +147,7 @@ pub(crate) fn table(path: &Path) -> io::Result<toml::Table> {
 struct Output {
     files: Tree,
     manifest: String,
-    clients: &'static [Destination],
+    tools: &'static [Destination],
 }
 impl Output {
     fn add(&mut self, path: &str, data: impl Into<Vec<u8>>) -> io::Result<()> {
@@ -165,7 +165,7 @@ impl Output {
     }
 }
 
-fn build(root: &Path, policy: impl Fn(Client, &str) -> io::Result<Vec<u8>>) -> io::Result<Tree> {
+fn build(root: &Path, policy: impl Fn(Tool, &str) -> io::Result<Vec<u8>>) -> io::Result<Tree> {
     let plots = root.join("plots");
     let lean = root.join("models.toml").is_file()
         || root.join("permissions.toml").is_file()
@@ -173,7 +173,7 @@ fn build(root: &Path, policy: impl Fn(Client, &str) -> io::Result<Vec<u8>>) -> i
     let mut out = Output {
         files: Tree::new(),
         manifest: "kind\tname\tplot\n".into(),
-        clients: if lean { CLIENTS } else { &CLIENTS[..2] },
+        tools: if lean { TOOLS } else { &TOOLS[..2] },
     };
     for src in [&plots, &root.join("src")] {
         if src.is_symlink() {
@@ -224,7 +224,7 @@ fn build(root: &Path, policy: impl Fn(Client, &str) -> io::Result<Vec<u8>>) -> i
             .and_then(|v| v.get("open-points"))
             .is_none()
         {
-            for &(tool, _, label) in out.clients {
+            for &(tool, _, label) in out.tools {
                 out.add(
                     &format!("{tool}/plots/{name}.md"),
                     text.replace("{{TOOL}}", label),
@@ -237,7 +237,7 @@ fn build(root: &Path, policy: impl Fn(Client, &str) -> io::Result<Vec<u8>>) -> i
     }
     let text = fs::read_to_string(plots.join("home/global.md"))?;
     // agy reads the Codex plots and skills, but its global rules from its own file.
-    let global = if lean { CLIENTS } else { &CLIENTS[..3] };
+    let global = if lean { TOOLS } else { &TOOLS[..3] };
     for &(tool, filename, label) in global {
         out.add(
             &format!("{tool}/{filename}"),
@@ -259,28 +259,28 @@ fn build(root: &Path, policy: impl Fn(Client, &str) -> io::Result<Vec<u8>>) -> i
         let source = fs::read_to_string(root.join("src/permissions.toml"))?;
         for (c, path, kind, name, scope) in [
             (
-                Client::Codex,
+                Tool::Codex,
                 "codex/rules/permissions.rules",
                 "rules",
                 "permissions.rules",
                 "all",
             ),
             (
-                Client::OpenCode,
+                Tool::OpenCode,
                 "opencode/permission.json",
                 "rules",
                 "permission.json",
                 "all",
             ),
             (
-                Client::Agy,
+                Tool::Agy,
                 "agy/settings.json",
                 "rules",
                 "agy-settings.json",
                 "all",
             ),
             (
-                Client::Claude,
+                Tool::Claude,
                 "claude/settings.json",
                 "settings",
                 "settings.json",

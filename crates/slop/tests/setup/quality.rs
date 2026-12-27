@@ -152,6 +152,26 @@ fn notes_examples_accept_either_spelling_but_only_declared_commands() {
 }
 
 #[test]
+fn meter_usage_accepts_both_filter_names_and_rejects_unknown_flags() {
+    let t = minimal();
+    let rules = t.cwd.join("permissions.toml");
+    let skill = t.cwd.join("src/skills/prepare/SKILL.md");
+    let declarations = text(&rules) + "\"meter usage\" = [\"home\", \"client\", \"session\"]\n";
+    let example = text(&skill) + "Use `ikarus meter usage --tool claude`.\n";
+    put(&rules, &declarations);
+    put(&skill, &example);
+    t.ok(&["render"]);
+    t.lean_check();
+    put(&rules, declarations.replace("\"client\"", "\"tool\""));
+    put(&skill, example.replace("--tool", "--client"));
+    t.ok(&["render"]);
+    t.lean_check();
+    put(&skill, example.replace("--tool", "--unknown"));
+    t.ok(&["render"]);
+    t.check(&["check"], "unknown flag");
+}
+
+#[test]
 fn delivered_links_stay_inside_the_workspace() {
     let t = minimal();
     let root = &t.cwd;
@@ -172,8 +192,8 @@ Use `slop check --root=. --json` before `slop cellar commit`.
     put(&notes, "# Extra\n");
     t.ok(&["render"]);
     t.lean_check();
-    for client in ["claude", "codex", "agy", "opencode"] {
-        let dist = root.join("dist").join(client);
+    for tool in ["claude", "codex", "agy", "opencode"] {
+        let dist = root.join("dist").join(tool);
         let main = text(dist.join("skills/prepare/SKILL.md"));
         for expected in [
             "(../../../../cellar/CONTEXT.md#context)",

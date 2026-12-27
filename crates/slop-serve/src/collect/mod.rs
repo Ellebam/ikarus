@@ -2,6 +2,7 @@ mod github;
 mod icons;
 mod native;
 mod platform;
+mod resources;
 mod send;
 mod source;
 pub(crate) mod timing;
@@ -94,6 +95,7 @@ fn sample(
     previous: &Value,
     batch: Option<&slop_transcripts::api::Batch>,
     platform: Option<&platform::Platform>,
+    sampler: &mut resources::Sampler,
 ) -> Result<(Value, Value)> {
     let mut pass = native::Pass::default();
     let mut sessions = Vec::new();
@@ -208,7 +210,7 @@ fn sample(
     let contexts = context(&mut sessions, node);
     let mut snapshot = project(
         &json!({"version":2,"epoch":epoch,"sequence":sequence,"sessions":sessions,"events":events,"contexts":contexts,"aliases":aliases,"platform":platform.map(platform::Platform::block),
-        "host":{"id":node,"sampledAt":iso(at),"inventoryAt":iso(at),"sources":sources,"truncated":truncated,
+        "host":{"id":node,"revision":sampler.revision,"resources":sampler.read(at),"sampledAt":iso(at),"inventoryAt":iso(at),"sources":sources,"truncated":truncated,
         "status":if pass.unavailable==0{"live"}else{"partial"},"progress":{"status":match inventory.get("history"){Some(Value::Array(_))=>"read",Some(_)=>"unavailable",None=>"off"},"sessions":rows(&inventory["history"]).len().min(200)},
         "finished":finished,"activity":{"gaps":pass.gaps,"unavailable":pass.unavailable,"bytesRead":pass.bytes,"dropped":0}}}),
         node,
@@ -244,7 +246,7 @@ fn sample(
     ))
 }
 
-pub(crate) fn start(args: &clap::ArgMatches) -> Result<()> {
+pub(crate) fn start(args: &clap::ArgMatches, revision: &str) -> Result<()> {
     let node = env::var("IKARUS_HOST")?;
     let continuous = args.get_flag("continuous");
     let recording = args.get_one::<String>("recording");
@@ -260,7 +262,7 @@ pub(crate) fn start(args: &clap::ArgMatches) -> Result<()> {
             )?)?)
         })
         .transpose()?;
-    run(&node, continuous, input, None)
+    run(&node, continuous, input, None, revision)
 }
 
 pub(crate) fn run(
@@ -268,6 +270,7 @@ pub(crate) fn run(
     continuous: bool,
     input: Option<Value>,
     batch: Option<&slop_transcripts::api::Batch>,
+    revision: &str,
 ) -> Result<()> {
     if !receive::host(node) {
         return Err("node".into());
@@ -291,6 +294,7 @@ pub(crate) fn run(
     let mut previous: Value = state::load(&cursor_path).unwrap_or_default();
     let mut sender = send::Sender::new(&home)?;
     let mut source = source::Inventory::default();
+    let mut sampler = resources::Sampler::new(revision);
     let platform = if continuous {
         platform::Platform::start()?
     } else {
@@ -305,7 +309,15 @@ pub(crate) fn run(
             .unwrap_or_else(|| source.read(&home, !continuous));
         // A signal that comes during the pass counts for the next one.
         let seen = changed(&signals);
-        let (value, cursor) = sample(&home, node, &inventory, &previous, batch, platform.as_ref())?;
+        let (value, cursor) = sample(
+            &home,
+            node,
+            &inventory,
+            &previous,
+            batch,
+            platform.as_ref(),
+            &mut sampler,
+        )?;
         if continuous
             && let Some(s) = &mut sender
             && s.send(&value).is_err()

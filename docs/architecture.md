@@ -2,7 +2,7 @@
 
 ## The package
 
-The workspace builds one command, `slop`. The [binary](../crates/slop/src/main.rs) collects module declarations, selects the command and passes it to the owning crate. See [Contributing](testing-rust.md#rust-candidate) to build it.
+The workspace builds `ikarus` and its alias `slop`. The [binary](../crates/slop/src/main.rs) collects module declarations, selects the command and passes it to the owning crate. See [Contributing](testing-rust.md#rust-candidate) to build it.
 
 | Responsibility | Crate |
 |---|---|
@@ -19,7 +19,7 @@ The workspace builds one command, `slop`. The [binary](../crates/slop/src/main.r
 
 ## Global agent configuration
 
-Read [planet composition](plot-shape.md) and [command policy](permissions.md) before changing instructions. The public renderer stages [assets](../assets) privately. It composes global rules, planet fragments and skills for each client. Generated files under `dist/` stay local. The [installer](home-install.md) previews the managed entries and records recoverable changes.
+Read [planet composition](plot-shape.md) and [command policy](permissions.md) before changing instructions. The public renderer stages [assets](../assets) privately. It composes global rules, planet fragments and skills for each tool. Generated files under `dist/` stay local. The [installer](home-install.md) previews the managed entries and records recoverable changes.
 
 ## Delivered code
 

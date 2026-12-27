@@ -5,7 +5,7 @@ use slop_core::api::{
     doctor::Check,
     units::Unit,
 };
-use slop_policy::api::Client;
+use slop_policy::api::Tool;
 use slop_spine::api::Profile;
 use slop_transcripts::api::Usage;
 
@@ -25,7 +25,7 @@ pub fn board(request: &AgentRequest) -> Result<AgentReply, Unavailable> {
     crate::board::board(request).map_err(|_| Unavailable)
 }
 
-pub fn launch(_client: Client, _profile: &Profile, _lease: &Lease) -> Result<String, Unavailable> {
+pub fn launch(_tool: Tool, _profile: &Profile, _lease: &Lease) -> Result<String, Unavailable> {
     Err(Unavailable)
 }
 

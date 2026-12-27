@@ -4,7 +4,11 @@ mod build_version {
     include!("../version.rs");
 
     pub fn resolve(pkg: &str, root: &std::path::Path, env_commit: Option<&str>) -> String {
-        resolve_version(pkg, root, env_commit)
+        resolve_version(pkg, root, env_commit).0
+    }
+
+    pub fn revision(root: &std::path::Path, env_commit: Option<&str>) -> String {
+        resolve_version("1.0.0", root, env_commit).1
     }
 }
 
@@ -63,6 +67,7 @@ fn build_version_tracks_commit_dirty_override_and_isolation() {
     run_git(&["commit", "-m", "Initial"]);
     let sha = run_git(&["rev-parse", "HEAD"]);
     let short = &sha[..7];
+    assert_eq!(build_version::revision(&repo, None), sha);
 
     assert_eq!(
         build_version::resolve("1.0.0", &repo, None),
@@ -74,12 +79,16 @@ fn build_version_tracks_commit_dirty_override_and_isolation() {
         build_version::resolve("1.0.0", &repo, None),
         format!("1.0.0 ({short})")
     );
+    assert_eq!(build_version::revision(&repo, None), sha);
     // Editing a tracked file marks the build dirty.
     std::fs::write(repo.join("file.txt"), "edited\n").unwrap();
     assert_eq!(
         build_version::resolve("1.0.0", &repo, None),
         format!("1.0.0 ({short}-dirty)")
     );
+    assert_eq!(build_version::revision(&repo, None), "unreleased");
+    assert_eq!(build_version::revision(&repo, Some(short)), "unreleased");
+    assert_eq!(build_version::revision(&repo, Some(&sha)), sha);
     // Explicit SLOP_BUILD_COMMIT overrides git; invalid values yield unknown without falling back.
     assert_eq!(
         build_version::resolve(
@@ -90,6 +99,7 @@ fn build_version_tracks_commit_dirty_override_and_isolation() {
         "1.0.0 (0123456)"
     );
     for invalid in ["", "123456", "ZZZZZZZ", "0123456;rm", &"a".repeat(41)] {
+        assert_eq!(build_version::revision(&repo, Some(invalid)), "unreleased");
         assert_eq!(
             build_version::resolve("1.0.0", &repo, Some(invalid)),
             "1.0.0 (unknown)"
@@ -98,6 +108,7 @@ fn build_version_tracks_commit_dirty_override_and_isolation() {
     // A nested non-git directory inside a parent git repo must not inherit the parent commit.
     let nested = repo.join("archive");
     std::fs::create_dir(&nested).unwrap();
+    assert_eq!(build_version::revision(&nested, None), "unreleased");
     assert_eq!(
         build_version::resolve("1.0.0", &nested, None),
         "1.0.0 (unknown)"

@@ -166,7 +166,7 @@ fn refused_transfer_writes_nothing() {
             &call(&t, &bots.old, "bot:other", extra),
             "turn has not ended",
         );
-        // The client can work from another folder, where the process scan does not see it.
+        // The tool can work from another folder, where the process scan does not see it.
         t.env.insert("TEST_CWD_ELSEWHERE", "1".into());
         refused(
             &call(&t, &bots.old, "bot:other", extra),

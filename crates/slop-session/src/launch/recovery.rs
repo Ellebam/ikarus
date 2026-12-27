@@ -356,7 +356,7 @@ pub(super) fn restore(o: &Options, prior: Option<&Value>) -> Result<Options, Str
     let mut result = o.clone();
     if let Some(saved) = prior {
         if !result.has("tool") {
-            // An older release saved no tool, so its client is unknown. Ask instead of guessing.
+            // An older release did not record the tool. Ask instead of guessing.
             let tool = saved["tool"].as_str().ok_or(super::NO_SAVED_TOOL)?;
             result.flags.insert("tool".into(), vec![tool.into()]);
         }
@@ -364,8 +364,8 @@ pub(super) fn restore(o: &Options, prior: Option<&Value>) -> Result<Options, Str
             && (!result.has("repin") || saved["tool"].as_str() == Some(result.tool()))
             && let Some(native) = saved.get("native")
         {
-            result.native = serde_json::from_value(native.clone())
-                .map_err(|_| "invalid saved client options")?;
+            result.native =
+                serde_json::from_value(native.clone()).map_err(|_| "invalid saved tool options")?;
         }
         result.validate()?;
     }

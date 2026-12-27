@@ -49,7 +49,7 @@ fn name(path: &Path) -> &str {
 fn history(task: &Task, rules: Option<&Regex>, since: i64) -> Value {
     let t = &task.times;
     let mut entered = t.entered.clone();
-    // Only the removal of the workspace by its worker proves a harvest. A merge or a stop does not.
+    // Only the removal of the workspace by its worker proves docking. A merge or a stop does not.
     if !task.removed {
         entered.remove("finalize");
     }

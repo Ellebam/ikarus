@@ -1,5 +1,13 @@
 // Ikarus details card renderer. All text goes in through textContent.
-import {shownName} from './sim.mjs';
+import {planetName, shownName} from './sim.mjs';
+
+// Keep originals selectable on touch screens without putting them in the default view.
+export function identifiers(el, names) {
+  const box = el('details', 'identifiers');
+  box.append(el('summary', '', 'Exact names'));
+  for (const name of new Set(names)) box.append(el('div', '', name));
+  return box;
+}
 
 const TOOLS = {claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity'};
 const TOK_TOOLS = [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity']];
@@ -104,28 +112,30 @@ export function makeCardFiller(E, {$, el, setTxt, pct, fill, KINDS}) {
   const repoSuffix = o => {
     const repos = o.repos || [];
     if (!repos.length || (repos.length === 1 && repos[0] === o.project.name)) return '';
-    return (repos.length === 1 ? ' · repository ' : ' · repositories ') + repos.join(', ');
+    return (repos.length === 1 ? ' · repository ' : ' · repositories ') + repos.map(planetName).join(', ');
   };
 
   const agentList = list => { const ul = el('ul');
-    for (const a of list) { const li = el('li'), tm = el('time', '', W.stateWord(a)); li.append(document.createTextNode(a.name), tm); ul.append(li); }
+    for (const a of list) { const li = el('li'), tm = el('time', '', W.stateWord(a)); li.append(document.createTextNode(shownName(a)), tm); ul.append(li); }
     return ul; };
   // What a computer says about itself. Without fresh data there is no number, only the word unknown.
   const loadLines = m => { const load = W.load(m), jobs = W.ciJobs(m), count = new Map(), lines = [['State', W.health(m)]];
-    if (!load) lines.push(['This computer sends no CPU or memory data.']); else if (load.up) lines.push(['CPU', round(load.cpu) + ' %'], ['Memory', round(load.memory) + ' %']);
+    const reading = W.capacity?.(m);
+    if (reading) lines.push(...reading.map(r => [r.text, null, r.warn]));
+    else if (!load) lines.push(['This computer sends no CPU or memory data.']); else if (load.up) lines.push(['CPU', round(load.cpu) + ' %'], ['Memory', round(load.memory) + ' %']);
     if (jobs) { if (jobs !== 'unknown') for (const j of jobs) count.set(j, (count.get(j) || 0) + 1); lines.push(['Own CI', jobs === 'unknown' ? jobs : [...count].map(([j, n]) => n + ' ' + j).join(', ') || 'no jobs']); }
     return lines; };
 
   let lastCardKey = '';
   return function fillCard() {
     const o = W.sel; orcaLink(o); if (!o) { lastCardKey = ''; return; }
-    setTxt($('card-title'), shownName(o)); $('card-title').classList.toggle('whole', o.type === 'project');
+    setTxt($('card-title'), shownName(o)); $('card-title').classList.toggle('whole', o.type === 'project' || shownName(o) !== o.name);
     const sig = o.type === 'agent'
-      ? [o.id, o.name, o.tool, o.machine.name, shownName(o.project), repoSuffix(o), o.state, o.why, W.stateWord(o), o.bot, typeof o.progress === 'number' ? round(o.progress * 100) : '', o.stage, o.model, o.stepAt ? W.since(o.stepAt) : '', o.startAt ? W.since(o.startAt) : '', o.over, o.overP, o.boss?.name, o.lead ? W.agents.filter(x => x.boss === o && !x.faded).length : 0, o.tokenUse ? `${o.tokenUse.claude || 0},${o.tokenUse.codex || 0},${o.tokenUse.antigravity || 0}` : '', ...KINDS.map(([k]) => o.cnt[k]), ...o.recent.slice(0, 4).map(r => r.label + ':' + round(W.t - r.t))].join('\0')
+      ? [o.id, o.name, o.tool, o.machine.name, shownName(o.project), ...(o.repos || []), repoSuffix(o), o.state, o.why, W.stateWord(o), o.bot, typeof o.progress === 'number' ? round(o.progress * 100) : '', o.stage, o.model, o.stepAt ? W.since(o.stepAt) : '', o.startAt ? W.since(o.startAt) : '', o.over, o.overP, o.boss ? shownName(o.boss) : '', o.lead ? W.agents.filter(x => x.boss === o && !x.faded).length : 0, o.tokenUse ? `${o.tokenUse.claude || 0},${o.tokenUse.codex || 0},${o.tokenUse.antigravity || 0}` : '', ...KINDS.map(([k]) => o.cnt[k]), ...o.recent.slice(0, 4).map(r => r.label + ':' + round(W.t - r.t))].join('\0')
       : o.type === 'project'
-        ? [o.id, o.name, W.projText(o), round((W.projProgress(o) ?? -1) * 100), ...W.agents.filter(a => a.project === o && !a.faded).map(a => a.name + ':' + W.stateWord(a))].join('\0')
+        ? [o.id, o.name, W.projText(o), round((W.projProgress(o) ?? -1) * 100), ...W.agents.filter(a => a.project === o && !a.faded).map(a => shownName(a) + ':' + W.stateWord(a))].join('\0')
         : o.type === 'machine'
-          ? [o.id, o.name, ...loadLines(o).flat(), o.feed?.status, o.feed?.sources?.terminals, o.feed?.sources?.runs, o.feed?.sources?.inbox, ...W.agents.filter(a => a.machine === o && !a.faded).map(a => a.name + ':' + W.stateWord(a))].join('\0')
+          ? [o.id, o.name, ...loadLines(o).flat(), o.feed?.status, o.feed?.sources?.terminals, o.feed?.sources?.runs, o.feed?.sources?.inbox, ...W.agents.filter(a => a.machine === o && !a.faded).map(a => shownName(a) + ':' + W.stateWord(a))].join('\0')
           : o.type === 'core'
             ? [o.id, W.hasState, W.apm(), W.busy(), W.agents.filter(a => !a.faded).length].join('\0')
             : [o.id, o.hits, W.health(o)].join('\0');
@@ -151,7 +161,7 @@ export function makeCardFiller(E, {$, el, setTxt, pct, fill, KINDS}) {
         if (o.startAt) out.push(kv('Total time', W.since(o.startAt)));
       }
       if (o.over) out.push(kv('Overage', 'round ' + o.over + (o.overP === null ? '' : ' · ' + round(o.overP * 100) + ' %')), el('p', 'sub', 'Rounds repeated after errors, review findings or blockers.'));
-      out.push(kv('Reports to', o.boss ? o.boss.name : 'You'));
+      out.push(kv('Reports to', o.boss ? shownName(o.boss) : 'You'));
       if (o.lead) { const n = W.agents.filter(x => x.boss === o && !x.faded).length; out.push(kv('Manages', n + (n === 1 ? ' worker' : ' workers'))); }
       if (o.tokenUse) {
         const rows = TOK_TOOLS.filter(([k]) => o.tokenUse[k] > 0);
@@ -184,7 +194,7 @@ export function makeCardFiller(E, {$, el, setTxt, pct, fill, KINDS}) {
       }
     } else if (o.type === 'machine') {
       const mine = W.agents.filter(a => a.machine === o && !a.faded);
-      out.push(el('p', 'sub', 'Computer'), ...loadLines(o).map(([k, v]) => v ? kv(k, v) : el('p', 'sub', k)), kv('Agents', String(mine.length)), kv('Busy now', String(mine.filter(a => a.state === 'work' || a.state === 'think').length)), kv('Need you', String(mine.filter(a => a.state === 'wait').length)));
+      out.push(el('p', 'sub', 'Computer'), ...loadLines(o).map(([k, v, warn]) => v ? kv(k, v) : el('p', warn ? 'st need' : '', k)), kv('Agents', String(mine.length)), kv('Busy now', String(mine.filter(a => a.state === 'work' || a.state === 'think').length)), kv('Need you', String(mine.filter(a => a.state === 'wait').length)));
       if (o.feed) {
         out.push(kv('Host feed', o.feed.status));
         for (const [key, label] of [['terminals', 'Orca terminals'], ['runs', 'Orca runs'], ['inbox', 'Orca inbox']]) out.push(kv(label, o.feed.sources[key] ? 'available' : 'unavailable'));
@@ -194,6 +204,15 @@ export function makeCardFiller(E, {$, el, setTxt, pct, fill, KINDS}) {
       out.push(el('p', 'sub', 'All agents together. The cloud gets wilder when the fleet does more.'), kv('Actions per minute', W.hasState === false ? 'unknown' : String(W.apm())), kv('Working', W.hasState === false ? 'unknown' : W.busy() + ' of ' + W.agents.filter(a => !a.faded).length), el('p', 'sub', 'Working: Orca says that the agent is in a turn.'));
     } else {
       const health = W.health(o); out.push(el('p', 'sub', HUB_SUB[o.key] || ''), ...(health ? [kv('State', health)] : []), kv('Arrivals so far', String(o.hits)));
+    }
+    if (o.type === 'agent') {
+      const names = [o.name, o.project.name, ...(o.repos || [])];
+      if (shownName(o) !== o.name || names.some(n => n.length > 80) || names.slice(1).some(n => planetName(n) !== n)) {
+        const box = identifiers(el, names), previous = cardBody.querySelector('details');
+        box.open = previous?.dataset.agent === o.id && previous.open;
+        box.dataset.agent = o.id;
+        out.push(box);
+      }
     }
     cardBody.replaceChildren(...out);
   };

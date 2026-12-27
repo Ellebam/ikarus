@@ -46,9 +46,9 @@ pub(super) struct Prompts {
 
 impl Prompts {
     /// Read one row after `Details` has read it.
-    pub(super) fn observe(&mut self, client: &str, row: &Value, d: &Details) {
+    pub(super) fn observe(&mut self, tool: &str, row: &Value, d: &Details) {
         self.triggers.resize(d.events.len(), self.trigger);
-        match client {
+        match tool {
             "claude" => self.claude(row, d),
             "codex" if row["type"] == "response_item" => self.codex(row, d),
             _ => (),

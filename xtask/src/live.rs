@@ -173,7 +173,7 @@ fn a_failure_names_its_reason_and_no_answer() {
     for line in [
         "codex live start failed during first reply: missing storage alternatives",
         "Linux: agy live start failed during permission check",
-        "missing client",
+        "missing tool",
     ] {
         assert_eq!(read(json!(line)).as_deref(), Some(line));
     }
@@ -181,6 +181,7 @@ fn a_failure_names_its_reason_and_no_answer() {
         json!(""),
         json!("**Goal** Keep notes.\n**Plan** Save them."),
         json!("word ".repeat(40)),
+        json!("missing tool details"),
         json!("my private words"),
         json!("Linux: my private words"),
         json!("codex live start failed during first reply: my private words"),

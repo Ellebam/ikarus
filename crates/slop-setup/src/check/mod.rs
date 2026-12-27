@@ -39,6 +39,8 @@ fn matches_path(words: &[&str], path: &[&str]) -> bool {
 fn flag_id<'a>(command: &Command, flag: &'a str) -> &'a str {
     if command.path == ["doctor"] && flag == "mainframe" {
         "cellar"
+    } else if command.path == ["meter", "usage"] && flag == "tool" {
+        "client"
     } else {
         flag
     }
@@ -247,7 +249,7 @@ fn inspect(
         let text = fs::read_to_string(path)?;
         let mut doc = markdown::parse(path, &text)?;
         if lean && relative.starts_with("src/skills") {
-            // Compare client trees at their delivered depth. Validate source links in place.
+            // Compare tool trees at their delivered depth. Validate source links in place.
             if let Some(delivered) = doc.relocated(&text, relative, 1) {
                 doc.blocks = markdown::parse(path, &delivered)?.blocks;
             }

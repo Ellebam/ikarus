@@ -17,7 +17,7 @@ exact = ["op desktop"]
 self_release = { prefixes = ["workspace-remove --self --", "workspace-remove --self --stop-only --"], decision = "allow", why = "Only the sole calling worker may stop itself in this bound workspace. Stop-only preserves the workspace, slot and claim. Removal also checks claims and tracked changes. The option terminator prevents enabling force." }
 ci_rerun = { decision = "allow", why = "The fixed CI helper retries initially failed jobs once, only for its saved task branch or exact own merge, and refuses other runs and pipeline operations" }
 service_read = { decision = "allow", why = "The fixed delivered reader only retrieves data and needs no question, budget or review, like a gh read" }
-private_memory = { paths = ["~/.claude/projects/*/memory", "~/.codex/memories", "~/.codex/memories_v2"], why = "The vault is the only memory. Claude denies file edits in these client memory folders, and a Codex home hook refuses patches there, also from a shell. Other shell writes stay uncovered." }
+private_memory = { paths = ["~/.claude/projects/*/memory", "~/.codex/memories", "~/.codex/memories_v2"], why = "The vault is the only memory. Claude denies file edits in these tool memory folders, and a Codex home hook refuses patches there, also from a shell. Other shell writes stay uncovered." }
 [[command]]
 prefixes = [
   "slop action jira-read", "slop action confluence-read", "slop action asc-read",
@@ -320,7 +320,7 @@ prefixes = [
   "glab label", "glab snippet",
 ]
 decision = "needs_intent"
-why = "Changes shared state on a GitLab host that belongs to the operator or a customer"
+why = "Changes shared state on a GitLab host that belongs to the operator or a client"
 
 [[command]]
 prefix = "gh api"

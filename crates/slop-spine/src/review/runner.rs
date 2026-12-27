@@ -398,7 +398,7 @@ pub(crate) fn stop(group: Pid, mut reap: impl FnMut()) {
     }
 }
 
-/// A client that does not know an option ends with this line before it reads its input. Codex can
+/// A tool that does not know an option ends with this line before it reads its input. Codex can
 /// print a warning about its folder first.
 const NO_EFFORT: &str = "error: unexpected argument '--effort' found";
 

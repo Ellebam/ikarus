@@ -294,6 +294,17 @@ fn finished(f: &Value) -> Result<Value> {
     Ok(json!({"status":"read","tasks":tasks}))
 }
 
+pub(crate) fn resources(r: &Value) -> Value {
+    let load: Vec<_> = r["load"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(3)
+        .map(|n| number(n, MAX))
+        .collect();
+    json!({"cpuPercent":number(&r["cpuPercent"],100),"memoryUsed":number(&r["memoryUsed"],MAX),"memoryTotal":number(&r["memoryTotal"],MAX),"load":load})
+}
+
 pub(crate) fn project(input: &Value, node: &str, previous: &Value) -> Result<Value> {
     let h = &input["host"];
     if !host(node)
@@ -343,14 +354,6 @@ pub(crate) fn project(input: &Value, node: &str, previous: &Value) -> Result<Val
     for k in ["gaps", "unavailable", "dropped", "bytesRead"] {
         activity[k] = number(&h["activity"][k], MAX).clone()
     }
-    let r = &h["resources"];
-    let load: Vec<_> = r["load"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .take(3)
-        .map(|n| number(n, MAX))
-        .collect();
     let progress = word(&h["progress"]["status"], "read|kept|unavailable");
     let rev = text(&h["revision"]);
     let mut result = json!({"version":2,"epoch":input["epoch"],"sequence":input["sequence"],
@@ -360,7 +363,7 @@ pub(crate) fn project(input: &Value, node: &str, previous: &Value) -> Result<Val
         "sources":sources,"coverage":"Latest local Orca inbox page and supported native events; arbitrary shell effects unavailable",
         "metadata":"Host-local delivered metadata","truncated":h["truncated"]==true,"gap":h["gap"]==true || sources["terminals"]!=true || sources["inbox"]!=true,
         "finished":finished(&h["finished"])?,"activity":activity,
-        "resources":{"cpuPercent":number(&r["cpuPercent"],100),"memoryUsed":number(&r["memoryUsed"],MAX),"memoryTotal":number(&r["memoryTotal"],MAX),"load":load},
+        "resources":resources(&h["resources"]),
         "progress":{"status":if progress.is_empty(){"off"}else{progress},"sessions":number(&h["progress"]["sessions"],200)}}});
     if let Some(block) = platform::clean(&input["platform"]) {
         result["platform"] = block
