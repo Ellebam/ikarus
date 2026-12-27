@@ -9,9 +9,9 @@ A small fix goes straight into a pull request, and a text fix needs no build. Be
 | Folder | What is in it |
 | --- | --- |
 | `crates/` | The Rust program. `crates/slop` connects the commands and holds their tests. [Architecture](docs/architecture.md) says what each crate does. |
-| `assets/` | The instructions for agents in `skills`, `plots` and `home`, the allowed and blocked commands in `permissions.toml`, the web pages in `web` |
+| `assets/` | The instructions for agents in `skills`, `plots` and `home`, the allowed and blocked commands in `permissions.toml`, the other web pages in `web` |
 | `docs/` | The guides |
-| `host/` | The optional services and the browser tests |
+| `host/` | The optional services, the page of the Star Map and the browser tests |
 | `xtask/`, `taskfiles/` | Tasks for developers |
 
 `dist/`, `CLAUDE.md`, `AGENTS.md`, `.claude/skills` and `.agents/skills` come from `target/debug/ikarus render` or link to its output. Change the source in `assets/` instead, [build](#build), run that command and stay within the [size limits](docs/budgets.md).
