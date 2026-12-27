@@ -6,7 +6,7 @@ use crate::{
     receive::{reason, snapshot::text, target},
 };
 use config::Config;
-pub(crate) use config::planets;
+pub(crate) use config::{planet_key, planets};
 use hyper::{body::Bytes, server::conn::http1, service::service_fn};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use live::Live;

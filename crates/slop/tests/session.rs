@@ -74,6 +74,148 @@ fn shipped_plots_are_a_read_only_fallback() {
     );
 }
 
+#[test]
+fn a_planet_has_one_display_name_that_no_other_planet_reads_like() {
+    let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
+    let plots = sandbox.home().join("plots");
+    let write = |rows: &[(&str, &str)]| {
+        let _ = std::fs::remove_dir_all(&plots);
+        for (key, name) in rows {
+            std::fs::create_dir_all(plots.join(key)).unwrap();
+            let name = if name.is_empty() {
+                String::new()
+            } else {
+                format!("display-name = {name}\n")
+            };
+            let text = format!("[plot]\nbase = \"freeform\"\n{name}[target]\ntasks = \"manual\"\n");
+            std::fs::write(plots.join(key).join("plot.toml"), text).unwrap();
+        }
+    };
+    let list = || {
+        let mut command = sandbox.command(SLOP);
+        let out = command.args(["plots", "list"]).output().unwrap();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    write(&[("garden", r#""The Garden""#), ("shed", "")]);
+    assert!(list().0, "{:?}", list());
+    let long = format!("{:?}", "x".repeat(41));
+    for (rows, why) in [
+        (
+            &[("garden", r#""Ikarus""#), ("shed", r#""IKARUS""#)][..],
+            r#"the planets "garden" and "shed" have the same display name "IKARUS"."#,
+        ),
+        (
+            &[("garden", r#""Shed""#), ("shed", "")],
+            r#"the display name "Shed" of planet "garden" is the key of the planet "shed"."#,
+        ),
+        (
+            &[("garden", r#""The Shed""#), ("the-shed", "")],
+            r#"the workers of the planets "garden" and "the-shed" would both start with "the-shed"."#,
+        ),
+        (&[("garden", r#"" x""#)], "expected 1 to 40 visible"),
+        (&[("garden", r#""""#)], "expected 1 to 40 visible"),
+        (&[("garden", &long)], "expected 1 to 40 visible"),
+        (&[("garden", "7")], "expected 1 to 40 visible"),
+    ] {
+        write(rows);
+        let (ok, error) = list();
+        assert!(
+            !ok && error.contains("plot.display-name: ") && error.contains(why),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn one_answer_gives_the_folder_and_the_display_name() {
+    let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
+    let plots = sandbox.home().join("plots");
+    std::fs::create_dir(&plots).unwrap();
+    let declare = |words: &[&str]| {
+        let mut command = sandbox.command(SLOP);
+        command.args(["plots", "declare"]).args(words);
+        let out = slop_testkit::api::run_with_input(&mut command, "manual\nno\nyes\n");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let text = |key: &str| std::fs::read_to_string(plots.join(key).join("plot.toml")).unwrap();
+    for (words, key, line) in [
+        (
+            &["The Garden"][..],
+            "the-garden",
+            "display-name = \"The Garden\"\n",
+        ),
+        (&["my-app"], "my-app", ""),
+        (&["cafe", "Café"], "cafe", "display-name = \"Café\"\n"),
+    ] {
+        let (ok, error) = declare(words);
+        assert!(ok, "{error}");
+        let want = format!("[plot]\nbase = \"freeform\"\n{line}\n[target]\ntasks = \"manual\"\n");
+        assert_eq!(text(key), want);
+    }
+    let (ok, error) = declare(&["Straße"]);
+    assert!(!ok && error.contains("declare <folder> <name>"), "{error}");
+    let (ok, error) = declare(&["other", "THE GARDEN"]);
+    assert!(
+        !ok && error.contains("have the same display name"),
+        "{error}"
+    );
+    assert!(!plots.join("other").exists());
+}
+
+#[test]
+fn two_open_declarations_cannot_take_the_same_name() {
+    use std::io::{BufRead, BufReader, Read};
+    let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
+    let plots = sandbox.home().join("plots");
+    std::fs::create_dir(&plots).unwrap();
+    let open = |key: &str| {
+        let mut child = sandbox
+            .command(SLOP)
+            .args(["plots", "declare", key, "The Garden"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .as_mut()
+            .unwrap()
+            .write_all(b"manual\nno\n")
+            .unwrap();
+        // The question comes after the text of the declaration.
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        while !line.starts_with("tasks = ") {
+            line.clear();
+            assert_ne!(out.read_line(&mut line).unwrap(), 0, "{key} ended");
+        }
+        let mut question = [0; 5];
+        out.read_exact(&mut question).unwrap();
+        assert_eq!(&question, b"Write");
+        (child, out)
+    };
+    let both = ["garden", "yard"].map(open);
+    let ends = both.map(|(mut child, out)| {
+        child.stdin.take().unwrap().write_all(b"yes\n").unwrap();
+        let end = child.wait_with_output().unwrap();
+        drop(out);
+        (end.status.success(), String::from_utf8(end.stderr).unwrap())
+    });
+    assert!(ends[0].0, "{ends:?}");
+    assert!(
+        !ends[1].0 && ends[1].1.contains("have the same display name"),
+        "{ends:?}"
+    );
+    assert!(!plots.join("yard").exists());
+}
+
 fn query(args: &[&str], code: i32) -> String {
     let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
     let output = sandbox

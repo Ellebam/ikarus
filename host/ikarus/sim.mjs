@@ -272,8 +272,17 @@ export const OVERSEES = {};
 // The name that a person reads for a planet, by its key. The service sends the table. `name` of a planet stays the key, for every comparison, order and saved state.
 export const PLANETS = {};
 export const planetName = key => Object.hasOwn(PLANETS, key) ? PLANETS[key] : key;
-// Only the session's own planet can replace a prefix. Keep the suffix and the stored name intact.
-export const sessionName = (name, key) => key && (name === key || name.startsWith(key + '-')) ? planetName(key) + name.slice(key.length) : name;
+// The start of a new worker name, "The Garden" gives `the-garden`. Same rule as `spelling` in slop-core.
+const spelling = key => {
+  const name = planetName(key), start = name.split(/[^a-zA-Z0-9]+/).filter(Boolean).join('-').toLowerCase();
+  return start && !/(?![\x00-\x7f])[\p{Alphabetic}\p{N}]/u.test(name) ? start : key;
+};
+// Only the session's own planet can replace a prefix, in the spelling of its key or of its display name. Keep the suffix and the stored name intact.
+export const sessionName = (name, key) => {
+  if (!key || !Object.hasOwn(PLANETS, key)) return name;
+  const start = [spelling(key), key].find(start => name === start || name.startsWith(start + '-'));
+  return start ? planetName(key) + name.slice(start.length) : name;
+};
 export const shownName = o => o.type === 'project' ? planetName(o.name) : o.type === 'agent' && !o.bot ? sessionName(o.name, o.project?.name) : o.name;
 export const byName = (a, b) => a.name.localeCompare(b.name, 'en', {sensitivity: 'base'}) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const TIER = {top: 10, mid: 3, step: 4.2};

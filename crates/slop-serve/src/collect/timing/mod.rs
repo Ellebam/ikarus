@@ -7,6 +7,7 @@ use crate::receive::snapshot::{millis, now};
 use history::Task;
 use regex::Regex;
 use serde_json::{Value, json};
+use slop_core::api::planets::{self, Names};
 use slop_transcripts::reader::timing::{STAGES, Timing};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -76,12 +77,41 @@ fn median(values: &mut [i64]) -> Option<i64> {
     Some((values.get(n / 2)? + values[(n - 1) / 2]) / 2)
 }
 
+/// What names the planet of a task: the saved state, and the worker name once the workspace is gone.
+struct Known {
+    saved: BTreeMap<PathBuf, String>,
+    names: Names,
+}
+
+impl Known {
+    fn new(home: &Path, tasks: &[Task], names: Names) -> Self {
+        let mut saved = BTreeMap::new();
+        for ws in tasks.iter().map(|t| &t.times.workspace) {
+            let mut meta = json!({});
+            // An error after the planet, such as a damaged gate file, still names the planet.
+            let _ = native::metadata(home, ws, &mut meta);
+            if let Some(plot) = meta["plot"].as_str() {
+                saved.insert(ws.clone(), plot.to_owned());
+            }
+        }
+        Self { saved, names }
+    }
+
+    fn owns(&self, plot: &str, ws: &Path) -> bool {
+        self.saved.get(ws).map_or_else(
+            || planets::owns(plot, self.names.get(plot).map(String::as_str), name(ws)),
+            |saved| saved == plot,
+        )
+    }
+}
+
 fn estimates(
     row: &mut Value,
     current: &Timing,
     plot: &str,
     tasks: &[Task],
     active: &BTreeSet<&Path>,
+    known: &Known,
 ) {
     let stage = current.stage();
     let start = current.entered[stage];
@@ -90,10 +120,9 @@ fn estimates(
     if plot.is_empty() {
         return;
     }
-    let prefix = format!("{plot}-");
     for task in tasks {
         let t = &task.times;
-        if active.contains(t.workspace.as_path()) || !name(&t.workspace).starts_with(&prefix) {
+        if active.contains(t.workspace.as_path()) || !known.owns(plot, &t.workspace) {
             continue;
         }
         let (Some(&ready), Some(&at)) = (t.entered.get("accept"), t.entered.get(stage)) else {
@@ -121,6 +150,7 @@ fn live(
     terminals: &[Value],
     tasks: &[Task],
     rules: Option<&Regex>,
+    names: Names,
 ) -> Result<Vec<Value>> {
     if terminals.len() > 200 {
         return Err("inventory limit".into());
@@ -143,6 +173,7 @@ fn live(
         };
         seen.insert((agent, path));
     }
+    let known = Known::new(home, tasks, names);
     let mut rows = Vec::new();
     for (tool, path) in seen {
         let mut row = json!({"tool":tool,"name":label(rules,name(path)),"state":"unknown"});
@@ -169,7 +200,7 @@ fn live(
             ] {
                 row[key] = json!(label(rules, text(&meta[field])));
             }
-            estimates(&mut row, t, plot, tasks, &active);
+            estimates(&mut row, t, plot, tasks, &active, &known);
         }
         rows.push(row);
     }
@@ -198,7 +229,16 @@ pub(crate) fn run(args: &clap::ArgMatches) -> Result<()> {
             // A sample of the last month is enough for the estimates.
             let since = now() / 1000 - 30 * 86400;
             let (tasks, _) = history::tasks(&home, since, deadline, 128 * 1024 * 1024)?;
-            (live(&home, terminals, &tasks, rules.as_ref())?, 256 * 1024)
+            (
+                live(
+                    &home,
+                    terminals,
+                    &tasks,
+                    rules.as_ref(),
+                    crate::planets::own(),
+                )?,
+                256 * 1024,
+            )
         }
         (false, Some(s)) => {
             let since = millis(&json!(s)).ok_or("since")? / 1000;

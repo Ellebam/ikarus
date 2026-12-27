@@ -114,6 +114,8 @@ pub(super) fn prepare(home: &Path, job: &str) -> io::Result<Option<Command>> {
     if date.code != 0 || stamp.len() != 8 || !stamp.bytes().all(|b| b.is_ascii_digit()) {
         return Err(io::Error::other("cannot determine local date"));
     }
+    let names = crate::render::names::read(&Paths::new(home)?)?;
+    let start = slop_core::planets::spelling(&plot, names.get(&plot).map(String::as_str));
     let mut input = tempfile::tempfile()?;
     input.write_all(kickoff)?;
     input.rewind()?;
@@ -124,7 +126,7 @@ pub(super) fn prepare(home: &Path, job: &str) -> io::Result<Option<Command>> {
         .arg("launch")
         .arg(repository)
         .arg(&plot)
-        .arg(format!("{plot}-{job}-{stamp}"));
+        .arg(format!("{start}-{job}-{stamp}"));
     if job == "weekly" {
         command.args(["--weekly-update", "--tool", "claude"]);
     }

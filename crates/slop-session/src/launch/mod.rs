@@ -1,4 +1,4 @@
-use slop_core::Command;
+use slop_core::{Command, api::planets};
 
 pub(crate) const WORKSPACE_EXISTS: &str =
     "workspace exists, inspect it, then continue it with --confirm or --redispatch";
@@ -109,6 +109,17 @@ impl Options {
             native,
         };
         opts.validate()?;
+        // This stops a wrong name before anything is read. The launch then asks for the one spelling of the declaration. Another computer checks with its own planet files.
+        let names = planets::installed().unwrap_or_default();
+        let shown = planets::spelling(plot, names.get(plot).map(String::as_str));
+        if !opts.reuse()
+            && !opts.has("host")
+            && ![plot, &shown]
+                .iter()
+                .any(|s| name.starts_with(&format!("{s}-")))
+        {
+            return Err("session name must begin with the planet and a dash".into());
+        }
         Ok(opts)
     }
     pub fn validate(&self) -> Result<(), String> {
@@ -133,12 +144,8 @@ impl Options {
                 return Err(format!("invalid or repeated --{key}"));
             }
         }
-        if !plots::name(&self.plot)
-            || !plots::name(&self.name)
-            || self.name.len() > 64
-            || !self.name.starts_with(&format!("{}-", self.plot))
-        {
-            return Err("session name must begin with the planet and a dash".into());
+        if !plots::name(&self.plot) || !plots::name(&self.name) || self.name.len() > 64 {
+            return Err("session name needs up to 64 lowercase letters, digits and hyphens".into());
         }
         if self.has("upgrade") && !self.has("redispatch") {
             return Err("--upgrade requires --redispatch".into());

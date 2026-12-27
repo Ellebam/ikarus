@@ -81,6 +81,12 @@ test('measure pairs events on each host and never prints private source fields',
   assert.equal(report.peer.shop.merges, 0)
   assert.equal(report.both.shop.merges_day, 1)
   assert.equal(report.both.shop.first_s, 3)
+  // The display name of a planet gives a second start. Both spellings count for the same planet.
+  const named = '.config/ikarus/overlay/plots/yard/plot.toml'
+  for (const [line, sessions] of [['', 0], ['display-name = "Shop"', 1], ["display-name = 'The Shop'", 0], ['display-name = "Shöp"', 0]]) {
+    write(named, '[plot]\nbase = "code"\n' + line + '\n')
+    assert.equal(JSON.parse(run('2026-01-01 2026-01-02 peer yard').stdout).local.yard.sessions, sessions, line)
+  }
   // A review with a result counts from the cost record, in the interval and for this task only.
   const review = { kind: 'review', task: 'shop-private', mode: 'diff', verdict: 'failed', start: Date.parse(stamp(90)) / 1000 }
   const cost = '.local/state/slop/cost.jsonl'

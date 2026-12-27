@@ -7,6 +7,7 @@ pub const COMMANDS: &[Command] = &[Command {
 
 pub(crate) mod bots;
 mod host;
+mod planets;
 mod services;
 use crate::{api::Module, config, install, quality::read};
 use slop_core::{doctor::Status, paths::Paths, process};
@@ -327,6 +328,7 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
     });
     let serve = config.get("features.serve").and_then(|v| v.as_bool()) == Some(true);
     rows.extend(services::rows(&home, serve));
+    rows.extend(planets::rows(&home));
     rows.extend(git_rows(&root, &home).unwrap_or_else(|_| {
         [
             "git:identity: unknown, check Git".into(),

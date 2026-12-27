@@ -17,6 +17,7 @@ pub const COMMANDS: &[Command] = &[
 
 mod validate;
 use clap::ArgMatches;
+use slop_core::api::planets;
 use std::{
     collections::BTreeMap,
     fs,
@@ -175,7 +176,38 @@ pub(crate) fn load(root: &Path) -> Result<BTreeMap<String, Table>, String> {
         };
         plots.insert(key.to_string(), data);
     }
+    together(&plots).map_err(|e| format!("{source}: plot.display-name: {}", safe(&e)))?;
     Ok(plots)
+}
+
+fn display(data: &Table) -> Option<&str> {
+    data.get("plot")?.get("display-name")?.as_str()
+}
+
+/// The first part of the name of a new worker of this planet.
+pub(crate) fn start(key: &str, data: &Table) -> String {
+    planets::spelling(key, display(data))
+}
+
+/// Refuses display names that a person or a worker name cannot tell apart.
+fn together(plots: &BTreeMap<String, Table>) -> Result<(), String> {
+    let names = plots
+        .iter()
+        .filter_map(|(key, data)| Some((key.clone(), display(data)?.to_owned())))
+        .collect();
+    if let Some(why) = planets::clash(&names, |key| plots.contains_key(key)) {
+        return Err(why);
+    }
+    let mut starts = BTreeMap::new();
+    for (key, data) in plots {
+        let start = start(key, data);
+        if let Some(first) = starts.insert(start.clone(), key) {
+            return Err(format!(
+                "the workers of the planets {first:?} and {key:?} would both start with {start:?}."
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn get(key: &str) -> Result<Table, String> {
@@ -239,7 +271,33 @@ fn describe(data: &Table, opt: &str) -> String {
     }
 }
 
-fn declare(root: &Path, key: &str, json: bool) -> Result<String, String> {
+/// The planets beside a new declaration. In the private overlay the shipped ones count too, because a launch reads both.
+fn beside(root: &Path) -> Result<BTreeMap<String, Table>, String> {
+    let overlay = crate::workspace::home().and_then(|paths| {
+        fs::canonicalize(paths.overlay().join("plots")).map_err(|e| e.to_string())
+    });
+    let mut all = BTreeMap::new();
+    if let Some(shipped) = planets::SHIPPED.get()
+        && overlay.is_ok_and(|dir| fs::canonicalize(root).is_ok_and(|root| root == dir))
+    {
+        for (key, bytes) in shipped() {
+            let data = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+            all.insert(
+                key.into(),
+                data.parse().map_err(|_| "invalid shipped planet")?,
+            );
+        }
+    }
+    for (key, data) in load(root)? {
+        // A folder with other text only keeps the shipped declaration.
+        if !data.is_empty() || !all.contains_key(&key) {
+            all.insert(key, data);
+        }
+    }
+    Ok(all)
+}
+
+fn declare(root: &Path, key: &str, name: Option<&str>, json: bool) -> Result<String, String> {
     use rustix::fs::{Mode, OFlags, mkdirat, open, openat};
     let path = root.join(key).join("plot.toml");
     let p = safe(&path.to_string_lossy());
@@ -298,7 +356,20 @@ fn declare(root: &Path, key: &str, json: bool) -> Result<String, String> {
             "{p}: target.tasks: required string, expected github, vault, manual"
         ));
     }
-    let text = format!("[plot]\nbase = \"{base}\"\n\n[target]\ntasks = \"{tasks}\"\n{extra}");
+    let display = name.map_or_else(String::new, |name| {
+        format!("display-name = {}\n", Value::from(name))
+    });
+    let text =
+        format!("[plot]\nbase = \"{base}\"\n{display}\n[target]\ntasks = \"{tasks}\"\n{extra}");
+    // A wrong or taken name is refused before anything is written.
+    let data = text.parse::<Table>().map_err(|e| e.to_string())?;
+    validate(&data).map_err(|e| format!("{p}: {}", safe(&e)))?;
+    let free = || {
+        let mut all = beside(root)?;
+        all.insert(key.into(), data.clone());
+        together(&all).map_err(|e| format!("{p}: plot.display-name: {}", safe(&e)))
+    };
+    free()?;
     if ask(&format!(
         "\nDeclaration for {p}:\n{text}Write this declaration? (yes/no): "
     ))? != "yes"
@@ -307,7 +378,8 @@ fn declare(root: &Path, key: &str, json: bool) -> Result<String, String> {
             "{p}: <document>.<confirmation>: not confirmed, nothing declared"
         ));
     }
-    load(root)?;
+    // Another declaration can be there since the question.
+    free()?;
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let parent = open(root, flags, Mode::empty()).map_err(|e| e.to_string())?;
     if let Err(e) = mkdirat(&parent, key, Mode::from_raw_mode(0o755))
@@ -351,22 +423,39 @@ pub(crate) fn run(
             .map(|(k, t)| format!("{k}\t{}", describe(&t, "list")))
             .collect::<Vec<_>>()
             .join("\n")),
-        (_, [key]) if !name(key) => Err(format!(
-            "{}/{}/plot.toml: <document>.<name>: planet name must match [a-z0-9][a-z0-9-]*",
-            root.display(),
-            safe(key)
-        )),
-        ("declare", [key]) => {
+        ("declare", [called] | [_, called]) => {
+            let key = if let [key, _] = args {
+                (*key).to_owned()
+            } else if name(called) {
+                (*called).to_owned()
+            } else {
+                planets::spelling("", Some(called))
+            };
+            if !name(&key) {
+                return Err(format!(
+                    "{}/{}/plot.toml: <document>.<name>: planet name must match [a-z0-9][a-z0-9-]*, for another name use ikarus plots declare <folder> <name>",
+                    root.display(),
+                    safe(if key.is_empty() { called } else { &key })
+                ));
+            }
+            // Only a name with another spelling than the folder needs its own line.
+            let display = Some(*called).filter(|called| *called != key);
             let root = selected_root("plots");
-            declare(&root, key, m.get_flag("json")).map_err(|e| {
+            declare(&root, &key, display, m.get_flag("json")).map_err(|e| {
                 if root.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
                     let dir = crate::workspace::home().map_or_else(|_| "~/.config/ikarus".into(), |p| p.config_shown());
-                    format!("{e}\nFor your own project run: (umask 077; mkdir -p {dir}/overlay/plots) && cd {dir}/overlay && ikarus plots declare {}", safe(key))
+                    let words: Vec<_> = args.iter().map(|word| crate::clients::safe_arg(word)).collect();
+                    format!("{e}\nFor your own project run: (umask 077; mkdir -p {dir}/overlay/plots) && cd {dir}/overlay && ikarus plots declare {}", safe(&words.join(" ")))
                 } else {
                     e
                 }
             })
         }
+        (_, [key]) if !name(key) => Err(format!(
+            "{}/{}/plot.toml: <document>.<name>: planet name must match [a-z0-9][a-z0-9-]*",
+            root.display(),
+            safe(key)
+        )),
         ("show", [key]) => {
             let mut opts = ["tasks", "commit", "shipping", "slots"]
                 .into_iter()
@@ -385,6 +474,8 @@ pub(crate) fn run(
             }
             Ok(describe(&t, opt))
         }
-        _ => Err("expected plots list, show <name> or declare <name>".into()),
+        _ => Err(
+            "expected plots list, show <name>, declare <name> or declare <folder> <name>".into(),
+        ),
     }
 }

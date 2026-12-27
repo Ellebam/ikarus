@@ -113,6 +113,16 @@ pub(super) fn comparable(mut value: Value) -> Result<Value> {
     Ok(value)
 }
 
+/// The planet of the worker that asks. The board shows it with the question.
+fn planet() -> Option<Value> {
+    let dir = crate::workspace::location(&std::env::current_dir().ok()?).ok()?;
+    let state: Value = slop_core::api::state::load(&dir.join("state.json")).ok()?;
+    state["plot"]
+        .as_str()
+        .is_some_and(crate::plots::name)
+        .then(|| state["plot"].clone())
+}
+
 impl Client<'_> {
     pub(super) fn reconcile(&self, req: &Value) -> Result<Value> {
         let list = self.ask(json!({"op":"list"})).map_err(|_| LOST)?;
@@ -142,7 +152,12 @@ impl Client<'_> {
         Ok(receipt)
     }
 
-    pub(super) fn post(&self, req: Value) -> Result<Value> {
+    pub(super) fn post(&self, mut req: Value) -> Result<Value> {
+        if req["plot"].as_str().unwrap_or("").is_empty()
+            && let Some(plot) = planet()
+        {
+            req["plot"] = plot
+        }
         let mut result = self.ask(req.clone());
         if let Err(LOST) = result {
             result = self.reconcile(&req)

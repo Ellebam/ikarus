@@ -9,6 +9,20 @@ use std::time::Duration;
 
 const PUBLIC: &[(&str, &[u8], u32)] = include!(concat!(env!("OUT_DIR"), "/public.rs"));
 
+/// The folder of each shipped planet, with its declaration or nothing for a base.
+pub(crate) fn shipped() -> slop_core::api::planets::Shipped {
+    let mut all = slop_core::api::planets::Shipped::new();
+    for (name, bytes, _) in PUBLIC {
+        if let Some((key, file)) = name.strip_prefix("plots/").and_then(|s| s.split_once('/')) {
+            let data = all.entry(key).or_default();
+            if file == "plot.toml" {
+                *data = bytes
+            }
+        }
+    }
+    all
+}
+
 /// The folder of each shared skill by its older name, which its `name:` line keeps.
 pub(crate) fn former() -> &'static BTreeMap<&'static str, &'static str> {
     static FORMER: LazyLock<BTreeMap<&str, &str>> = LazyLock::new(|| {

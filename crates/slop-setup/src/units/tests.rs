@@ -58,6 +58,14 @@ fn primary_calendar_and_runtime_pause() {
                 .unwrap()
                 .starts_with(&format!("example-{name}-"))
         );
+        let planet = home.join(".config/ikarus/overlay/plots/example");
+        crate::install::parents(&planet, true).unwrap();
+        let text = "[plot]\nbase = \"freeform\"\ndisplay-name = \"The Example\"\n";
+        std::fs::write(planet.join("plot.toml"), text).unwrap();
+        let named = run().unwrap();
+        let task = named.get_args().nth(3).unwrap().to_str().unwrap();
+        assert!(task.starts_with(&format!("the-example-{name}-")), "{task}");
+        std::fs::remove_dir_all(home.join(".config/ikarus")).unwrap();
         if name == "weekly" {
             assert_eq!(args[4..], ["--weekly-update", "--tool", "claude"]);
         } else {

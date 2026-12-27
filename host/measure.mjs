@@ -13,6 +13,18 @@ async function collect(start, end, plots) {
   const groups = plots.map(() => [])
   let unread = 0
 
+  // A worker starts with the folder of its planet or, when this machine gives the planet a display name, with that name in worker spelling.
+  const starts = plots.flatMap(([plot], index) => {
+    const found = [plot]
+    for (const folder of ['ikarus', 'slop']) try {
+      const text = fs.readFileSync(join(home, '.config', folder, 'overlay/plots', plot, 'plot.toml'), 'utf8')
+      const name = /^\s*display-name\s*=\s*(?:"([^"\\]*)"|'([^']*)')/m.exec(text)?.slice(1).find(Boolean) ?? ''
+      if (!/[^\x00-\x7f]/.test(name.replace(/[^\p{L}\p{N}]/gu, ''))) found.push(name.split(/[^A-Za-z0-9]+/).filter(Boolean).join('-').toLowerCase())
+      break
+    } catch { /* A planet without its own file here keeps the folder name. */ }
+    return found.filter(Boolean).map(start => [start + '-', index])
+  }).sort((a, b) => b[0].length - a[0].length)
+
   function* logs(dir, depth) {
     let entries
     try {
@@ -90,8 +102,8 @@ async function collect(start, end, plots) {
           if (!kickoff && /^Mode: (spine|freeform)\s*$/m.test(
             Array.isArray(text) ? parts.map(c => c.text).join('\n') : text)) {
             if (!/\/(?:\.worktrees|sessions)\/[^/]+$/.test(cwd)) return
-            index = plots.findIndex(([plot]) => basename(cwd).startsWith(plot + '-'))
-            if (index < 0) return
+            index = starts.find(([start]) => basename(cwd).startsWith(start))?.[1]
+            if (index === undefined) return
             kickoff = true
           }
           if (finished && time >= finished) {
