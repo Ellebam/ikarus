@@ -287,8 +287,9 @@ fn the_meter_starts_a_killed_timer_again_and_the_manager_hears_of_it() {
     let ended = timer.worker(&["status"])["watchEnded"].clone();
     assert_eq!(ended["reason"], "the roster is gone");
 
-    // A stopped watch and an empty list stay stopped.
+    // A stopped watch and an empty list stay stopped, and the stop already told the end.
     timer.arm("0");
+    timer.kill();
     timer.stop();
     meter();
     thread::sleep(Duration::from_millis(500));
