@@ -243,3 +243,22 @@ for (const viewport of [{width: 390, height: 844}, {width: 1440, height: 900}]) 
     assert.equal(await button.count(), 0);
   });
 }
+
+test('a marked word stays visible in every kind of answer', {timeout: 60000}, async () => {
+  const options = ['Do *not* delete the backup', 'Delete the backup'];
+  const ikarus = await startIkarus(), board = await standInBoard([
+    question(1, {title: 'One', options}), question(2, {title: 'Many', options, input: {type: 'multiple'}}), question(3, {title: 'Rank', options, input: {type: 'rank'}}),
+  ], [ikarus.origin]);
+  ikarus.config.board = board.origin;
+  try {
+    const page = await ikarus.open({width: 390, height: 844});
+    await page.waitForFunction(() => document.querySelector('#g-dz b').textContent === '3');
+    await page.locator('#g-dz').click();
+    for (const number of [1, 2, 3]) {
+      const row = page.locator(`#dz-body .qrow[data-q="${number}"]`);
+      if (!await row.isVisible()) await page.locator('#dz-queue').click();
+      await row.click();
+      assert.equal(await page.locator('#dq-scroll .opt span').first().innerText(), 'Do not delete the backup', `question ${number}`);
+    }
+  } finally { await ikarus.stop(); await board.stop(); }
+});
