@@ -188,13 +188,16 @@ fn stage_binary(root: &Path, input: &Path) -> io::Result<tempfile::TempDir> {
     if !input.symlink_metadata()?.is_file() {
         return Err(io::Error::other("expected regular binary"));
     }
-    let stage = tempfile::tempdir_in(root)?;
+    let stage = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in(root)?;
     let exe = stage.path().join("slop");
     let mut source = fs::File::open(input)?.take(128 * 1024 * 1024 + 1);
     // A child writes the copy. A file open for writing here would pass to a program that another thread
     // starts meanwhile, and Linux refuses to start a file while anyone has it open for writing.
+    // With set -C the shell refuses a file that exists.
     let mut writer = std::process::Command::new("/bin/sh")
-        .args(["-c", r#"exec /bin/cat > "$1""#, "sh"])
+        .args(["-c", r#"set -C; exec /bin/cat > "$1""#, "sh"])
         .arg(&exe)
         .stdin(std::process::Stdio::piped())
         .spawn()?;
