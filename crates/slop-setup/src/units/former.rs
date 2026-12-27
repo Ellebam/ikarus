@@ -56,7 +56,6 @@ pub(super) struct Former {
 }
 
 impl Former {
-    /// The start file goes last, so what is left after a stop half way still leads to the job.
     pub fn files(&self, mac: bool) -> Vec<PathBuf> {
         let files = inspect::files(&self.name, mac);
         files.iter().map(|file| self.base.join(file)).collect()
