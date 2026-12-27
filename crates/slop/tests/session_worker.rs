@@ -796,6 +796,7 @@ fn slow_reader_ten_workers_and_incomplete_reads() {
         .env("TEST_SEEN", &seen_dir)
         .env("TEST_FAIL_LSOF", "1");
     let out = result(&mut cmd, 0);
+    assert_eq!(out["workers"].as_array().unwrap().len(), 10);
     for (i, row) in out["workers"].as_array().unwrap().iter().enumerate() {
         assert_eq!(row["activityRead"], false, "lsof-fail row {i}: {row}");
         assert_eq!(row["compactions"], "incomplete", "lsof-fail row {i}: {row}");
@@ -811,6 +812,7 @@ fn slow_reader_ten_workers_and_incomplete_reads() {
         .env("TEST_LSOF_LOG", &lsof_log)
         .env("TEST_SEEN", &seen_dir);
     let out = result(&mut cmd, 0);
+    assert_eq!(out["workers"].as_array().unwrap().len(), 10);
     for (i, row) in out["workers"].as_array().unwrap().iter().enumerate() {
         assert_eq!(row["activityRead"], false, "db-fail row {i}: {row}");
         assert_eq!(row["compactions"], "incomplete", "db-fail row {i}: {row}");

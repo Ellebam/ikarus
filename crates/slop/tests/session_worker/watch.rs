@@ -704,6 +704,7 @@ fn an_ended_sign_in_wakes_once_for_each_host() {
     let calls = fs::read_to_string(w.home.join("calls")).unwrap();
     assert!(calls.contains("one on local: the Claude sign-in on this host has ended"));
     let status = timer.worker(&["status", "--environment", "local"]);
+    assert_eq!(status["workers"].as_array().unwrap().len(), 2);
     for row in status["workers"].as_array().unwrap() {
         assert_eq!(row["wait"], "claude-login", "{row}");
         assert_eq!(row.get("signedOut"), None);
