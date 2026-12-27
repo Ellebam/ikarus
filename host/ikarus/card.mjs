@@ -120,7 +120,9 @@ export function makeCardFiller(E, {$, el, setTxt, pct, fill, KINDS}) {
     return ul; };
   // What a computer says about itself. Without fresh data there is no number, only the word unknown.
   const loadLines = m => { const load = W.load(m), jobs = W.ciJobs(m), count = new Map(), lines = [['State', W.health(m)]];
-    if (!load) lines.push(['This computer sends no CPU or memory data.']); else if (load.up) lines.push(['CPU', round(load.cpu) + ' %'], ['Memory', round(load.memory) + ' %']);
+    const reading = W.capacity?.(m);
+    if (reading) lines.push(...reading.map(r => [r.text, null, r.warn]));
+    else if (!load) lines.push(['This computer sends no CPU or memory data.']); else if (load.up) lines.push(['CPU', round(load.cpu) + ' %'], ['Memory', round(load.memory) + ' %']);
     if (jobs) { if (jobs !== 'unknown') for (const j of jobs) count.set(j, (count.get(j) || 0) + 1); lines.push(['Own CI', jobs === 'unknown' ? jobs : [...count].map(([j, n]) => n + ' ' + j).join(', ') || 'no jobs']); }
     return lines; };
 
@@ -192,7 +194,7 @@ export function makeCardFiller(E, {$, el, setTxt, pct, fill, KINDS}) {
       }
     } else if (o.type === 'machine') {
       const mine = W.agents.filter(a => a.machine === o && !a.faded);
-      out.push(el('p', 'sub', 'Computer'), ...loadLines(o).map(([k, v]) => v ? kv(k, v) : el('p', 'sub', k)), kv('Agents', String(mine.length)), kv('Busy now', String(mine.filter(a => a.state === 'work' || a.state === 'think').length)), kv('Need you', String(mine.filter(a => a.state === 'wait').length)));
+      out.push(el('p', 'sub', 'Computer'), ...loadLines(o).map(([k, v, warn]) => v ? kv(k, v) : el('p', warn ? 'st need' : '', k)), kv('Agents', String(mine.length)), kv('Busy now', String(mine.filter(a => a.state === 'work' || a.state === 'think').length)), kv('Need you', String(mine.filter(a => a.state === 'wait').length)));
       if (o.feed) {
         out.push(kv('Host feed', o.feed.status));
         for (const [key, label] of [['terminals', 'Orca terminals'], ['runs', 'Orca runs'], ['inbox', 'Orca inbox']]) out.push(kv(label, o.feed.sources[key] ? 'available' : 'unavailable'));

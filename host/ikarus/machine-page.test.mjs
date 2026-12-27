@@ -120,3 +120,49 @@ test('Replay shows an action at the place where the agent works in the view of n
     assert.deepEqual(ikarus.errors, []);
   } finally { await ikarus.stop(); }
 });
+
+test('computer readings on the map and card follow the collector even without agent changes', {timeout: 120000}, async () => {
+  const gb = 2 ** 30, memoryTotal = 64 * gb;
+  let resources, age = 0;
+  const create = (read, config, icon) => createServer(() => {
+    const state = read(), now = Date.now();
+    return {...state, sampledAt: new Date(now).toISOString(), hosts: state.hosts
+      .map(h => ({...h, sampledAt: new Date(now - age).toISOString(), resources: h.id === 'mac' ? resources : {cpuPercent: 26, memoryTotal, memoryUsed: 31 * gb}}))};
+  }, config, icon);
+  const ikarus = await startIkarus({browser, create, host: 'mac', sessions: workers('mac', 22), extraHosts: [{host: 'spruce', sessions: workers('spruce', 13)}]});
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const page = await ikarus.open({width, height});
+      await page.locator('#controls button[data-mode="machine"]').click();
+      await rest(page);
+      const none = ['Processor not available', 'Memory not available'];
+      const check = async lines => {
+        const seen = await picture(page);
+        for (const line of lines) assert.ok(seen.texts.includes(line), `${width} missing ${line}`);
+        assert.deepEqual(seen.covers, []);
+      };
+      await check([...none, 'Processor 26 percent', '33 of 64 GB memory free']);
+      const point = await page.evaluate(() => { const {W, cam} = window.__ikarus, m = W.machines[0]; return cam.project(m.x, m.y, m.z); });
+      await tapped(page, () => page.mouse.click(point.x, point.y));
+      const card = page.locator('#card-body');
+      await card.waitFor();
+      for (const line of none) assert.ok((await card.innerText()).includes(line));
+      const update = async (cpuPercent, free, lines, warnings, stale = false) => {
+        resources = {cpuPercent, memoryTotal, memoryUsed: memoryTotal - free * gb};
+        age = stale ? 60000 : 0;
+        ikarus.server.broadcast();
+        await page.waitForFunction(lines => lines.every(line => document.querySelector('#card-body').innerText.includes(line)), lines);
+        assert.equal(await card.locator('.st.need').count(), warnings);
+        assert.equal(((await card.innerText()).match(/▲/g) || []).length, Math.min(1, warnings));
+        await check(lines);
+      };
+      await update(0, 12, ['Processor 0 percent', '12 of 64 GB memory free'], 0);
+      await update(90, 3, ['▲ Processor 90 percent', '3 of 64 GB memory free'], 2);
+      await update(null, 3, ['Processor not available', '▲ 3 of 64 GB memory free'], 1);
+      await update(99, 1, none, 0, true);
+      resources = undefined; age = 0;
+      await page.close();
+    }
+    assert.deepEqual(ikarus.errors, []);
+  } finally { await ikarus.stop(); }
+});

@@ -170,3 +170,24 @@ test('a recorded command shows the current program name without rewriting the ev
   assert.deepEqual(labels, ['run · ikarus']);
   assert.equal(old.program, 'slopmeister');
 });
+
+test('computer readings expire on the page and bad numbers never become zero', () => {
+  const {W, run} = world(), data = state([], []), host = data.hosts[0], gb = 2 ** 30;
+  data.sampledAt = new Date(START).toISOString();
+  host.sampledAt = new Date(START - 24000).toISOString();
+  host.resources = {cpuPercent: 80, memoryTotal: 64 * gb, memoryUsed: 52 * gb};
+  W.apply(data);
+  const lines = () => W.capacity(W.hosts[0]).map(r => r.text);
+  const unavailable = ['Processor not available', 'Memory not available'];
+  run(1); assert.deepEqual(lines(), ['Processor 80 percent', '12 of 64 GB memory free']);
+  run(.05); assert.deepEqual(lines(), unavailable);
+  host.sampledAt = data.sampledAt;
+  host.resources = {cpuPercent: '0', memoryTotal: gb, memoryUsed: gb + 1};
+  W.apply(data); assert.deepEqual(lines(), unavailable);
+  host.resources = {cpuPercent: 100, memoryTotal: gb, memoryUsed: gb};
+  W.apply(data); W.link = false; assert.deepEqual(lines(), unavailable);
+  // A silent percentage feed must not hide an old collector's missing readings.
+  W.link = true; delete host.resources;
+  data.platform = {computers: [{id: host.id, state: 'unknown'}]};
+  W.apply(data); assert.deepEqual(lines(), unavailable);
+});

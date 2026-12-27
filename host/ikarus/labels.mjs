@@ -20,17 +20,20 @@ export function addLabels(E, g2, {cs, ui, icons}) {
   // What belongs to the ring of our own things, to the outside services or to the heart stands still.
   const stands = o => o?.type === 'hub' || o?.type === 'machine' || o?.type === 'core', block = o => o.type === 'machine' || (o.type === 'hub' && o.key !== 'you');
   // The lines under the name of a block, in the same box, so they never stand at another object: the word unknown, or one sign for each job of our CI. In the Machine view a computer also says its state and its load.
-  const factLines = o => { if (!o || !block(o)) return []; const state = W.health?.(o); if (state === 'unknown') return [{text: state, signs: []}, Array.isArray(W.ciJobs?.(o)) && ciLine(o)].filter(Boolean); // the list of the CI jobs has its own age
+  const factLines = o => { if (!o || !block(o)) return []; const state = W.health?.(o);
+    const lines = W.mode === 'machine' && o.type === 'machine' && W.capacity?.(o);
+    if (lines) return [...lines.map(line => ({...line, reading: true, signs: []})), state === 'unknown' && {text: state, signs: []}, ciLine(o)].filter(Boolean);
+    if (state === 'unknown') return [{text: state, signs: []}, Array.isArray(W.ciJobs?.(o)) && ciLine(o)].filter(Boolean); // the list of the CI jobs has its own age
     const ci = ciLine(o), load = W.mode === 'machine' && o.type === 'machine' && W.load ? W.load(o) : null;
     return [W.mode === 'machine' && o.type === 'machine' && state && {text: state + (load ? ' · CPU ' + Math.round(load.cpu) + ' % · memory ' + Math.round(load.memory) + ' %' : ''), signs: []}, ci].filter(Boolean); };
   const ciLine = o => { const jobs = W.mode !== 'boss' && o.type === 'machine' ? W.ciJobs?.(o) : null; if (!jobs) return null; if (jobs === 'unknown') return {text: 'CI unknown', signs: []};
     const signs = jobs.length > SIGNS ? jobs.filter(j => j !== 'passed').concat(jobs.filter(j => j === 'passed')).slice(0, SIGNS) : jobs, rest = jobs.length - signs.length;
     return {text: !signs.length ? 'CI idle' : (E.phone ? '' : 'own CI') + (rest ? ' +' + rest : ''), signs}; };
-  const factFont = () => '500 10px ' + fam, lineH = () => E.phone ? 11 : 13, factH = o => factLines(o).length * lineH(), signStep = () => E.phone ? 8 : 11;
-  const factWidth = f => (f.text ? textWidth(factFont(), f.text) + (f.signs.length ? 6 : 0) : 0) + f.signs.length * signStep(), factsWidth = o => max(0, ...factLines(o).map(factWidth));
+  const factFont = f => (f.reading ? '500 12px ' : '500 10px ') + fam, lineH = facts => facts[0]?.reading ? 15 : E.phone ? 11 : 13, factH = facts => facts.length * lineH(facts), signStep = () => E.phone ? 8 : 11;
+  const factWidth = f => (f.text ? textWidth(factFont(f), f.text) + (f.signs.length ? 6 : 0) : 0) + f.signs.length * signStep(), factsWidth = o => max(0, ...factLines(o).map(factWidth));
   // Each sign has its own form, so it reads without its colour.
-  function drawFacts(f, cx, y, alpha) { let x = cx - factWidth(f) / 2; g2.font = factFont(); g2.textAlign = 'left'; g2.textBaseline = 'top';
-    if (f.text) { g2.fillStyle = 'rgba(228,236,255,' + alpha * .9 + ')'; g2.fillText(f.text, x, y); x += textWidth(factFont(), f.text) + 6; }
+  function drawFacts(f, cx, y, alpha) { let x = cx - factWidth(f) / 2; g2.font = factFont(f); g2.textAlign = 'left'; g2.textBaseline = 'top';
+    if (f.text) { g2.fillStyle = f.warn ? '#f4cd81' : 'rgba(228,236,255,' + alpha * .9 + ')'; g2.fillText(f.text, x, y); x += textWidth(factFont(f), f.text) + 6; }
     const step = signStep(), m = y + 5.5, q = E.phone ? 3.1 : 3.6; x += step / 2; g2.lineWidth = 1.3; g2.globalAlpha = alpha;
     for (const sign of f.signs) { g2.strokeStyle = g2.fillStyle = THEME.colors[SIGN_COLOR[sign]]; g2.beginPath();
       if (sign === 'passed') { g2.rect(x - q, m - q, 2 * q, 2 * q); g2.moveTo(x - 1.9, m + .1); g2.lineTo(x - .5, m + 1.6); g2.lineTo(x + 2, m - 1.6); }
@@ -58,7 +61,7 @@ export function addLabels(E, g2, {cs, ui, icons}) {
       g2.globalAlpha = alpha; g2.fillStyle = col; g2.beginPath(); g2.arc(cx + 11, cy + h / 2, 3, 0, TAU); g2.fill(); g2.fillStyle = '#eef3ff'; g2.textBaseline = 'middle'; g2.textAlign = 'left'; g2.fillText(txt, cx + 19, cy + h / 2 + .5); g2.globalAlpha = 1; return true; }
     return false; }
   function nameTag(txt, x, y, size, alpha, weight, own, leader, width) {
-    const font = weight + ' ' + size + 'px ' + fam, w = width || textWidth(font, txt) + 10, facts = factLines(own), h = size + 4 + factH(own), cx = clamp(x - w / 2, 3, iw - 3 - w);
+    const font = weight + ' ' + size + 'px ' + fam, w = width || textWidth(font, txt) + 10, facts = factLines(own), h = size + 4 + factH(facts), cx = clamp(x - w / 2, 3, iw - 3 - w);
     if (!free(cx, y, w, h, own)) return null;
     placed.push([cx, y, w, h, txt]);
     // Subtle dark scrim behind labels keeps text legible over bright geometry and blooms.
@@ -72,14 +75,14 @@ export function addLabels(E, g2, {cs, ui, icons}) {
     const tx = cx + w / 2; g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'top';
     g2.fillStyle = 'rgba(0,0,0,.7)'; g2.fillText(txt, tx + 1, y + 2);
     g2.fillStyle = 'rgba(228,236,255,' + alpha + ')'; g2.fillText(txt, tx, y + 1);
-    facts.forEach((f, i) => drawFacts(f, cx + w / 2, y + size + 4 + i * lineH(), alpha));
+    facts.forEach((f, i) => drawFacts(f, cx + w / 2, y + size + 4 + i * lineH(facts), alpha));
     return {x: cx + w / 2, y};
   }
   const objOff = (o, p) => o.type === 'core' ? clamp(o.r * p.s, 18, 38) + 5
     : block(o) ? clamp(o.r * p.s * 1.5, 12, 90) + 3 : o.type === 'hub' ? clamp(o.r * p.s * 1.15, 12, 20) + 3
     : clamp(o.r * p.s * 1.35, 14, 26) + 4;
   function objTag(o, p, txt, sz, alpha, weight, cp) {
-    const off = objOff(o, p), rVis = off - (o.type === 'hub' ? 3 : 4), h = sz + 4 + factH(o);
+    const off = objOff(o, p), rVis = off - (o.type === 'hub' ? 3 : 4), h = sz + 4 + factH(factLines(o));
     const w = max(textWidth(weight + ' ' + sz + 'px ' + fam, txt), factsWidth(o)) + 10, hw = w / 2;
     let barBox = null;
     if (o.type === 'project' && o.total > 0) {
