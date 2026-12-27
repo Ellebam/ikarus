@@ -186,15 +186,17 @@ fn housekeeping_and_deny_shipping_match_rust_guards() {
         build(&dist, &binary, &ws, &state, &plot, &ws).unwrap()
     };
 
+    let vault_commit = "Commit vault notes with ikarus mainframe commit";
     let allow_deny = render("allow", "deny", true);
     for doc in ["AGENTS.md", "CLAUDE.md"] {
         let text = std::str::from_utf8(&allow_deny[doc].0).unwrap();
+        assert!(text.contains(vault_commit), "{doc} missing {vault_commit}");
         let (_, section) = text
             .split_once("This session is a weekly update session for housekeeping.")
             .unwrap();
         for expected in [
-            "ikarus cellar status",
-            "ikarus cellar commit",
+            "ikarus mainframe status",
+            "ikarus mainframe commit",
             "ikarus install drift",
             "ikarus workspace remove",
             "ikarus slot down",
@@ -249,6 +251,7 @@ fn housekeeping_and_deny_shipping_match_rust_guards() {
     let deny_deny = render("deny", "deny", false);
     for doc in ["AGENTS.md", "CLAUDE.md"] {
         let text = std::str::from_utf8(&deny_deny[doc].0).unwrap();
+        assert!(text.contains(vault_commit), "{doc} missing {vault_commit}");
         assert!(
             text.contains("--redispatch --allow-shipping")
                 && !text.contains("even on an operator order")

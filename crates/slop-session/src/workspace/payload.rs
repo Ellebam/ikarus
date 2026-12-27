@@ -109,7 +109,7 @@ fn agreement(mut text: String, s: &Value, plot: &toml::Table) -> Result<String, 
     let ship = shipping(s);
     let acceptance = crate::plots::acceptance(plot)?;
     text.truncate(text.trim_end_matches('\n').len());
-    text.push_str(&format!("\n\n{commit}\n{ship}\nCommit vault notes with ikarus cellar commit, also when this plot denies commits.\n{}{acceptance}.\n{TERMINAL_INPUT}\n", ACCEPTANCE[0]));
+    text.push_str(&format!("\n\n{commit}\n{ship}\nCommit vault notes with ikarus mainframe commit, even if the plot denies commits.\n{}{acceptance}.\n{TERMINAL_INPUT}\n", ACCEPTANCE[0]));
     text.push_str(if s["unattended"] == true {
         BYPASS
     } else {

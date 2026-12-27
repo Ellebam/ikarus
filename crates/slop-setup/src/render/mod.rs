@@ -333,7 +333,7 @@ fn public_render_matches_installed_assets_and_carries_operator_guards() {
             "start it once more at once",
             "These actions need an operator order that names action and target",
             "Silence is never consent",
-            "ikarus cellar status --porcelain -- <vault-relative path>",
+            "ikarus mainframe status --porcelain -- <vault-relative path>",
         ] {
             assert!(text.contains(rule), "{name}: {rule}");
         }
