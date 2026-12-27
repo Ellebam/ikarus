@@ -67,12 +67,14 @@ export function liveWorld(opts, clock = Date.now) {
     }
     links();
   }
-  const updateHosts = hosts => {
+  const updateHosts = (hosts, sent) => {
     const hostById = new Map(hosts.map(h => [h?.id, h]));
     for (const machine of W.hosts) {
       const host = hostById.get(machine.id); if (!host) continue;
       machine.feed = {status: ['live', 'partial'].includes(host.status) ? host.status : 'unavailable',
         sources: Object.fromEntries(['terminals', 'runs', 'inbox'].map(key => [key, host.sources?.[key] === true]))};
+      const age = Date.parse(sent) - Date.parse(host.sampledAt);
+      machine.reading = {until: age >= 0 ? clock() + 25000 - age : NaN, data: host.resources};
       machine.progress = ['read', 'kept'].includes(host.progress?.status) ? host.progress.status : 'unknown';
       machine.finished = host.finished?.status === 'read' && Array.isArray(host.finished.tasks) ? {status: 'read', tasks: host.finished.tasks}
         : {status: host.finished?.status === 'off' ? 'off' : 'unavailable', tasks: []};
@@ -157,14 +159,14 @@ export function liveWorld(opts, clock = Date.now) {
     if (!state || !Array.isArray(state.sessions) || !Array.isArray(state.events)) return;
     W.canShow = state.canShow === true;
     const now = clock(); aliases = state.aliases && typeof state.aliases === 'object' ? state.aliases : {};
-    const hosts = Array.isArray(state.hosts) ? state.hosts : []; W.setPlatform(state); W.setMachines(hosts, W.computers); updateHosts(hosts);
+    const hosts = Array.isArray(state.hosts) ? state.hosts : []; W.setPlatform(state); W.setMachines(hosts, W.computers); updateHosts(hosts, state.sampledAt);
     ingest(state.events, now); sessions(state, now); W.hasState ||= agents.size > 0; stateDirty = true;
   };
   W.applyPatch = patch => {
     if (!patch || typeof patch !== 'object') return;
     if (typeof patch.canShow === 'boolean') W.canShow = patch.canShow;
     const now = clock();
-    if (Array.isArray(patch.hosts) && patch.hosts.length) updateHosts(patch.hosts);
+    if (Array.isArray(patch.hosts) && patch.hosts.length) updateHosts(patch.hosts, patch.sampledAt);
     if (Array.isArray(patch.events) && patch.events.length) ingest(patch.events, now);
     if (Array.isArray(patch.sessions) && patch.sessions.length) {
       let structChanged = false;

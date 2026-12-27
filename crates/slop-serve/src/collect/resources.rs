@@ -14,6 +14,7 @@ type Ticks = [u64; 5];
 pub(super) struct Sampler<'a> {
     pub revision: &'a str,
     previous: Option<(i64, Ticks)>,
+    last_percent: Option<f64>,
 }
 
 impl<'a> Sampler<'a> {
@@ -21,15 +22,28 @@ impl<'a> Sampler<'a> {
         Self {
             revision,
             previous: None,
+            last_percent: None,
         }
     }
 
     pub fn read(&mut self, at: i64) -> Value {
-        let cpu = self.percent(at, system::ticks());
+        let cpu = self.window(at, system::ticks());
         let memory = system::memory();
         json!({"cpuPercent": cpu, "memoryTotal": memory.map(|(total, _)| total),
             "memoryUsed": memory.and_then(|(total, free)| total.checked_sub(free)),
             "load": system::load()})
+    }
+
+    fn window(&mut self, at: i64, ticks: Option<Ticks>) -> Option<f64> {
+        // Keep the start of the interval between passes so short bursts do not flicker on the map.
+        if let (Some((before, start)), Some(now)) = (self.previous, ticks)
+            && matches!(at.checked_sub(before), Some(1..10_000))
+            && now.iter().zip(start).all(|(tick, old)| *tick >= old)
+        {
+            return self.last_percent;
+        }
+        self.last_percent = self.percent(at, ticks);
+        self.last_percent
     }
 
     fn percent(&mut self, at: i64, ticks: Option<Ticks>) -> Option<f64> {
@@ -116,4 +130,20 @@ fn processor_needs_two_fresh_readings_without_resets() {
     assert_eq!(sample(30000, Some(next)), None);
     assert_eq!(sample(31000, Some([11, 15, 1, 4, 1])), None);
     assert_eq!(sample(32000, Some([12, 15, 1, 4, 1])), Some(0.0));
+}
+
+#[test]
+fn processor_repeats_a_complete_interval_until_the_next_one() {
+    let mut sampler = Sampler::new("unreleased");
+    let mut sample = |at, ticks| sampler.window(at, ticks);
+    let first = [10, 4, 1, 2, 0];
+    let next = [12, 9, 1, 4, 1];
+    assert_eq!(sample(0, Some(first)), None);
+    assert_eq!(sample(2000, Some([10, 6, 1, 2, 0])), None);
+    assert_eq!(sample(10000, Some(next)), Some(80.0));
+    assert_eq!(sample(12000, Some([14, 9, 1, 4, 1])), Some(80.0));
+    assert_eq!(sample(20000, Some([22, 9, 1, 4, 1])), Some(0.0));
+    assert_eq!(sample(22000, None), None);
+    assert_eq!(sample(30000, Some(first)), None);
+    assert_eq!(sample(56000, Some(next)), None);
 }
