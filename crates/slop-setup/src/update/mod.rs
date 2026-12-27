@@ -190,13 +190,20 @@ fn stage_binary(root: &Path, input: &Path) -> io::Result<tempfile::TempDir> {
     }
     let stage = tempfile::tempdir_in(root)?;
     let exe = stage.path().join("slop");
-    let mut output = fs::File::create_new(&exe)?;
-    io::copy(
-        &mut fs::File::open(input)?.take(128 * 1024 * 1024 + 1),
-        &mut output,
-    )?;
-    output.sync_all()?;
-    drop(output);
+    let mut source = fs::File::open(input)?.take(128 * 1024 * 1024 + 1);
+    // A child writes the copy. A file open for writing here would pass to a program that another thread
+    // starts meanwhile, and Linux refuses to start a file while anyone has it open for writing.
+    let mut writer = std::process::Command::new("/bin/sh")
+        .args(["-c", r#"exec /bin/cat > "$1""#, "sh"])
+        .arg(&exe)
+        .stdin(std::process::Stdio::piped())
+        .spawn()?;
+    let sent = io::copy(&mut source, writer.stdin.as_mut().expect("piped stdin"));
+    if !writer.wait()?.success() {
+        return Err(io::Error::other("cannot write the staged binary"));
+    }
+    sent?;
+    fs::File::open(&exe)?.sync_all()?;
     Ok(stage)
 }
 
@@ -882,6 +889,38 @@ fn local_compile_error_keeps_selected_binary() {
     );
     assert_eq!(release(&root, "current").unwrap(), Some(before));
     assert!(!root.join("previous").is_symlink());
+}
+
+/// The copy must start although other threads start programs while it is written.
+#[test]
+fn a_new_copy_starts_while_other_threads_start_programs() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::{process::Command, thread};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let input = root.join("input");
+    fs::write(&input, "#!/bin/sh\necho 'slop test'\n").unwrap();
+    let done = AtomicBool::new(false);
+    let failed: Vec<_> = thread::scope(|scope| {
+        for _ in 0..2 {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    Command::new("/bin/sh").args(["-c", ":"]).status().unwrap();
+                }
+            });
+        }
+        // Its own thread, so that a panic here still ends the two loops.
+        let builds = scope.spawn(|| {
+            (0..100)
+                .filter_map(|_| select_build(&root, &input, None).err())
+                .collect()
+        });
+        let failed = builds.join();
+        done.store(true, Ordering::Relaxed);
+        failed.unwrap()
+    });
+    let count = failed.len();
+    assert!(failed.is_empty(), "{count} of 100: {:?}", failed.first());
 }
 
 #[test]
