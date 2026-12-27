@@ -174,6 +174,6 @@ The goal is that 95 percent of actions fly within five seconds. To measure it on
 task host:test
 ```
 
-This checks the syntax of every `.mjs` file in `host/ikarus/`, verifies that the served files there match `assets/web/ikarus/` byte for byte, and runs the Rust tests, the Node tests and the browser tests in Chromium, on desktop and phone viewports. One test starts the real decision board from this checkout, answers a question on the Decisions page and reads the stored answer back. The [test guide](docs/test-guide.md) lists what each group of tests proves and the checks you run by hand.
+This checks the syntax of every `.mjs` file in `host/ikarus/`, verifies that `page-files.txt`, the list of page files that the program embeds, names exactly the files that the viewer serves, and runs the Rust tests, the Node tests and the browser tests in Chromium, on desktop and phone viewports. One test starts the real decision board from this checkout, answers a question on the Decisions page and reads the stored answer back. The [test guide](docs/test-guide.md) lists what each group of tests proves and the checks you run by hand.
 
 Use the [deployment checks](docs/test-guide.md#checks-on-a-real-deployment) to verify a running host.
