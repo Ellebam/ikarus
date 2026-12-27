@@ -109,7 +109,7 @@ pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
         .map(|name| (former_name(name), *name))
         .collect::<Vec<_>>();
     let leftover = |old: &str, name: &str| {
-        format!("{old}: problem, old name of {name}, run ikarus node units")
+        format!("{old}: problem, old name of {name}, run ikarus node units --check")
     };
     let uid = rustix::process::getuid().as_raw();
     let mut history = home.join(".vault-git/obsidian.git").exists();

@@ -99,6 +99,11 @@ fn leftovers(old: &Former, name: &str, mac: bool, check: bool, errors: &mut Vec<
             errors.push(format!("{}: {e}", path.display()));
         } else if !present(&path) {
             continue;
+        } else if path.parent() == Some(&old.base) && path.is_symlink() {
+            errors.push(format!(
+                "{}: old name of {name} and only a link, as systemctl mask leaves it. Remove the link, then run ikarus node units",
+                path.display()
+            ));
         } else if check {
             errors.push(format!(
                 "{}: old name of {name}, run ikarus node units",
@@ -119,6 +124,38 @@ fn leftovers(old: &Former, name: &str, mac: bool, check: bool, errors: &mut Vec<
             ));
         }
     }
+}
+
+fn folder(home: &Path, unit: &Unit, mac: bool) -> PathBuf {
+    if unit.account != Account::Agent {
+        "/etc/systemd/system".into()
+    } else if mac {
+        home.join("Library/LaunchAgents")
+    } else {
+        home.join(".config/systemd/user")
+    }
+}
+
+/// Old files of jobs that this computer does not run any more. No new job replaces them, so nothing takes them away.
+pub(super) fn switched_off<'a>(
+    home: &Path,
+    units: impl Iterator<Item = &'a Unit>,
+    mac: bool,
+) -> Vec<String> {
+    let mut errors = vec![];
+    for unit in units {
+        for file in files(&former_name(unit.name), mac) {
+            let path = folder(home, unit, mac).join(file);
+            if present(&path) {
+                errors.push(format!(
+                    "{}: old name of {}, which is switched off here, stop and remove the old job",
+                    path.display(),
+                    unit.name
+                ));
+            }
+        }
+    }
+    errors
 }
 
 fn conflicts(base: &Path, name: &str, mac: bool, errors: &mut Vec<String>) {
@@ -180,11 +217,7 @@ pub(super) fn plan(
             errors.push(format!("{}: {e}", unit.name));
         }
         let user = unit.account == Account::Agent;
-        let base = if user {
-            user_dir.as_path()
-        } else {
-            Path::new("/etc/systemd/system")
-        };
+        let base = &folder(home, unit, mac);
         let verify_only = mac && unit.name == "ikarus-mainframe";
         let label = if verify_only {
             applet(home, &mut errors);

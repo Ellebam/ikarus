@@ -359,6 +359,7 @@ impl Services {
             "print" if !there => return 113,
             "is-active" if !there => return 3,
             "is-enabled" | "enable" | "disable" if !file => return 1,
+            "reset-failed" => return 1,
             "bootout" if !there => return 3,
             "stop" if !there && !file => return 5,
             "bootout" | "stop" => drop(self.loaded.remove(&name)),
@@ -440,6 +441,11 @@ fn a_change_of_names_that_stops_anywhere_is_finished_by_the_next_run() {
                     "{} at {broken}: {first:?}",
                     unit.name
                 );
+                // A new job without its file would run beside the old one, and nothing would name it.
+                let file = inspect::files(unit.name, mac)
+                    .iter()
+                    .any(|file| services.base.join(file).exists());
+                assert!(!has(unit.name) || file, "{} at {broken}", unit.name);
                 let check = inspect::plan(&home, &units, mac, true, false).err();
                 assert!(
                     !has(&old) || check.unwrap().to_string().contains(&old),
@@ -538,7 +544,20 @@ fn own_settings_and_a_mask_of_an_old_unit_stop_the_change() {
     let timer = services.base.join("slop-weekly.timer");
     std::fs::remove_file(&timer).unwrap();
     symlink("/dev/null", &timer).unwrap();
-    assert!(refused().unwrap().contains("slop-weekly.timer"));
+    assert!(refused().unwrap().contains("systemctl mask"));
+}
+
+#[test]
+fn an_old_job_that_is_switched_off_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    for mac in [false, true] {
+        let named = || inspect::switched_off(&home, [&WORKSTATION[1]].into_iter(), mac).join(" ");
+        assert_eq!(named(), "");
+        old_home(&home, &[&WORKSTATION[1]], mac);
+        let named = named();
+        assert!(named.contains("slop-weekly.") && named.contains("switched off here"));
+    }
 }
 
 #[test]

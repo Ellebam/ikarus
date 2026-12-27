@@ -102,6 +102,8 @@ impl Former {
         }
         if removed && !manager.mac {
             success(manager.ctl(&["daemon-reload"], call)?)?;
+            // systemd lists a service that failed before until this. It refuses when it knows none.
+            manager.ctl(&["reset-failed", &format!("{}.service", self.name)], call)?;
         }
         Ok(())
     }
@@ -132,15 +134,17 @@ pub(super) fn start(
         }
         Err(io::Error::other(format!("{} did not start", job.label)))
     })();
-    if let Err(error) = &result
-        && job.continuous
-        && running
-    {
-        // The new service can still hold the port or wait for its restart.
+    if let Err(error) = &result {
+        // The new job may run although its start reported an error. Its files go next, so nothing would name it.
         let _ = manager.stop(job.label, &job.target, call);
-        old.start(manager, call).map_err(|e| {
-            io::Error::other(format!("{error}, could not start {} again: {e}", old.name))
-        })?;
+        if !manager.mac {
+            let _ = manager.ctl(&["disable", &job.target], call);
+        }
+        if job.continuous && running {
+            old.start(manager, call).map_err(|e| {
+                io::Error::other(format!("{error}, could not start {} again: {e}", old.name))
+            })?;
+        }
     }
     result
 }

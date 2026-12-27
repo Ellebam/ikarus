@@ -265,7 +265,17 @@ pub(crate) fn run(modules: &[Module], check: bool) -> io::Result<String> {
             units.push(unit);
         }
     }
-    let jobs = inspect::plan(&home, &units, mac, check, secondary)?;
+    let jobs = inspect::plan(&home, &units, mac, check, secondary);
+    if check {
+        let all = WORKSTATION.iter().chain(modules.iter().flat_map(|m| m.2));
+        let off = all.filter(|unit| !units.iter().any(|on| on.name == unit.name));
+        let mut errors = inspect::switched_off(&home, off, mac);
+        if !errors.is_empty() {
+            errors.extend(jobs.err().map(|e| e.to_string()));
+            return Err(io::Error::other(errors.join("\n")));
+        }
+    }
+    let jobs = jobs?;
     if !check {
         apply(&home, &jobs, mac, service)?;
     }
