@@ -283,6 +283,29 @@ fn a_manager_that_may_answer_keeps_its_worker() {
         refused(&p.bot("other", TAKE), "is not gone");
         p.t.env.remove(name);
     }
+    // A reply that is broken or does not name the old computer as away.
+    for reply in [
+        r#"{"clients":null}"#,
+        r#"{"clients":{}}"#,
+        r#"{"clients":"none"}"#,
+        r#"{"clients":[null]}"#,
+        r#"{"clients":[{"bots":[null]}]}"#,
+        r#"{"clients":[{"bots":[],"moreBots":"true"}]}"#,
+        r#"{"bots":[{"name":"other","id":"other-id"},{"name":"away","id":"away-id","server":{"name":"control","on":"c1"}}]}"#,
+        r#"{"bots":[{"name":"other","id":"other-id"},{"name":"away","id":"away-id","server":{"name":"Desk","on":"control"}}]}"#,
+        r#"{"bots":[{"name":"other","id":"other-id"},{"name":"away","id":"away-id","server":"control"}]}"#,
+        r#"{"unreachable":[null,{"name":"control"}]}"#,
+        r#"{"unreachable":null}"#,
+        r#"{"unreachable":"control"}"#,
+        r#"{"unreachable":[]}"#,
+        r#"{"unreachable":["control"]}"#,
+        r#"{"unreachable":[{"name":"elsewhere"}]}"#,
+        r#"{"unreachable":[{"name":"elsewhere"}],"clients":[]}"#,
+    ] {
+        p.t.env.insert("TEST_BOT_LIST", reply.into());
+        refused(&p.bot("other", TAKE), "is not gone");
+    }
+    p.t.env.remove("TEST_BOT_LIST");
     // No question reaches the operator for a manager that may still answer.
     assert_eq!(p.questions(), 0);
     refused(&p.old("bot:sample", TAKE), "--take-over");
@@ -322,9 +345,15 @@ fn a_manager_that_may_answer_keeps_its_worker() {
 fn only_a_yes_from_the_phone_is_the_order() {
     let mut p = Pair::new("slopmeister-order");
     p.away(GONE);
-    // A preflight checks and asks nothing.
-    let ready = p.bot("other", &[TAKE, &["--preflight"]].concat());
-    assert_eq!(ready["ok"], true, "{ready}");
+    // A preflight checks and asks nothing. Another computer may be connected or none.
+    for reply in [
+        r#"{"clients":[{"name":"Other","onClient":"c2","bots":[{"name":"third","id":"y"}]}]}"#,
+        "{}",
+    ] {
+        p.t.env.insert("TEST_BOT_LIST", reply.into());
+        let ready = p.bot("other", &[TAKE, &["--preflight"]].concat());
+        assert_eq!(ready["ok"], true, "{ready}");
+    }
     assert_eq!(p.questions(), 0);
     // Each code of a computer that does not answer.
     for code in ["timeout", "runtime_timeout", GONE] {
