@@ -24,7 +24,7 @@ A planet without a repository omits that section and supplies its vault context 
 
 ```mermaid
 flowchart LR
-    L["Plot context pointer"] --> C["Vault context note"]
+    L["Planet context pointer"] --> C["Vault context note"]
     C --> N["Exact note or section"]
     C -. "No answer" .-> S["Search, then open"]
 ```
@@ -73,7 +73,7 @@ A folder is not an exact pointer. Empty cells leave the reader guessing. Reposit
 2. Write `plots/my-app/target.md`. A declared planet needs no other fragment. Name the project and where its knowledge is, for example "The project of this session is `my-app`. Read the README of its repository first." With a vault, name its context note as the [example](../assets/plots/example-app/target.md) does. More options are in the [planet shape](plot-shape.md).
 3. For a repository planet, keep `slots.none = true` when it has no stack, or declare resources in the same TOML file following [slots](slots.md#the-definition).
 4. Where a vault is set up, create `fields/<name>/CONTEXT.md` with the shape above before the first dispatch. Without a vault, skip steps 4 to 7. Keep repository facts in the repository and route to them from the note.
-5. For a customer, add an owning note for accounts, access routes and open questions under the vault's documentation conventions. Credentials stay in the password manager.
+5. For a client planet, add an owning note for accounts, access routes and open questions under the vault's documentation conventions. Credentials stay in the password manager.
 6. Add the field's row to the vault's field index at `fields/_INDEX.md`.
 7. When the field has its own task list, create `To-Do/<name>.md` with a `## Active` and a `## Done` section and add its row to `To-Do/README.md`. The file name is the key the `vault-todos` helper accepts, and no code changes.
 8. Check it from your home folder with `cd ~ && ikarus plots show my-app`, which prints `inject` for a repository planet. This needs the [installed program](releases.md#install-or-update-from-a-release), as does a launch. `ikarus plots list` there shows shipped and own projects together.

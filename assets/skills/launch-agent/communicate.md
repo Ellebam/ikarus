@@ -39,7 +39,7 @@ Run from your workspace root. Project before output enters context. Malformed en
   end'
 ```
 
-If a sandboxed client blocks Orca access, retry the same command through that client's native approval route. A blocked permission check can make Orca report valid pairing as invalid. Do not repair files, pairing or permissions on that evidence. If the native call fails, inspect its error and help.
+If a sandboxed agent tool blocks Orca access, retry the same command through that tool's native approval route. A blocked permission check can make Orca report valid pairing as invalid. Do not repair files, pairing or permissions on that evidence. If the native call fails, inspect its error and help.
 
 Create and read your Run on your own host. This durable inbox is not a worker. Reuse the task's binding. Report another task's binding as a conflict, never replace it.
 

@@ -1,4 +1,4 @@
-// Only emit a confirming transcript after checking the actual client arguments and policy.
+// Only emit a confirming transcript after checking the actual tool arguments and policy.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')

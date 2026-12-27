@@ -24,16 +24,19 @@ pub fn wrapped_command(argv: &[OsString], workspace: Option<(&Path, &str)>) -> D
     crate::rules::wrapped(&words, workspace).unwrap_or(Decision::Deny)
 }
 
-pub enum Client {
+// Keep the public name used by older callers.
+pub use Tool as Client;
+
+pub enum Tool {
     Claude,
     Codex,
     Agy,
     OpenCode,
 }
 
-pub fn render(client: Client, source: &str) -> Result<Vec<u8>, Unavailable> {
+pub fn render(tool: Tool, source: &str) -> Result<Vec<u8>, Unavailable> {
     let policy = crate::rules::parse(source)?;
-    crate::render::render(client, &policy)
+    crate::render::render(tool, &policy)
 }
 
 pub fn run(command: &[&str], matches: &clap::ArgMatches) -> Option<std::process::ExitCode> {

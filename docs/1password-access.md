@@ -2,13 +2,13 @@
 
 An agent can use a password or key from 1Password without seeing its value. Tier one covers everyday secrets that an agent uses on its own. Tier two covers sensitive secrets, and you approve each request, normally on your phone.
 
-The Rust candidate accepts `ikarus op` and the installed `op` alias. For workers and installed bots, enable `onepassword = true` under `[features]` in the private `~/.config/ikarus/config.toml`. Metadata and tier two also need `home_assistant = true`. The client reads these switches at run time and uses the existing private tier and approval files. A disabled feature returns 78 before contact.
+The Rust candidate accepts `ikarus op` and the installed `op` alias. For workers and installed bots, enable `onepassword = true` under `[features]` in the private `~/.config/ikarus/config.toml`. Metadata and tier two also need `home_assistant = true`. `ikarus op` reads these switches at run time and uses the existing private tier and approval files. A disabled feature returns 78 before contact.
 
-The launcher puts a private `op` link to the workspace's pinned Rust release first on the client's `PATH`. It stays on that release across updates. The wrapper skips the installed helper at `~/.local/bin/op`, its aliases and other Ikarus releases when finding the 1Password CLI. OpenCode starts through the pinned binary directly.
+The launcher puts a private `op` link to the workspace's pinned Rust release first on the tool's `PATH`. It stays on that release across updates. The wrapper skips the installed helper at `~/.local/bin/op`, its aliases and other Ikarus releases when finding the 1Password CLI. OpenCode starts through the pinned binary directly.
 
-Shell startup files can put another `op` first again. So the launcher points session `ZDOTDIR` and `BASH_ENV` to its own small files. They run your startup files first, including any from your own `ZDOTDIR` or `BASH_ENV`, then put the pinned `op` first again. Your files do not change. When a command itself puts another `op` first on `PATH`, that one stays first. A login Bash (`bash -l`) always returns to the pinned one instead. Interactive Bash (`bash -i`) and a login `sh` skip these files. If `.bashrc` or `.profile` puts another `op` first, that one wins. Before a worker starts and with `--preflight`, the launcher opens Zsh, Bash and your `SHELL` as the clients do. It names every shell still finding another `op`, with the path of that `op`. The worker still starts.
+Shell startup files can put another `op` first again. So the launcher points session `ZDOTDIR` and `BASH_ENV` to its own small files. They run your startup files first, including any from your own `ZDOTDIR` or `BASH_ENV`, then put the pinned `op` first again. Your files do not change. When a command itself puts another `op` first on `PATH`, that one stays first. A login Bash (`bash -l`) always returns to the pinned one instead. Interactive Bash (`bash -i`) and a login `sh` skip these files. If `.bashrc` or `.profile` puts another `op` first, that one wins. Before a worker starts and with `--preflight`, the launcher opens Zsh, Bash and your `SHELL` as the tools do. It names every shell still finding another `op`, with the path of that `op`. The worker still starts.
 
-Marked sessions (`SLOPMEISTER_SECRET_BROKER=1`) select the tier for `op run`. An installed Orca bot in its registered home also uses this route for masked tier-one `op run`. The client checks the chat signal, registered ID and name, host, supported agent, release, roster hash and private install record. Switching tools or models in Orca and editing the job text leave these checks intact. A missing or changed record in a bot home stops the command before provider contact. Ordinary unmarked terminals elsewhere pass commands through.
+Marked sessions (`SLOPMEISTER_SECRET_BROKER=1`) select the tier for `op run`. An installed Orca bot in its registered home also uses this route for masked tier-one `op run`. `ikarus op` checks the chat signal, registered ID and name, host, supported agent, release, roster hash and private install record. Switching tools or models in Orca and editing the job text leave these checks intact. A missing or changed record in a bot home stops the command before provider contact. Ordinary unmarked terminals elsewhere pass commands through.
 
 The broker uses the macOS user temporary folder or Linux `XDG_RUNTIME_DIR`. Unset or empty roots refuse execution. Roots must be absolute directories outside the workspace, user-owned, mode 700 and not symlinks. Inherited and tiered env-file `TMPDIR` and `XDG_RUNTIME_DIR` literals are preserved. Desktop env-file overrides and runtime `op://` values are not. Existing daemons need operator cleanup.
 
@@ -20,7 +20,7 @@ For HTTPS logins, [browser-login](browser-login.md) keeps credentials out of chi
 
 | | Tier one | Tier two |
 |---|---|---|
-| Holds | Low-impact credentials | Production, customer and business credentials |
+| Holds | Low-impact credentials | Production, client and business credentials |
 | Vaults | The vaults the tier-one account lists | The vaults the tier-two account lists beyond tier one |
 | Needs | The operator's task | Home Assistant approval or the [app fallback](#tier-two) |
 | Account rights | Read | Read and write |
@@ -118,15 +118,15 @@ Install the updated Home Assistant route before updating requesters that require
 
 ### Wait in the background
 
-Start `op tier-two` with the background execution of your client, keep the name or number it gives, and go on with work that does not need the secret. Collect the result of that same process. Never start a second one for the same request, because each start asks again. If nothing else is left to do, record `Waiting on: Home Assistant approval, look again HH:MM UTC` in the task notes, so that the manager's watch does not report a stall. To give up, stop the process, which takes the question off the phone.
+Start `op tier-two` with the background execution of your tool, keep the name or number it gives, and go on with work that does not need the secret. Collect the result of that same process. Never start a second one for the same request, because each start asks again. If nothing else is left to do, record `Waiting on: Home Assistant approval, look again HH:MM UTC` in the task notes, so that the manager's watch does not report a stall. To give up, stop the process, which takes the question off the phone.
 
-| Client | Start | While it waits |
+| Tool | Start | While it waits |
 | --- | --- | --- |
 | Claude Code | `run_in_background` | A foreground call moves to the background after ten minutes at most. The end of the command wakes the session. |
 | Codex | `exec_command` once | It returns a `session_id` after at most 30 seconds. Repeat `write_stdin` with that ID, empty `chars` and `yield_time_ms` 300000 until an exit code comes. For `Script running with cell ID`, call `wait` with that ID in the same way. Keep the turn open, because the end of the command does not wake the model. |
 | agy | `run_command` | The call moves to the background after at most ten seconds, and no timeout can be set. End the turn or do other work. The end of the command wakes the session. |
 
-A native write tool waits inside its own call. The launcher gives that call 36 minutes in all three clients. An upgrade with `--redispatch --upgrade` gives a worker from an earlier release the same limit.
+A native write tool waits inside its own call. The launcher gives that call 36 minutes in all three agent tools. An upgrade with `--redispatch --upgrade` gives a worker from an earlier release the same limit.
 
 ## Set up a machine
 

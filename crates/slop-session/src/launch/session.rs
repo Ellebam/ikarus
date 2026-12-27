@@ -871,7 +871,7 @@ fn steps(
     *stopped = None;
     let flags =
         clients::trust(store, o, trust_root, &ws, &pin.binary, &previous).map_err(&trust_err)?;
-    // If an upgrade rotated `.codex/hooks.json` while another client is active, rotate any
+    // If an upgrade rotated `.codex/hooks.json` while another tool is active, rotate any
     // existing Codex hook trust for this workspace too so a later `--repin --tool codex` works.
     if !previous.is_empty() && o.tool() != "codex" && ws.join(".codex/hooks.json").is_file() {
         let codex_cfg = std::env::var_os("CODEX_HOME")

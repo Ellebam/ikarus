@@ -93,7 +93,7 @@ fn size(i: &Identity) -> Text {
 }
 
 fn context(i: &Identity) -> Text {
-    // No log of this client tells how often it was compacted.
+    // No log of this tool tells how often it was compacted.
     if i.tool == "opencode" {
         return Ok(None);
     }

@@ -16,7 +16,7 @@ pub(super) struct Task {
     pub tool: &'static str,
     pub session: String,
     pub times: Timing,
-    /// The worker removed its workspace, which is the end of a harvest.
+    /// The worker removed its workspace, which is the end of docking.
     pub removed: bool,
 }
 
@@ -99,7 +99,7 @@ impl Scan {
 }
 
 /// The time each workspace was removed by its own worker, from the report log of the removal.
-/// The log is the same however the harvest started, and a stop that keeps the workspace says so.
+/// The log is the same however docking started, and a stop that keeps the workspace says so.
 fn removals(home: &Path, since: i64) -> Result<Vec<(PathBuf, i64)>> {
     let dir = home.join(".local/state/slop/retirement");
     let mut found = Vec::new();

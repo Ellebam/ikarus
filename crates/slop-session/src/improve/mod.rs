@@ -108,8 +108,8 @@ fn enabled() -> Result<(PathBuf, Limits), String> {
 }
 
 fn compare(case: &Case, dir: &Path, limits: &Limits) -> Result<(Value, numbers::Verdict), String> {
-    let client = trial::Client::worker()?;
-    let trial = trial::run(case, dir, &client, limits)?;
+    let tool = trial::Tool::worker()?;
+    let trial = trial::run(case, dir, &tool, limits)?;
     let verdict = numbers::judge(case.number, &trial.old, &trial.new);
     let round = json!({
         "at": crate::launch::timestamp_utc(time::OffsetDateTime::now_utc()),
@@ -121,7 +121,7 @@ fn compare(case: &Case, dir: &Path, limits: &Limits) -> Result<(Value, numbers::
         "old": numbers::side(&trial.old),
         "new": numbers::side(&trial.new),
         "chance": verdict.chance,
-        "model": trial.model.unwrap_or(client.model),
+        "model": trial.model.unwrap_or(tool.model),
         "cost": {"tokens": trial.tokens, "seconds": trial.seconds, "runs_without_numbers": trial.unknown},
     });
     Ok((round, verdict))

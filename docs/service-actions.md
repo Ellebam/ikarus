@@ -131,4 +131,4 @@ Every read permits at most [100 HTTP requests](../crates/slop-secrets/src/action
 
 The private result file is distinct from the native tool's display limit. For a launched session it lies in the scratch folder of the workspace and goes with it. For a bot it lies in `/tmp` until the system cleans that folder. Read it with file tools in contiguous chunks.
 
-Use the [verification suite](#verify) for delivered readers and writers. These checks do not prove a production model's judgment or current customer permissions. Validate real provider access separately only when authorized, and approve each write's complete command.
+Use the [verification suite](#verify) for delivered readers and writers. These checks do not prove a production model's judgment or current client permissions. Validate real provider access separately only when authorized, and approve each write's complete command.

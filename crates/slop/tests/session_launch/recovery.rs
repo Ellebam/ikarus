@@ -2001,7 +2001,7 @@ fn workspace_remove_keeps_edited_tracked_local_settings() {
 }
 
 #[test]
-fn replaced_client_settings_start_no_client_and_no_op_command() {
+fn replaced_tool_settings_start_no_tool_and_no_op_command() {
     let (t, trees) = tracked_pair("slopmeister-replaced-settings");
     let config = t.home.join(".config/slop");
     private_dir(&config);
@@ -2104,7 +2104,7 @@ fn workspace_check_and_redispatch_delete_tool_files_that_git_wrote() {
     let (own, link) = (".claude/commands/own.md", ".claude/extra/link");
     // Its target is a file that the workspace does not have.
     let dangling = ".claude/extra/dangling";
-    // The client writes the first file, the launcher the second. Both stay.
+    // The tool writes the first file, the launcher the second. Both stay.
     let (local, delivered) = (".claude/settings.local.json", ".claude/settings.json");
     let take = |version: &str| {
         for (repo, tree) in repos.iter().zip(&trees) {

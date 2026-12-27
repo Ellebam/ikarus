@@ -1,5 +1,5 @@
 use serde_json::{Map, Value};
-use slop_policy::api::{Client, render};
+use slop_policy::api::{Tool, render};
 use std::{collections::BTreeSet, sync::LazyLock};
 
 const LIMIT: usize = 512;
@@ -21,8 +21,8 @@ static PUBLIC_RULES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
     .map(String::from)
     .into_iter()
     .collect::<BTreeSet<_>>();
-    for client in [Client::Claude, Client::Agy] {
-        if let Ok(bytes) = render(client, slop_policy::rules::SOURCE)
+    for tool in [Tool::Claude, Tool::Agy] {
+        if let Ok(bytes) = render(tool, slop_policy::rules::SOURCE)
             && let Ok(settings) = serde_json::from_slice::<Value>(&bytes)
         {
             for list in ["allow", "deny", "ask"] {

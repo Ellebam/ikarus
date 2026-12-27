@@ -1,7 +1,7 @@
 use crate::workspace;
 use serde_json::{Value, json};
 use slop_core::api::names;
-use slop_policy::api::{Client, render};
+use slop_policy::api::{Tool, render};
 use std::path::Path;
 
 fn gates(s: &Value) -> Vec<String> {
@@ -70,7 +70,7 @@ fn forms(rule: &str, literal: &[&str]) -> Vec<String> {
 
 pub(crate) fn opencode(source: &str, home: &Path, s: &Value) -> Result<String, String> {
     // Preserve insertion order across the JSON round trip. OpenCode applies the last match.
-    let bytes = render(Client::OpenCode, source).map_err(|_| "invalid OpenCode policy")?;
+    let bytes = render(Tool::OpenCode, source).map_err(|_| "invalid OpenCode policy")?;
     let mut policy: toml::Table =
         serde_json::from_slice(&bytes).map_err(|_| "invalid OpenCode permissions")?;
     let bash = policy
@@ -204,7 +204,7 @@ pub(crate) fn opencode(source: &str, home: &Path, s: &Value) -> Result<String, S
 
 pub(super) fn check_agy(source: &str, home: &Path) -> Result<(), String> {
     use slop_policy::hooks::{AGY_GUARD, AGY_SETTINGS, agy_home, agy_home_denies};
-    let expected = render(Client::Agy, source).map_err(|_| "invalid agy policy")?;
+    let expected = render(Tool::Agy, source).map_err(|_| "invalid agy policy")?;
     let policy: Value = serde_json::from_slice(&expected).map_err(|_| "invalid agy policy")?;
     let denies = agy_home_denies(home)?;
     let root = super::confirm::store_root(home, home.join(".gemini/antigravity-cli"))?;
@@ -272,7 +272,7 @@ pub(crate) fn agy(
     ws: &Path,
     s: &Value,
 ) -> Result<(String, String), String> {
-    let bytes = render(Client::Agy, source).map_err(|_| "invalid agy policy")?;
+    let bytes = render(Tool::Agy, source).map_err(|_| "invalid agy policy")?;
     let mut config: Value =
         serde_json::from_slice(&bytes).map_err(|_| "invalid agy permissions")?;
     if config["toolPermission"] != "always-proceed" || config["enableTerminalSandbox"] != false {
@@ -343,7 +343,7 @@ pub(crate) fn agy(
 }
 
 #[test]
-fn restricted_clients_gate_delivery_with_and_without_arguments() {
+fn restricted_tools_gate_delivery_with_and_without_arguments() {
     let rules = gates(&json!({"commit":"allow","shipping":"deny"}));
     for command in [
         "slop deliver",

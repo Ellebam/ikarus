@@ -359,8 +359,8 @@ fn notice_budget_changes_only_on_install() {
     install(&home, &root.canonicalize().unwrap(), false, None, None).unwrap();
     let claude = load(&home.join(".claude/settings.json")).unwrap();
     let installed = load(&codex).unwrap();
-    for client in [&claude, &installed, &legacy] {
-        let hook = &client["hooks"]["PermissionRequest"][0]["hooks"][0];
+    for tool in [&claude, &installed, &legacy] {
+        let hook = &tool["hooks"]["PermissionRequest"][0]["hooks"][0];
         assert_eq!(hook["command"], NOTICE);
         assert_eq!(hook["timeout"], 300);
     }

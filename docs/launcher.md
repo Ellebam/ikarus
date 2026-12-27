@@ -26,7 +26,7 @@ For fresh workers, follow [Choose the worker command](../assets/skills/launch-ag
 
 Use `--host <alias>` for a remote launch. The [remote-dispatch process](remote-dispatch.md) owns SSH setup, remote path semantics, preflight and recovery. The executing host supplies the fixed configuration and keeps delivery evidence.
 
-Fresh launches and slot starts default to Claude Code. Use `--tool` to select another client. Recovery keeps the saved tool unless an operator-ordered `--redispatch --repin` changes it. If the workspace predates that record, specify the tool explicitly.
+Fresh launches and slot starts default to Claude Code. Use `--tool` to select another tool. Recovery keeps the saved tool unless an operator-ordered `--redispatch --repin` changes it. If the workspace predates that record, specify the tool explicitly.
 
 Launcher options precede the native `--` tail. `--model <name>` selects the model. Without `--model` or a native effort option, a worker starts with the default model and effort of its tool in `assets/spine.toml`. An ordinary redispatch keeps the worker's saved pin while the tool can use it, and an operator-ordered `--redispatch --repin` re-resolves the tool, model, effort, reviewers and gate from current settings. `--kind <kind>` and `--tier default|light <reason>` pick the model tier instead. [Swarm mode](../assets/skills/launch-agent/swarm-mode.md) owns the tiers, the model check and short-term overrides. Delivery reports requested and observed names with evidence. A mismatch succeeds for operator judgment. No observation within 60 seconds exits nonzero with the worker running, so inspect it before recovery.
 
@@ -172,7 +172,7 @@ The home layer installs Claude's skill hooks and status line from `assets/home/c
 
 ## How each tool starts
 
-[Native worker startup](launcher-native.md) owns the client arguments, delivery evidence, protected selectors and write-tool preflight. Existing model, effort and disable-only options remain available. Every Claude start reads the [Claude account](claude-accounts.md) selected in Orca again.
+[Native worker startup](launcher-native.md) owns the arguments to the agent tool, delivery evidence, protected selectors and write-tool preflight. Existing model, effort and disable-only options remain available. Every Claude start reads the [Claude account](claude-accounts.md) selected in Orca again.
 
 Fresh workers, proof sessions, dispatchers and guided reviewers default to [full permission](permissions.md). To opt out for a planet, set `permissions.claude.slopmeister.mode = "ask-first"` in the host or overlay `config.toml`, replacing the tool and planet names as needed. Redispatch keeps its saved mode. A manager bot gets its helper rules from its rendered [bot settings](orca.md#bots). An optional standalone dispatcher keeps its full MCP surface and its delivered `autoMode.allow` for operator-requested launches and automatic context recovery ([role rules](permissions.md)). Follow the delivered agreement for launch authority.
 
@@ -201,7 +201,7 @@ For Codex the launcher compares the workspace hook file with the two commands ge
 
 ## Git in a prepared worktree
 
-The delivered agreement governs Git authority. `commit = "allow"` grants standing permission to commit. Denied commit permission requires your exact order for any commit-producing command, including `commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am` and `pull`. Follow the agreement's shipping rules for a direct push, and use the [deliver skill](../assets/skills/deliver/SKILL.md) for delivery through its fixed helper. An ask-first session sends a direct push and a denied commit-producing command to the reviewer. A session with full permission applies those rules without a routine client prompt. If the client asks for approval, answer that request separately. One approval leaves saved permissions intact. Git itself runs with your account's rights. [OpenCode](opencode.md#worker) and [agy](agy.md#global-settings) refuse instead of asking.
+The delivered agreement governs Git authority. `commit = "allow"` grants standing permission to commit. Denied commit permission requires your exact order for any commit-producing command, including `commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am` and `pull`. Follow the agreement's shipping rules for a direct push, and use the [deliver skill](../assets/skills/deliver/SKILL.md) for delivery through its fixed helper. An ask-first session sends a direct push and a denied commit-producing command to the reviewer. A session with full permission applies those rules without a routine agent tool prompt. If the agent tool asks for approval, answer that request separately. One approval leaves saved permissions intact. Git itself runs with your account's rights. [OpenCode](opencode.md#worker) and [agy](agy.md#global-settings) refuse instead of asking.
 
 Git selects the name, email, signing key and signing format for each checkout. An `includeIf "gitdir:..."` rule matches the Git directory. A companion worktree can sit inside the primary worktree and still use its own repository’s identity. Run [`ikarus doctor` in each worktree](launcher-native.md#rust-test-candidate) to check `git:identity` and `git:signing`.
 

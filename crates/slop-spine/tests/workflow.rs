@@ -430,10 +430,10 @@ fn guided_reviewer_permission_modes() {
             .unwrap();
             fs::set_permissions(config, fs::Permissions::from_mode(0o600)).unwrap();
         }
-        let client = w.home.join("bin").join(tool);
-        let stub = fs::read_to_string(&client).unwrap();
+        let program = w.home.join("bin").join(tool);
+        let stub = fs::read_to_string(&program).unwrap();
         script(
-            &client,
+            &program,
             &format!("printf '%s' \"$*\" > \"$HOME/args\"\n{stub}"),
         );
         w.slop(PLAN);
@@ -496,7 +496,7 @@ fn live_guided_reviewers_run_tests() {
         ("agy", r#""toolPermission":"always-proceed""#),
     ] {
         let w = World::new(&format!("[profile.default]\nsupport.tool='{tool}'"));
-        // Only the real client uses the signed-in home. Keep the runner and
+        // Only the real tool uses the signed-in home. Keep the runner and
         // all state for the simulated task in the test world.
         script(
             &w.home.join("bin").join(tool),

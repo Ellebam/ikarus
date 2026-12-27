@@ -18,7 +18,7 @@ missing HOME
 missing binary
 wrong installed candidate
 Orca unavailable
-missing client
+missing tool
 candidate changed
 remote start failed
 missing remote replies or changed candidate

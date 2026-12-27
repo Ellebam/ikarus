@@ -14,14 +14,14 @@ fn account_resume_only_stops_the_unconfigured_parent() {
         &json!({"task":"demo","worktree":ws,"manager_run":"bot:Demo"}),
     )
     .unwrap();
-    // `account status` sees every client of the user, also those of a second run on this host.
+    // `account status` sees every tool of the user, also those of a second run on this host.
     let session: &str = &format!("00000000-0000-4000-8000-{:012}", std::process::id());
     let file = identity(&ws, "claude", session);
     let stopped = file.with_extension("stopped");
     let calls = w.home.join("calls");
-    let client = w.home.join("claude");
+    let tool = w.home.join("claude");
     // Process inspection needs the same native name and arguments on both platforms.
-    let src = w.home.join("client.c");
+    let src = w.home.join("tool.c");
     fs::write(
         &src,
         r#"
@@ -47,7 +47,7 @@ int main(void) {
         w.command("cc")
             .arg(src)
             .arg("-o")
-            .arg(&client)
+            .arg(&tool)
             .status()
             .unwrap()
             .success()
@@ -67,7 +67,7 @@ int main(void) {
     let path = format!("{}:{old}", bin.display());
     let expected = |state: &str| json!([{"workspace":ws,"launchConfiguration":state}]);
     for settings in [true, false] {
-        let mut cmd = w.command(client.to_str().unwrap());
+        let mut cmd = w.command(tool.to_str().unwrap());
         cmd.current_dir(&ws)
             .env("CLAUDE_PROJECT_DIR", &ws)
             .env("TEST_SLOP", SLOP)

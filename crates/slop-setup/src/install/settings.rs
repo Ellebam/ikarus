@@ -6,11 +6,11 @@ const AGY: &str = ".gemini/antigravity-cli/settings.json";
 const RULES: &str = ".codex/rules/permissions.rules";
 
 fn invalid() -> io::Error {
-    io::Error::other("invalid client settings")
+    io::Error::other("invalid tool settings")
 }
 
 fn invalid_agy() -> io::Error {
-    io::Error::other(format!("invalid client settings in ~/{AGY}"))
+    io::Error::other(format!("invalid tool settings in ~/{AGY}"))
 }
 
 fn object(bytes: &[u8]) -> io::Result<Value> {
@@ -235,7 +235,7 @@ fn codex(old: &[u8], source: &[u8]) -> io::Result<Vec<u8>> {
     Ok(text.into_bytes())
 }
 
-pub(super) fn client(path: &Path) -> bool {
+pub(super) fn tool(path: &Path) -> bool {
     [CLAUDE, AGY, RULES].contains(&path.to_str().unwrap_or(""))
 }
 

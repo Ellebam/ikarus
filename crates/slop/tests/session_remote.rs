@@ -147,11 +147,11 @@ exec "$EXE" remote-stdio
         refused["error"], "remote launch refused: worker tool codex unavailable",
         "{refused}"
     );
-    let clients = home.join(".local/bin");
-    let codex = clients.join("codex");
+    let tools = home.join(".local/bin");
+    let codex = tools.join("codex");
     write_file(&codex, "#!/bin/sh\nexit 0\n", 0o700);
     fs::set_permissions(&codex, fs::Permissions::from_mode(0o600)).unwrap();
-    symlink("/usr/bin/true", clients.join("claude")).unwrap();
+    symlink("/usr/bin/true", tools.join("claude")).unwrap();
     assert_eq!(run(&sender, &args).1["ok"], false);
     fs::set_permissions(codex, fs::Permissions::from_mode(0o700)).unwrap();
     let (_, ready) = run(&sender, &args);
