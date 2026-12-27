@@ -103,7 +103,8 @@ test('the page may connect to the decision board only where the setting names it
 });
 
 test('page-files.txt names exactly the page files that the server knows', async () => {
-  const listed = (await readFile(new URL('page-files.txt', import.meta.url), 'utf8')).trimEnd().split('\n');
+  const listed = (await readFile(new URL('page-files.txt', import.meta.url), 'utf8')).split('\n');
   const served = [...new Set([...assets.values()].map(([name]) => name))].sort();
-  assert.deepEqual(listed, served, 'host/ikarus/page-files.txt drifted from host/ikarus/server.mjs assets');
+  // Shell loops skip a last line without a line break, so the list has to end with one.
+  assert.deepEqual(listed, [...served, ''], 'host/ikarus/page-files.txt drifted from host/ikarus/server.mjs assets');
 });

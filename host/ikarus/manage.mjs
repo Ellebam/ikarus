@@ -42,9 +42,9 @@ async function checkEmbedded(origin, version) {
   const page = await readFile(new URL('page-files.txt', import.meta.url), 'utf8');
   const files = new Map(), hash = createHash('sha256');
   const add = (name, bytes) => hash.update(name).update(createHash('sha256').update(bytes).digest('hex'));
-  for (const [dir, root, names] of [['dil/', dil, await readdir(dil)], ['ikarus/', import.meta.url, page.trimEnd().split('\n')]]) {
+  for (const [dir, root, names] of [['dil/', dil, await readdir(dil)], ['ikarus/', import.meta.url, page.replace(/\n$/, '').split('\n')]]) {
     for (const name of names) {
-      if (!/^[a-z0-9.-]+$/.test(name) || !(await lstat(new URL(name, root))).isFile()) throw Error('Invalid web asset');
+      if (!/^[a-z0-9.-]+$/.test(name) || files.has(dir + name) || !(await lstat(new URL(name, root))).isFile()) throw Error('Invalid web asset');
       files.set(dir + name, await readFile(new URL(name, root)));
     }
   }
