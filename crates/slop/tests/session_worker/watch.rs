@@ -96,6 +96,9 @@ impl<'a> Timer<'a> {
         self.run(&[&["worker"], args].concat())
     }
     fn run(&self, args: &[&str]) -> Value {
+        result(&mut self.command(args), 0)
+    }
+    fn command(&self, args: &[&str]) -> Command {
         let mut cmd = self.world.slop(&[]);
         let home = &self.world.home;
         cmd.current_dir(&self.bot)
@@ -112,7 +115,7 @@ impl<'a> Timer<'a> {
                     std::env::var("PATH").unwrap()
                 ),
             );
-        result(&mut cmd, 0)
+        cmd
     }
     fn arm(&self, nudge: &str) -> Value {
         self.worker(
@@ -270,11 +273,23 @@ fn the_meter_starts_a_killed_timer_again_and_the_manager_hears_of_it() {
     assert_eq!(timer.due()["workers"][0]["review"], "still-stalled");
     assert!(timer.running());
 
+    // A foreign chat and a call without a chat cannot take the note of the manager.
+    let status = || timer.command(&["worker", "status"]);
+    let foreign = result(status().env("ORCA_AGENT_SESSION_ID", "other"), 0);
+    let unnamed = result(status().env_remove("ORCA_AGENT_SESSION_ID"), 0);
+    for seen in [foreign, unnamed] {
+        assert!(seen["watchEnded"].is_null(), "{seen}");
+    }
+
     // The manager hears of the end once, although the timer runs again.
     let ended = timer.worker(&["status"])["watchEnded"].clone();
     assert!(ended["reason"].as_str().unwrap().contains("kill"));
     let at = OffsetDateTime::parse(ended["at"].as_str().unwrap(), &Rfc3339).unwrap();
     assert!(at > ago(5) && at <= OffsetDateTime::now_utc());
+    // A second start that is refused is no end.
+    let mut second = timer.command(&["worker", "timer"]);
+    result(&mut second, 1);
+    result(second.env_remove("ORCA_AGENT_SESSION_ID"), 1);
     assert!(timer.worker(&["status"])["watchEnded"].is_null());
     timer.kill();
     let armed = timer.arm("1");
@@ -284,6 +299,14 @@ fn the_meter_starts_a_killed_timer_again_and_the_manager_hears_of_it() {
     // A roster that is gone ends the timer with its reason.
     fs::remove_file(&path).unwrap();
     wait(|| !timer.running());
+    // A linked folder is not read.
+    let aside = timer.folder.with_extension("aside");
+    fs::rename(&timer.folder, &aside).unwrap();
+    symlink(&aside, &timer.folder).unwrap();
+    let linked = result(&mut status(), 0);
+    fs::remove_file(&timer.folder).unwrap();
+    fs::rename(&aside, &timer.folder).unwrap();
+    assert!(linked["watchEnded"].is_null(), "{linked}");
     let ended = timer.worker(&["status"])["watchEnded"].clone();
     assert_eq!(ended["reason"], "the roster is gone");
 
