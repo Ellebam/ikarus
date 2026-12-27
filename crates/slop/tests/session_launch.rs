@@ -42,6 +42,8 @@ fn installed(home: &Path, line: &str) {
 
 #[path = "session_launch/live.rs"]
 mod live;
+#[path = "session_launch/names.rs"]
+mod names;
 #[path = "session_launch/notes.rs"]
 mod notes;
 #[path = "session_launch/older.rs"]

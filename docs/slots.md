@@ -16,7 +16,7 @@ task slot:down -- <repo> <plot> <name> [--force] [--slot <n>]
 
 A same-plot session can pass repeated `--repository <checkout>` launcher arguments. The primary holds the one session allocation. Companion source repositories do not each consume a slot. The combined acceptance command uses that allocation, and teardown checks and removes the recorded companions before the primary. A task needing another resource policy follows the existing scope decision.
 
-Use `<plot>-<ticket>-<one or two words>` for new session names, keeping them near twenty characters. `slot:up` checks the full planet prefix before claiming resources. `slot:down` keeps accepting existing names. Recover a saved slot through [launcher redispatch](../assets/skills/launch-agent/SKILL.md) with its exact name.
+Use `<plot>-<ticket>-<one or two words>` for new session names, keeping them near twenty characters. A planet with a [display name](plot-shape.md#display-name) uses that name in worker spelling instead of `<plot>`. `slot:up` checks this start before claiming resources. `slot:down` keeps accepting existing names. Recover a saved slot through [launcher redispatch](../assets/skills/launch-agent/SKILL.md) with its exact name.
 
 > [!IMPORTANT]
 > Every slot hands off to the same launcher preparation, with the kickoff and launcher arguments. The declaration independently selects agent commit permission.

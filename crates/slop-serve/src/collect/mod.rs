@@ -210,7 +210,7 @@ fn sample(
     let contexts = context(&mut sessions, node);
     let mut snapshot = project(
         &json!({"version":2,"epoch":epoch,"sequence":sequence,"sessions":sessions,"events":events,"contexts":contexts,"aliases":aliases,"platform":platform.map(platform::Platform::block),
-        "host":{"id":node,"revision":sampler.revision,"resources":sampler.read(at),"sampledAt":iso(at),"inventoryAt":iso(at),"sources":sources,"truncated":truncated,
+        "host":{"id":node,"revision":sampler.revision,"planets":crate::planets::own(),"resources":sampler.read(at),"sampledAt":iso(at),"inventoryAt":iso(at),"sources":sources,"truncated":truncated,
         "status":if pass.unavailable==0{"live"}else{"partial"},"progress":{"status":match inventory.get("history"){Some(Value::Array(_))=>"read",Some(_)=>"unavailable",None=>"off"},"sessions":rows(&inventory["history"]).len().min(200)},
         "finished":finished,"activity":{"gaps":pass.gaps,"unavailable":pass.unavailable,"bytesRead":pass.bytes,"dropped":0}}}),
         node,

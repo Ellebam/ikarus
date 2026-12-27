@@ -147,7 +147,12 @@ pub(super) fn job(
     let assigned = if entry.plots.is_empty() {
         "none".into()
     } else {
-        entry.plots.join(", ")
+        let names = crate::render::names::read(&Paths::new(home)?)?;
+        let shown = entry.plots.iter().map(|key| match names.get(key) {
+            Some(name) => format!("{name} (`{key}`)"),
+            None => key.clone(),
+        });
+        shown.collect::<Vec<_>>().join(", ")
     };
     let body = template
         .split_once("\n+++\n\n")

@@ -114,6 +114,7 @@ pub fn run(root: &Path, check: bool) -> io::Result<String> {
 }
 
 pub(crate) mod bots;
+pub(crate) mod names;
 mod sources;
 pub(crate) mod stored;
 use slop_policy::api::Tool;

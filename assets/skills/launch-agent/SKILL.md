@@ -15,7 +15,7 @@ Bounded autonomous selection needs an explicit operator kickoff naming the exact
 
 ## Name the session
 
-Name new sessions `<plot>-<ticket>-<one or two words>`, lowercase and hyphenated, near twenty characters, for example `slopmeister-123-tab-names`. The launcher enforces the `<plot>-` prefix. Redispatch keeps the saved name, including older names without the prefix. Find a running session by its workspace name, agent CLIs rewrite their tab titles.
+Name new sessions `<plot>-<ticket>-<one or two words>`, lowercase and hyphenated, near twenty characters, for example `slopmeister-123-tab-names`. A planet with a `display-name` in its `plot.toml` uses that name in worker spelling instead of `<plot>`, so "The Garden" gives `the-garden-123-tab-names`. The launcher enforces this start and names the right one when it refuses. Redispatch keeps the saved name, including older names with another start. Find a running session by its workspace name, agent CLIs rewrite their tab titles.
 
 ## Compose the kickoff
 

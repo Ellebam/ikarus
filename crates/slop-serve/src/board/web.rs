@@ -1,4 +1,5 @@
 use super::{DEADLINE, Result, actions, answers, field, store};
+use crate::planets;
 use base64::prelude::*;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
@@ -209,8 +210,17 @@ fn route(config: &Value, parts: hyper::http::request::Parts, body: Bytes) -> Res
     let mut db = store::open(config)?;
     let (code, data) = if !post && path == "/api/questions" {
         let mut page = json!({"device":source.unwrap_or("none"),"questions":store::opened(&db)?});
-        if !config["planets"].is_null() {
-            page["planets"] = config["planets"].clone();
+        if config["mode"] == "local" {
+            let (names, clashes) = planets::join([
+                ("plot.toml", planets::own()),
+                ("IKARUS_PLANETS", planets::names(&config["planets"])),
+            ]);
+            if !names.is_empty() {
+                page["planets"] = json!(names)
+            }
+            if !clashes.is_empty() {
+                page["planetClashes"] = json!(clashes)
+            }
         }
         (200, page)
     } else if !post && actions::valid(path, "/api/image/[1-9][0-9]{0,8}/[1-9]") {

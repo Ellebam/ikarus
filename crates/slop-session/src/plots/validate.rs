@@ -1,3 +1,4 @@
+use slop_core::api::planets;
 use std::collections::{BTreeMap, HashSet};
 use toml::{Table, Value};
 
@@ -216,12 +217,25 @@ pub(super) fn validate(data: &Table) -> Result<(), String> {
         &["plot", "target", "slots", "autopilot", "hypergrowth"],
     )?;
     let plot = table(data, "plot", "plot")?;
-    keys(plot, "plot.", &["base", "open-points", "seed"])?;
+    keys(
+        plot,
+        "plot.",
+        &["base", "display-name", "open-points", "seed"],
+    )?;
     let base = plot
         .get("base")
         .and_then(Value::as_str)
         .filter(|s| name(s))
         .ok_or("plot.base: required name matching [a-z0-9][a-z0-9-]*")?;
+    if plot
+        .get("display-name")
+        .is_some_and(|v| !v.as_str().is_some_and(planets::visible))
+    {
+        return Err(
+            "plot.display-name: expected 1 to 40 visible characters and no space at the ends"
+                .into(),
+        );
+    }
     if plot.get("seed").is_some_and(|s| !s.is_bool()) {
         return Err("plot.seed: expected a boolean recording outside-source history".into());
     }

@@ -23,6 +23,7 @@ Shipped planets live under [assets/plots/](../assets/plots/). [code](../assets/p
 | [plot.toml](../assets/plots/slopmeister/plot.toml) | Makes a directory a composing planet. Requires `[plot] base`. |
 | `base` | The base or middle planet this one composes on. A planet without a repository uses freeform, and a freeform planet may still use a repository worktree. |
 | `open-points` | On a middle planet only, the markers it leaves open for the planets composing on it. |
+| `display-name` | Optional, for a planet that you can launch. The name that a person reads, 1 to 40 visible characters. The folder name stays the key. See [display name](#display-name). |
 | `<point>.md` | Fills the matching marker. An empty file explicitly opts out. |
 | `skills/` | Optional planet-owned procedures, see [below](#planet-procedure-trees). |
 
@@ -32,11 +33,22 @@ A middle planet keeps exactly the markers its `open-points` names and has no ren
 
 ## Declaration
 
+### Display name
+
+`display-name = "The Garden"` under `[plot]` is the one place for the name of a planet. [Star Map](../host/ikarus/README.md#settings), the [decision board](board.md) and the text of a bot show it, and new workers start with it in worker spelling, for example `the-garden-123-tab-names`. A name with letters outside a to z and digits, such as "Café", shows everywhere, but its workers start with the folder name. Without the line everything shows the folder name. Workers that exist keep their name.
+
+Two planets cannot have names that read the same, also when only capitals differ. A name cannot be the folder name of another planet, and the workers of two planets cannot start the same way. `ikarus plots list` refuses such a file with the reason.
+
+Each computer sends the names from its own planet files with its Star Map data. A changed name needs `ikarus install` and then a reload of an open page. `ikarus doctor` names a Star Map or board on this computer that still shows another name. An installed version from before this field refuses a file with the line, so first install the new version on every computer that reads the file. A worker keeps the version it started with, so its automatic restart fails after you add the line. Before you add it, finish older workers or restart them once with `--redispatch --upgrade`.
+
+### Fields
+
 Each composing planet has exactly one plot.toml. A `[target]` table makes it launchable. The source checkout has eight planet directories. They are `code`, `example-app`, `example-client`, `example-notes`, `freeform`, `inject`, `slopmeister`, and `vault`. You cannot launch `code`, `freeform`, `inject`, or `vault`. `ikarus plots list` shows all eight. A directory you cannot launch has `template` in the second column and `-` in the other columns. The table name is only technical, it names no second concept beside the planet.
 
 ```toml
 [plot]
 base = "code"
+display-name = "The Garden"
 
 [target]
 tasks = "github"

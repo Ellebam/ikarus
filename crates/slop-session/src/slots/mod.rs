@@ -341,7 +341,7 @@ pub fn reserve(
     wanted: Option<&str>,
     decl: &toml::Table,
 ) -> Result<Allocation, String> {
-    if !plots::name(name) || !name.starts_with(&format!("{target}-")) {
+    if !plots::name(name) {
         return Err("invalid slot name".into());
     }
     let t = decl

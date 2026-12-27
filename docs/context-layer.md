@@ -62,12 +62,12 @@ A folder is not an exact pointer. Empty cells leave the reader guessing. Reposit
 
 ## Onboard a project
 
-1. Your own projects stay in your private overlay, never in the public checkout. Declare one there. The command asks for the task source and whether the project has a repository, then for the commit permission. Review the exact TOML and type literal `yes` to write it. On a computer that has only `~/.config/slop`, use [that folder](home-install.md#the-settings-folder) in the commands.
+1. Your own projects stay in your private overlay, never in the public checkout. Declare one there with the name you want to read. That name gives the folder `my-app`, and `plot.toml` keeps the [display name](plot-shape.md#display-name) when its spelling differs from the folder. For another folder run `ikarus plots declare <folder> "<name>"`. The command asks for the task source and whether the project has a repository, then for the commit permission. Review the exact TOML and type literal `yes` to write it. On a computer that has only `~/.config/slop`, use [that folder](home-install.md#the-settings-folder) in the commands.
 
    ```sh
    (umask 077; mkdir -p ~/.config/ikarus/overlay/plots)
    cd ~/.config/ikarus/overlay
-   ikarus plots declare my-app
+   ikarus plots declare "My App"
    ```
 
 2. Write `plots/my-app/target.md`. A declared planet needs no other fragment. Name the project and where its knowledge is, for example "The project of this session is `my-app`. Read the README of its repository first." With a vault, name its context note as the [example](../assets/plots/example-app/target.md) does. More options are in the [planet shape](plot-shape.md).

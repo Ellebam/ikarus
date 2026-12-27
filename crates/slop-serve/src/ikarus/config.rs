@@ -1,6 +1,7 @@
 use crate::{
     Asset, WEB,
     board::{Result, dil, web::single},
+    planets::{self, Names},
     receive::{
         host,
         snapshot::{iso, now, text},
@@ -11,8 +12,11 @@ use hyper::{Request, body::Incoming};
 use regex::Regex;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use slop_core::api::hex;
-use std::{collections::BTreeMap, env, io::Read, path::PathBuf, sync::LazyLock};
+use slop_core::api::{
+    hex,
+    planets::{clash, visible},
+};
+use std::{env, io::Read, path::PathBuf, sync::LazyLock};
 
 static BOT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new("^[a-zA-Z][a-zA-Z0-9_-]{0,63}$").unwrap());
@@ -24,6 +28,8 @@ pub(super) struct Config {
     pub dir: PathBuf,
     pub labels: Value,
     pub client: Value,
+    /// The older setting of this server. The planet files of the computers come first.
+    pub planets: Names,
     pub local: String,
     pub sites: Vec<String>,
     pub policy: String,
@@ -40,7 +46,9 @@ fn table(key: &str) -> Result<Value> {
     Ok(obj)
 }
 
-static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\P{C}{1,40}$").unwrap());
+pub(crate) fn planet_key(key: &str) -> bool {
+    PROJECT.is_match(key)
+}
 
 // The names that a person reads for the planets, by planet key. The key stays the name in every other place.
 // The reason goes to the log here, because a service that fails to start only says that a setting is wrong.
@@ -59,31 +67,22 @@ fn check_planets(names: &str) -> std::result::Result<Value, String> {
         .ok()
         .filter(Value::is_object)
         .ok_or("it is no JSON object from planet key to display name.")?;
-    let mut seen = BTreeMap::new();
     for (key, name) in table.as_object().into_iter().flatten() {
-        if !PROJECT.is_match(key) {
+        if !planet_key(key) {
             return Err(format!("{key:?} is no planet key."));
         }
-        let name = text(name);
-        if name != name.trim() || !NAME.is_match(name) {
+        if !visible(text(name)) {
             return Err(format!(
                 "the display name of planet {key:?} must have 1 to 40 visible characters and no space at its ends."
             ));
         }
-        let same = name.to_lowercase().to_uppercase().to_lowercase();
-        if let Some(first) = seen.insert(same.clone(), key) {
-            return Err(format!(
-                "the planets {first:?} and {key:?} have the same display name {name:?}."
-            ));
-        }
-        if same != *key && table.get(&same).is_some() {
-            return Err(format!(
-                "the display name {name:?} of planet {key:?} is the key of the planet {same:?}."
-            ));
-        }
+    }
+    let names = planets::names(&table);
+    if let Some(why) = clash(&names, |key| names.contains_key(key)) {
+        return Err(why);
     }
     // Only a server that has the setting sends it, so every other answer stays as it was.
-    Ok(if seen.is_empty() { Value::Null } else { table })
+    Ok(if names.is_empty() { Value::Null } else { table })
 }
 
 fn site(value: &str, hosted: bool) -> Result<()> {
@@ -216,11 +215,8 @@ impl Config {
             "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'{}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             board.as_ref().map(|b| format!(" {b}")).unwrap_or_default()
         );
-        let mut client = json!({"board":board,"colours":colours,"oversees":oversees});
-        let planets = planets()?;
-        if !planets.is_null() {
-            client["planets"] = planets;
-        }
+        let client = json!({"board":board,"colours":colours,"oversees":oversees});
+        let planets = planets::names(&planets()?);
         let (_, renderer) = dil::asset(dil::RENDERER).ok_or("renderer")?;
         let (digest, integrity) = release(WEB, renderer)?;
         let version = json!({
@@ -238,6 +234,7 @@ impl Config {
             dir,
             labels,
             client,
+            planets,
             local,
             sites,
             policy,

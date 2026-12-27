@@ -171,11 +171,7 @@ pub(crate) fn execute(
 ) -> Result<Value, String> {
     match (action, args) {
         ("status", _) if slot.is_none() && !force => super::status(args, render).map(Value::String),
-        ("down", [repo, plot, name])
-            if crate::plots::name(plot)
-                && crate::plots::name(name)
-                && name.starts_with(&format!("{plot}-")) =>
-        {
+        ("down", [repo, plot, name]) if crate::plots::name(plot) && crate::plots::name(name) => {
             let root = Path::new(repo)
                 .canonicalize()
                 .map_err(|_| "invalid slot checkout")?;

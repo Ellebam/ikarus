@@ -4,6 +4,7 @@ pub mod collect;
 pub mod grove;
 pub mod ikarus;
 pub mod notify;
+mod planets;
 pub mod receive;
 
 pub const COMMANDS: &[&[slop_core::Command]] = &[

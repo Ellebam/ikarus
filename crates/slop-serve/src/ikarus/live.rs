@@ -1,4 +1,5 @@
 use super::Config;
+use crate::planets::{self, Names};
 use crate::receive::{
     fresh,
     platform::aged,
@@ -14,6 +15,9 @@ pub(super) struct Live {
     events: HashMap<String, VecDeque<Value>>,
     sequence: u64,
     pub state: Value,
+    /// The display names for the page, and why one of them does not show.
+    pub planets: Names,
+    pub clashes: Vec<String>,
 }
 
 impl Live {
@@ -140,6 +144,22 @@ impl Live {
         state
     }
 
+    /// This computer comes first, then the senders in the order of the settings, then `IKARUS_PLANETS`.
+    fn name(&mut self, cfg: &Config) {
+        let nodes = cfg.nodes.iter().rev().take(1).chain(&cfg.nodes);
+        let sent = nodes.take(cfg.nodes.len()).filter_map(|node| {
+            let value = self.nodes.get(node)?;
+            Some((node.as_str(), planets::names(&value["host"]["planets"])))
+        });
+        let (names, clashes) = planets::join(sent.chain([("IKARUS_PLANETS", cfg.planets.clone())]));
+        if clashes != self.clashes {
+            for clash in &clashes {
+                eprintln!("Display names: {clash}");
+            }
+        }
+        (self.planets, self.clashes) = (names, clashes);
+    }
+
     pub fn sync(&mut self, cfg: &Config, can_show: bool) -> bool {
         let mut changed = self.state["canShow"] != can_show;
         let t = now();
@@ -158,6 +178,7 @@ impl Live {
         if !changed {
             return false;
         }
+        self.name(cfg);
         let mut hosts = vec![];
         let mut aliases = json!({});
         let mut sessions = vec![];
@@ -167,6 +188,9 @@ impl Live {
             let mut host = json!({"id":node,"status":"unavailable","gap":true,"coverage":"No host-local snapshot received"});
             if let Some(value) = self.nodes.get(node) {
                 host = value["host"].clone();
+                if let Some(row) = host.as_object_mut() {
+                    row.remove("planets");
+                }
                 for mut s in value["sessions"].as_array().into_iter().flatten().cloned() {
                     if let Some(obj) = s.as_object_mut() {
                         obj.remove("icon");

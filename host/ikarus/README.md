@@ -125,10 +125,14 @@ The code names no machine, account or bot. Each process reads its names from the
 | `IKARUS_BOARD_ORIGIN` | The remote decision board's HTTPS address, for Decisions |
 | `IKARUS_DISPATCHER` | The name of your dispatcher bot, if you have one |
 | `IKARUS_COLOURS`, `IKARUS_OVERSEES` | Optional JSON objects, from bot name to colour index and from bot name to the planets it looks after |
-| `IKARUS_PLANETS` | Optional JSON object mapping planet keys to display names (1 to 40 characters), such as `{"garden":"The Garden"}`. Display names replace matching planet and repository names and the planet prefix of a session. Open **Exact names** on the agent card or under **Done today** to copy the originals. Unlisted planets show their key. The service stops at start if two names are the same or differ only in capitals, or if a name is another listed planet's key. |
 | `IKARUS_SLOPMEISTER` | The absolute path to `slop`, for the progress bars, Done today and the questions for one more review |
 
 The viewer listens on loopback port 8790 unless `IKARUS_PORT` says otherwise.
+
+**Names of planets** come from the `display-name` in each [`plot.toml`](../../docs/plot-shape.md#display-name). Every computer sends the names from its own planet files with its snapshot, so the server needs no setting. Display names replace matching planet and repository names and the planet start of a session. Open **Exact names** on the agent card or under **Done today** to copy the originals. A planet without the line shows its key. When two computers name one planet differently, the viewer's own computer wins, then the machines in the order of `IKARUS_SENDERS`. The log and `planetClashes` in `/api/config` name the difference.
+
+> [!NOTE]
+> For existing servers only. The older setting `IKARUS_PLANETS`, a JSON object such as `{"garden":"The Garden"}`, still works and counts after all planet files. Install the new version on every computer, add the line to `plot.toml` and then remove the setting. The service stops at start if two names in the setting read the same or if a name is another listed planet's key. The older Node viewer and board read only this setting.
 
 ## Where the facts come from
 

@@ -1,5 +1,6 @@
 [plot]
 base = "inject"
+display-name = "Example Client"
 
 [target]
 tasks = "manual"
