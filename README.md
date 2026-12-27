@@ -75,7 +75,7 @@ onboard me
 
 The agent checks your computer, lists anything missing and asks before installing it. Once onboarding finishes, follow these steps.
 
-1. [Add your project](docs/context-layer.md#onboard-a-project), set its [test command](docs/testing-rust.md#prove-a-delivery) and allow [pull requests](docs/plot-shape.md#declaration), which are off by default.
+1. [Add your project](docs/context-layer.md#onboard-a-project) under the name you want to see, set its [test command](docs/testing-rust.md#prove-a-delivery) and allow [pull requests](docs/plot-shape.md#declaration), which are off by default.
 2. [Create a bot](docs/orca.md#bots) in Orca.
 3. Tell the bot which issue to start, such as "Launch issue 12". Ikarus prepares the worktree and rules, then starts an agent in Orca.
 

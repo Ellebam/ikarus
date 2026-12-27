@@ -1,5 +1,6 @@
 [plot]
 base = "code"
+display-name = "Example App"
 
 [target]
 tasks = "manual"

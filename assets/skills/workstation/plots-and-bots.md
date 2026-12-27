@@ -16,8 +16,8 @@ Use `codex` instead of `claude` for a Codex dispatcher. From another terminal or
 
 ## Planets
 
-1. Show the launchable rows of `ikarus plots list`. Skip templates. Ask which work areas and repositories the user wants. Keep existing planets unless asked to change them.
-2. Follow **Onboard a project** in `docs/context-layer.md` for each missing area. Ask before declaring commit or shipping permission. Show the proposed declaration before writing it.
+1. Show the launchable rows of `ikarus plots list`. Skip templates. Ask which work areas and repositories the user wants and once what each is called. Keep existing planets unless asked to change them.
+2. Follow **Onboard a project** in `docs/context-layer.md` for each missing area with the name from the answer. It gives the folder and the name that Star Map, board, launcher and bots show, so set the name nowhere else. Ask before declaring commit or shipping permission. Show the proposed declaration before writing it.
 3. Register missing repositories in Orca. Check each new planet from the home folder with `ikarus plots show <name>` and confirm the task source, checkout and permissions with the user.
 
 ## Bots
