@@ -11,7 +11,7 @@ import {chromium} from './node_modules/@playwright/test/index.mjs';
 const ROOT = join(import.meta.dirname, '..'), PROGRAM = process.env.IKARUS_TEST_BINARY || join(ROOT, 'target/debug/slop');
 const folder = mkdtempSync(join(tmpdir(), 'page-'));
 let browser;
-before(async () => { browser = await chromium.launch({channel: 'chrome'}); });
+before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); rmSync(folder, {recursive: true, force: true}); });
 
 const build = async (words, name) => {

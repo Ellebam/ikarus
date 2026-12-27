@@ -36,11 +36,11 @@ In freeform run steps 2 to 6 of `execute-plan` before you ship code.
 
 ## Security
 
-Report every security fault, at once when a live service, data or a secret is already affected. Fix those of this change in this task and propose the repair of older ones, unless a rule below wants them fixed now. Prove them with synthetic credentials and data. A test that writes to, loads or attacks a live system, and a deploy or such a test on a system that others share, need an operator order besides the kickoff.
+Report every security fault, at once if a live service, data or secret is affected. Fix those of this change here and propose repair of older ones, unless a rule below orders it now. Prove them with synthetic credentials and data. A test that writes to, loads or attacks a live system, and a deploy or such a test on a shared system, need an operator order besides the kickoff.
 
 {{FILL:security-classes}}
 
-Put scratch in `mktemp -d "$TMPDIR/XXXX"`.
+Put scratch in `mktemp -d "$TMPDIR/XXXX"`. It may stay and goes with the workspace.
 
 {{FILL:conventions}}
 

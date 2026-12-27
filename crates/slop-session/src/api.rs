@@ -1,12 +1,9 @@
-use slop_cellar::api::Lease;
 use slop_core::api::{
     Unavailable,
     boardwire::{AgentReply, AgentRequest},
     doctor::Check,
     units::Unit,
 };
-use slop_policy::api::Tool;
-use slop_spine::api::Profile;
 use slop_transcripts::api::Usage;
 
 pub use crate::{
@@ -23,10 +20,6 @@ pub const UNITS: &[Unit] = &[];
 
 pub fn board(request: &AgentRequest) -> Result<AgentReply, Unavailable> {
     crate::board::board(request).map_err(|_| Unavailable)
-}
-
-pub fn launch(_tool: Tool, _profile: &Profile, _lease: &Lease) -> Result<String, Unavailable> {
-    Err(Unavailable)
 }
 
 pub fn usage(run: &str) -> Result<Usage, Unavailable> {

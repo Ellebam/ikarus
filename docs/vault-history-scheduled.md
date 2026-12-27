@@ -8,4 +8,4 @@ The `ikarus-mainframe` job runs `ikarus mainframe sweep --kind scheduled`. On ma
 
 ## When the job stops
 
-Run `ikarus doctor` and `ikarus mainframe status`. Check paths, ownership, the last successful commit and the age of the recovery bundle. Retry a busy lease later. Never remove another process's lock or stage another writer's edits. Preserve both sides of any sync conflict. See [recovery](vault-version-control.md#recover-after-loss).
+`ikarus node units --check` compares only the installed files, so correct files do not prove that the job runs. Run `ikarus doctor` and `ikarus mainframe status`. Check paths, ownership, the last successful commit and the age of the recovery bundle. Retry a busy lease later. Never remove another process's lock or stage another writer's edits. Preserve both sides of any sync conflict. See [recovery](vault-version-control.md#recover-after-loss).

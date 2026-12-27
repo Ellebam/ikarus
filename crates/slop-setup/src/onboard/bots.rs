@@ -159,8 +159,7 @@ pub(super) fn job(
         .ok_or_else(|| io::Error::other("missing bot template header"))?
         .1
         .replace("--managed-by bot:Lead", "--managed-by 'bot:Lead'")
-        .replace("Lead", name)
-        .replace("example-app and example-client", &assigned);
+        .replace("Lead", name);
     let extra = prompt(interactive, "Additional job text?", "")?;
     let text = format!("{body}\nManaged planets: {assigned}.\n{extra}\n");
     let job = overlay.join(&entry.job);

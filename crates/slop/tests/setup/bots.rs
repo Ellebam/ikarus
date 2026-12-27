@@ -36,6 +36,7 @@ fn install_and_onboard_preserve_local_edits() {
     assert!(text(&soul).contains("--managed-by 'bot:Build | Manager'"));
     assert!(text(&soul).contains("Managed planets: alpha, beta"));
     assert!(bot.join("skills/prepare/SKILL.md").is_file());
+    assert!(!text(&soul).contains("both planets"));
     put(&soul, "private job");
     t.ok(&args);
     assert_eq!(text(soul), "private job");
