@@ -5,7 +5,7 @@ def describe(name: str) -> str:
     return f"wind {name}"
 
 
-PORT = 7717
+PORT = 7717  # the port of our own wind sensor
 
 
 def read(host: str) -> str:
