@@ -35,7 +35,7 @@ Profiles live outside repositories and the vault in `~/.local/state/slopmeister/
 
 The skill defaults to the planet name. Use `--profile` to share a profile across planets. Sign-ins persist after Chrome closes.
 
-A new profile copies from the operator's `Default` Chrome profile the `Bookmarks` file, the `Extensions` folder and, of `Preferences` and `Secure Preferences`, only the settings keys for extensions, protection, the browser, the bookmark bar, the search provider, language and spelling. Account, sign-in, sync and Google keys stay behind, and so do cookies, passwords, history and extension storage. A copied password manager therefore starts signed out. A profile that exists is never copied again. With no operator profile, the new profile starts empty.
+A new profile starts empty. No extensions, settings, bookmarks, cookies, passwords or sign-ins come into it from another profile.
 
 ## One Chrome per profile
 

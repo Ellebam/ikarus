@@ -7,7 +7,7 @@ description: "Manage vault tasks only on explicit request."
 
 Run this only when the operator explicitly names this skill or asks for a task to be added or managed in so many words. The words "todo" or "task" merely appearing in a discussion are not a trigger, and open points from project work go to the owning ticket's README, never into `To-Do/`, per the vault's `To-Do/README.md`.
 
-Read the vault's `To-Do/README.md` for task-file routing. The helper's keys are the task file names under `To-Do/` without `.md`, so a new task file needs no helper change. It refuses an unknown key and names the available ones. Tasks use Obsidian Tasks syntax, `- [ ] Description 📅 YYYY-MM-DD`. Write to the files directly, never through an agent framework's internal task tool.
+Read the vault's `To-Do/README.md` for task-file routing. The helper's keys are the task file names under `To-Do/` without `.md`, so a new task file needs no helper change. An unknown key gives only the general usage error. Tasks use Obsidian Tasks syntax, `- [ ] Description 📅 YYYY-MM-DD`. Write to the files directly, never through an agent framework's internal task tool.
 
 ## Arguments
 
@@ -30,7 +30,7 @@ Determine today's date, `TODAY`.
 
 ## Helper
 
-Use dry-run first unless the operator explicitly asked to update files. From the prepared repository worktree or directory session, pass the vault root explicitly. Root discovery requires `_system/` and `To-Do/`, including when searching upward from a nested directory.
+Use dry-run first unless the operator explicitly asked to update files. The helper works in the notes folder from the settings, and `--root` must lie inside that folder.
 
 ```
 ikarus mainframe todos --help

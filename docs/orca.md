@@ -1,6 +1,6 @@
 # Orca and bots
 
-Orca is the terminal and mobile hub where you talk to your **bots**, watch active **workers**, and review diffs. Ikarus owns worker launches, fixed session configuration, issue claims, and [`assets/home/orca/settings.json`](../assets/home/orca/settings.json).
+Orca is the terminal and mobile hub where you talk to your **bots**, watch active **workers**, and review diffs. Ikarus owns worker launches, fixed session configuration and issue claims.
 
 [Overview](../README.md) · [All documentation](README.md) · [Phone access](phone-access.md)
 
@@ -44,7 +44,7 @@ Use `ikarus install --diff` to preview and `ikarus doctor` to find missing jobs,
 Use the [home install](home-install.md) preview to inspect selected bot files. Keep private jobs and credentials outside this repository.
 
 > [!NOTE]
-> **Optional `bot:Dispatcher` and standalone `task dispatch`:** Ikarus also ships [`dispatcher.md`](../assets/home/orca/bots/dispatcher.md) (`bot:Dispatcher`) as an optional top-level coordinator and cross-bot relay sender. It also owns context recovery for workers that a bot launches on a host that is not a Mac. Recovery still needs a Mac that runs the Dispatcher, so without one your bot tells you that it is unavailable before the launch. Keep the exact name `Dispatcher` if you create it, because workers only trust relays from their own manager or `bot:Dispatcher`. If you run without bots, `task dispatch` remains available as a standalone terminal launcher.
+> **Optional `bot:Dispatcher` and standalone `task dispatch`:** Ikarus also ships [`dispatcher.md`](../assets/home/orca/bots/dispatcher.md) (`bot:Dispatcher`) as an optional top-level coordinator and cross-bot relay sender. It also owns context recovery for workers that a bot launches on a host that is not a Mac. The Dispatcher must run on a Mac for this. On Linux the [host meter](host-meter.md) can do it without a Mac, for workers with the recovery owner `host:local`. Without either, your bot tells you before the launch that recovery is unavailable. Keep the exact name `Dispatcher` if you create it, because workers only trust relays from their own manager or `bot:Dispatcher`. If you run without bots, `task dispatch` remains available as a standalone terminal launcher.
 
 ### Bots and chats running on `agy`
 
@@ -52,17 +52,15 @@ An Orca chat panel or Orca bot using Antigravity starts `agy acp` with no comman
 
 ## Managed setup
 
-On macOS, `task home:install` applies managed settings (Quick Commands, status hooks, and agent launch arguments) to the running Orca app over Orca's authenticated local socket (Orca has no settings CLI yet, see [upstream #23668](https://github.com/stablyai/orca/issues/23668)). On Linux, set these preferences in Orca's Settings UI.
+The managed settings are the values in [`assets/home/orca/settings.json`](../assets/home/orca/settings.json). No command writes them into Orca. Set them by hand in Orca's Settings on macOS and Linux.
 
 > [!CAUTION]
 > Never edit `orca-data.json` or `profile-state.db` under `~/Library/Application Support/orca/profiles/local-default/` by hand. `profile-state.db` is live state and `orca-data.json` is an export. Editing either makes Orca prompt for recovery and can roll the profile back.
 
-1. Install Orca and open it once to create its profile. Keep Orca running while installing managed settings. The installer verifies that `~/Library/Application Support/orca/orca-runtime.json` is owner-only (`0600`) in a private socket directory and keeps its token in memory only.
-2. Set telemetry, notifications and agent hibernation by hand when the installer names them. A difference leaves the other steps free to finish. Your theme stays yours.
-3. Before its first change, the installer backs up Orca's settings (`0600`) under `~/.slopmeister-backup/` (restore values manually in Settings if needed). Unmanaged Quick Commands and preferences stay untouched.
-4. Check status anytime with `task home:diff` (reads `profile-state.db` read-only without printing live values). `ikarus doctor` checks `orca:runtime` and `orca:hooks` without starting Orca.
-
-The managed settings enable status hooks, set launch defaults to Manual and install Quick Commands for **Claude sign-in** ([Claude accounts](claude-accounts.md)) plus fallback standalone Claude/Codex dispatchers.
+1. Install Orca and open it once to create its profile.
+2. Turn on agent status hooks and desktop notifications. Turn off telemetry and agent hibernation. Leave the launch arguments of every agent empty, which Orca calls Manual.
+3. Add the Quick Commands for **Claude sign-in** ([Claude accounts](claude-accounts.md)) and for the fallback standalone Claude and Codex dispatchers.
+4. Run `ikarus doctor`. It checks `orca:runtime` and `orca:hooks` without starting Orca.
 
 ## Steps the managed settings cannot hold
 

@@ -4,10 +4,10 @@
 
 ## Give the applet access
 
-macOS file-access consent belongs to the applet. If the job cannot list the vault it logs `NO ACCESS` and stops, rather than reporting an empty tree as a successful run.
+macOS file-access consent belongs to the applet.
 
-1. Run the [named history installs](vault-version-control.md#enable-history-before-editing) when installation is intended. Installing the changed launchd entry reloads that job.
-2. If the applet is missing, have the host administrator confirm the selected job and install its approved applet before granting access.
+1. Run `ikarus node units --check`. It names each file of the job that is missing or different. No command installs these files on a Mac. Have the host administrator confirm the selected job and put its applet, helper script and launchd entry in place.
+2. Run `ikarus node units`. It loads the job only when all its files are right.
 3. Allow the first-run consent dialog. If dismissed, add `VaultCommit.app` under System Settings → Privacy and Security → Full Disk Access.
 
 Inspect the job without running it:
