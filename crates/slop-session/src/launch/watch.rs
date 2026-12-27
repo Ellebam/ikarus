@@ -97,10 +97,23 @@ pub(crate) fn gone(saved: &str) -> Result<(), String> {
     // The other direction: a paired computer that is connected to this host right now.
     let name = bot.trim_start_matches("bot:");
     let list = orca(&["bot", "list", "--environment", "local"])?;
-    let clients = list["clients"].to_string();
-    if !list["clients"].is_array()
-        || clients.contains(&json!(name).to_string())
-        || clients.contains("\"moreBots\":true")
+    // Only a reply that looked at the other computers has `unreachable`. Without a connected one it has no `clients`.
+    let away = list["unreachable"]
+        .as_array()
+        .is_some_and(|rows| rows.iter().any(|r| r["name"] == host));
+    let listed = list["bots"]
+        .as_array()
+        .is_none_or(|rows| rows.iter().any(|r| r["server"]["name"] == host));
+    let empty = json!([]);
+    let clients = list.get("clients").unwrap_or(&empty);
+    let text = clients.to_string();
+    if !away
+        || listed
+        || !clients
+            .as_array()
+            .is_some_and(|rows| rows.iter().all(|c| c["bots"].is_array()))
+        || text.contains(&json!(name).to_string())
+        || text.contains("\"moreBots\":true")
     {
         return keeps("its computer is connected to this one or Orca cannot tell".into());
     }
