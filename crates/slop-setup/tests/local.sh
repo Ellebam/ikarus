@@ -30,7 +30,7 @@ links() {
 }
 original=$(digest "$1")
 prior="$data/releases/$original/slop"
-mkdir -p "$(dirname "$prior")" "$HOME/.local/bin" "$checkout/host/dil" "$checkout/fixtures"
+mkdir -p "$(dirname "$prior")" "$HOME/.local/bin" "$checkout/host/dil" "$checkout/host/ikarus" "$checkout/fixtures"
 cp "$1" "$prior"
 chmod 755 "$prior"
 ln -s "releases/$original" "$data/current"
@@ -46,6 +46,8 @@ test "$(digest "$slop")" = "$original"
 cp -R crates xtask assets LICENSE Cargo.toml Cargo.lock rust-toolchain.toml "$checkout/"
 cp -R fixtures/minimal-workspace "$checkout/fixtures/"
 cp host/dil/bloom.js.gz host/dil/hashes.json "$checkout/host/dil/"
+cp host/ikarus/page-files.txt "$checkout/host/ikarus/"
+while IFS= read -r file; do cp "host/ikarus/$file" "$checkout/host/ikarus/"; done < host/ikarus/page-files.txt
 cd "$checkout"
 # Embed throwaway keys only in the isolated verifier. Production must reject them.
 no_trial="signature refused"
