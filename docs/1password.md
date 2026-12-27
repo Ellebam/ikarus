@@ -1,6 +1,6 @@
 # Project secrets through 1Password
 
-Owning repositories retain their operational commands and credential references. Ikarus can also deliver checked-in fixed provider consumers for explicitly selected plot/action combinations, using private runtime profiles outside the repository. In a launched session on either machine, `op run` goes through [Ikarus's own `op`](1password-access.md), which takes the tier from the named vaults and starts the real `op run` with that tier's service-account token. Tier two also needs the operator's word and a Home Assistant approval. It offers no secret-value API to the agent beyond that command's environment. See [selected service read and write actions](service-actions.md).
+Owning repositories retain their operational commands and credential references. Ikarus can also deliver checked-in fixed provider consumers for explicitly selected combinations of planet and action, using private runtime profiles outside the repository. In a launched session on either machine, `op run` goes through [Ikarus's own `op`](1password-access.md), which takes the tier from the named vaults and starts the real `op run` with that tier's service-account token. Tier two also needs the operator's word and a Home Assistant approval. It offers no secret-value API to the agent beyond that command's environment. See [selected service read and write actions](service-actions.md).
 
 ## Desktop integration
 

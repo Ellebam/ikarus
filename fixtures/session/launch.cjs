@@ -133,7 +133,7 @@ switch (key) {
       }
     }
     fs.writeFileSync(live,'')
-    // The client runs but leaves no transcript, so the start is never confirmed.
+    // The tool runs but leaves no transcript, so the start is never confirmed.
     if (process.env.TEST_SILENT) break
     if (process.env.TEST_TOOL) execFileSync(base+'/'+name+'.command',[],{
       env:{...process.env,ORCA_TERMINAL_HANDLE:handle},timeout:15000})

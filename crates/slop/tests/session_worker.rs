@@ -406,13 +406,13 @@ fn bot_reset_uses_current_conversation() {
             .env("ORCA_AGENT_SESSION_ID", "chat")
             .env("CLAUDE_CODE_SESSION_ID", session);
     };
-    let decide = |client: &str, clear: bool, runs: Value, action: &str, count: u64| {
+    let decide = |tool: &str, clear: bool, runs: Value, action: &str, count: u64| {
         let mut cmd = world.slop(&["redispatch", "bot"]);
         configure(&mut cmd);
         if clear {
             cmd.arg("--questions-clear");
         }
-        cmd.env("TEST_CLIENT", client)
+        cmd.env("TEST_CLIENT", tool)
             .env("TEST_RUNS", runs.to_string());
         assert_eq!(
             result(&mut cmd, i32::from(action == "protected")),

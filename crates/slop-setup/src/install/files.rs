@@ -160,7 +160,7 @@ impl Install {
         reset: bool,
     ) -> io::Result<()> {
         let relative = path.strip_prefix(&self.home).map_err(io::Error::other)?;
-        let client = settings::client(relative);
+        let tool = settings::tool(relative);
         let soul = path.ends_with("SOUL.md");
         let bot = relative.starts_with(".orca/bots");
         let mut mode = if path.extension().is_some_and(|ext| ext == "sh") {
@@ -174,7 +174,7 @@ impl Install {
         }
         let manifest = path.ends_with("bot.json");
         let detail = self.detail.is_some() && (manifest || path.ends_with("settings.json"));
-        let old = if client || detail {
+        let old = if tool || detail {
             existing(&path)?
         } else {
             None
@@ -187,7 +187,7 @@ impl Install {
                 _ => return Err(io::Error::other("target changed during preview")),
             }
         }
-        if client {
+        if tool {
             bytes = settings::merge(&self.home, relative, &bytes, old.as_deref())?;
         }
         let hash = Sha256::digest(&bytes).to_vec();
@@ -197,7 +197,7 @@ impl Install {
             }
             let starter = soul && bots::is_starter(&path, &read(&path, false)?)?;
             let edited = !self.state.owns(&path, &before) && !starter;
-            if edited && (client || bot) && !reset && old_mode & 0o7022 != 0 {
+            if edited && (tool || bot) && !reset && old_mode & 0o7022 != 0 {
                 self.report(PRESERVE_UNSAFE, &path);
                 return Ok(());
             }
@@ -225,7 +225,7 @@ impl Install {
                     reset
                 };
                 if !approved {
-                    if !(client || bot) || reset || self.ask_souls {
+                    if !(tool || bot) || reset || self.ask_souls {
                         self.report("preserve edited file, confirm selected reset for", &path);
                         return Ok(());
                     }
@@ -234,12 +234,12 @@ impl Install {
             }
         }
         let verb = if adopt {
-            if client {
+            if tool {
                 "review merge"
             } else {
                 "review replacement"
             }
-        } else if client && before.value != Entry::Missing {
+        } else if tool && before.value != Entry::Missing {
             "merge"
         } else {
             "install"

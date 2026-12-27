@@ -284,9 +284,9 @@ fn exchange(
         op == Operation::Launch || (op == Operation::Slots && payload.get("options").is_some());
     match (r.exit_code, r.result, r.error.as_deref()) {
         (0, Some(value), None) if value.to_string().len() <= op.limit() => Ok(value),
-        (78, None, Some("unavailable")) if op == Operation::Launch => Err(
-            "remote launch unavailable: check enabled features and required client tools".into(),
-        ),
+        (78, None, Some("unavailable")) if op == Operation::Launch => {
+            Err("remote launch unavailable: check enabled features and required tools".into())
+        }
         (78, None, Some("unavailable")) => Err("remote unavailable".into()),
         (69, None, Some(_)) if op == Operation::Preflight => Err("remote unreachable".into()),
         (1, None, Some("workspace_exists")) if launch => {

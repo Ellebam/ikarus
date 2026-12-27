@@ -57,7 +57,7 @@ fn home_and_session_are_both_enforced() {
     assert_eq!(decide("echo ok", None, home), "deny");
     fs::write(
         &file,
-        crate::api::render(crate::api::Client::Agy, crate::rules::SOURCE).unwrap(),
+        crate::api::render(crate::api::Tool::Agy, crate::rules::SOURCE).unwrap(),
     )
     .unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
@@ -96,7 +96,7 @@ why = "Keep approval requests on the board."
 "#,
         crate::rules::SOURCE
     );
-    let settings = crate::api::render(crate::api::Client::Agy, &source).unwrap();
+    let settings = crate::api::render(crate::api::Tool::Agy, &source).unwrap();
     fs::write(&file, settings).unwrap();
     for (line, result) in [
         ("orca bot item set --ask question", "deny"),
@@ -121,7 +121,7 @@ fn recorded_events_enforce_private_memory_and_command_rules() {
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(
         &file,
-        crate::api::render(crate::api::Client::Agy, crate::rules::SOURCE).unwrap(),
+        crate::api::render(crate::api::Tool::Agy, crate::rules::SOURCE).unwrap(),
     )
     .unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
@@ -435,7 +435,7 @@ fn host_global_defaults_writes_are_refused_while_simctl_and_reads_stay_allowed()
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(
         &file,
-        crate::api::render(crate::api::Client::Agy, crate::rules::SOURCE).unwrap(),
+        crate::api::render(crate::api::Tool::Agy, crate::rules::SOURCE).unwrap(),
     )
     .unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
@@ -583,7 +583,7 @@ fn refused(cmd: &str) -> [bool; 2] {
     let root = tempfile::tempdir().unwrap();
     let file = root.path().join(".gemini/antigravity-cli/settings.json");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let rules = crate::api::render(crate::api::Client::Agy, crate::rules::SOURCE).unwrap();
+    let rules = crate::api::render(crate::api::Tool::Agy, crate::rules::SOURCE).unwrap();
     fs::write(&file, rules).unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
     [

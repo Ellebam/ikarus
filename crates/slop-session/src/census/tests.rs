@@ -40,8 +40,8 @@ fn census(home: &Path) -> Value {
         "--home",
         home.to_str().unwrap(),
     ];
-    let clients = super::vault::client_fields(home);
-    super::count(&command.get_matches_from(args), clients).unwrap()
+    let client_ids = super::vault::client_fields(home);
+    super::count(&command.get_matches_from(args), client_ids).unwrap()
 }
 
 fn user(text: &str) -> Value {
@@ -220,7 +220,7 @@ fn own_fields_pointers_and_failed_calls_are_no_exposure() {
 }
 
 #[test]
-fn reads_searches_and_bytes_cover_both_clients() {
+fn reads_searches_and_bytes_cover_both_tools() {
     let home = tempfile::tempdir().unwrap();
     let cwd = "/work/tools-1";
     let bash = |command: &str| json!({"command":format!("cd {VAULT} && {command}")});
@@ -437,7 +437,7 @@ fn a_run_with_only_a_usage_limit_is_listed_once() {
         ("first", vec![limit(&first), work(&first)]),
         // The helper belongs to a run that worked.
         ("later/subagents/agent-1", vec![limit(&later)]),
-        // A client plot, a client in an own name and a folder of no plot are only a count.
+        // A client planet, a client in an own name and a folder outside any planet are only a count.
         ("client", vec![limit("/work/north-secret")]),
         ("named", vec![limit("/work/tools-far-east-secret")]),
         ("dotted", vec![limit("/work/tools-Acme__test-secret")]),
@@ -475,7 +475,7 @@ settings-deny|Permission to use Bash with command rm secret has been denied.
 user-rejected|The user doesn't want to proceed with this tool use. secret
 harness-sleep-block|Blocked: sleep 30 followed by secret
 route:service-cert|{"error":"CERTIFICATE_ACCESS_FAILED"} secret"#;
-    // The client repeats a refused command as a whole, however long it is.
+    // The tool repeats a refused command as a whole, however long it is.
     let command = "secret\n".repeat(100);
     let long = format!("Permission to use Bash with command {command} has been denied.");
     let home = tempfile::tempdir().unwrap();
@@ -528,7 +528,7 @@ fn known_failures_count_by_their_own_error_line() {
     let mut late = output("late", glob);
     late["timestamp"] = "2026-01-02T00:00:00Z".into();
     rows.push(late);
-    // Only a result row of the client counts, not a copy in another row.
+    // Only a result row of the tool counts, not a copy in another row.
     let mut copy = output("copy", glob);
     copy["type"] = "assistant".into();
     rows.push(copy);

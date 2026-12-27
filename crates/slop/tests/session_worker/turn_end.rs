@@ -225,7 +225,7 @@ fn a_failed_check_names_itself_and_its_reason() {
 }
 
 #[test]
-fn each_client_gets_the_reply_it_understands() {
+fn each_tool_gets_the_reply_it_understands() {
     let t = Worker::new("agy");
     let quiet = "{\"decision\":\"\"}\n";
     let mut event = t.event();

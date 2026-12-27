@@ -89,7 +89,7 @@ The recovery owner is the worker's manager on the route saved at launch, otherwi
 
 As the recovery owner, run `ikarus account status` on the worker's host immediately before the restart. Continue only if the workspace has a `needs-redispatch` row and no `healthy` row, because a redispatch also stops a healthy worker. With a mail but no row, continue only if `ikarus workspace occupants <absolute-workspace>` prints `[]`. Read the notes first and start no worker whose work is done.
 
-Run a fresh `--redispatch --upgrade` once, with a kickoff that says to continue from the notes. Take the repository and name from the workspace path and the planet from its saved `state.json`. Name no model, effort or client options, because the launcher keeps them. Keep `--managed-by` for a managed worker and `--host <alias>` for a paired host. The launcher closes the leftover tab and starts the worker on the account that is active in Orca.
+Run a fresh `--redispatch --upgrade` once, with a kickoff that says to continue from the notes. Take the repository and name from the workspace path and the planet from its saved `state.json`. Name no model, effort or tool options, because the launcher keeps them. Keep `--managed-by` for a managed worker and `--host <alias>` for a paired host. The launcher closes the leftover tab and starts the worker on the account that is active in Orca.
 
 Never use `--resume` after a switch. Claude Code then asks whether to copy the chat to the other account, and the launcher cannot confirm that start.
 

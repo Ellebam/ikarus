@@ -1,7 +1,7 @@
 use super::payload::Files;
 use serde_json::{Value, json};
 use slop_core::api::names;
-use slop_policy::api::{Client, render};
+use slop_policy::api::{Tool, render};
 use std::path::Path;
 
 fn list<'a>(perms: &'a mut Value, key: &str) -> Result<&'a mut Vec<Value>, String> {
@@ -60,7 +60,7 @@ pub(super) fn apply(
         }
     }
     let source = toml::to_string(&contract).map_err(|_| "invalid role permissions")?;
-    let rendered = render(Client::Codex, &source).map_err(|_| "invalid Codex role policy")?;
+    let rendered = render(Tool::Codex, &source).map_err(|_| "invalid Codex role policy")?;
     let mut rules = String::from_utf8(rendered).map_err(|_| "invalid Codex rules")?;
     if full {
         perms
@@ -163,7 +163,7 @@ pub(super) fn apply(
 }
 
 #[test]
-fn delivery_follows_the_worker_role_for_both_clients() {
+fn delivery_follows_the_worker_role_for_both_tools() {
     for (proof, commit, shipping, category, decision) in [
         (true, "allow", "allow", "deny", "forbidden"),
         (false, "allow", "deny", "ask", "prompt"),

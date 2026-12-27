@@ -307,6 +307,13 @@ fn texts_show_the_new_command() {
         names.join("|")
     ))
     .unwrap();
+    // Match agent programs in context. A TLS client and client data retain their meanings.
+    let stale = regex::Regex::new(concat!(
+        r"(?i)\b(client (settings|instructions|arguments|output|effort)|both clients|",
+        r"customer (work|traces|data|permissions)|",
+        r"before harvest closes|merge, harvest( and release|, secret action))\b"
+    ))
+    .unwrap();
     for text in [
         "run slop install",
         "`slop --version`",
@@ -342,6 +349,13 @@ fn texts_show_the_new_command() {
         };
         let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
         for (i, line) in text.lines().enumerate() {
+            if let Some(found) = stale.find(line) {
+                errors.push(format!(
+                    "{name}:{}: outdated wording: {}",
+                    i + 1,
+                    found.as_str()
+                ));
+            }
             for found in old.find_iter(line) {
                 // `cargo test -p slop` names the crate.
                 if line[..found.start()].ends_with("-p ") {
@@ -368,7 +382,7 @@ fn texts_show_the_new_command() {
     }
     assert!(
         errors.is_empty(),
-        "write `ikarus` here:\n{}",
+        "use current names here:\n{}",
         errors.join("\n")
     );
 }

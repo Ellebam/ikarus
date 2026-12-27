@@ -70,7 +70,9 @@ fn add(
         ("action", "jira-read" | "asc-read" | "confluence-read") => {
             Some("Run a selected service read")
         }
-        ("action", "jira-write" | "confluence-write") => Some("Native client only"),
+        ("action", "jira-write" | "confluence-write") => {
+            Some("Only through the agent tool's native integration")
+        }
         _ => None,
     };
     let parent_name = parent.get_name().to_owned();

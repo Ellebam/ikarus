@@ -185,6 +185,6 @@ pub(crate) fn execute(
                 Some((plot, slot)),
             )
         }
-        _ => Err("expected slot status [repo] or slot down repo plot name".into()),
+        _ => Err("expected slot status [repo] or slot down repo planet name".into()),
     }
 }

@@ -57,7 +57,7 @@ fn search_dirs_from(
     if let Some(dir) = cargo_bin_from(cargo_home, home) {
         push(&mut dirs, dir);
     }
-    // The profile check finds client programs here too.
+    // The profile check finds tool programs here too.
     if let Some(home) = home.filter(|v| !v.is_empty()) {
         push(&mut dirs, std::path::Path::new(home).join(".local/bin"));
     }

@@ -127,8 +127,8 @@ pub(super) struct Calls {
 }
 
 impl Calls {
-    pub(super) fn observe(&mut self, client: &str, row: &Value, d: &Details) {
-        match client {
+    pub(super) fn observe(&mut self, tool: &str, row: &Value, d: &Details) {
+        match tool {
             "claude" if d.role == Some("subagent") || row["isSidechain"] != true => {
                 self.claude(row)
             }
@@ -294,18 +294,18 @@ struct Plot {
     foreign: BTreeMap<String, [BTreeSet<String>; 2]>,
 }
 
-/// The weekly vault counts over all sessions, by week, client and plot.
+/// The weekly vault counts over all sessions, by week, tool and planet.
 pub(super) struct Vault {
-    clients: Option<BTreeSet<String>>,
+    client_ids: Option<BTreeSet<String>>,
     weeks: BTreeMap<String, BTreeMap<(String, String), Plot>>,
 }
 
 impl Vault {
-    pub(super) fn new(clients: Option<BTreeSet<String>>) -> Self {
+    pub(super) fn new(client_ids: Option<BTreeSet<String>>) -> Self {
         // The counts know only plain IDs.
         let plain = |ids: BTreeSet<String>| ids.into_iter().filter(|id| is_id(id)).collect();
         Self {
-            clients: clients
+            client_ids: client_ids
                 .map(plain)
                 .filter(|ids: &BTreeSet<_>| !ids.is_empty()),
             weeks: BTreeMap::new(),
@@ -314,14 +314,14 @@ impl Vault {
 
     pub(super) fn add(
         &mut self,
-        (client, path): (&str, &Path),
+        (tool, path): (&str, &Path),
         (plot, role): (&str, &str),
         calls: Calls,
         interval: &Interval,
     ) {
         let main = super::MAIN.contains(&role);
-        let client_plot = self.clients.as_ref().filter(|ids| ids.contains(plot));
-        if !main && (role != "subagent" || client_plot.is_none()) {
+        let client_planet = self.client_ids.as_ref().filter(|ids| ids.contains(plot));
+        if !main && (role != "subagent" || client_planet.is_none()) {
             return;
         }
         // A Claude helper log counts under the session that started it.
@@ -334,7 +334,7 @@ impl Vault {
             }
         }
         for (week, calls) in weeks {
-            let key = (client.to_owned(), plot.to_owned());
+            let key = (tool.to_owned(), plot.to_owned());
             let entry = self.weeks.entry(week).or_default().entry(key).or_default();
             if main {
                 for call in calls.iter().filter(|call| !call.search) {
@@ -351,7 +351,7 @@ impl Vault {
                     None => entry.incomplete += 1,
                 }
             }
-            if let Some(ids) = client_plot {
+            if let Some(ids) = client_planet {
                 let foreign = entry.foreign.entry(owner.clone()).or_default();
                 for call in calls.into_iter().filter(|c| c.size.is_some() && !c.error) {
                     for (all, found) in foreign.iter_mut().zip([call.named, call.listed]) {
@@ -367,26 +367,26 @@ impl Vault {
     }
 
     pub(super) fn report(self) -> Value {
-        let exposed = self.clients.is_some();
+        let exposed = self.client_ids.is_some();
         let weeks: Map<_, _> = self
             .weeks
             .into_iter()
             .map(|(week, plots)| (week, report_week(plots, exposed)))
             .collect();
-        json!({"large_read_bytes":LARGE_READ,"client_fields":self.clients.map(|ids| ids.len()),"weeks":weeks})
+        json!({"large_read_bytes":LARGE_READ,"client_fields":self.client_ids.map(|ids| ids.len()),"weeks":weeks})
     }
 }
 
 fn report_week(plots: BTreeMap<(String, String), Plot>, exposed: bool) -> Value {
     let mut result = Map::new();
-    for client in ["claude", "codex"] {
+    for tool in ["claude", "codex"] {
         let mut bytes = Map::new();
         let mut incomplete = Map::new();
         let mut reads = Map::new();
         let mut all = Reads::default();
         let mut exposure = Map::new();
         let mut sessions = 0;
-        for ((_, plot), entry) in plots.iter().filter(|((name, _), _)| name == client) {
+        for ((_, plot), entry) in plots.iter().filter(|((name, _), _)| name == tool) {
             let mut sizes = entry.sizes.clone();
             sizes.sort_unstable();
             let n = sizes.len();
@@ -420,7 +420,7 @@ fn report_week(plots: BTreeMap<(String, String), Plot>, exposed: bool) -> Value 
             }
         }
         result.insert(
-            client.into(),
+            tool.into(),
             json!({"bytes":bytes,"incomplete":incomplete,
                 "reads":{"all":all.report(),"plots":reads},
                 "exposure":exposed.then(|| json!({"client_sessions":sessions,"plots":exposure}))}),

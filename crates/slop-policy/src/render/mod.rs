@@ -1,7 +1,7 @@
 mod agy;
 mod claude;
 
-use crate::api::Client;
+use crate::api::Tool;
 use serde::{Serialize, Serializer};
 use slop_core::api::Unavailable;
 use std::collections::HashMap;
@@ -59,12 +59,12 @@ fn json(value: impl Serialize) -> Result<Vec<u8>, Unavailable> {
     Ok(ascii_json(text))
 }
 
-pub(crate) fn render(client: Client, policy: &Policy) -> Result<Vec<u8>, Unavailable> {
-    match client {
-        Client::Codex => Ok(codex(policy)),
-        Client::OpenCode => json(opencode(policy)),
-        Client::Agy => json(agy::settings(policy)),
-        Client::Claude => json(claude::settings(policy)?),
+pub(crate) fn render(tool: Tool, policy: &Policy) -> Result<Vec<u8>, Unavailable> {
+    match tool {
+        Tool::Codex => Ok(codex(policy)),
+        Tool::OpenCode => json(opencode(policy)),
+        Tool::Agy => json(agy::settings(policy)),
+        Tool::Claude => json(claude::settings(policy)?),
     }
 }
 

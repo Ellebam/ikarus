@@ -1,8 +1,8 @@
-//! Repeats real failures of agents with the full client, its shell, and texts that a person can edit.
+//! Repeats real failures of agents with the full tool, its shell, and texts that a person can edit.
 use super::{
     Limits,
     case::{self, Expect},
-    trial::{self, Client},
+    trial::{self, Tool},
 };
 use regex::Regex;
 use serde::Deserialize;
@@ -21,7 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// So many clients run at the same moment.
+/// So many tools run at the same moment.
 const WIDTH: usize = 8;
 const RUNS: usize = 4;
 const MOST_RUNS: usize = 20;
@@ -81,7 +81,7 @@ struct Case {
 struct Try {
     done: bool,
     error: bool,
-    /// The models that took part, as the client reports them.
+    /// The models that took part, as the tool reports them.
     model: String,
     seen: Option<String>,
     calls: usize,
@@ -183,7 +183,7 @@ fn settings(setup: &Path, root: &Path, home: &Path) -> Result<Value, String> {
         let dir = dir.display();
         deny.extend([format!("Read(/{dir}/**)"), format!("Edit(/{dir}/**)")]);
     }
-    // The sandbox holds only the shell, so the file tools get their own list. The client refuses the rest.
+    // The sandbox holds only the shell, so the file tools get their own list. Claude Code refuses the rest.
     let mut allow = vec![
         "Bash".to_owned(),
         "Agent".into(),
@@ -204,7 +204,7 @@ fn settings(setup: &Path, root: &Path, home: &Path) -> Result<Value, String> {
             "failIfUnavailable": true,
             "allowUnsandboxedCommands": false,
             "autoAllowBashIfSandboxed": true,
-            // The client itself starts Git outside of the sandbox, so the agent cannot write to its PATH and home.
+            // The tool itself starts Git outside of the sandbox, so the agent cannot write to its PATH and home.
             "filesystem": {
                 "allowWrite": [root.join("project"), root.join("tmp")],
                 "denyWrite": [root.join("project/.claude")],
@@ -217,7 +217,7 @@ fn settings(setup: &Path, root: &Path, home: &Path) -> Result<Value, String> {
     Ok(settings)
 }
 
-/// Gives the made-up home the login of the client. The fence keeps the agent itself out of it.
+/// Gives the made-up home the login of the tool. The fence keeps the agent itself out of it.
 fn login(real: &Path, made_up: &Path) -> std::io::Result<()> {
     let mut links = vec!["Library/Keychains"];
     if std::env::var_os("CLAUDE_CONFIG_DIR").is_none() {
@@ -325,7 +325,7 @@ struct Record {
     calls: usize,
     /// The input of each call with the text of its result.
     results: Vec<(String, String)>,
-    /// The closing event of the client.
+    /// The closing event of the tool.
     last: Value,
 }
 
@@ -365,7 +365,7 @@ fn read(trace: &[u8]) -> Record {
 fn once(
     case: &Case,
     setup: &Path,
-    client: &Client,
+    tool: &Tool,
     keep: Option<&Path>,
     number: usize,
 ) -> Result<Try, String> {
@@ -375,7 +375,7 @@ fn once(
     let root = copy.path();
     let path = prepare(case, setup, root, &home)?;
     let work = root.join("project");
-    let mut cmd = trial::client(&program("claude")?);
+    let mut cmd = trial::command(&program("claude")?);
     cmd.current_dir(&work)
         .env("PATH", path)
         .env("HOME", root.join("home"))
@@ -385,7 +385,7 @@ fn once(
         .args(["-p", "--setting-sources", "project", "--strict-mcp-config"])
         .args(["--tools", TOOLS, "--no-session-persistence"])
         .args(["--permission-mode", "dontAsk"])
-        .args(["--model", &client.model, "--effort", &client.effort])
+        .args(["--model", &tool.model, "--effort", &tool.effort])
         .args(["--output-format", "stream-json", "--verbose"])
         .arg("--settings")
         .arg(root.join("settings.json"))
@@ -481,7 +481,7 @@ pub(super) fn run(
             ));
         }
     }
-    let client = Client::worker()?;
+    let tool = Tool::worker()?;
     let begun = Instant::now();
     let most = limits.max_tokens.saturating_mul(cases.len() as u64);
     let time = Duration::from_secs(limits.max_minutes.saturating_mul(60));
@@ -498,7 +498,7 @@ pub(super) fn run(
                 return Ok(());
             }
             let which = at % cases.len();
-            let one = once(&cases[which], setup, &client, keep, at / cases.len())
+            let one = once(&cases[which], setup, &tool, keep, at / cases.len())
                 .inspect_err(|_| next.store(total, Ordering::Relaxed))?;
             let mut found = found.lock().map_err(|_| "a run broke off")?;
             found.1 += one.all;
@@ -519,7 +519,7 @@ pub(super) fn run(
         "complete": flat.len() == total,
         // More than one entry means that the runs do not compare.
         "models": flat.iter().filter(|t| !t.model.is_empty()).map(|t| &t.model).collect::<BTreeSet<_>>(),
-        "effort": client.effort,
+        "effort": tool.effort,
         "cost": {
             "tokens": tokens,
             "new_tokens": flat.iter().map(|t| t.fresh).sum::<u64>(),

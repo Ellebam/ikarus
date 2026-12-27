@@ -28,7 +28,7 @@ The bot reads the issue, writes a short **kickoff** brief with a checkable `Goal
   <img src="../assets/task-starts.webp" width="838" alt="Ask the bot to start the search task. The worker gets a branch and a copy of the project. You settle any open questions about the plan.">
 </picture>
 
-The worker opens in its own Orca terminal and dedicated Git worktree. The launcher prints `plot-session: delivered` with the workspace path, process ID, client and Orca session IDs, and delivery evidence, then adds the `agent:claimed` label to the GitHub issue. [Issue ownership](issue-claims.md) covers claims, and the [launcher skill](../assets/skills/launch-agent/SKILL.md) covers launch options and recovery.
+The worker opens in its own Orca terminal and dedicated Git worktree. The launcher prints `plot-session: delivered` with the workspace path, process ID, tool and Orca session IDs, and delivery evidence, then adds the `agent:claimed` label to the GitHub issue. [Issue ownership](issue-claims.md) covers claims, and the [launcher skill](../assets/skills/launch-agent/SKILL.md) covers launch options and recovery.
 
 > [!NOTE]
 > A running process does not prove kickoff delivery. The launcher reports success only when it finds the exact kickoff inside the tool's own session record. If a launch fails, inspect the worker's terminal (a trust prompt is often waiting) before retrying.

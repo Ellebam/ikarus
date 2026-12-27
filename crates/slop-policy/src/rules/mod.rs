@@ -81,7 +81,7 @@ fn bot_guard(prefix: &str) -> bool {
 }
 
 impl Policy {
-    // These are complete globs, not command prefixes for the general clients.
+    // These are complete globs, not command prefixes for the general tools.
     pub fn bot_guards(&self) -> impl Iterator<Item = &str> {
         self.command
             .iter()

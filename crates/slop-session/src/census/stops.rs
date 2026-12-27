@@ -16,7 +16,7 @@ const CATEGORIES: [&str; 7] = [
     "Undermining Oversight",
     "Unsanctioned Communication",
 ];
-/// The client's own wording in a failed result. The first match counts.
+/// The tool's own wording in a failed result. The first match counts.
 static CAUSES: LazyLock<[(Regex, &str); 9]> = LazyLock::new(|| {
     [
         (r"auto mode classifier\. Reason: \[([^\]]{1,60})\]", "auto:"),
@@ -68,9 +68,9 @@ fn cause(text: &str) -> Option<String> {
 pub(super) struct Stops(pub(super) Vec<(Option<i128>, String)>);
 
 impl Stops {
-    pub(super) fn observe(&mut self, client: &str, row: &Value, d: &Details) {
+    pub(super) fn observe(&mut self, tool: &str, row: &Value, d: &Details) {
         let own = d.role == Some("subagent") || row["isSidechain"] != true;
-        if client != "claude" || row["type"] != "user" || !own {
+        if tool != "claude" || row["type"] != "user" || !own {
             return;
         }
         let parts = row["message"]["content"].as_array().into_iter().flatten();

@@ -172,8 +172,8 @@ Use `slop check --root=. --json` before `slop cellar commit`.
     put(&notes, "# Extra\n");
     t.ok(&["render"]);
     t.lean_check();
-    for client in ["claude", "codex", "agy", "opencode"] {
-        let dist = root.join("dist").join(client);
+    for tool in ["claude", "codex", "agy", "opencode"] {
+        let dist = root.join("dist").join(tool);
         let main = text(dist.join("skills/prepare/SKILL.md"));
         for expected in [
             "(../../../../cellar/CONTEXT.md#context)",
