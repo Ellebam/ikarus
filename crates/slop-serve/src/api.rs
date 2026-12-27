@@ -16,7 +16,7 @@ use slop_core::api::{
 };
 pub const UNITS: &[Unit] = &[
     Unit {
-        name: "slop-serve-ikarus",
+        name: "ikarus-serve-ikarus",
         args: &["serve", "ikarus"],
         part: Part::Ikarus,
         feature: "serve",
@@ -24,7 +24,7 @@ pub const UNITS: &[Unit] = &[
         schedule: Schedule::Continuous,
     },
     Unit {
-        name: "slop-collect",
+        name: "ikarus-collect",
         args: &["collect", "--continuous"],
         part: Part::Ikarus,
         feature: "serve",
@@ -32,7 +32,7 @@ pub const UNITS: &[Unit] = &[
         schedule: Schedule::Continuous,
     },
     Unit {
-        name: "slop-serve-board",
+        name: "ikarus-serve-board",
         args: &["serve", "board"],
         part: Part::Board,
         feature: "serve",
@@ -40,7 +40,7 @@ pub const UNITS: &[Unit] = &[
         schedule: Schedule::Continuous,
     },
     Unit {
-        name: "slop-serve-grove",
+        name: "ikarus-serve-holodeck",
         args: &["serve", "grove"],
         part: Part::Grove,
         feature: "serve",
@@ -48,7 +48,7 @@ pub const UNITS: &[Unit] = &[
         schedule: Schedule::Continuous,
     },
     Unit {
-        name: "slop-board-notify",
+        name: "ikarus-board-notify",
         args: &["serve", "board-notify"],
         part: Part::Board,
         feature: "serve",

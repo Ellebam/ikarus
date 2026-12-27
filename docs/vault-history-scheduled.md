@@ -4,7 +4,7 @@
 
 ## Scheduled history
 
-The `slop-cellar` job runs `slop cellar sweep --kind scheduled`. It snapshots notes and updates the recovery bundle. Check the installed service with `ikarus node units --check`. The [job definition](../crates/slop-cellar/src/api.rs) owns the schedule. Keep the lock and external repository out of synced folders and the bundle out of the vault.
+The `ikarus-mainframe` job runs `ikarus mainframe sweep --kind scheduled`. On macOS the job is called `local.vault-commit`. It snapshots notes and updates the recovery bundle. Check the installed service with `ikarus node units --check`. The [job definition](../crates/slop-cellar/src/api.rs) owns the schedule. Keep the lock and external repository out of synced folders and the bundle out of the vault.
 
 ## When the job stops
 

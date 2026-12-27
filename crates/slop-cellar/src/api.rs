@@ -35,7 +35,7 @@ pub const CHECKS: &[Check] = &[Check {
 }];
 pub const UNITS: &[Unit] = &[
     Unit {
-        name: "slop-cellar",
+        name: "ikarus-mainframe",
         args: &["cellar", "sweep", "--kind", "scheduled"],
         part: Part::AgentHosts,
         feature: "core",
@@ -44,7 +44,7 @@ pub const UNITS: &[Unit] = &[
     },
     #[cfg(target_os = "linux")]
     Unit {
-        name: "slop-drive-cellar",
+        name: "ikarus-drive-mainframe",
         args: &["cellar", "drive-sync"],
         part: Part::AgentHosts,
         feature: "drive_sync",

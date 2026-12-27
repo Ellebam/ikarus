@@ -26,9 +26,11 @@ pub(super) struct Job {
     pub target: String,
     pub changes: Vec<Change>,
     pub conflict: Option<&'static str>,
+    pub continuous: bool,
+    pub former: Option<Former>,
 }
 
-fn present(path: &Path) -> bool {
+pub(super) fn present(path: &Path) -> bool {
     !matches!(path.symlink_metadata(), Err(e) if e.kind() == io::ErrorKind::NotFound)
 }
 
@@ -77,17 +79,50 @@ fn applet(home: &Path, errors: &mut Vec<String>) {
     }
 }
 
-fn conflicts(base: &Path, name: &str, mac: bool, errors: &mut Vec<String>) {
-    let files = if mac {
+pub(super) fn files(name: &str, mac: bool) -> Vec<String> {
+    if mac {
         vec![format!("{name}.plist")]
     } else {
         vec![
+            format!("timers.target.wants/{name}.timer"),
+            format!("default.target.wants/{name}.service"),
             format!("{name}.service"),
             format!("{name}.timer"),
-            format!("timers.target.wants/{name}.timer"),
         ]
-    };
-    for file in files {
+    }
+}
+
+/// What is left of the unit with the old name. The check names it. A change over refuses what it would lose.
+fn leftovers(old: &Former, name: &str, mac: bool, check: bool, errors: &mut Vec<String>) {
+    for path in old.files(mac) {
+        if let Err(e) = install::parents(path.parent().unwrap(), false) {
+            errors.push(format!("{}: {e}", path.display()));
+        } else if !present(&path) {
+            continue;
+        } else if check {
+            errors.push(format!(
+                "{}: old name of {name}, run ikarus node units",
+                path.display()
+            ));
+        } else if path.parent() == Some(&old.base)
+            && let Err(e) = read(&path, false)
+        {
+            errors.push(format!("{}: {e}", path.display()));
+        }
+    }
+    for kind in ["service", "timer"] {
+        let own = old.base.join(format!("{}.{kind}.d", old.name));
+        if !mac && present(&own) {
+            errors.push(format!(
+                "{}: own settings under the old name, first rename the folder to {name}.{kind}.d",
+                own.display()
+            ));
+        }
+    }
+}
+
+fn conflicts(base: &Path, name: &str, mac: bool, errors: &mut Vec<String>) {
+    for file in files(name, mac) {
         let path = base.join(&file);
         if install::parents(path.parent().unwrap(), false).is_err() || present(&path) {
             errors.push(format!("{file}: duplicate or conflicting schedule"));
@@ -111,7 +146,12 @@ pub(super) fn plan(
     let mut jobs = Vec::new();
     let mut names = BTreeSet::new();
     if secondary {
-        for name in ["slop-weekly", "slop-glean"] {
+        for name in [
+            "ikarus-weekly",
+            "ikarus-starlog",
+            "slop-weekly",
+            "slop-glean",
+        ] {
             conflicts(&user_dir, name, mac, &mut errors);
         }
     }
@@ -122,13 +162,13 @@ pub(super) fn plan(
             continue;
         }
         let conflict = match (mac, unit.name) {
-            (true, "slop-meter") => Some("local.host-meter"),
-            (true, "slop-cellar") => Some("slop-cellar"),
-            (true, "slop-weekly") => Some("local.weekly"),
-            (true, "slop-glean") => Some("local.glean"),
-            (false, "slop-meter") => Some("slopmeister-host-meter"),
-            (false, "slop-cellar") => Some("vault-commit"),
-            (false, "slop-drive-cellar") => Some("drive-sync-vault"),
+            (true, "ikarus-meter") => Some("local.host-meter"),
+            (true, "ikarus-mainframe") => Some("slop-cellar"),
+            (true, "ikarus-weekly") => Some("local.weekly"),
+            (true, "ikarus-starlog") => Some("local.glean"),
+            (false, "ikarus-meter") => Some("slopmeister-host-meter"),
+            (false, "ikarus-mainframe") => Some("vault-commit"),
+            (false, "ikarus-drive-mainframe") => Some("drive-sync-vault"),
             _ => None,
         };
         if let Some(name) = conflict {
@@ -145,7 +185,7 @@ pub(super) fn plan(
         } else {
             Path::new("/etc/systemd/system")
         };
-        let verify_only = mac && unit.name == "slop-cellar";
+        let verify_only = mac && unit.name == "ikarus-mainframe";
         let label = if verify_only {
             applet(home, &mut errors);
             "local.vault-commit"
@@ -169,6 +209,18 @@ pub(super) fn plan(
             systemd(unit)
         };
         let target = files.last().unwrap().0.clone();
+        // The macOS vault job keeps its own name, so its conflict above covers the old one.
+        let former = (!verify_only).then(|| {
+            let name = former_name(unit.name);
+            Former {
+                target: target.replacen(unit.name, &name, 1),
+                name,
+                base: base.to_owned(),
+            }
+        });
+        if let Some(old) = &former {
+            leftovers(old, unit.name, mac, check, &mut errors);
+        }
         let mut changes = vec![];
         for (name, text) in files {
             let path = base.join(&name);
@@ -198,6 +250,8 @@ pub(super) fn plan(
             target,
             changes,
             conflict,
+            continuous: unit.schedule == Schedule::Continuous,
+            former,
         });
     }
     if errors.is_empty() {

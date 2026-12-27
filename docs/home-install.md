@@ -65,16 +65,25 @@ A version that already cannot read the live overlay stops nothing. The output na
 
 ## macOS job logs
 
-Before enabling or updating generated jobs such as `slop-meter`, `slop-weekly` and `slop-glean`, check that `~/Library/Logs` is a real directory you own and can write to. Other users must not be able to change its contents. Prepare two regular files per job, for example `slop-weekly.out` for output and `slop-weekly.err` for errors. Only your account should be able to read or write them. Stop if a path uses a link or has unexpected ownership or permissions.
+Before enabling or updating generated jobs such as `ikarus-meter`, `ikarus-weekly` and `ikarus-starlog`, check that `~/Library/Logs` is a real directory you own and can write to. Other users must not be able to change its contents. Prepare two regular files per job, for example `ikarus-weekly.out` for output and `ikarus-weekly.err` for errors. Only your account should be able to read or write them. Stop if a path uses a link or has unexpected ownership or permissions.
 
 `ikarus node units --check` compares the job definitions. Activation does not validate the log destinations. Check both files after the first run.
 
+## Jobs with an old name
+
+Up to version 1.2.0 the names of the jobs started with `slop-`, and the recap was called `slop-glean`. `ikarus doctor` and `ikarus node units --check` name each old job that is still there. Run `ikarus node units` once to change over. It loads the new job first and takes the old one away after that. A server that runs all the time stops for a moment, because two of them cannot share one address. If the change stops half way, run the command again.
+
+- If you gave an old job its own settings, for example in `slop-weekly.service.d`, the command changes nothing and tells you the new name for that folder. Rename the folder and run it again.
+- Your old schedule files `glean.json` and `glean-paused` keep working. A pause marker is the only pause that stays. A job that you only stopped or disabled starts again.
+- The old log files stay in `~/Library/Logs`. Delete them when you no longer need them.
+- Version 1.2.0 does not know the new jobs. Before you go back to it, stop and remove them as the [host meter guide](host-meter.md#uninstall-and-rollback) shows for one job. Then run `ikarus node units` with the old version.
+
 ## Optional weekly sessions
 
-On macOS, check the [job logs](#macos-job-logs) before setup or updates. Use `ikarus node schedule weekly` for updates or `ikarus node schedule glean` for a recap. These commands can start workers. Each requires an owner-only file in `~/.config/slopmeister/` named `weekly.json` or `glean.json`. Use absolute directories and a declared planet.
+On macOS, check the [job logs](#macos-job-logs) before setup or updates. Use `ikarus node schedule weekly` for updates or `ikarus node schedule starlog` for a recap. The old word `glean` still works. These commands can start workers. Each requires an owner-only file in `~/.config/ikarus/` named `weekly.json` or `starlog.json`. Files in `~/.config/slopmeister/` still work when the first folder has none. Use absolute directories and a declared planet.
 
 ```json
 {"checkout":"/Users/demo/dev/ikarus","repository":"/Users/demo/dev/shop","plot":"example-app"}
 ```
 
-Without its file the job ends with an error that names the file. To pause it, create a matching `weekly-paused` or `glean-paused` marker under `~/.config/ikarus/` or `~/.config/slopmeister/`. Check managed services with `ikarus node units --check`. Review [weekly sessions](weekly-sessions.md) before enabling a schedule.
+Without its file the job ends with an error that names the file. To pause it, create a matching `weekly-paused` or `starlog-paused` marker under `~/.config/ikarus/` or `~/.config/slopmeister/`. Check managed services with `ikarus node units --check`. Review [weekly sessions](weekly-sessions.md) before enabling a schedule.
