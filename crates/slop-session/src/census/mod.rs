@@ -24,6 +24,7 @@ use crate::usage;
 use clap::ArgMatches;
 use serde::Serialize;
 use serde_json::{Value, json};
+use slop_core::api::planets::{self, Names};
 use slop_transcripts::reader::{Details, Event, Kind};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -91,19 +92,23 @@ fn workspace(d: &Details) -> &str {
         .unwrap_or("")
 }
 
-fn classify<'a>(d: &Details, plots: &[&'a str]) -> (&'a str, &'static str) {
+/// The logs outlive the workspace and its saved state, so only the worker name is left to name the planet.
+fn classify<'a>(d: &Details, plots: &[&'a str], names: &Names) -> (&'a str, &'static str) {
     let name = workspace(d);
     let plot = plots
         .iter()
         .copied()
-        .filter(|s| {
-            name == *s
-                || name
-                    .strip_prefix(s)
-                    .is_some_and(|rest| rest.starts_with('-'))
+        .filter_map(|key| {
+            let display = names.get(key).map(String::as_str);
+            let start = planets::spelling(key, display);
+            let long = |start: &str| {
+                let rest = name.strip_prefix(start)?;
+                (rest.is_empty() && start == key || rest.starts_with('-')).then_some(start.len())
+            };
+            Some((long(&start).max(long(key))?, key))
         })
-        .max_by_key(|s| s.len())
-        .unwrap_or("unknown");
+        .max()
+        .map_or("unknown", |(_, key)| key);
     let role = d.role.unwrap_or(if plot == "unknown" {
         "unknown"
     } else if name != plot {
@@ -182,6 +187,10 @@ fn count(m: &ArgMatches, client_ids: Option<BTreeSet<String>>) -> Result<Value, 
         declared = crate::plots::load(&crate::plots::root())?;
         declared.keys().map(String::as_str).collect()
     };
+    let names = planets::installed().unwrap_or_else(|e| {
+        eprintln!("census counts without display names: {e}");
+        Names::new()
+    });
     let limits = policy::thresholds(arg("thresholds"))?;
     let notes = policy::summary(m.get_many::<String>("notes-root").into_iter().flatten())?;
     let interval = Interval { since, until };
@@ -206,7 +215,7 @@ fn count(m: &ArgMatches, client_ids: Option<BTreeSet<String>>) -> Result<Value, 
     };
     let visit = |tool: &str, path: &Path, _, d: Details, log: Log| {
         files += 1;
-        let (plot, role) = classify(&d, &plots);
+        let (plot, role) = classify(&d, &plots, &names);
         if MAIN.contains(&role) {
             decisions.record(tool, &d, since, until, &limits)
         }
