@@ -9,10 +9,42 @@ const GH: &[u8] = br#"#!/bin/sh
 set -eu
 cd "$HOME"
 case "$5 $6" in
+    "GET repos/Demo/own/pulls/7") echo "$6" >>wrong; cat pull ;;
+    "GET repos/Demo/own/actions/runs"*) echo '{"workflow_runs":[]}' ;;
     "GET repos/Demo/shop/pulls/7") echo "$6" >>reads; cat pull ;;
     *) echo "$*" >>others; exit 1 ;;
 esac
 "#;
+
+/// Makes the folder a checkout of its own repository on GitHub and returns the new place of its state.
+fn own_repository(w: &World, ws: &Path, state: &Path) -> PathBuf {
+    let git = |args: &[&str]| {
+        let mut cmd = w.command("git");
+        cmd.current_dir(ws)
+            .args(["-c", "user.name=Test", "-c", "user.email=t@example.invalid"]);
+        let out = cmd.args(args).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    let remote = "https://github.com/Demo/own.git";
+    git(&["init", "-b", "task-1"]);
+    git(&["remote", "add", "origin", remote]);
+    git(&["commit", "--allow-empty", "-m", "init"]);
+    let config = ws.join(".git/slopmeister-config");
+    fs::rename(state.parent().unwrap(), &config).unwrap();
+    let exclude = config.join("exclude");
+    write_file(&exclude, "*\n", 0o600);
+    git(&["config", "core.excludesFile", exclude.to_str().unwrap()]);
+    let state = config.join("state.json");
+    let mut saved: Value = load(&state).unwrap();
+    saved["directory"] = false.into();
+    saved["commit"] = "deny".into();
+    saved["baseline"] = git(&["rev-parse", "HEAD"]).into();
+    saved["exclude_sha256"] = sha256(b"*\n").into();
+    saved["ship_target"] = json!({"branch":"task-1","remote":remote});
+    save(&state, &saved).unwrap();
+    state
+}
 
 /// Runs the watch of `bot:Demo` over a worker on `host`, which knows its manager as `manager`.
 fn one_mail(host: &str, manager: &str, address: &str) {
@@ -22,7 +54,10 @@ fn one_mail(host: &str, manager: &str, address: &str) {
     let place = paired.as_ref().unwrap_or(&w);
     let ws = place.home.join("demo");
     private_dir(&ws);
-    let state = prepare(place, &ws, FAKE);
+    let mut state = prepare(place, &ws, FAKE);
+    if paired.is_none() {
+        state = own_repository(place, &ws, &state);
+    }
     // The watch runs the built program as the installed one.
     fs::remove_file(place.home.join(".local/share/slop/current")).unwrap();
     let mut timer = Timer::new(&w);
@@ -99,8 +134,15 @@ fn one_mail(host: &str, manager: &str, address: &str) {
     checks();
     assert_eq!(mails(), Vec::<String>::new());
 
-    // One mail, also after more checks, a new line and a restart of the watch.
+    // The short form names no repository, so it is neither read nor mailed.
     managed_by(manager);
+    notes("merge of Shop PR 7");
+    checks();
+    assert_eq!(mails(), Vec::<String>::new());
+    assert!(!home.join("wrong").exists());
+
+    // One mail, also after more checks, a new line and a restart of the watch.
+    notes(line);
     wait(|| {
         checks();
         load::<Value>(&stalls).is_ok_and(|v| v["workers"][0]["told"][0] == "demo/shop#7")

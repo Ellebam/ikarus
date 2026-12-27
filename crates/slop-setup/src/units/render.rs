@@ -93,6 +93,10 @@ pub(super) fn systemd(unit: &Unit) -> Vec<(String, String)> {
         && schedule.is_some()
     {
         service.push_str("Type=oneshot\nEnvironment=PATH=%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\n");
+        if unit.name == "slop-meter" {
+            // The watch timers that this job starts live on after it.
+            service.push_str("KillMode=process\n");
+        }
         format!("\"{binary}\"")
     } else {
         binary

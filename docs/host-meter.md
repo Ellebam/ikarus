@@ -4,6 +4,8 @@ With the host meter a worker can keep going on its own after a very long chat. I
 
 Use `host:local` as recovery owner only after you enable it. Otherwise keep a verified bot or dispatcher as recovery owner. If none can act, report the gap.
 
+The same job starts the worker watch of a manager again when its timer has ended and workers are still on its list. A stopped watch and an empty list stay stopped. The next `ikarus worker watch` or `ikarus worker status` from the folder of that manager shows once why and when the old timer ended, as `ended` or `watchEnded`. After an update on Linux run `ikarus node units` once, or systemd ends the timer together with the job.
+
 ## Check recovery with ikarus
 
 Run `ikarus --json meter run --dry-run` to see which workers qualify without reserving or starting a session. The `checked` field counts workspaces with agents. A workspace can pass through this list without a count if it has no current recovery request. Check the task, workspace and native session in the action list. A worker needs at least three compactions, one live agent, an ended turn and an explicit empty wait. Proof workers and workers with another recovery owner stay out.

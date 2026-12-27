@@ -196,6 +196,35 @@ fn a_told_merge_stays_told() {
 }
 
 #[test]
+fn a_failed_read_does_not_hide_a_finished_worker() {
+    let w = member();
+    let mut done = working(Value::Null);
+    done["state"] = "done".into();
+    done["response"] = "a".into();
+    done["responseAt"] = MINUTE.into();
+    // An unreadable host, a workspace that could not be read and a wait that nobody knows.
+    let mut unknown = done.clone();
+    unknown["wait"] = "unknown".into();
+    for failed in [
+        json!({"state":"unknown"}),
+        json!({"state":"done","activityRead":false}),
+        unknown,
+    ] {
+        let (mut p, mut wakes) = (Progress::default(), vec![]);
+        p.since = w.since;
+        for minute in (1..120).step_by(2) {
+            let row = if minute % 9 == 0 { &failed } else { &done };
+            if let Some(action) = p.stall(&w, row, minute * MINUTE) {
+                p.sent(action, minute * MINUTE);
+                wakes.push(minute);
+            }
+            p = saved(&p);
+        }
+        assert_eq!(wakes, [21, 37], "{failed}");
+    }
+}
+
+#[test]
 fn a_waiting_line_names_a_pull_request() {
     let ci = |provider: &str, host: &str| json!({"provider":provider,"host":host,"project":"Demo/shop","branch":"task","head":"a".repeat(40),"shipping":false});
     let hub = ci("github", "github.com");
@@ -207,9 +236,11 @@ fn a_waiting_line_names_a_pull_request() {
         (link, &Value::Null, Some(("Demo/web.app", 12))),
         ("demo/Shop#34 and PR 5", &hub, Some(("Demo/shop", 34))),
         ("(Demo/shop#34)", &hub, Some(("Demo/shop", 34))),
-        ("PR 5 and Demo/shop#34", &hub, Some(("Demo/shop", 5))),
-        ("Pull request #6 to merge", &hub, Some(("Demo/shop", 6))),
-        ("merge of PR #7", &hub, Some(("Demo/shop", 7))),
+        ("PR 5 and Demo/shop#34", &hub, Some(("Demo/shop", 34))),
+        // The short form names no repository, and a worker can mean another one than its own.
+        ("merge of Ikarus PR 12", &hub, None),
+        ("Pull request #6 to merge", &hub, None),
+        ("merge of PR #7", &hub, None),
         // A name of another forge never goes to GitHub.
         ("merge of PR 5", &lab, None),
         ("merge of Demo/shop#34", &lab, None),

@@ -7,11 +7,10 @@ use serde_json::Value;
 use slop_core::api::hex::sha256;
 use std::{sync::LazyLock, time::Duration};
 
-// A bare `#12` can also be an issue or a question, so it does not count.
+// `PR 12` names no repository. A bare `#12` can also be an issue or a question. Neither counts.
 static PULL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+)/pull/([0-9]{1,9})\b",
-        r"|\b(?:PR|[Pp]ull request) ?#?([0-9]{1,9})\b",
         r"|(?:^|[^A-Za-z0-9_./-])([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)#([0-9]{1,9})\b",
     ))
     .unwrap()
@@ -40,13 +39,13 @@ pub(super) fn named(row: &Value) -> Option<Pull> {
         .map(|t| t.project);
     PULL.captures_iter(line).find_map(|c| {
         let text = |i: usize| c.get(i).map(|m| m.as_str());
-        let (project, number) = match (text(1), text(4)) {
-            (Some(link), _) => (link, text(2)),
-            (_, Some(short)) => (
-                own.as_deref().filter(|o| o.eq_ignore_ascii_case(short))?,
-                text(5),
+        let (project, number) = match text(1) {
+            Some(link) => (link, text(2)),
+            None => (
+                own.as_deref()
+                    .filter(|o| text(3).is_some_and(|s| o.eq_ignore_ascii_case(s)))?,
+                text(4),
             ),
-            _ => (own.as_deref()?, text(3)),
         };
         Some(Pull {
             project: project.into(),

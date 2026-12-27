@@ -93,10 +93,15 @@ impl<'a> Timer<'a> {
         }
     }
     fn worker(&self, args: &[&str]) -> Value {
-        let mut cmd = self.world.slop(&["worker"]);
+        self.run(&[&["worker"], args].concat())
+    }
+    fn run(&self, args: &[&str]) -> Value {
+        let mut cmd = self.world.slop(&[]);
         let home = &self.world.home;
         cmd.current_dir(&self.bot)
             .args(args)
+            // The check of a worker in a repository refuses this override.
+            .env_remove("GIT_CEILING_DIRECTORIES")
             .env("ORCA_AGENT_SESSION_ID", "chat")
             .env("TEST_WORKERS", self.record.to_string())
             .env(
@@ -128,6 +133,25 @@ impl<'a> Timer<'a> {
         assert_eq!(self.worker(WATCH)["active"], 0);
         let file = fs::File::open(self.folder.join("timer-chat")).unwrap();
         wait(|| file.try_lock().is_ok());
+    }
+    fn running(&self) -> bool {
+        let file = fs::File::open(self.folder.join("timer-chat")).unwrap();
+        file.try_lock().is_err()
+    }
+    /// Kills the timer of this throwaway home, which no other process path contains.
+    fn kill(&self) {
+        let program = format!(
+            "{}/.local/share/slop/releases/.*worker timer",
+            self.world.home.display()
+        );
+        let mut cmd = self.world.command("pkill");
+        assert!(
+            cmd.args(["-KILL", "-f", &program])
+                .status()
+                .unwrap()
+                .success()
+        );
+        wait(|| !self.running());
     }
     fn activity(&self) -> Value {
         let path = self.work.to_str().unwrap();
@@ -202,6 +226,76 @@ fn installed_timer_wakes_without_the_board_and_harvests() {
 mod ci;
 #[path = "watch/merged.rs"]
 mod merged;
+
+#[test]
+fn a_failed_roster_read_does_not_end_the_timer() {
+    let w = World::new();
+    let timer = Timer::new(&w);
+    timer.arm("0");
+    let path = timer.folder.join("roster.json");
+    let good: Value = load(&path).unwrap();
+    // The timer looks at the roster every two seconds.
+    let look = || thread::sleep(Duration::from_millis(4500));
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    look();
+    assert!(timer.running(), "unreadable roster");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let mut bad = good.clone();
+    bad["workers"][0]["since"] = u64::MAX.into();
+    save(&path, &bad).unwrap();
+    look();
+    assert!(timer.running(), "invalid row");
+    // The next good read goes on with the work.
+    let mut stalled = good;
+    stalled["workers"][0]["nudged"] = ms(16).parse::<u64>().unwrap().into();
+    save(&path, &stalled).unwrap();
+    assert_eq!(timer.due()["workers"][0]["review"], "still-stalled");
+    timer.stop();
+    assert!(timer.worker(&["status"])["watchEnded"].is_null());
+}
+
+#[test]
+fn the_meter_starts_a_killed_timer_again_and_the_manager_hears_of_it() {
+    let w = World::new();
+    let timer = Timer::new(&w);
+    let meter = || assert_eq!(timer.run(&["meter", "run"])["status"], "ok");
+    timer.arm("0");
+    let path = timer.folder.join("roster.json");
+    wait(|| timer.folder.join("stalls.json").exists());
+    timer.kill();
+    let mut stalled: Value = load(&path).unwrap();
+    stalled["workers"][0]["nudged"] = ms(16).parse::<u64>().unwrap().into();
+    save(&path, &stalled).unwrap();
+    meter();
+    assert_eq!(timer.due()["workers"][0]["review"], "still-stalled");
+    assert!(timer.running());
+
+    // The manager hears of the end once, although the timer runs again.
+    let ended = timer.worker(&["status"])["watchEnded"].clone();
+    assert!(ended["reason"].as_str().unwrap().contains("kill"));
+    let at = OffsetDateTime::parse(ended["at"].as_str().unwrap(), &Rfc3339).unwrap();
+    assert!(at > ago(5) && at <= OffsetDateTime::now_utc());
+    assert!(timer.worker(&["status"])["watchEnded"].is_null());
+    timer.kill();
+    let armed = timer.arm("1");
+    assert_eq!(armed["watch"], "armed");
+    assert!(armed["ended"]["at"].is_string(), "{armed}");
+
+    // A roster that is gone ends the timer with its reason.
+    fs::remove_file(&path).unwrap();
+    wait(|| !timer.running());
+    let ended = timer.worker(&["status"])["watchEnded"].clone();
+    assert_eq!(ended["reason"], "the roster is gone");
+
+    // A stopped watch and an empty list stay stopped.
+    timer.arm("0");
+    timer.stop();
+    meter();
+    thread::sleep(Duration::from_millis(500));
+    assert!(!timer.running());
+    assert_eq!(timer.arm("0"), json!({"watch":"armed","active":1}));
+    timer.stop();
+}
 
 #[test]
 fn timer_accepts_only_the_verified_new_home_chat() {

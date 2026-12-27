@@ -22,6 +22,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+const BUSY: &str = "timer already running";
+const OTHER: &str = "different watch owner";
+const GONE: &str = "the roster is gone";
+const KILLED: &str =
+    "it ended without a reason, for example by a kill or a restart of the computer";
+
 pub(super) fn load(path: &Path) -> Result<Option<Value>, String> {
     match state::load(path) {
         Ok(v) => Ok(Some(v)),
@@ -140,14 +146,54 @@ pub(super) fn arm(m: &ArgMatches) -> Result<Value, String> {
     }
     save(&config, &roster)?;
     drop(lock);
-    if items.is_empty() {
-        return Ok(json!({"watch":"stopped","active":0}));
-    }
-    let mut status = ensure()?;
+    let mut status = if items.is_empty() {
+        let _ = free(&directory, &lease(&directory, &bot)?);
+        json!({"watch":"stopped","active":0})
+    } else {
+        ensure()?
+    };
     if matches!(status["watch"].as_str(), Some("alive" | "restarted")) {
         status["watch"] = "armed".into();
     }
+    if let Some(end) = take_end(&directory) {
+        status["ended"] = end;
+    }
     Ok(status)
+}
+
+/// Notes why a timer ended that nobody stopped, until the manager reads it.
+fn note_end(directory: &Path, at: u64, reason: &str) {
+    let time = time::OffsetDateTime::from_unix_timestamp((at / 1000) as i64).ok();
+    let _ = save(
+        &directory.join("ended.json"),
+        &json!({"at":time.map(reminder::utc),"reason":reason}),
+    );
+}
+/// Whether no timer holds this lease. A running timer keeps the time of its last round in there.
+fn free(directory: &Path, lease: &Path) -> Result<bool, String> {
+    let guard = match Lock::acquire(lease) {
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(false),
+        guard => guard.map_err(|_| "unsafe watch lease")?,
+    };
+    let text = guard.read().unwrap_or_default();
+    if let Some(at) = std::str::from_utf8(&text).ok().and_then(|s| s.parse().ok()) {
+        note_end(directory, at, KILLED);
+        let _ = guard.write(b"");
+    }
+    Ok(true)
+}
+/// The unplanned end of the last timer, which its manager hears once.
+fn take_end(directory: &Path) -> Option<Value> {
+    let path = directory.join("ended.json");
+    let end = load(&path).ok()??;
+    fs::remove_file(path).ok()?;
+    Some(end)
+}
+/// For `worker status` in the folder of a manager. It also starts a timer that is gone.
+pub(super) fn ended() -> Option<Value> {
+    let directory = dir().ok()?;
+    let _ = ensure();
+    take_end(&directory)
 }
 
 fn lease(directory: &Path, bot: &Value) -> Result<PathBuf, String> {
@@ -229,12 +275,8 @@ pub(crate) fn ensure() -> Result<Value, String> {
         }
         Ok::<_, String>(result)
     };
-    match Lock::acquire(&path) {
-        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-            return status("alive");
-        }
-        Err(_) => return Err("unsafe watch lease".into()),
-        Ok(guard) => drop(guard),
+    if !free(&directory, &path)? {
+        return status("alive");
     }
     let pin = Pin::select(None)?;
     // Resolve the installed binary before detaching. A worker checkout may be harvested.
@@ -629,39 +671,63 @@ fn upgraded_binary(own: &str) -> Option<PathBuf> {
 pub(super) fn timer() -> Result<Value, String> {
     let directory = dir()?;
     private(&directory)?;
+    let end = rounds(&directory);
+    if let Err(e) = &end
+        && !matches!(e.as_str(), BUSY | OTHER)
+    {
+        note_end(&directory, now(), e);
+    }
+    end.map(|()| json!({}))
+}
+
+/// Checks the workers until the roster is empty or has a new owner.
+fn rounds(directory: &Path) -> Result<(), String> {
     let path = directory.join("roster.json");
-    let initial = current_roster(&directory)?.ok_or("no watch roster")?;
+    let initial = current_roster(directory)?.ok_or(GONE)?;
     let bot = &initial["owner"];
-    let file = lease(&directory, bot)?;
+    let file = lease(directory, bot)?;
     if bot["workspace"] != json!(directory.parent().unwrap().parent().unwrap())
         || bot["handle"] != env::var("ORCA_AGENT_SESSION_ID").map_err(|_| "missing bot chat")?
     {
-        return Err("different watch owner".into());
+        return Err(OTHER.into());
     }
-    let _lease = Lock::acquire(&file).map_err(|_| "timer already running")?;
+    let lease = Lock::acquire(&file).map_err(|_| BUSY)?;
     let own = own_release();
     let maybe_upgrade = || {
         if let Some(id) = own.as_deref()
             && let Some(binary) = upgraded_binary(id)
         {
+            // The new program takes this lease, so an empty one names no lost timer.
+            let _ = lease.write(b"");
             let _ = Command::new(&binary).args(["worker", "timer"]).exec();
         }
     };
-    while let Some(config) = load(&path)? {
-        let items = workers(&config)?;
-        if items.is_empty() || config["owner"] != *bot {
-            break;
-        }
+    loop {
         maybe_upgrade();
-        let fast = sample(&directory, &config, &items).unwrap_or(false);
+        let _ = lease.write(now().to_string().as_bytes());
+        // A roster that cannot be read now can be good again in the next round.
+        let config = load(&path);
+        let mut fast = false;
+        if let Ok(roster) = &config {
+            let Some(roster) = roster else {
+                let _ = lease.write(b"");
+                return Err(GONE.into());
+            };
+            if let Ok(items) = workers(roster) {
+                if items.is_empty() || roster["owner"] != *bot {
+                    let _ = lease.write(b"");
+                    return Ok(());
+                }
+                fast = sample(directory, roster, &items).unwrap_or(false);
+            }
+        }
         let ticks = if fast { 1 } else { 60 };
         for _ in 0..ticks {
             std::thread::sleep(Duration::from_secs(2));
             maybe_upgrade();
-            if load(&path)?.as_ref() != Some(&config) {
+            if load(&path) != config {
                 break;
             }
         }
     }
-    Ok(json!({}))
 }
