@@ -7,7 +7,7 @@
 macOS file-access consent belongs to the applet.
 
 1. Run `ikarus node units --check`. It names each file of the job that is missing or different. No command installs these files on a Mac. Have the host administrator confirm the selected job and put its applet, helper script and launchd entry in place.
-2. Run `ikarus node units`. It loads the job only when all its files are right.
+2. Run `ikarus node units`. It loads the job only when the launchd entry and the helper script match and only you can change the applet. It does not check what the applet contains, so confirm where the applet came from before you give it access.
 3. Allow the first-run consent dialog. If dismissed, add `VaultCommit.app` under System Settings → Privacy and Security → Full Disk Access.
 
 Inspect the job without running it:

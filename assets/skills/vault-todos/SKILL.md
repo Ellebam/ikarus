@@ -30,7 +30,7 @@ Determine today's date, `TODAY`.
 
 ## Helper
 
-Use dry-run first unless the operator explicitly asked to update files. The helper works in the notes folder from the settings, and `--root` must lie inside that folder.
+Use dry-run first unless the operator explicitly asked to update files. The helper always works in the notes folder from the settings. `--root` is optional, must name that folder or one inside it and never selects another one.
 
 ```
 ikarus mainframe todos --help

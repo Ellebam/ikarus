@@ -109,7 +109,7 @@ node --test host/ikarus/decisions-reload.test.mjs host/ikarus/decisions-release.
 CI=true node --test host/ikarus/decisions-real-board.test.mjs
 ```
 
-Expect every case to pass. The first command uses invented questions and a stand-in board on a second loopback address. The viewer names the board only in `/api/config` and in its content security policy, and refuses every POST with 405. Each answer type sends the board's form fields on a desktop and a phone viewport, and a `<script>` tag in a question shows as text. A second press after a send answers nothing. A simulated phone keyboard leaves the answer visible. Screenshots appear above the details, and a release change restores the draft without submitting it.
+Expect every case to pass. The first command uses invented questions and a stand-in board on a second loopback address. The viewer names the board only in `/api/config` and in its content security policy. The page sends each answer straight to the board, never through the viewer. Each answer type sends the board's form fields on a desktop and a phone viewport, and a `<script>` tag in a question shows as text. A second press after a send answers nothing. A simulated phone keyboard leaves the answer visible. Screenshots appear above the details, and a release change restores the draft without submitting it.
 
 At 390 by 844 with touch and at 1440 by 900, try both light and dark browser settings. Select an option, type a note and press **Super cryptic** twice. Only the fixed reply may leave. Interrupt the first request and reopen the question. Check that the draft and selection remain, then retry. An approval question must receive no action. While a quick reply is pending, Z can still undo a separate held answer and an update must wait.
 
