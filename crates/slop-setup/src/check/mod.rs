@@ -39,6 +39,8 @@ fn matches_path(words: &[&str], path: &[&str]) -> bool {
 fn flag_id<'a>(command: &Command, flag: &'a str) -> &'a str {
     if command.path == ["doctor"] && flag == "mainframe" {
         "cellar"
+    } else if command.path == ["meter", "usage"] && flag == "tool" {
+        "client"
     } else {
         flag
     }
