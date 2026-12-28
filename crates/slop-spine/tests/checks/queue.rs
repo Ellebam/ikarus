@@ -390,6 +390,8 @@ fn the_portable_task_takes_the_same_places_but_never_inside_a_gate_or_on_github(
         .take_while(|l| l.is_empty() || l.starts_with("        "))
         .map(|l| format!("{}\n", l.trim_start_matches("        ")))
         .collect();
+    // The script below stands in for the test runner too.
+    let body = body.replace("target/nextest/cargo-nextest", "cargo");
     let a = repository("a", ONE, 601, None);
     let test = r#"echo "start $NAME" >> "$HOME/log"
 while test -e "$HOME/hold-$NAME"; do sleep 0.05; done

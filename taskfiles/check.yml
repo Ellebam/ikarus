@@ -34,6 +34,22 @@ tasks:
   test:portable:
     desc: Run all offline workspace tests, on Linux in the queue of the full tests
     cmds:
+      # The test runner in a fixed version. Its sum is checked before every use.
+      - cmd: |
+          set -e
+          file=cargo-nextest-0.9.154-x86_64-unknown-linux-musl.tar.gz
+          mkdir -p target/nextest
+          cd target/nextest
+          if [ ! -e "$file" ]; then
+            curl -fsSL -o "$file.part" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/$file"
+            mv "$file.part" "$file"
+          fi
+          if ! echo "20e8811cceb5e48aadaec635b5f8429933d358ab701891f2eebb31a8e1c080a1  $file" | sha256sum -c --quiet; then
+            echo "The tests do not start, because target/nextest/$file is not the expected file. Remove it and start again." >&2
+            exit 1
+          fi
+          tar -xzf "$file" cargo-nextest
+        platforms: [linux/amd64]
       # Another program can make /tmp/.git for a moment, and the launcher rightly refuses a folder below it.
       - |
         export SLOP_TEST_ROOT=/tmp
@@ -45,7 +61,13 @@ tasks:
             echo "No private $private, so the tests use the shared /tmp and another program can disturb them." >&2
           fi
         fi
-        sh taskfiles/full-test.sh cargo test --locked --workspace
+        if [ "$(uname -sm)" = "Linux x86_64" ]; then
+          # One pool of threads for all test programs. The runner knows no documentation tests, so they follow.
+          sh taskfiles/full-test.sh sh -c 'target/nextest/cargo-nextest nextest run --locked --workspace --no-fail-fast &&
+            cargo test --locked --workspace --doc'
+        else
+          sh taskfiles/full-test.sh cargo test --locked --workspace
+        fi
 
   test:live:
     desc: Exercise the opening message with Claude, Codex and agy in isolated worktrees
