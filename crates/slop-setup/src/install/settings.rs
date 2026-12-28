@@ -59,6 +59,26 @@ fn append(value: &mut Value, key: &str, items: &Value, hooks: bool) -> io::Resul
     Ok(())
 }
 
+/// The prefixes whose deny now has an exception. The merge only adds, so the wide deny of an earlier install must go
+/// first or it still refuses the exception. The merge adds it again when this build still has it.
+fn narrowed() -> io::Result<Vec<String>> {
+    let policy = slop_policy::rules::parse(slop_policy::rules::SOURCE).map_err(|_| invalid())?;
+    Ok(policy
+        .entries()
+        .filter(|(p, r)| r.exception(p).is_some())
+        .map(|(p, _)| p.to_owned())
+        .collect())
+}
+
+fn drop_wide(host: &mut Value, form: impl Fn(&str) -> String) -> io::Result<()> {
+    let wide: Vec<String> = narrowed()?.iter().map(|p| form(p)).collect();
+    let held = host.pointer_mut("/permissions/deny");
+    if let Some(held) = held.and_then(Value::as_array_mut) {
+        held.retain(|rule| !wide.iter().any(|w| rule == w));
+    }
+    Ok(())
+}
+
 fn claude(host: &mut Value, source: &Value) -> io::Result<()> {
     host["autoMemoryEnabled"] = json!(false);
     let mut deny = source["permissions"]
@@ -78,6 +98,8 @@ fn claude(host: &mut Value, source: &Value) -> io::Result<()> {
     {
         entries.push(json!(format!("Edit({path}/**)")));
     }
+    section(host, "permissions")?;
+    drop_wide(host, |p| format!("Bash({p} *)"))?;
     append(section(host, "permissions")?, "deny", &deny, false)?;
     if let Some(mut soft) = source["autoMode"].get("soft_deny").cloned() {
         if host["permissions"]["defaultMode"] == "bypassPermissions"
@@ -132,6 +154,8 @@ fn agy(home: &Path, host: &mut Value, mut source: Value) -> io::Result<()> {
         .map(|dir| format!("write_file({})", dir.display()))
         .collect();
     append(rules, "deny", &json!(extra), false)?;
+    section(host, "permissions").map_err(|_| invalid_agy())?;
+    drop_wide(host, |p| format!("command({p})"))?;
     let held = host["permissions"]["deny"].as_array().map_or(0, Vec::len);
     for (name, value) in rules.as_object().ok_or_else(invalid)? {
         append(
@@ -173,6 +197,20 @@ fn agy(home: &Path, host: &mut Value, mut source: Value) -> io::Result<()> {
 
 fn codex(old: &[u8], source: &[u8]) -> io::Result<Vec<u8>> {
     let mut text = std::str::from_utf8(old).map_err(|_| invalid())?.to_owned();
+    for prefix in narrowed()? {
+        let words = prefix
+            .split(' ')
+            .map(|w| format!("\"{w}\""))
+            .collect::<Vec<_>>();
+        let wide = format!(
+            r#"prefix_rule(pattern=[{}], decision="forbidden","#,
+            words.join(", ")
+        );
+        text = text
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with(&wide))
+            .collect();
+    }
     for line in std::str::from_utf8(source).map_err(|_| invalid())?.lines() {
         // Match the renderer's two JSON arguments without evaluating a rules file.
         let Some((pattern, decision)) = line

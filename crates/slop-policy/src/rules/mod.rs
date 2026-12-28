@@ -23,6 +23,7 @@ pub struct Rule {
     pub ask_when: Option<Vec<String>>,
     pub allow_unless: Option<Vec<String>>,
     pub refuse_without_review: Option<Vec<String>>,
+    pub except: Option<String>,
     pub prefix: Option<String>,
     pub prefixes: Option<Vec<String>>,
     pub decision: Action,
@@ -35,6 +36,15 @@ impl Rule {
             .iter()
             .chain(self.prefixes.iter().flatten())
             .map(String::as_str)
+    }
+
+    /// The one complete command, one word below this denied prefix, that still runs.
+    pub fn exception(&self, prefix: &str) -> Option<&str> {
+        self.except.as_deref().filter(|e| {
+            e.strip_prefix(prefix)
+                .and_then(|s| s.strip_prefix(' '))
+                .is_some_and(|word| !word.contains(' '))
+        })
     }
 }
 
@@ -103,6 +113,8 @@ pub fn parse(source: &str) -> Result<Policy, Unavailable> {
     let mut policy: Policy = toml::from_str(source).map_err(|_| Unavailable)?;
     let prefix = regex::Regex::new(r"^[A-Za-z0-9_./-]+(?: [A-Za-z0-9_.:-]+)*$").unwrap();
     let token = regex::Regex::new(r"^[A-Za-z0-9_.%-]+$").unwrap();
+    // The Claude form needs one plain word after the prefix.
+    let word = regex::Regex::new(r"^ [a-z]+$").unwrap();
     let memory = regex::Regex::new(r"^~(?:/[A-Za-z0-9_.*-]+)+$").unwrap();
     let mut seen = HashSet::new();
     for rule in policy.command.iter().chain([&policy.self_release]) {
@@ -111,6 +123,12 @@ pub fn parse(source: &str) -> Result<Policy, Unavailable> {
             || rule.why.trim().is_empty()
             || (rule.allow_unless.is_some() && rule.ask_when.is_some())
             || rule.deny_tokens.is_some() && rule.decision == Action::Deny
+            || rule.except.as_ref().is_some_and(|e| {
+                rule.decision != Action::Deny
+                    || !rule
+                        .prefixes()
+                        .any(|p| e.strip_prefix(p).is_some_and(|s| word.is_match(s)))
+            })
         {
             return Err(Unavailable);
         }

@@ -14,12 +14,16 @@ use std::{
 /// Cargo puts it above the test programs and lists its sources in `slop.d`.
 fn built() -> Option<PathBuf> {
     fn older(path: &Path, time: SystemTime) -> bool {
-        fs::metadata(path).is_ok_and(|info| {
-            info.modified().is_ok_and(|changed| changed <= time)
-                && (!info.is_dir()
-                    || fs::read_dir(path)
-                        .is_ok_and(|mut all| all.all(|e| e.is_ok_and(|e| older(&e.path(), time)))))
-        })
+        // Some tracked links lead into `dist/`, which a fresh checkout lacks. Then the link itself counts.
+        fs::metadata(path)
+            .or_else(|_| fs::symlink_metadata(path))
+            .is_ok_and(|info| {
+                info.modified().is_ok_and(|changed| changed <= time)
+                    && (!info.is_dir()
+                        || fs::read_dir(path).is_ok_and(|mut all| {
+                            all.all(|e| e.is_ok_and(|e| older(&e.path(), time)))
+                        }))
+            })
     }
     let test = std::env::current_exe().ok()?;
     let list = test

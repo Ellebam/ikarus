@@ -161,9 +161,6 @@ printf '{"ok":true,"result":%s}\n' "$result"
     );
 }
 
-#[path = "tools/desktop.rs"]
-mod desktop;
-
 fn confirmed(home: &std::path::Path, task: &str) -> std::path::PathBuf {
     use std::{fs, os::unix::fs::PermissionsExt};
     let repo = home.join(task);

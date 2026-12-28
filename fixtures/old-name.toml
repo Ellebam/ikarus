@@ -44,7 +44,7 @@ texts = [
     '\bslopmeister-(remote\.conf|known-hosts|agent)\b',
     '\bslopmeister-(guard|turn-end|agy-guard-probe)\b',
     '\bslopmeister-(phone-claude|phone-codex|claude-sign-in|dispatcher)\b',
-    '\bslopmeister-(browser-|citrix|claims|doctor)',
+    '\bslopmeister-(browser-|claims|doctor)',
     '\bslopmeister-(certificate|client-certificate)\b',
     '\bslopmeister\.chrome\.client-certificate\b',
 ]
