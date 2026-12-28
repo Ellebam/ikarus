@@ -233,7 +233,7 @@ The server for private pages is now called Holodeck and starts with `ikarus serv
 3. Run `cd ~/.local/share/slop/current` and then `ikarus install --diff`. Review the changes and [install](https://github.com/Ellebam/ikarus/blob/v2.0.0/docs/home-install.md) the ones you want.
 4. If Ikarus runs scheduled jobs or servers on a computer, run `ikarus node units` there once. The names of the jobs now start with `ikarus-` instead of `slop-`, and the weekly recap is called `starlog` instead of `glean`. A server stops for a moment during the change. A job that you only stopped starts again, so [pause it](https://github.com/Ellebam/ikarus/blob/v2.0.0/docs/home-install.md#jobs-with-an-old-name) with its marker file.
 
-To go back to 1.2.0, first take each `display-name` line out of your `plot.toml` files and [remove the new jobs](https://github.com/Ellebam/ikarus/blob/v2.0.0/docs/home-install.md#jobs-with-an-old-name). Then run `ikarus update --rollback` and `ikarus node units`.
+To go back to 1.2.0, first take each `display-name` line out of your `plot.toml` files and [remove the new jobs](https://github.com/Ellebam/ikarus/blob/v2.0.0/docs/home-install.md#jobs-with-an-old-name). Then run `ikarus update --rollback` and `ikarus node units`. Going back does not change the rules and settings in your home folder. The new ones name commands that 1.2.0 does not know, such as `ikarus mainframe`, so do step 3 again with the old version.
 
 ### Where these files come from
 

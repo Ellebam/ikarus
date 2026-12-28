@@ -78,7 +78,7 @@ Up to version 1.2.0 the names of the jobs started with `slop-`, and the recap wa
 - If you switched a job off with `systemctl mask`, the command changes nothing and names the link. Remove the link and run it again.
 - An old job that is switched off in your settings has no new job that replaces it. `ikarus node units --check` names it. Stop and remove it as the [host meter guide](host-meter.md#uninstall-and-rollback) shows for one job.
 - The old log files stay in `~/Library/Logs`. Delete them when you no longer need them.
-- Version 1.2.0 does not know the new jobs. Before you go back to it, stop and remove them as the [host meter guide](host-meter.md#uninstall-and-rollback) shows for one job. Then run `ikarus node units` with the old version.
+- Version 1.2.0 does not know the new jobs. Before you go back to it, stop and remove them as the [host meter guide](host-meter.md#uninstall-and-rollback) shows for one job. If you have `starlog.json` or `starlog-paused`, rename them to `glean.json` and `glean-paused`, because 1.2.0 reads only these. Otherwise a paused recap starts again. Then run `ikarus node units` with the old version.
 
 ## Optional weekly sessions
 
