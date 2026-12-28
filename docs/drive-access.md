@@ -1,5 +1,7 @@
 # Document access
 
+This guide describes one person's setup, with a Google Drive that holds the notes in one fixed folder. Skip it unless you want the same.
+
 [Overview](../README.md) · [All documentation](README.md)
 
 Google Drive is optional and encouraged for access across machines and a copy away from the workstation. A [plain local vault](vault-version-control.md#where-the-vault-lives) needs no Drive account or sync client. Use ordinary filesystem tools for locally mirrored documents. The host's sync client handles synchronization. The owning vault note supplies the mirror location, ownership and filing conventions. Query the actual folder tree instead of maintaining a catalogue.

@@ -1,5 +1,7 @@
 # What a board answer means
 
+Much of this guide describes one person's setup, with a decision board that a phone and another computer reach over Tailscale. For a board on one computer, start with [Decision board](board.md).
+
 This page owns what an answer on the [decision board](board.md) orders, how its source is recorded and what the operator accepts about forged answers.
 
 For a question about an exact action, show the action, its target, what it loses or replaces, and the complete outgoing text in the context. For a proposed merge, include the repository, pull request, head commit and base commit. If either commit changes, the question describes an older merge.

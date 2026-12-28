@@ -1,5 +1,7 @@
 # Test the Rust candidate
 
+Much of this guide describes one person's setup, with a Mac and a Linux computer for the release tests. To test a change, start with [Contributing](../CONTRIBUTING.md).
+
 Run the [workspace checks](#rust-candidate) first. Use `cargo test --locked -p slop --test setup` for doctor, drift, signed history and [four-tool fixtures](../fixtures/minimal-workspace). Set `SLOP_SETUP_BINARY` to an absolute path to check a built release. On Linux use bubblewrap for sandbox checks. Run `ikarus check --mutate` with [private patterns](context-layer.md#private-identifier-patterns).
 
 Build with `CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p slop` to keep the input binary under the 128 MiB release limit on macOS and Linux. Check the unsigned refusal, wrong key, wrong commit, wrong purpose, damaged bytes, signed switch and rollback with `bash crates/slop-setup/tests/local.sh "$PWD/target/debug/slop"`. The script compiles a separate verifier with two throwaway public keys in a disposable copy. It tries each key for the other purpose and signs a release with the script of the tag build. Run `cargo test --locked -p slop-setup update::` for the local compilation failure and CI verification controls. Run `bash crates/slop-setup/tests/upgrade.sh 1.1.0` to take a made-up home from a published version to the commit of your checkout and back. It downloads the old file, builds the new one with a throwaway key and compares the files of the person after each step. Add a second version to try two published files. The [two-host drill](#hotfix-drill-before-switching-workstations) also checks signing and verification. Run `cargo test -p slop-setup tart_twenty_reloads -- --ignored` only in Tart.
@@ -8,7 +10,7 @@ Run `cargo test --locked -p slop --test adversarial --test session_launch`. [Ref
 
 Run `cargo test --locked -p slop --test session` to check kickoff input, rule diagnostics, planet permissions and slot assignments. Run `cargo run --locked -p xtask -- assets` to check the tracked asset inventory, file types, executable bits and commands in instructions.
 
-When a test writes a program and then starts it, write it with `slop_testkit::api::write_program`, or the start can fail with `Text file busy`.
+When a test writes a program and then starts it, write it with `slop_testkit::api::write_program`, or the start can fail with `Text file busy`. When a test starts its own test program again, check the output with `slop_testkit::api::one_test_ran`, because a run without any test also ends with exit code 0.
 
 ## Prove a delivery
 

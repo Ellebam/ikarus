@@ -1,5 +1,7 @@
 # Session testing and evidence
 
+This guide describes one person's setup, with a Mac, a Linux computer and paid accounts for several agent tools. To test a change, start with [Contributing](../CONTRIBUTING.md).
+
 ## The diff check and readable handoff
 
 The worker and support each run the [test guide](../assets/skills/test-guide/SKILL.md) independently. The worker also runs the [delivery proof](testing-rust.md#prove-a-delivery) with the full gate, support does not. Both must exercise the real user path before readiness or merge, including when end review is off. Reviews are advisory and cannot substitute for test results. Record each candidate, host, observable outcome, refusal and remaining operator action. Keep full logs with their producer. Follow the [task summary](../assets/skills/execute-plan/task-summary.md).

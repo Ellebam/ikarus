@@ -1,5 +1,7 @@
 # Selected service actions
 
+This guide describes one person's setup, with Jira or Confluence and a 1Password service account. Skip it unless you use them.
+
 Enable Rust `service_actions` and `onepassword` under `[features]` in your private `~/.config/ikarus/config.toml` (`0600`). Confirmed workers with a pinned release and installed Orca bots in their homes use `ikarus action jira-read --issue DEMO-1` for a private result file.
 
 Run lookups from the registered bot home in any supported tool. Repeat `ikarus install` after changing profiles or projects. The installer stores references in `.slop/bot.json`. Keep results private and share only permitted data.

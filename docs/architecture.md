@@ -2,7 +2,7 @@
 
 ## The package
 
-The workspace builds `ikarus` and its alias `slop`. The [binary](../crates/slop/src/main.rs) collects module declarations, selects the command and passes it to the owning crate. See [Contributing](testing-rust.md#rust-candidate) to build it.
+The workspace builds `ikarus` and its alias `slop`. The [binary](../crates/slop/src/main.rs) collects module declarations, selects the command and passes it to the owning crate. See [Contributing](../CONTRIBUTING.md#build) to build it.
 
 | Responsibility | Crate |
 |---|---|
@@ -16,6 +16,23 @@ The workspace builds `ikarus` and its alias `slop`. The [binary](../crates/slop/
 | Transcript reading and timing | [slop-transcripts](../crates/slop-transcripts) |
 | Board, collector and receiver | [slop-serve](../crates/slop-serve) |
 | Browser, desktop and CI integrations | [slop-tools](../crates/slop-tools) |
+
+## The way of one task
+
+One task passes through these steps from your first message to the merge. The crate in the last column holds the code of the step.
+
+| Step | What happens | Owner |
+|---|---|---|
+| 1. Message | You write to a bot in Orca. The bot is an agent session that follows its [written instructions](../assets/home/orca/bots). It writes the order for the worker and checks its form with `ikarus kickoff check`. | The bot, with [slop-session](../crates/slop-session/src/kickoff) for the check |
+| 2. Rules | `ikarus launch` builds the project rules and skills from `assets/` and your planet files. The permission rules for each agent tool come from one list. | [slop-setup](../crates/slop-setup/src/render) for the rules, [slop-policy](../crates/slop-policy/src/render) for the permissions |
+| 3. Start | The same command makes a branch with its own Git worktree, puts the rules there and starts the worker in Orca. It looks for the order in the session record of the worker, marks the GitHub issue as taken when you named one, and only then reports success. | [slop-session](../crates/slop-session/src/launch) |
+| 4. Work | The worker changes the files. Its tool applies the permission rules as far as it can. In Codex and Antigravity a guard of Ikarus also checks commands before they run. [Permissions](permissions.md) names the limits. | [slop-policy](../crates/slop-policy/src/hooks) |
+| 5. Questions | The worker posts an open question on the decision board and picks up your answer. The board is optional. | [slop-session](../crates/slop-session/src/board) for the worker, [slop-serve](../crates/slop-serve/src/board) for the board |
+| 6. Proof | `ikarus candidate freeze` records the exact files. `ikarus review run` has another agent check them and `ikarus spine gate` runs the tests of the project. | [slop-spine](../crates/slop-spine/src) |
+| 7. Pull request | The worker commits these files. `ikarus deliver` refuses a commit with other files or without a passed gate. Then it pushes the branch and opens or updates the pull request. | [slop-spine](../crates/slop-spine/src/deliver) |
+| 8. Merge | The worker runs `gh pr merge` when the merge is ordered and the checks are green. No crate merges. | The [merge skill](../assets/skills/merge/SKILL.md) |
+
+After the merge `ikarus claims close` closes the issue and `ikarus workspace remove` removes the worktree. Both belong to [slop-session](../crates/slop-session/src). [One session, start to finish](session-walkthrough.md) tells the same way from your side.
 
 ## Global agent configuration
 

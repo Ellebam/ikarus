@@ -732,7 +732,7 @@ fn single_store_read_for_ten_agy_workers() {
     }
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().canonicalize().unwrap();
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "worker::tests::single_store_read_for_ten_agy_workers",
@@ -742,9 +742,9 @@ fn single_store_read_for_ten_agy_workers() {
         .env("HOME", home)
         .env("PATH", std::env::var_os("PATH").unwrap())
         .env("TEST_LOCAL_CACHE_CHILD", "1")
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success());
+    slop_testkit::api::one_test_ran(&out);
 }
 
 #[test]
@@ -1578,7 +1578,7 @@ fn orphan_row_keeps_launch_tool_and_inventory_transport_error_names_source() {
         ("orphan", orca, String::new()),
         ("bad-orca", bad_orca.to_str().unwrap(), String::new()),
     ] {
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 "worker::tests::orphan_row_keeps_launch_tool_and_inventory_transport_error_names_source",
@@ -1595,9 +1595,10 @@ fn orphan_row_keeps_launch_tool_and_inventory_transport_error_names_source() {
             .env("TEST_WORKERS", r#"{"truncated":false,"worktrees":[]}"#)
             .env("TEST_CALLS", &calls)
             .env("PLOT_SESSION_ORCA", orca_path)
-            .status()
+            .output()
             .unwrap();
-        assert!(status.success(), "mode={mode}");
+        eprintln!("mode={mode}");
+        slop_testkit::api::one_test_ran(&out);
     }
 }
 
@@ -2040,7 +2041,7 @@ esac
     std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o700)).unwrap();
     let record = json!({"truncated":false,"worktrees":[{"path":ws,"agents":[{"agentType":"codex",
         "orcaSessionId":"00000000-0000-4000-8000-000000000099","hasLivePty":true,"state":"working","agentWait":null}]}]});
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "worker::tests::a_ci_write_keeps_a_stall_cleared_by_another_command",
@@ -2061,9 +2062,9 @@ esac
             "PLOT_SESSION_ORCA",
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/session/orca"),
         )
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success());
+    slop_testkit::api::one_test_ran(&out);
 }
 
 #[test]
@@ -2272,7 +2273,7 @@ fn a_new_wake_drops_a_worker_that_recovered() {
     let bin = home.join("bin");
     std::fs::create_dir(&bin).unwrap();
     slop_testkit::api::write_program(&bin.join("lsof"), "#!/bin/sh\nexit 0\n", 0o700);
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
             "worker::tests::a_new_wake_drops_a_worker_that_recovered",
@@ -2296,9 +2297,9 @@ fn a_new_wake_drops_a_worker_that_recovered() {
             "PLOT_SESSION_ORCA",
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/session/orca"),
         )
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success());
+    slop_testkit::api::one_test_ran(&out);
 }
 
 #[test]

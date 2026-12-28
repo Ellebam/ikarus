@@ -1,5 +1,7 @@
 # Work on a remote agent host
 
+This guide describes one person's setup, with two computers in one Tailscale network and an SSH key in 1Password. Skip it while you use one computer.
+
 You can run Ikarus across multiple workstations. A **manager bot** (or standalone dispatcher) on one machine can launch, inspect, and steer workers on a paired remote machine over SSH and paired Orca environments. Every remote worker lives inside the remote host's own Orca runtime, and both machines remain full workstations.
 
 The examples below use `agent-host` as the remote machine's [alias](agent-hosts.md#set-the-machine-alias). Replace it with your actual alias (used as both the SSH `Host` name and the paired Orca environment name).

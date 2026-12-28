@@ -1,5 +1,7 @@
 # Board action buttons
 
+Much of this guide describes one person's setup, with a decision board that a phone and another computer reach over Tailscale. For a board on one computer, start with [Decision board](board.md).
+
 An action button lets one verified press on the [decision board](board.md) approve one exact action. This page owns the action contract between the [board skill](../assets/skills/board/actions.md) and the board service.
 
 A question can carry `actions` instead of `options` and `input`. These are one to three `{"kind", "target", "text"}` objects of the kinds `commit`, `push`, `merge`, `pr-update`, `pr-comment` and `review`. The store refuses other kinds, a `review` action beside another action, a `command` field, missing or extra target keys and malformed values. It builds one fixed command per action from the target, with every value quoted. A push runs the session's fixed deliver helper, which keeps its own checks and pushes HEAD without force to the branch recorded at launch. Both tool trees deliver that helper. Both commands fit only the session's primary worktree, where that helper lives, so a companion repository's commit or push gets a consent question with options instead. The skill's page owns the target keys and the session's steps.

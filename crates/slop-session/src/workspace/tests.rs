@@ -376,12 +376,7 @@ fn disappearing_pid_is_skipped_without_failing_occupants() {
         ])
         .output()
         .unwrap();
-    assert!(
-        out.status.success(),
-        "{} {}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    slop_testkit::api::one_test_ran(&out);
 }
 
 #[test]

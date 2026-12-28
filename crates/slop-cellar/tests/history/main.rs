@@ -359,6 +359,7 @@ fn notes_and_read_only_tools() {
         "demo: new",
     ]);
     assert!(read().contains("pending 📅 2026-01-02\n## Done\n- [x] complete\n  detail"));
+    assert!(read().contains("- [ ] new 📅 2026-01-02"));
     fs::create_dir_all(a.root().join("fields/demo/check")).unwrap();
     a.note("fields/_INDEX.md", "## Engagements\n| Sample | sample |\n");
     a.note("fields/demo/check/set.md","| id | field | kind | question | expect | reject | sources |\n|1|demo|one|Where?|here||other.md#Sample topic|\n");

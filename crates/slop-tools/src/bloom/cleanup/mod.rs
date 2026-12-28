@@ -14,7 +14,10 @@ pub const COMMANDS: &[Command] = &[Command {
     flags: &[("config", 1)],
 }];
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+/// The limit of one page.
 pub(crate) const MAX: u64 = 64 * 1024 * 1024;
+/// The limit of all pages together. The oldest go first.
+const STORE: u64 = 1024 * 1024 * 1024;
 const RETENTION: i64 = 7 * 24 * 60 * 60;
 pub(crate) const UNKNOWN: &str = "GROVE_UNEXPECTED_ENTRY";
 
@@ -132,7 +135,7 @@ pub(super) fn prune(dir: &File, keep: Option<&str>) -> Result<(usize, u64)> {
     files.sort_unstable_by(|a, b| (!a.1.starts_with('.'), a).cmp(&(!b.1.starts_with('.'), b)));
     let mut removed = 0;
     for (time, name, bytes) in files {
-        if Some(name.as_str()) != keep && (time < cutoff || size > MAX || name.starts_with('.')) {
+        if Some(name.as_str()) != keep && (time < cutoff || size > STORE || name.starts_with('.')) {
             fs::unlinkat(dir, name.as_str(), AtFlags::empty())?;
             size -= bytes;
             removed += 1;

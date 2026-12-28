@@ -35,7 +35,7 @@ const LETTERS: [(&str, &[u8]); 2] = [
     ),
 ];
 const LIMIT: u64 = 1024 * 1024;
-/// The page host keeps 64 MiB in all and drops the oldest pages first.
+/// The page host keeps 1 GiB in all and drops the oldest pages first.
 const LARGE: usize = 512 * 1024;
 
 /// The words that the page itself says.
@@ -560,7 +560,7 @@ pub fn run(args: &clap::ArgMatches) -> std::result::Result<(), (u8, String)> {
     );
     if page.len() > LARGE {
         eprintln!(
-            "This page is large. The page host keeps 64 MiB in all and drops the oldest pages first, so make the pictures smaller."
+            "This page is large. The page host keeps 1 GiB in all and drops the oldest pages first, so make the pictures smaller."
         );
     }
     Ok(())

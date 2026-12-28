@@ -1,5 +1,7 @@
 # GitLab through glab
 
+This guide describes one person's setup, with Homebrew and a GitLab token in 1Password. Skip it unless you use GitLab.
+
 Agents use `glab` for GitLab as they use `gh` for GitHub, including self-managed hosts. Hosts, group paths and project names stay in the owning vault note, 1Password item and `glab` configuration, never this repository.
 
 ## Set up the login

@@ -101,7 +101,7 @@ fn publish_cleanup_and_view() {
     assert!(!page.exists());
     let large = pages.join(format!("{}.html", "0".repeat(32)));
     let file = fs::File::create(&large).unwrap();
-    file.set_len(64 * 1024 * 1024).unwrap();
+    file.set_len(1024 * 1024 * 1024).unwrap();
     file.set_modified(UNIX_EPOCH + Duration::from_secs(2200000000))
         .unwrap();
     let work = home.join("work");
@@ -216,6 +216,71 @@ fn view(sandbox: &Sandbox, name: &str, config: &Path, published: &str) {
     }
     assert_eq!(request("GET", path, HOST), (200, PAGE.to_owned()));
     assert!(server.0.try_wait().unwrap().is_none());
+}
+
+#[test]
+fn large_pages_stay_a_week() {
+    const DAY: u64 = 24 * 60 * 60;
+    const STORE: u64 = 1024 * 1024 * 1024;
+    // The large pages of a busy day.
+    const LARGE: [u64; 7] = [
+        14_000_000, 13_000_000, 11_000_000, 4_000_000, 4_000_000, 4_000_000, 1_000_000,
+    ];
+    let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
+    let home = &sandbox.home().canonicalize().unwrap();
+    let (pages, config) = settings(home);
+    let receive = |size: u64| {
+        let input = home.join("input");
+        fs::File::create(&input).unwrap().set_len(size).unwrap();
+        let mut cmd = sandbox.command(SLOP);
+        cmd.args(["hologram", "receive", "--config"])
+            .arg(&config)
+            .stdin(Stdio::from(fs::File::open(&input).unwrap()));
+        cmd
+    };
+    let publish = |size: u64, age: u64| {
+        let receipt = url(&mut receive(size));
+        let page = pages.join(receipt.rsplit('/').next().unwrap());
+        assert_eq!(page.metadata().unwrap().len(), size);
+        let file = fs::File::options().write(true).open(&page).unwrap();
+        // The same size without its blocks, so the test needs little disk.
+        file.set_len(0).unwrap();
+        file.set_len(size).unwrap();
+        file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age))
+            .unwrap();
+        page
+    };
+    let expired = publish(LARGE[0], 7 * DAY + 60);
+    let mut week = vec![];
+    for day in (0..7).rev() {
+        // Half a day old at least, so the last day is still inside the seven.
+        week.extend(LARGE.map(|size| publish(size, day * DAY + DAY / 2)));
+    }
+    assert!(!expired.exists(), "a page older than seven days stayed");
+    assert!(week.iter().all(|page| page.exists()), "a page went early");
+
+    let used: u64 = week.iter().map(|page| page.metadata().unwrap().len()).sum();
+    let oldest = pages.join(format!("{}.html", "0".repeat(32)));
+    let file = fs::File::create(&oldest).unwrap();
+    file.set_len(STORE - used).unwrap();
+    file.set_modified(std::time::SystemTime::now() - Duration::from_secs(7 * DAY - 600))
+        .unwrap();
+    let names = || fs::read_dir(&pages).unwrap().count();
+    let before = names();
+    let out = invoke(&mut receive(64 * 1024 * 1024 + 1), 1);
+    assert!(out.stdout.is_empty(), "{out:?}");
+    assert_eq!(names(), before, "a refused page left or removed a file");
+    invoke(
+        sandbox
+            .command(SLOP)
+            .args(["hologram", "cleanup", "--config"])
+            .arg(&config),
+        0,
+    );
+    assert!(oldest.exists(), "a full store lost a page");
+    week.push(publish(1, 0));
+    assert!(!oldest.exists(), "the store has no limit");
+    assert!(week.iter().all(|page| page.exists()), "a newer page went");
 }
 
 /// Asks for a page and stops at its first byte.

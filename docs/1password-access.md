@@ -1,5 +1,7 @@
 # Secret requests in two tiers
 
+This guide describes one person's setup, with two 1Password service accounts and approvals through Home Assistant. Skip it unless you want the same.
+
 An agent can use a password or key from 1Password without seeing its value. Tier one covers everyday secrets that an agent uses on its own. Tier two covers sensitive secrets, and you approve each request, normally on your phone.
 
 The Rust candidate accepts `ikarus op` and the installed `op` alias. For workers and installed bots, enable `onepassword = true` under `[features]` in the private `~/.config/ikarus/config.toml`. Metadata and tier two also need `home_assistant = true`. `ikarus op` reads these switches at run time and uses the existing private tier and approval files. A disabled feature returns 78 before contact.

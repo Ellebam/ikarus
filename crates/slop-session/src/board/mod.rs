@@ -295,14 +295,17 @@ fn remote_questions_must_be_checked_before_redispatch() {
         if case == "legacy" {
             fs::rename(&cfg, home.path().join(".config/slopmeister")).unwrap();
         }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
             .env_clear()
             .env("HOME", home.path().canonicalize().unwrap())
             .env("BOARD_CLEAR_CHILD", case)
-            .arg("remote_questions_must_be_checked_before_redispatch")
-            .status()
+            .args([
+                "--exact",
+                "board::remote_questions_must_be_checked_before_redispatch",
+            ])
+            .output()
             .unwrap();
-        assert!(status.success());
+        slop_testkit::api::one_test_ran(&out);
     }
 }
 
@@ -325,12 +328,15 @@ fn a_question_for_one_more_review_does_not_hold_a_redispatch() {
         INSERT INTO question VALUES('run_abcdee','','{}');"#,
     )
     .unwrap();
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
         .env_clear()
         .env("HOME", root)
         .env("BOARD_CLEAR_CHILD", "review")
-        .arg("a_question_for_one_more_review_does_not_hold_a_redispatch")
-        .status()
+        .args([
+            "--exact",
+            "board::a_question_for_one_more_review_does_not_hold_a_redispatch",
+        ])
+        .output()
         .unwrap();
-    assert!(status.success());
+    slop_testkit::api::one_test_ran(&out);
 }
