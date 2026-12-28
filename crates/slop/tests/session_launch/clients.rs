@@ -2610,6 +2610,14 @@ case "$*" in
 esac
 "#,
         );
+        // macOS checks new program files one at a time on first start. With many tests at once that can outlast the 10 seconds below.
+        for (tool, args) in [
+            ("orca", ["repo", "list", "--json"]),
+            ("docker", ["container", "ls", "--quiet"]),
+        ] {
+            let mut first = t.cmd(&t.home, path(&t.tools.join(tool)));
+            assert!(first.args(args).output().unwrap().status.success());
+        }
         (t, name, log, polls)
     };
 

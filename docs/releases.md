@@ -118,7 +118,7 @@ Each `.tar.gz` contains `ikarus`, `LICENSE` and `README.md`. The installer links
 Each release from 1.1.0 on has ready files for Apple silicon Macs and x86-64 Linux. You need `git`, `curl` and `ssh-keygen` (package `openssh-client`, on Fedora `openssh-clients`), but no compiler. Download the file for your system and check its signature. The last line must start with `Good "slop-release-`. If it says `A check failed`, first look above it for `command not found` and install that program. Otherwise stop there. The commands below then install nothing. The signature proves that the release key signed the file. [What the signature proves](#what-the-signature-proves) explains this and shows a second check for files that GitHub built.
 
 ```sh
-version=1.2.0
+version=2.0.0
 case $(uname -sm) in
     'Darwin arm64') file=ikarus-aarch64-apple-darwin ;;
     'Linux x86_64') file=ikarus-x86_64-unknown-linux-musl ;;
@@ -185,6 +185,65 @@ cd ~/.local/share/slop/current
 mv ~/.local/bin/slop.old ~/.local/bin/slop &&
     rm ~/.local/share/slop/current
 ```
+
+## Upgrading to 2.0.0
+
+You can now install and update Ikarus with one line on an Apple silicon Mac or x86-64 Linux, and projects can have their own display name.
+
+- The command `ikarus desktop` is gone. If you have a desktop open from 1.2.0, end it with `ikarus desktop stop` before you update, because the new version cannot stop it. Its container is called `slop-desktop`.
+
+### New for you
+
+- [One line](https://github.com/Ellebam/ikarus/blob/v2.0.0/README.md#install) installs the newest release. It needs no compiler and no administrator rights, and checks the checksum and signature before it installs anything. The same line updates an existing installation and keeps your current version for the way back.
+- A planet (the settings of one project) can have a display name. Put `display-name = "The Garden"` under `[plot]` in its `plot.toml`. The Star Map, the decision board and new workers then use it.
+- The Star Map, the live page of your agents, can group them by computer again, with processor use and free memory of each computer. It also opens when many connections arrive at once.
+- `ikarus hologram build --words` turns a short file of plain words into a finished page with one fixed look, for phone and desktop, light and dark.
+- `ikarus worker status` answers in about a third of the time.
+- A waiting worker stays on the list of its bot and hears when the pull request it waits for is merged.
+- `ikarus --help` and the message after a wrong command name the commands you can use.
+
+### New names
+
+The old names in this table keep working.
+
+| New name | Old name |
+| --- | --- |
+| `ikarus mainframe`, the command for your shared notes, and `ikarus doctor --mainframe` | `ikarus cellar`, `--cellar` |
+| `ikarus hologram`, the command for private pages | `ikarus bloom` |
+| Commander, the Star Map view by bot | Boss |
+| `ikarus meter usage --tool` | `--client` |
+
+The server for private pages is now called Holodeck and starts with `ikarus serve holodeck`. Its old command keeps working.
+
+### Fixed
+
+- `ikarus launch --redispatch --take-over` works when the old computer is off.
+- A worker can restart after its issue was closed, and keeps its inbox when Orca refuses for a moment.
+- A worker of an older version can restart after you install new settings. `ikarus render --overlay` stops before it writes settings that such a worker cannot read.
+- A secret request finds the right `op` in every new Zsh and every new non-interactive Bash of a session.
+- An OpenCode start counts as confirmed only when OpenCode finished its answer to exactly that start.
+- `ikarus launch --confirm` with `--push-branch` is refused and no longer changes the saved branch.
+- `ikarus doctor` names the first install to someone who has only built from source.
+
+### What you must do
+
+1. If you come from a version before 1.2.0, first read [What you must do](https://github.com/Ellebam/ikarus/blob/v1.2.0/docs/releases.md#what-you-must-do) in the notes for 1.2.0.
+2. [Update](https://github.com/Ellebam/ikarus/blob/v2.0.0/docs/releases.md#install-or-update-from-a-release) every computer before you add `display-name` to a `plot.toml`. Version 1.2.0 refuses a file with that line, and a running worker keeps the version it started with. So finish older workers first or restart each once with `--redispatch --upgrade`.
+3. Run `cd ~/.local/share/slop/current` and then `ikarus install --diff`. Review the changes and [install](https://github.com/Ellebam/ikarus/blob/v2.0.0/docs/home-install.md) the ones you want.
+4. If Ikarus runs scheduled jobs or servers on a computer, run `ikarus node units` there once. The names of the jobs now start with `ikarus-` instead of `slop-`, and the weekly recap is called `starlog` instead of `glean`. A server stops for a moment during the change. A job that you only stopped starts again, so [pause it](https://github.com/Ellebam/ikarus/blob/v2.0.0/docs/home-install.md#jobs-with-an-old-name) with its marker file.
+
+To go back to 1.2.0, first take each `display-name` line out of your `plot.toml` files and [remove the new jobs](https://github.com/Ellebam/ikarus/blob/v2.0.0/docs/home-install.md#jobs-with-an-old-name). Then run `ikarus update --rollback` and `ikarus node units`. Going back does not change the rules and settings in your home folder. The new ones name commands that 1.2.0 does not know, such as `ikarus mainframe`, so do step 3 again with the old version.
+
+### Where these files come from
+
+GitHub built and tested the Mac file and the Linux file from the source of Ikarus 2.0.0. After an approval on GitHub, a separate job there signed them with the release key. The [guide](https://github.com/Ellebam/ikarus/blob/v2.0.0/docs/releases.md#what-the-signature-proves) shows how to check the signature and where the build ran.
+
+### Known problems
+
+- There is no ready file for Intel Macs or Linux on ARM. [Build from source](https://github.com/Ellebam/ikarus/blob/v2.0.0/README.md#build-from-source) there.
+- Ikarus can still report a healthy worker as stuck when its command only waits for more than 20 minutes ([#324](https://github.com/Ellebam/ikarus/issues/324)).
+- If your project has its own `AGENTS.md` or `CLAUDE.md` and `main` changes that file, a running workspace cannot take in the new `main`. Start a new workspace instead ([#289](https://github.com/Ellebam/ikarus/issues/289)).
+- OpenCode workers stay experimental.
 
 ## Upgrading to 1.2.0
 
@@ -463,7 +522,7 @@ Write the notes of a version in this file under `## Upgrading to X.Y.Z`. The rel
 4. **What you must do.** Numbered steps. Install commands stay [above](#install-or-update-from-a-release).
 5. **Known problems.** Open issues a user can meet, each with its link.
 
-The version comes from the workspace in [Cargo.toml](../Cargo.toml). The workflow, the bug form and an install test repeat it. `git grep -nF` with the old version finds every place, and the Linux build of the tag stops when the workflow still names the old one. Check the lockfile, release notes and the output of `cargo run --locked -p slop -- --version` together. The [candidate workflow](../.github/workflows/slop.yml) checks dependencies, builds the static Linux and macOS binaries, attests pushes to `main` and eligible pull requests, and on Linux verifies installation and digest, revision and ref refusals.
+The version comes from the workspace in [Cargo.toml](../Cargo.toml). The workflow, the bug form and an install test repeat it. `git grep -nE '1\\?\.2\\?\.0'` with the numbers of the old version finds every place, also the pattern in `crates/slop-setup/tests/local.sh`, and the Linux build of the tag stops when the workflow still names the old one. Check the lockfile, release notes and the output of `cargo run --locked -p slop -- --version` together. The [candidate workflow](../.github/workflows/slop.yml) checks dependencies, builds the static Linux and macOS binaries, attests pushes to `main` and eligible pull requests, and on Linux verifies installation and digest, revision and ref refusals.
 
 Batch fixes that passed on both hosts. An authorized `vX.Y.Z` tag on main history starts the same workflow. Its jobs `dependencies` and `build` need no Mac. They check the tag on Linux and leave the tested Linux file for seven days.
 
