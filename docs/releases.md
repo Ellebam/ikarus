@@ -190,8 +190,7 @@ mv ~/.local/bin/slop.old ~/.local/bin/slop &&
 
 You can now install and update Ikarus with one line on an Apple silicon Mac or x86-64 Linux, and projects can have their own display name.
 
-<!-- BEFORE THE RELEASE: check this line when https://github.com/Ellebam/ikarus/issues/384 is done, then delete this comment. -->
-- **Removed:** the command `ikarus desktop`, which ran a remote desktop in a container. Remove it from your own scripts before you update.
+- The command `ikarus desktop` is gone. If you have a desktop open from 1.2.0, end it with `ikarus desktop stop` before you update, because the new version cannot stop it. Its container is called `slop-desktop`.
 
 ### New for you
 
