@@ -34,6 +34,15 @@ pub(super) fn settings(policy: &Policy) -> Settings {
         .join("|");
     for (p, r) in policy.entries() {
         let form = format!("command({p})");
+        if let Some(allowed) = r.exception(p) {
+            deny.push(format!(
+                r"command(regex:^(?!(?:{})(?: |$)){}(?: |$))",
+                escape(allowed),
+                escape(p)
+            ));
+            deny.push(format!("command({allowed} *)"));
+            continue;
+        }
         if r.decision == Action::Deny || r.terminal_input {
             deny.push(form);
             continue;

@@ -68,6 +68,20 @@ struct Permissions {
     ask: Vec<String>,
 }
 
+// In Claude a deny beats every allow. So this denies a second word and each character that the allowed word does not have,
+// also the signs a shell expands. A file name can turn "t*" into "token".
+fn all_but(prefix: &str, allowed: &str) -> Vec<String> {
+    let word = &allowed[prefix.len()..];
+    let other = ('a'..='z')
+        .chain("-$`{?[!@+^".chars())
+        .filter(|c| !word.contains(*c));
+    let mut forms = vec![prefix.to_owned(), format!("{prefix} * *")];
+    forms.extend(other.map(|c| format!("{prefix} *{c}*")));
+    // The backslash makes this star a plain character.
+    forms.push(format!(r"{prefix} *\**"));
+    forms
+}
+
 fn bash(form: String) -> String {
     format!("Bash({form})")
 }
@@ -103,6 +117,10 @@ pub(super) fn settings(policy: &Policy) -> Result<Settings, Unavailable> {
     for (p, r) in policy.entries() {
         if r.decision == Action::Allow || r.allow_unless.is_some() {
             permissions.allow.extend(forms(p).map(bash));
+        } else if let Some(allowed) = r.exception(p) {
+            permissions
+                .deny
+                .extend(all_but(p, allowed).into_iter().map(bash));
         } else if r.decision == Action::Deny {
             permissions.deny.extend(forms(p).map(bash));
         }

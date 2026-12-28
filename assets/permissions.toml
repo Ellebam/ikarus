@@ -360,7 +360,8 @@ why = "These print CI variable values, which only the op route may release, also
 [[command]]
 prefixes = ["glab auth", "glab config"]
 decision = "deny"
-why = "Login changes stored credentials for every later session, and status and the configuration can print the GitLab token"
+except = "glab auth status"
+why = "Login changes stored credentials for every later session, and the configuration and an option of status can print the GitLab token. Without any option, status prints stars instead."
 
 [[command]]
 prefixes = ["op run", "op tier-two"]

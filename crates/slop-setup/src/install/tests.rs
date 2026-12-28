@@ -642,3 +642,50 @@ fn an_old_home_shows_its_codex_rules_once_under_the_new_name() {
         assert_eq!(merge(&other), format!("{other}{new}"));
     }
 }
+
+#[test]
+fn an_old_wide_deny_gives_way_to_the_same_deny_with_an_exception() {
+    use slop_policy::api::{Tool, render};
+    use slop_policy::rules::SOURCE;
+    // The rules of a build before the exception.
+    let before = SOURCE.replace("except = \"glab auth status\"\n", "");
+    assert_ne!(before, SOURCE);
+    for (path, wide) in [
+        (".claude/settings.json", "Bash(glab auth *)"),
+        (
+            ".gemini/antigravity-cli/settings.json",
+            "command(glab auth)",
+        ),
+        (
+            ".codex/rules/permissions.rules",
+            r#"pattern=["glab", "auth"], decision="forbidden""#,
+        ),
+    ] {
+        let [old, new] = [&before, SOURCE].map(|source| {
+            let tool = match path {
+                ".claude/settings.json" => Tool::Claude,
+                ".codex/rules/permissions.rules" => Tool::Codex,
+                _ => Tool::Agy,
+            };
+            render(tool, source).unwrap()
+        });
+        let merge = |source: &[u8], held: Option<&[u8]>| {
+            let home = Path::new("/home/x");
+            let bytes = super::settings::merge(home, Path::new(path), source, held).unwrap();
+            String::from_utf8(bytes).unwrap()
+        };
+        let held = merge(&old, None);
+        assert!(held.contains(wide), "{path}");
+        let updated = merge(&new, Some(held.as_bytes()));
+        assert!(!updated.contains(wide), "{path}");
+        // Every other line stays, also the refusal of the configuration.
+        assert!(updated.contains("glab") && updated.contains("config"));
+        let gone = held.lines().filter(|l| !updated.contains(l.trim())).count();
+        assert_eq!(gone, 1, "{path}");
+        // Rules of your own that still have the wide deny keep it.
+        assert!(
+            merge(&old, Some(updated.as_bytes())).contains(wide),
+            "{path}"
+        );
+    }
+}
