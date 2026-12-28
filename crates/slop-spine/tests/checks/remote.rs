@@ -173,3 +173,24 @@ fn a_failed_push_is_not_hidden_by_an_older_commit_of_the_branch() {
     script(&w.home.join("bin/git"), "exec /usr/bin/git \"$@\"");
     assert_eq!(w.slop(DELIVER)["pushed"], true);
 }
+
+#[test]
+fn a_branch_that_the_server_names_counts_without_its_files() {
+    let w = tested();
+    let remote = w.remote.to_str().unwrap();
+    // The server has another commit there and cannot send one of its files.
+    w.git(&["-C", remote, "branch", "feature", "main"]);
+    let lost = w.repo.join("lost");
+    fs::write(&lost, "lost").unwrap();
+    let blob = w.git(&["-C", remote, "hash-object", "-w", lost.to_str().unwrap()]);
+    fs::remove_file(&lost).unwrap();
+    w.git(&["-C", remote, "read-tree", "main"]);
+    let entry = format!("100644,{blob},lost");
+    w.git(&["-C", remote, "update-index", "--add", "--cacheinfo", &entry]);
+    let tree = w.git(&["-C", remote, "write-tree"]);
+    let other = w.git(&["-C", remote, "commit-tree", "-m", "x", "-p", "main", &tree]);
+    w.git(&["-C", remote, "update-ref", "refs/heads/feature", &other]);
+    fs::remove_file(w.remote.join("objects").join(&blob[..2]).join(&blob[2..])).unwrap();
+    w.fails(DELIVER, "the push did not arrive");
+    assert_eq!(w.git(&["-C", remote, "rev-parse", "feature"]), other);
+}

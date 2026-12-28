@@ -189,15 +189,7 @@ fn read(s: &Session, name: &str) -> Result<Option<(String, Option<String>)>> {
         .env("GIT_CONFIG_VALUE_0", "/dev/null")
         .env("GIT_TRACE_PACKET", trace.path());
     let out = run(&mut cmd, GIT_OUTPUT_LIMIT)?;
-    let missing = format!("fatal: couldn't find remote ref {name}");
-    let errors = String::from_utf8_lossy(&out.stderr);
-    if out.code == 128 && errors.lines().any(|line| line == missing) {
-        return Ok(None);
-    }
-    // An old Git does not know all options. Every other error is a failed read, never a missing ref.
-    if out.code != USAGE {
-        text(&cmd, out)?;
-    }
+    // The answer counts also when the server could not send the objects after it.
     let mut lines = vec![];
     let limit = GIT_OUTPUT_LIMIT as u64;
     let read = trace.as_file().take(limit).read_to_end(&mut lines);
@@ -214,6 +206,15 @@ fn read(s: &Session, name: &str) -> Result<Option<(String, Option<String>)>> {
             let branch = words.find_map(|w| w.strip_prefix("symref-target:refs/heads/"));
             return Ok(Some((id.into(), branch.map(Into::into))));
         }
+    }
+    let missing = format!("fatal: couldn't find remote ref {name}");
+    let errors = String::from_utf8_lossy(&out.stderr);
+    if out.code == 128 && errors.lines().any(|line| line == missing) {
+        return Ok(None);
+    }
+    // An old Git does not know all options. Every other error is a failed read, never a missing ref.
+    if out.code != USAGE {
+        text(&cmd, out)?;
     }
     let list = s.git(&["ls-remote", "--symref", "--", source(s)?, name])?;
     let mut branch = None;
