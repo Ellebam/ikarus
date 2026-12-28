@@ -193,11 +193,14 @@ fn doctor_checks_the_effective_git_identity_without_disclosing_it() {
 fn doctor_reports_unsigned_claude_config_and_waits_for_glab() {
     let t = minimal();
     let tools = t.root.join("tools");
+    let claude = tools.join("claude");
     slop_testkit::api::write_program(
-        &tools.join("claude"),
+        &claude,
         "#!/bin/sh\necho '{\"loggedIn\":false}'\nexit 1\n",
         0o700,
     );
+    // macOS checks new program files one at a time on first start. With many tests at once that can outlast the 5 seconds of doctor.
+    assert_eq!(Command::new(&claude).status().unwrap().code(), Some(1));
     slop_testkit::api::write_program(
         &tools.join("glab"),
         "#!/bin/sh\nsleep 6\necho 'Logged in to example.test' >&2\n",
@@ -205,7 +208,10 @@ fn doctor_reports_unsigned_claude_config_and_waits_for_glab() {
     );
     let report = t.ok(&["doctor"]);
     assert!(report.contains("login:glab: ok"), "{report}");
-    assert!(report.contains("login:claude: problem, check login (checked ~/.claude)"));
+    assert!(
+        report.contains("login:claude: problem, check login (checked ~/.claude)"),
+        "{report}"
+    );
     slop_testkit::api::write_program(
         &tools.join("glab"),
         "#!/bin/sh\n(touch started; sleep 16; touch late) & wait\n",

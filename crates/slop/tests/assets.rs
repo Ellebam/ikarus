@@ -185,11 +185,6 @@ const KEEP: &[(&str, &str, &str)] = &[
         BOARD,
     ),
     (
-        "crates/slop-serve/src/board/actions.rs",
-        "slop review run --mode",
-        BOARD,
-    ),
-    (
         "assets/skills/workstation/SKILL.md",
         "`slop install drift`",
         RUNNING,
@@ -202,11 +197,6 @@ const KEEP: &[(&str, &str, &str)] = &[
     // Both words stay allowed or blocked, and old records hold the old one.
     ("crates/slop-core/src/names.rs", "slop deliver", RULE),
     ("crates/slop-core/src/names.rs", "slop --json deliver", RULE),
-    (
-        "crates/slop-spine/src/deliver/mod.rs",
-        "`slop deliver` alone",
-        RULE,
-    ),
     ("assets/permissions.toml", "slop action ", RULE),
     ("assets/home/codex/rules/default.rules", "[\"slop\", ", RULE),
     (
@@ -253,9 +243,6 @@ const KEEP: &[(&str, &str, &str)] = &[
     ("docs/testing-sessions.md", "~/.local/bin/slop worker", PATH),
     ("docs/agy.md", "`slop hook ", HOOK),
     ("docs/launcher-recovery.md", "slop hook", HOOK),
-    ("docs/board-actions.md", "`slop deliver --push-only", BOARD),
-    ("docs/board-actions.md", "`slop review run --mode", BOARD),
-    ("docs/board-data.md", "slop deliver --push-only", BOARD),
     ("docs/permissions.md", "`slop deliver`", RULE),
     ("docs/home-install.md", "`slop install`", FIRST),
     (

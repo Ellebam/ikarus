@@ -135,7 +135,7 @@ exec "$EXE" remote-stdio
     let args = [
         "launch",
         "slopmeister",
-        "slopmeister-remote",
+        "ikarus-remote",
         "--directory",
         "--tool",
         "codex",
@@ -159,7 +159,7 @@ exec "$EXE" remote-stdio
     assert_eq!(ready["result"]["worker"]["tool"], "codex");
     let (_, default) = run(&sender, &[&args[..4], &["--preflight"]].concat());
     assert_eq!(default["result"]["worker"]["tool"], "claude", "{default}");
-    let ws = home.join(".slop/sessions/slopmeister-remote");
+    let ws = home.join(".slop/sessions/ikarus-remote");
     assert!(!ws.exists());
     private_dir(&ws);
     let (_, duplicate) = run(&sender, &args[..6]);
@@ -180,7 +180,7 @@ exec "$EXE" remote-stdio
             "launch",
             absent,
             "slopmeister",
-            "slopmeister-early",
+            "ikarus-early",
             "--tool",
             "codex",
         ],
@@ -193,7 +193,7 @@ exec "$EXE" remote-stdio
     assert!(!home.join("absent-repository").exists());
 
     // A refused request names its field.
-    let field = "slopmeister-field";
+    let field = "ikarus-field";
     let (_, refused) = run(&sender, &["launch", "relative/repo", "slopmeister", field]);
     let message = refused["error"].as_str().unwrap();
     assert!(
@@ -212,7 +212,7 @@ exec "$EXE" remote-stdio
         let message = refused["error"].as_str().unwrap();
         assert!(message.contains("--issue-id 5"), "{refused}");
     }
-    assert!(!home.join(".slop/sessions/slopmeister-early").exists());
+    assert!(!home.join(".slop/sessions/ikarus-early").exists());
 
     write_file(
         &home.join("orca"),
@@ -237,7 +237,7 @@ esac
         0o600,
     );
     let mut missing = args[..6].to_vec();
-    missing[2] = "slopmeister-missing";
+    missing[2] = "ikarus-missing";
     let (_, reply) = run(&sender, &missing);
     let message = reply["error"].as_str().unwrap();
     assert!(
@@ -248,11 +248,11 @@ esac
     );
     assert!(message.contains("; exists: workspace /"), "{reply}");
     let sessions = home.join(".slop/sessions");
-    assert!(sessions.join("slopmeister-missing").is_dir());
+    assert!(sessions.join("ikarus-missing").is_dir());
 
     // An unclassified failure keeps the reason a local caller reads and says that no workspace exists.
     fs::set_permissions(&sessions, fs::Permissions::from_mode(0o777)).unwrap();
-    missing[2] = "slopmeister-unsafe";
+    missing[2] = "ikarus-unsafe";
     let (_, reply) = run(&sender, &missing);
     let message = reply["error"].as_str().unwrap();
     assert!(
@@ -273,7 +273,7 @@ esac
         r#"{"agent_hosts":{"hosts":{"sample":{}}},"bots":{"hosts":{"control":{}}}}"#,
         0o600,
     );
-    missing[2] = "slopmeister-managed";
+    missing[2] = "ikarus-managed";
     missing.extend(["--managed-by", "bot:sample"]);
     let (code, managed) = run(&sender, &missing);
     assert_eq!(code, 1, "{managed}");
@@ -281,7 +281,7 @@ esac
     for item in [
         "uncertain_mutation: readiness",
         "ms)",
-        "manager=control:bot:sample host=sample worker=slopmeister-managed",
+        "manager=control:bot:sample host=sample worker=ikarus-managed",
         ".env.local",
         "Repair",
     ] {
@@ -298,7 +298,7 @@ esac
     let pre_orca = &[
         "launch",
         "slopmeister",
-        "slopmeister-no-orca",
+        "ikarus-no-orca",
         "--directory",
         "--tool",
         "codex",
@@ -311,7 +311,7 @@ esac
             .is_some_and(|e| e.starts_with("remote launch refused:")),
         "{refused}"
     );
-    assert!(!home.join(".slop/sessions/slopmeister-no-orca").exists());
+    assert!(!home.join(".slop/sessions/ikarus-no-orca").exists());
     assert!(home.join("orca-calls").exists(), "{refused}");
 
     // A failure after workspace creation keeps uncertain_mutation, names what exists, and builds the remote retry locally.
@@ -332,7 +332,7 @@ esac
     let late = &[
         "launch",
         "slopmeister",
-        "slopmeister-late",
+        "ikarus-late",
         "--directory",
         "--tool",
         "codex",
@@ -345,20 +345,20 @@ esac
     for expected in [
         "uncertain_mutation: orca terminal create failed (execution_failed)",
         "exists:",
-        "slopmeister-late",
+        "ikarus-late",
         "state.json",
         "pending.json",
         "no terminal observed in Orca",
-        "retry: ikarus launch slopmeister slopmeister-late --directory --redispatch --tool codex --host sample < <kickoff-file>",
+        "retry: ikarus launch slopmeister ikarus-late --directory --redispatch --tool codex --host sample < <kickoff-file>",
     ] {
         assert!(msg.contains(expected), "missing {expected:?} in {msg}");
     }
     assert!(!msg.contains("--set"), "pinned flag leaked: {msg}");
-    assert!(home.join(".slop/sessions/slopmeister-late").is_dir());
+    assert!(home.join(".slop/sessions/ikarus-late").is_dir());
     assert!(home.join("orca-late-calls").exists(), "{uncertain}");
 
     // A refused reload names a command for the sender, so it keeps the host.
-    let ws = home.join(".slop/sessions/slopmeister-late");
+    let ws = home.join(".slop/sessions/ikarus-late");
     let rules =
         || ["AGENTS.md", "CLAUDE.md"].map(|name| fs::read_to_string(ws.join(name)).unwrap());
     let before = rules();
@@ -368,7 +368,7 @@ esac
     let reload = [
         "launch",
         "slopmeister",
-        "slopmeister-late",
+        "ikarus-late",
         "--directory",
         "--reload",
     ];
@@ -378,7 +378,7 @@ esac
     for expected in [
         "The worker has proof in",
         "the planet now says operator",
-        "ikarus launch slopmeister slopmeister-<new-name> --directory --tool codex --host sample < <kickoff-file>",
+        "ikarus launch slopmeister ikarus-<new-name> --directory --tool codex --host sample < <kickoff-file>",
     ] {
         assert!(msg.contains(expected), "missing {expected:?} in {msg}");
     }
@@ -471,7 +471,7 @@ exec "$EXE" remote-stdio
                 "launch",
                 repo.to_str().unwrap(),
                 "slopmeister",
-                "slopmeister-remote-cargo",
+                "ikarus-remote-cargo",
                 "--tool",
                 "codex",
                 "--preflight",
@@ -484,7 +484,7 @@ exec "$EXE" remote-stdio
         (out.status.code().unwrap(), reply)
     };
 
-    let ws = repo.join(".worktrees/slopmeister-remote-cargo");
+    let ws = repo.join(".worktrees/ikarus-remote-cargo");
     let cargo_bin = remote_home.join(".cargo/bin");
     let (code, missing) = run();
     assert_eq!(code, 1, "{missing}");

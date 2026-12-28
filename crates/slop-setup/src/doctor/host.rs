@@ -3,6 +3,8 @@ use serde_json::Value;
 use slop_core::{names, paths::Paths};
 use std::{fs, os::unix::fs::MetadataExt, path::Path, time::Duration};
 
+const FIRST_INSTALL: &str = "follow First install in docs/releases.md";
+
 pub(super) fn row(name: &str, ok: bool, fix: &str) -> String {
     if ok {
         format!("{name}: ok")
@@ -221,6 +223,10 @@ pub(super) fn uses_secrets(home: &Path, config: &slop_core::config::Config) -> b
 
 // Debian and Ubuntu have a Scheme compiler with this name.
 fn second_name(home: &Path) -> String {
+    // Without an installed release there is no `slop` to use instead.
+    if !home.join(".local/share/slop/current/slop").is_file() {
+        return row("command:ikarus", false, FIRST_INSTALL);
+    }
     let ours = home.join(".local/bin/ikarus").canonicalize().ok();
     let ours = ours.filter(|file| {
         home.join(".local/share/slop/current/slop")
@@ -271,7 +277,7 @@ pub(super) fn rows(home: &Path, secrets: bool) -> Vec<String> {
         // Every installed hook calls the second path.
         home.join(".local/share/slop/current/slop").is_file()
             && home.join(".local/bin/slop").is_file(),
-        "follow First install in docs/releases.md",
+        FIRST_INSTALL,
     ));
     rows.push(second_name(home));
     rows.push(row(

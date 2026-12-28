@@ -78,7 +78,7 @@ exec "$TEST_SLOP" remote-stdio
     let node = |host: &str, args: &str| run(host, args, "");
     let take = "takeover --plot demo --from alpha";
     let back = "handback --plot demo";
-    let unrelated = "launch slopmeister slopmeister-check --directory --preflight";
+    let unrelated = "launch slopmeister ikarus-check --directory --preflight";
     run("beta", take, "has not drained");
     run(
         "beta",

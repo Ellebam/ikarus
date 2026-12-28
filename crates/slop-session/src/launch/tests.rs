@@ -17,7 +17,7 @@ fn reuse_checks_tool_options_against_the_restored_tool() {
         Options {
             repo: None,
             plot: "slopmeister".into(),
-            name: "slopmeister-test".into(),
+            name: "ikarus-test".into(),
             slot: false,
             flags,
             native: native.iter().map(|s| (*s).into()).collect(),
@@ -65,7 +65,7 @@ fn launch_preflight_and_installed_replay() {
     for tool in ["codex", "claude"] {
         symlink("/usr/bin/true", bin.join(tool)).unwrap();
     }
-    let ws = home.join(".slop/sessions/slopmeister-test");
+    let ws = home.join(".slop/sessions/ikarus-test");
     let test = std::env::current_exe().unwrap();
     let run = |mode: &str, orca: &str| {
         let mut guest = Command::new(&test);
@@ -133,11 +133,11 @@ esac
     run("launch", mock_orca.to_str().unwrap());
     let saved: Value = state::load(&ws.join(".slopmeister-config/state.json")).unwrap();
     assert_eq!(saved["release"], json!(digest));
-    assert_eq!(saved["task"], "slopmeister-test");
+    assert_eq!(saved["task"], "ikarus-test");
     assert_eq!(saved["run"], "worker");
     assert_eq!(saved["commit"], "-");
     assert_eq!(saved["tool"], "claude");
-    assert_eq!(fs::read(ws.join("slopmeister-test-NOTES.md")).unwrap(), b"");
+    assert_eq!(fs::read(ws.join("ikarus-test-NOTES.md")).unwrap(), b"");
     run("verify", mock_orca.to_str().unwrap());
     run("resume", mock_orca.to_str().unwrap());
     fs::write(ws.join("AGENTS.md"), "drift").unwrap();
@@ -150,10 +150,10 @@ fn inside_guest() {
         return;
     };
     let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
-    let ws = home.join(".slop/sessions/slopmeister-test");
+    let ws = home.join(".slop/sessions/ikarus-test");
     if mode == "resume" {
         let session = "00000000-0000-4000-8000-000000000001";
-        let task = "slopmeister-test";
+        let task = "ikarus-test";
         let file = crate::meter::identity::path(&ws).unwrap();
         pin::ensure(file.parent().unwrap()).unwrap();
         state::save(&file,&json!({"version":1,"state":"confirmed","task":task,"workspace":ws,"tool":"claude","session_id":session})).unwrap();
@@ -191,7 +191,7 @@ fn inside_guest() {
     let options = Options {
         repo: None,
         plot: "slopmeister".into(),
-        name: "slopmeister-test".into(),
+        name: "ikarus-test".into(),
         slot: false,
         flags,
         native: vec![],
@@ -254,7 +254,7 @@ fn native_effort_accepts_every_level_the_launcher_starts() {
         Options {
             repo: None,
             plot: "slopmeister".into(),
-            name: "slopmeister-test".into(),
+            name: "ikarus-test".into(),
             slot: false,
             flags: [("tool".into(), vec![tool.into()])].into(),
             native: native.iter().map(|s| (*s).into()).collect(),
@@ -333,7 +333,7 @@ fn model_override_preserves_explicit_profile_effort() {
         let options = Options {
             repo: None,
             plot: "slopmeister".into(),
-            name: "slopmeister-test".into(),
+            name: "ikarus-test".into(),
             slot: false,
             flags: Map::from([
                 ("tool".into(), vec!["codex".into()]),
@@ -422,7 +422,7 @@ fn repin_validation_native_restore_and_model_selection() {
     let make_opts = |flags: &[(&str, &[&str])], native: &[&str]| Options {
         repo: None,
         plot: "slopmeister".into(),
-        name: "slopmeister-test".into(),
+        name: "ikarus-test".into(),
         slot: false,
         flags: flags
             .iter()

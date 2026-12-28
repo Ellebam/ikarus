@@ -49,7 +49,7 @@ If you trust the script, run `sh install.sh`. Run the one line again to update. 
 
 ### Build from source
 
-On other computers, build from source. Automated tests do not cover them. You need [Rust](https://rustup.rs) and a C compiler. On Ubuntu or Debian, run `sudo apt install git curl build-essential` for the rest.
+On other computers, build from source. Automated tests do not cover them. You need [Rust](https://rustup.rs), Git and a C compiler. For Git and the compiler, run `xcode-select --install` on a Mac or `sudo apt install git curl build-essential` on Ubuntu or Debian.
 
 ```sh
 git clone https://github.com/Ellebam/ikarus.git
@@ -67,7 +67,7 @@ For this example, clone the repository and enter its folder as shown above if yo
 ikarus render
 ```
 
-Open your agent in the same folder and enter this prompt.
+On a Mac, install [Homebrew](https://brew.sh) first, because most of the missing tools come from there. Open your agent in the same folder and enter this prompt.
 
 ```text
 onboard me

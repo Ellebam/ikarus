@@ -225,7 +225,7 @@ fn managed_group_keeps_settings_and_unsaved_work() {
         checkout.join("plots/slopmeister/target.md"),
         "Updated fixture rules.\n",
     );
-    private_dir(&home.join(".config/slop"));
+    fs::remove_dir_all(home.join(".config/slop/overlay")).unwrap();
     symlink(checkout, home.join(".config/slop/overlay")).unwrap();
     let settings = ws.join(".claude/access-settings.json");
     let original = settings.metadata().unwrap().ino();

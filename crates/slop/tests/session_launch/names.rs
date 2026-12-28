@@ -60,6 +60,32 @@ fn a_new_worker_starts_with_the_display_name_and_a_saved_one_keeps_its_name() {
 }
 
 #[test]
+fn the_shipped_planet_starts_workers_as_ikarus_and_restarts_older_ones() {
+    let mut t = World::new("slopmeister-old");
+    let old = start(&mut t, "slopmeister-old", &[]);
+    assert_eq!(old["ok"], true, "{old}");
+    fs::remove_file(t.state.join("live")).unwrap();
+
+    declare(
+        &t,
+        include_str!("../../../../assets/plots/slopmeister/plot.toml"),
+    );
+    let refused = start(&mut t, "slopmeister-next", &[]);
+    assert_eq!(
+        refused["error"], "session name must begin with the planet and a dash, here ikarus-",
+        "{refused}"
+    );
+    for (name, more) in [
+        ("ikarus-next", &[][..]),
+        ("slopmeister-old", &["--redispatch"]),
+    ] {
+        let reply = start(&mut t, name, more);
+        assert_eq!(reply["ok"], true, "{name} {reply}");
+        fs::remove_file(t.state.join("live")).unwrap();
+    }
+}
+
+#[test]
 fn another_computer_checks_a_worker_name_with_its_own_planet_files() {
     let mut t = World::new("the-garden-far");
     let word = "must begin with the planet";
