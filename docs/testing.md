@@ -8,7 +8,7 @@ From a complete checkout with a current `origin/HEAD`, follow [developer setup](
 |---|---|
 | `task lint` | ShellCheck, Rust formatting, Clippy, dependency edges and the asset inventory |
 | `task quality` | The built command, private identifiers, outgoing Git history, instructions, renders and sandbox |
-| `task test:portable` | `cargo test --locked --workspace`, including integration and adversarial tests. On Linux the test homes go to `/run/user/<uid>` instead of the shared `/tmp`. If that folder is missing or open to others, it says so and uses `/tmp`. On Linux it [waits for a place](#the-queue-of-full-tests-on-linux) first |
+| `task test:portable` | All tests of `cargo test --locked --workspace`, including integration and adversarial tests. On Linux with an x86-64 processor `cargo-nextest` runs them from one pool of threads, each in its own process. The task loads its fixed version into `target/nextest` once and checks its sum before every use. On Linux the test homes go to `/run/user/<uid>` instead of the shared `/tmp`. If that folder is missing or open to others, it says so and uses `/tmp`. On Linux it [waits for a place](#the-queue-of-full-tests-on-linux) first |
 | `task host:test` | Approval client, local services, browser views and dashboard against the built binary |
 | `task check` | All four groups above |
 | `task check:all` | The same gate plus the reviewed backup, push and escape mutations |
@@ -48,7 +48,7 @@ A full test takes both places, so no other one runs beside it. When two full tes
 
 Wait for the place first and take a build lock of your own after it, as in `sh taskfiles/full-test.sh flock <build lock> task test:portable`. The other way round, a waiting test blocks every short build. A test behind that script or inside a gate that stood in the queue does not wait again. In a gate of 600 seconds or less the wait counts in its time limit.
 
-When a gate was killed, the next gate that gets its place ends the test it left behind. When that test cannot be ended, the gate stops with its number and starts nothing beside it. Until then `task test:portable` refuses to start. Neither that nor the time limit ends a part of the test in a process group of its own, for example below `timeout`. The next gate also does not find a test whose first process has already ended or whose gate was killed in the first milliseconds of the test. The lock files are `full-test*.lock` in `~/.local/state/slop`. Never delete them.
+When a gate was killed, the next gate that gets its place ends the test it left behind. When that test cannot be ended, the gate stops with its number and starts nothing beside it. Until then `task test:portable` refuses to start. Neither that nor the time limit ends a part of the test in a process group of its own, for example below `timeout` or in `cargo-nextest`, which gives each test one. The next gate also does not find a test whose first process has already ended or whose gate was killed in the first milliseconds of the test. The lock files are `full-test*.lock` in `~/.local/state/slop`. Never delete them.
 
 ## The diff check and readable handoff
 
