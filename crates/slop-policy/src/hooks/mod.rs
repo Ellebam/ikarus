@@ -81,6 +81,7 @@ use std::path::Path;
 
 const MEMORY: &str = "Ikarus refuses writes into a tool's private memory folder. The vault is the only memory, see the global instructions.";
 const RESTRICTED: &str = "Ikarus refuses GitLab API credential endpoints. Use op for secrets, see the global instructions.";
+const EXCEPT: &str = "Ikarus refuses this command. Only one exact form of it runs, without options, see its rule in assets/permissions.toml.";
 pub(super) const DEFAULTS_GLOBAL: &str = "Ikarus refuses host-side defaults write or delete targeting macOS global preferences. Use xcrun simctl spawn <udid> defaults write -g for simulator locale changes.";
 
 pub(super) fn defaults_global_target(cmd: &str) -> bool {
@@ -200,9 +201,18 @@ fn restricted(cmd: &str, read: Option<&str>, policy: &Policy) -> bool {
     })
 }
 
+// A Codex rule cannot let one exact command through, so a denied prefix with an exception is judged here.
+fn beside_exception(cmd: &str, policy: &Policy) -> bool {
+    policy.entries().any(|(p, r)| {
+        let below = |s: &str| s.is_empty() || s.starts_with(' ');
+        r.exception(p).is_some_and(|allowed| cmd != allowed)
+            && cmd.strip_prefix(p).is_some_and(below)
+    })
+}
+
 // Codex execpolicy enforces forbidden and prompt rules from its rules files. This hook adds only what execpolicy cannot
-// express, which is global defaults writes, including forms no prefix rule can match, deny_tokens after a prefix and
-// patches into private memory. Other commands pass.
+// express, which is global defaults writes, including forms no prefix rule can match, deny_tokens after a prefix,
+// a denied prefix with an exception and patches into private memory. Other commands pass.
 fn codex(
     event: &Value,
     home: &Path,
@@ -226,6 +236,9 @@ fn codex(
             }
             if restricted(&cmd, read.as_deref(), policy) {
                 return Some(Some(RESTRICTED));
+            }
+            if beside_exception(&cmd, policy) {
+                return Some(Some(EXCEPT));
             }
         }
         if !text.contains("apply_patch") && !text.contains("applypatch") {

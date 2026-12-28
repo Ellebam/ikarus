@@ -668,3 +668,111 @@ fn every_other_form_is_checked_as_before() {
         assert_eq!(refused(&cmd), [false, true], "{cmd}");
     }
 }
+
+// Asks the rendered patterns of Claude and OpenCode about one command. In both, a last " *" also matches nothing when it
+// is the only wildcard. In Claude a backslash makes a star a plain character. One Claude deny is enough, while OpenCode uses the last match.
+fn pattern_refused(cmd: &str) -> [bool; 2] {
+    let rules = |tool| -> serde_json::Value {
+        serde_json::from_slice(&crate::api::render(tool, crate::rules::SOURCE).unwrap()).unwrap()
+    };
+    let hit = |rule: &str| {
+        if !cmd.starts_with(rule.split(" *").next().unwrap()) {
+            return false;
+        }
+        let bare = rule.strip_suffix(" *").filter(|s| !s.contains('*'));
+        let rule = rule.replace(r"\*", "\0");
+        let parts: Vec<_> = rule
+            .split('*')
+            .map(|part| regex::escape(&part.replace('\0', "*")))
+            .collect();
+        let glob = regex::Regex::new(&format!("(?s)^{}$", parts.join(".*"))).unwrap();
+        bare == Some(cmd) || glob.is_match(cmd)
+    };
+    let claude = rules(crate::api::Tool::Claude);
+    let deny = claude["permissions"]["deny"].as_array().unwrap();
+    let mut deny = deny.iter().filter_map(|r| {
+        let rule = r.as_str().unwrap().strip_prefix("Bash(")?;
+        rule.strip_suffix(')')
+    });
+    // The parsed JSON has sorted keys, so this reads the order from the text.
+    let text = crate::api::render(crate::api::Tool::OpenCode, crate::rules::SOURCE).unwrap();
+    let text = String::from_utf8(text).unwrap();
+    let last = text.lines().rev().find_map(|line| {
+        let (key, value) = line.trim().trim_end_matches(',').rsplit_once(": ")?;
+        let key: String = serde_json::from_str(key).ok()?;
+        (value != "{" && hit(&key)).then(|| value == "\"deny\"")
+    });
+    [deny.any(hit), last.unwrap()]
+}
+
+#[test]
+fn only_the_plain_sign_in_status_runs() {
+    let allowed = "glab auth status";
+    assert_eq!(refused(allowed), [false; 2]);
+    assert_eq!(pattern_refused(allowed), [false; 2]);
+    for args in [
+        "",
+        " -h",
+        " status -t",
+        " status --show-token",
+        " status --show-token=true",
+        " status -at",
+        " status --all",
+        " status --hostname gitlab.example.com",
+        " status --output json",
+        " status extra",
+        " status $X",
+        " status `echo -t`",
+        " status $(echo -t)",
+        " status {-t,}",
+        " status \"\"",
+        " -t status",
+        " --show-token=true status",
+        " $X",
+        " `echo login`",
+        " {login,}",
+        " *",
+        " t*",
+        " st*",
+        " ?????",
+        " [t]????",
+        " statuses",
+        " login",
+        " login --stdin",
+        " logout",
+        " token",
+        " refresh",
+        " git-credential get",
+        " credential-helper",
+        " docker-helper get",
+        " configure-docker",
+        " dpop-gen",
+        " help",
+        " a-later-command",
+    ] {
+        let cmd = format!("glab auth{args}");
+        assert_eq!(refused(&cmd), [true; 2], "{cmd}");
+        assert_eq!(pattern_refused(&cmd), [true; 2], "{cmd}");
+    }
+    // A joined command and a second shell hide nothing from the guards.
+    for args in ["status -t", "login", "token"] {
+        let cmd = format!("glab auth {args}");
+        for joined in [
+            format!("{allowed} && {cmd}"),
+            format!("true | {cmd}"),
+            format!("{allowed}\n{cmd}"),
+            format!("sh -c '{allowed}; {cmd}'"),
+        ] {
+            assert_eq!(refused(&joined), [true; 2], "{joined}");
+        }
+    }
+    for cmd in ["glab config", "glab config get token", "glab config list"] {
+        assert!(refused(cmd)[1], "{cmd}");
+        assert_eq!(pattern_refused(cmd), [true; 2], "{cmd}");
+    }
+    // Codex refuses these by its own rules file, which must not name the prefix with the exception.
+    let codex = crate::api::render(crate::api::Tool::Codex, crate::rules::SOURCE).unwrap();
+    let codex = String::from_utf8(codex).unwrap();
+    assert!(codex.contains(r#"pattern=["glab", "config"], decision="forbidden""#));
+    assert!(!codex.contains(r#"["glab", "auth""#));
+}

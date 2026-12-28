@@ -18,6 +18,14 @@ fn reject_invalid_contract() {
             "decision = \"deny\"\ndeny_tokens = [\"flag\"]",
         ),
         ("ask_when = [\"--method\"", "ask_when = [\"bad flag\""),
+        ("except = \"glab auth status\"", "except = \"glab api\""),
+        ("except = \"glab auth status\"", "except = \"glab auth *\""),
+        ("except = \"glab auth status\"", "except = \"glab auth\""),
+        (
+            "except = \"glab auth status\"",
+            "except = \"glab auth status -t\"",
+        ),
+        ("remote_write = true", "except = \"glab auth status\""),
         (
             "refuse_without_review = [\"--method\"",
             "refuse_without_review = [\"\"",
