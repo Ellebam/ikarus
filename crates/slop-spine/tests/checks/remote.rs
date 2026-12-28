@@ -93,7 +93,7 @@ fn a_hook_of_the_clone_cannot_change_the_default_branch() {
     w.git(&["-C", remote, "branch", "feature", "main"]);
     w.git(&["-C", remote, "symbolic-ref", "HEAD", "refs/heads/feature"]);
     let main = w.git(&["rev-parse", "main"]);
-    // Git starts this hook for a fetch, also in a dry run, but not for `ls-remote`.
+    // Newer Git, for example 2.53, starts this hook for a fetch, also in a dry run. Git 2.50 does not.
     script(
         &w.repo.join(".git/hooks/reference-transaction"),
         &format!(
@@ -101,7 +101,7 @@ fn a_hook_of_the_clone_cannot_change_the_default_branch() {
 echo "x fetch< {main} HEAD symref-target:refs/heads/main" > "${{GIT_TRACE_PACKET:-/dev/null}}""#
         ),
     );
-    w.git(&["fetch", "-q", "--dry-run", "origin", "HEAD"]);
+    w.git(&["update-ref", "refs/heads/other", "main"]);
     fs::remove_file(w.home.join("hook")).unwrap();
     w.fails(DELIVER, "refusing main or default branch");
     assert!(!w.home.join("hook").exists());
