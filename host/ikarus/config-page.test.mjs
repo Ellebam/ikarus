@@ -22,6 +22,19 @@ test('the page starts without the bot tables when /api/config never answers', {t
   }
 });
 
+test('a config that comes after five seconds still opens Decisions', {timeout: 60000}, async () => {
+  const ikarus = await startIkarus(), board = await standInBoard([question(1)], [ikarus.origin]);
+  ikarus.config.board = board.origin; let browser;
+  try {
+    await ikarus.restart();
+    browser = await chromium.launch({headless: true});
+    const page = await browser.newPage();
+    await page.route('**/api/config', async route => { await page.waitForFunction(() => window.__ikarus?.configReady, null, {timeout: 30000}); await route.continue(); });
+    await page.goto(ikarus.origin + '/');
+    await page.locator('#g-dz b', {hasText: /^1$/}).waitFor({timeout: 30000});
+  } finally { await browser?.close(); await ikarus.stop(); await board.stop(); }
+});
+
 test('a planet reads as its display name everywhere, one without reads as before, and the key stays the key', {timeout: 240000}, async () => {
   const LONG = 'A long name for a small wooden hut', worker = (name, plot) => ({id: 'mac:term-' + name, host: 'mac', name, tool: 'Claude Code', status: 'connected', plot, turn: 'asks'});
   const task = worker('garden-4', 'garden');

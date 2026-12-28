@@ -26,7 +26,7 @@ if (demo) {
   }, () => showNote('now'));
 } else {
   // Start config and the live event stream BEFORE boot() so network I/O overlaps WebGL initialization.
-  const configPromise = fetch(new URL('./api/config', location.href), {signal: AbortSignal.timeout(CONFIG_WAIT_MS)})
+  const configPromise = fetch(new URL('./api/config', location.href))
     .then(reply => reply.json()).catch(() => ({}));
   const STREAM_STALE_MS = 30000, WAKE_STALE_MS = 20000, READ_AGAIN_MS = 5000, TARGET = 'ikarus-release';
   let world = null, E = null, feed = null, buffered = [], decisionsLoading = false;
@@ -126,6 +126,8 @@ if (demo) {
     addEventListener('online', () => { if (!world.full && (!world.link || Date.now() - lastSeen > WAKE_STALE_MS)) connect(); });
     for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, () => { if (world.full) connect(); }, true);
 
+    // Without a config the page goes on with its own colours. A busy page handles a reply seconds after it came, so a late one still counts.
+    setTimeout(() => { if (!E.configReady) { E.configReady = true; E.resetHues?.(); E.markDirty?.(); } }, CONFIG_WAIT_MS);
     // Decisions is on only where the server names the decision board. The page then reads and answers the board itself.
     configPromise.then(config => {
       let overseesChanged = false;
