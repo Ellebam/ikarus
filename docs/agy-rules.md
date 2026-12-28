@@ -7,6 +7,7 @@ How the render turns each kind of the [permission contract](permissions.md) into
 | `allow` | `command(<prefix>)` allow, beside `command(*)` and `read_url(*)`. |
 | `needs_intent` | `command(<prefix>)` allow under the agreement's order route. The guard denies known GitLab credential routes. |
 | `deny` | `command(<prefix>)` deny. |
+| `except` | A deny with a `regex:` form that leaves out the one command, and a deny for that command with a further word. |
 | `allow_unless` | `command(<prefix>)` allow, and each token form denied. |
 | `ask_when` | Like `allow_unless`. |
 | `refuse_without_review` | Denies the listed flags in agy and OpenCode. |

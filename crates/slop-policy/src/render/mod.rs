@@ -12,6 +12,10 @@ use std::fmt::Write;
 fn codex(policy: &Policy) -> Vec<u8> {
     let mut out = String::from("# Generated from assets/permissions.toml. Do not edit.\n");
     for (prefix, rule) in policy.entries() {
+        // A Codex rule also matches every longer command, so the guard hook refuses these.
+        if rule.exception(prefix).is_some() {
+            continue;
+        }
         let decision = match rule.decision {
             Action::Allow => "allow",
             Action::NeedsIntent => "prompt",
@@ -159,6 +163,9 @@ fn opencode(policy: &Policy) -> OpenCode {
             exceptions(p, r.deny_tokens.iter().chain(&r.allow_unless).flatten()),
             "deny",
         );
+    }
+    for (p, r) in policy.entries() {
+        bash.add(r.exception(p).map(str::to_owned), "allow");
     }
     OpenCode { bash }
 }

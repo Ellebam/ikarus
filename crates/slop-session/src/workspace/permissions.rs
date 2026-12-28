@@ -47,6 +47,7 @@ pub(super) fn apply(
             "ask_when",
             "refuse_without_review",
             "deny_tokens",
+            "except",
         ] {
             row.remove(key);
         }
