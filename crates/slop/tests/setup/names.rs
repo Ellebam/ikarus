@@ -241,6 +241,19 @@ fn doctor_warns_when_another_program_has_the_second_name() {
 }
 
 #[test]
+fn doctor_names_the_first_install_to_a_fresh_source_build() {
+    let t = Setup::new();
+    let build = t.root.join("build");
+    put(build.join("ikarus"), "#!/bin/sh\n");
+    mode(build.join("ikarus"), 0o755);
+    let mut cmd = t.cmd(&t.slop);
+    cmd.arg("doctor").env("PATH", &build);
+    let report = t.run(cmd, "", "");
+    let row = "command:ikarus: problem, follow First install in docs/releases.md";
+    assert!(report.lines().any(|line| line == row), "{report}");
+}
+
+#[test]
 fn doctor_reports_two_settings_folders() {
     let t = Setup::new();
     let config = t.home.join(".config");
