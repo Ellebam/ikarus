@@ -23,7 +23,6 @@ pub fn run(command: &[&str], matches: &clap::ArgMatches) -> Option<std::process:
     use std::process::ExitCode;
     let result = match command {
         ["browser", action] => return Some(crate::browser::run(action, matches)),
-        ["desktop", action] => return Some(crate::desktop::run(action, matches)),
         ["authenticator", action] => return Some(crate::authenticator::run(action, matches)),
         ["codex-plugin", action @ ("sync" | "check")] => {
             crate::codex_plugin::run(*action == "sync")

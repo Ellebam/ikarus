@@ -4,7 +4,6 @@ pub mod bloom;
 pub mod browser;
 pub mod ci;
 pub mod codex_plugin;
-pub mod desktop;
 
 pub const COMMANDS: &[&[slop_core::Command]] = &[
     bloom::build::COMMANDS,
@@ -14,7 +13,6 @@ pub const COMMANDS: &[&[slop_core::Command]] = &[
     bloom::shots::COMMANDS,
     browser::COMMANDS,
     authenticator::COMMANDS,
-    desktop::COMMANDS,
     ci::COMMANDS,
     codex_plugin::COMMANDS,
 ];
