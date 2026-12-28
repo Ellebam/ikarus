@@ -3,6 +3,7 @@ mod cost;
 mod objects;
 #[cfg(target_os = "linux")]
 mod queue;
+mod remote;
 mod reviews;
 mod rules;
 use super::*;

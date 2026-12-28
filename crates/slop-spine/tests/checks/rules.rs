@@ -24,7 +24,7 @@ fn push_stays_on_the_checked_address() {
     script(
         &w.home.join("bin/git"),
         &format!(
-            r#"if test "$1" = ls-remote; then /usr/bin/git remote set-url --push origin {other}; fi
+            r#"if test "$1" = fetch; then /usr/bin/git remote set-url --push origin {other}; fi
 exec /usr/bin/git "$@""#
         ),
     );

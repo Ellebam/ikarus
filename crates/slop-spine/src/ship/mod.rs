@@ -28,6 +28,8 @@ pub fn child(repo: &Path, tool: &str) -> Result<Command> {
     }
     Ok(cmd)
 }
+/// Git ends with this code for an unknown option.
+const USAGE: i32 = 129;
 const OUTPUT_LIMIT: usize = 1024 * 1024;
 // Applied per stream (stdout/stderr) to ship::git so large tracked trees pass while memory stays bounded.
 pub const GIT_OUTPUT_LIMIT: usize = 32 * 1024 * 1024;
@@ -61,15 +63,18 @@ fn describe(cmd: &Command) -> String {
     }
 }
 
-pub fn output_with_limit(cmd: &mut Command, limit: usize) -> Result<String> {
-    let out = slop_core::api::process::run(cmd, Duration::from_secs(90), limit).map_err(|e| {
+fn run(cmd: &mut Command, limit: usize) -> Result<Output> {
+    process::run(cmd, Duration::from_secs(90), limit).map_err(|e| {
         let reason = if e.kind() == std::io::ErrorKind::FileTooLarge {
             format!("output exceeded {limit} bytes")
         } else {
             crate::gate::sanitize(&e.to_string())
         };
         format!("cannot run {}: {reason}", describe(cmd))
-    })?;
+    })
+}
+
+fn text(cmd: &Command, out: Output) -> Result<String> {
     if out.code != 0 {
         let program = crate::gate::sanitize(&cmd.get_program().to_string_lossy());
         let suffix = if out.code == 124 {
@@ -87,6 +92,11 @@ pub fn output_with_limit(cmd: &mut Command, limit: usize) -> Result<String> {
         .map_err(|_| format!("invalid command output from {}", describe(cmd)))?
         .trim_end_matches('\n')
         .to_string())
+}
+
+pub fn output_with_limit(cmd: &mut Command, limit: usize) -> Result<String> {
+    let out = run(cmd, limit)?;
+    text(cmd, out)
 }
 
 pub fn output(cmd: &mut Command) -> Result<String> {
@@ -108,8 +118,14 @@ pub(crate) fn git_command(repo: &Path) -> Result<Command> {
 
 use crate::{candidate::oid, home, lock::Session};
 use serde_json::Value;
-use slop_core::api::release::Digest;
-use std::hash::{BuildHasher, Hasher, RandomState};
+use slop_core::api::{
+    process::{self, Output},
+    release::Digest,
+};
+use std::{
+    hash::{BuildHasher, Hasher, RandomState},
+    io::Read,
+};
 
 pub fn workspace(s: &Session) -> Result<()> {
     let pin = &s.launch.release;
@@ -156,18 +172,69 @@ pub fn source(s: &Session) -> Result<&str> {
     }
     Ok(saved)
 }
-pub fn remote(s: &Session, name: &str) -> Result<Option<String>> {
-    for line in s.git(&["ls-remote", "--", source(s)?, name])?.lines() {
-        if let Some((id, r)) = line.split_once('\t')
-            && r == name
+/// One ref of the server: its object and, for `HEAD`, the default branch. `git ls-remote` downloads the list of all
+/// refs also for one name. A dry run of `git fetch` asks for the name and stores at most missing objects here, but
+/// only its packet trace shows the exact name and the default branch. Without that line the full list decides.
+fn read(s: &Session, name: &str) -> Result<Option<(String, Option<String>)>> {
+    let trace = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
+    let mut cmd = git_command(s.repo())?;
+    cmd.args(["fetch", "-q", "--dry-run", "--no-tags", "--no-prune"])
+        .args(["--no-recurse-submodules", "--no-auto-maintenance"])
+        .args(["--no-write-commit-graph", "--refmap=", "--"])
+        .args([source(s)?, name])
+        .env("LC_ALL", "C")
+        // A hook of the clone could write its own answer into the trace.
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "core.hooksPath")
+        .env("GIT_CONFIG_VALUE_0", "/dev/null")
+        .env("GIT_TRACE_PACKET", trace.path());
+    let out = run(&mut cmd, GIT_OUTPUT_LIMIT)?;
+    let missing = format!("fatal: couldn't find remote ref {name}");
+    let errors = String::from_utf8_lossy(&out.stderr);
+    if out.code == 128 && errors.lines().any(|line| line == missing) {
+        return Ok(None);
+    }
+    // An old Git does not know all options. Every other error is a failed read, never a missing ref.
+    if out.code != USAGE {
+        text(&cmd, out)?;
+    }
+    let mut lines = vec![];
+    let limit = GIT_OUTPUT_LIMIT as u64;
+    let read = trace.as_file().take(limit).read_to_end(&mut lines);
+    read.map_err(|e| e.to_string())?;
+    for line in String::from_utf8_lossy(&lines).lines() {
+        let Some((_, answer)) = line.split_once(" fetch< ") else {
+            continue;
+        };
+        let mut words = answer.split(' ');
+        if let (Some(id), Some(found)) = (words.next(), words.next())
+            && oid(id)
+            && found == name
         {
-            if !oid(id) {
-                return Err("invalid remote object".into());
+            let branch = words.find_map(|w| w.strip_prefix("symref-target:refs/heads/"));
+            return Ok(Some((id.into(), branch.map(Into::into))));
+        }
+    }
+    let list = s.git(&["ls-remote", "--symref", "--", source(s)?, name])?;
+    let mut branch = None;
+    for line in list.lines() {
+        match line.split_once('\t') {
+            Some((id, found)) if found == name => {
+                if let Some(target) = id.strip_prefix("ref: ") {
+                    branch = target.strip_prefix("refs/heads/").map(Into::into);
+                } else if oid(id) {
+                    return Ok(Some((id.into(), branch)));
+                } else {
+                    return Err("invalid remote object".into());
+                }
             }
-            return Ok(Some(id.into()));
+            _ => (),
         }
     }
     Ok(None)
+}
+pub fn remote(s: &Session, name: &str) -> Result<Option<String>> {
+    Ok(read(s, name)?.map(|(id, _)| id))
 }
 /// Refuses a pushed commit that brings launcher text or an old rule text under a delivered path.
 fn rules(s: &Session, sha: &str, tip: &str, ancestor: &str, baseline: &str) -> Result<()> {
@@ -260,14 +327,8 @@ pub fn target(s: &Session, sha: &str) -> Result<(String, String)> {
     }
     let push = saved.push.as_ref().unwrap_or(&saved.branch);
     s.git(&["check-ref-format", &format!("refs/heads/{push}")])?;
-    let refs = s.git(&["ls-remote", "--symref", "--", source(s)?, "HEAD"])?;
-    let base = refs
-        .lines()
-        .find_map(|line| {
-            line.strip_prefix("ref: refs/heads/")?
-                .strip_suffix("\tHEAD")
-        })
-        .ok_or("unknown remote default branch")?;
+    let head = read(s, "HEAD")?.and_then(|(_, branch)| branch);
+    let base = head.as_deref().ok_or("unknown remote default branch")?;
     if push == base || push == "main" || saved.branch == "main" || saved.branch == base {
         return Err("refusing main or default branch".into());
     }
@@ -302,7 +363,7 @@ pub fn push(s: &Session, id: &str, name: &str) -> Result<()> {
     let saved = &target.ok_or("shipping not allowed")?.remote;
     // Settings can redirect a plain address, so this push uses a remote name that none can match.
     let once = format!("slop-{:x}", RandomState::new().build_hasher().finish());
-    output(
+    let sent = output(
         git_command(s.repo())?
             .args(["push", "--no-follow-tags", "--no-recurse-submodules"])
             // A plain hex source can also name a local branch.
@@ -312,11 +373,18 @@ pub fn push(s: &Session, id: &str, name: &str) -> Result<()> {
             .env("GIT_CONFIG_VALUE_0", format!("{once}:"))
             .env("GIT_CONFIG_KEY_1", format!("url.{saved}.pushInsteadOf"))
             .env("GIT_CONFIG_VALUE_1", format!("{once}:")),
-    )?;
-    if remote(s, name)?.as_deref() != Some(id) {
-        return Err("push unconfirmed".into());
+    );
+    // A push can arrive although Git reports an error or its answer gets lost, so the server decides.
+    let cause = sent.err().map_or(String::new(), |e| format!(" ({e})"));
+    match remote(s, name).or_else(|_| remote(s, name)) {
+        Ok(Some(there)) if there == id => Ok(()),
+        Ok(_) => Err(format!(
+            "the push did not arrive, {name} on the server is not at {id}{cause}"
+        )),
+        Err(e) => Err(format!(
+            "it is unknown if the push arrived, {name} could not be read after it: {e}{cause}"
+        )),
     }
-    Ok(())
 }
 
 #[cfg(test)]
