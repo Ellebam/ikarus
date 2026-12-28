@@ -1,0 +1,128 @@
+# Temporary, only for the numbers of issue 511. It never reaches main.
+name: measure
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CARGO_BUILD_JOBS: 4
+  RUST_TEST_THREADS: 4
+  TARGET: x86_64-unknown-linux-musl
+  KEY: measure-511-${{ github.event.pull_request.head.sha }}
+
+jobs:
+  seed:
+    strategy:
+      matrix:
+        os: [ubuntu-26.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - &checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Build the libraries
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            cargo clippy --locked --workspace --all-targets -- -D warnings
+            cargo build --locked -p xtask
+            cargo test --locked --workspace --no-run
+            cargo test --locked -p slop --test setup --no-run
+          else
+            export RUSTC=$(command -v rustc) RUSTDOC=$(command -v rustdoc)
+            cargo test --locked --workspace --no-run
+            cargo test --locked -p slop-transcripts -p slop-spine -p slop-session -p slop-serve -p slop-setup -p slop --lib --test workflow --test bots --test workspace --no-run
+            cargo test --locked -p slop --test session --test session_remote --no-run
+          fi
+          cargo clean --workspace
+          rm -rf target/debug/incremental
+          du -sh target/debug
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: target/debug
+          key: ${{ env.KEY }}-${{ runner.os }}-${{ runner.arch }}
+
+  build:
+    needs: seed
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        run: [1, 2, 3, 4, 5]
+        cache: ['off', 'on']
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - &restore
+        name: Restore the libraries
+        if: matrix.cache == 'on'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: target/debug
+          key: ${{ env.KEY }}-${{ runner.os }}-${{ runner.arch }}
+          fail-on-cache-miss: true
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add "$TARGET"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - run: sudo apt-get install -y bubblewrap zsh
+      - name: Check the workspace
+        run: |
+          lscpu | grep 'Model name'
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo run --locked -p xtask -- graph
+          cargo run --locked -p xtask -- assets
+      - name: Test the workspace
+        run: cargo test --locked --workspace -- --nocapture
+      - name: Build and run the native candidate
+        run: |
+          cargo build --locked --release --target "$TARGET" -p slop --bin slop
+          cp "target/$TARGET/release/slop" "ikarus-$TARGET"
+          test "$(./ikarus-"$TARGET" --version)" = "slop 1.2.0 (${GITHUB_SHA:0:7})"
+      - name: Check setup and three independent safety mutations
+        run: |
+          set -euo pipefail
+          bin="$PWD/ikarus-$TARGET"
+          bash crates/slop-setup/tests/local.sh "$bin"
+          SLOP_SETUP_BINARY="$bin" cargo test --locked -p slop --test setup
+          scratch=$(mktemp -d)
+          cp -R fixtures/minimal-workspace "$scratch/work"
+          export SLOPMEISTER_PRIVATE_PATTERNS="$scratch/patterns"
+          (umask 077; printf 'SYNTHETIC_99\n' > "$SLOPMEISTER_PRIVATE_PATTERNS")
+          cd "$scratch/work"
+          "$bin" render
+          "$bin" render --check
+          "$bin" check
+          "$bin" check --mutate --json | jq -e '.ok and .message == "intact passed, caught backup, push and escape"'
+
+  # The mac job differs only in the time to compile, so only that is timed.
+  mac:
+    needs: seed
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        run: [1, 2, 3, 4, 5]
+        cache: ['off', 'on']
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *restore
+      - name: Compile the tests
+        run: |
+          export RUSTC=$(command -v rustc) RUSTDOC=$(command -v rustdoc)
+          cargo test --locked --workspace --no-run
+          cargo test --locked -p slop-transcripts -p slop-spine -p slop-session -p slop-serve -p slop-setup -p slop --lib --test workflow --test bots --test workspace --no-run
+          cargo test --locked -p slop --test session --test session_remote --no-run
