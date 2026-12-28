@@ -19,12 +19,12 @@ pub(super) fn setup(home: &Path, user: u32) {
     })).unwrap();
 }
 
-struct Board<'a> {
-    home: &'a Path,
+pub(super) struct Board<'a> {
+    pub(super) home: &'a Path,
     port: Option<u16>,
 }
 impl Board<'_> {
-    fn call(&self, op: &str, mut req: Value) -> Value {
+    pub(super) fn call(&self, op: &str, mut req: Value) -> Value {
         let dir = if self.port.is_some() {
             "state/slopmeister/board"
         } else {
@@ -52,7 +52,7 @@ impl Board<'_> {
             "{op}: {response}"
         );
     }
-    fn post(&self, q: Value) -> u64 {
+    pub(super) fn post(&self, q: Value) -> u64 {
         let response = self.call("post", json!({"question":q}));
         response["number"]
             .as_u64()
@@ -82,7 +82,7 @@ impl Board<'_> {
         );
         (code, body)
     }
-    fn web(&self, path: &str, form: &str, status: u16) -> Value {
+    pub(super) fn web(&self, path: &str, form: &str, status: u16) -> Value {
         let (code, body) = if let Some(port) = self.port {
             let host = format!("127.0.0.1:{port}");
             let (code, _, body) = http(
@@ -99,7 +99,7 @@ impl Board<'_> {
         assert_eq!(code, status, "{path}: {body}");
         serde_json::from_str(&body).unwrap()
     }
-    fn page(&self) -> Value {
+    pub(super) fn page(&self) -> Value {
         self.web("/api/questions", "", 200)
     }
     fn token(&self) -> String {
@@ -382,7 +382,7 @@ fn capacity(b: &Board) {
     assert!(b.post(json!({"title":"Full"})) > 50);
 }
 
-pub(super) fn local(home: &Path, port: u16, actions: bool) {
+pub(super) fn local(sandbox: &Sandbox, home: &Path, port: u16, actions: bool) {
     let dir = home.join("state/slopmeister/board");
     assert_eq!(dir.metadata().unwrap().mode() & 0o777, 0o700);
     assert_eq!(
@@ -413,6 +413,9 @@ pub(super) fn local(home: &Path, port: u16, actions: bool) {
     let planets = json!({"garden":"Ikarus"});
     assert_eq!(b.page().get("planets"), actions.then_some(&planets));
     actions::check(&b, actions);
+    if actions {
+        poster::check(&b, sandbox);
+    }
     assert_eq!(b.call("stop", json!({}))["stopped"], true);
 }
 

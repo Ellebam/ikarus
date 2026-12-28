@@ -20,7 +20,7 @@ use crate::{
 };
 use regex::Regex;
 use serde_json::{Value, json};
-use slop_core::api::names::{NAMES, second};
+use slop_core::api::names::{NAMES, known, second};
 use std::{path::Path, sync::LazyLock};
 
 static PRERELEASE: LazyLock<Regex> = LazyLock::new(|| {
@@ -125,19 +125,12 @@ fn check(group: &Group, heads: &[String], dry: bool) -> Result<(String, String, 
     let (branch, base) = selected.ok_or("missing delivery member")?;
     Ok((branch, base, tests))
 }
-/// The saved rules of a session from before the second name can hold back `slop deliver` alone. A ban for OpenCode or
-/// agy stands in no file, so this asks whether the rules know the name at all. The calling session can be another one
-/// than the session of this workspace, and both must know it.
+/// The rules of a session from before the second name can hold back the first one alone, see `known`.
 fn named(s: &Session) -> Result<()> {
-    let [first, name] = NAMES;
-    let known = |dir: &Path| {
-        crate::read(&dir.join(".claude/access-settings.json"), false)
-            .is_ok_and(|text| text.contains(&format!("\"Bash({name} ")))
-    };
-    let caller = std::env::var_os("SLOPMEISTER_SESSION_WORKSPACE").filter(|dir| !dir.is_empty());
-    if !second() || known(s.repo()) && caller.is_none_or(|dir| known(Path::new(&dir))) {
+    if !second() || known(Some(s.repo())) {
         return Ok(());
     }
+    let [first, name] = NAMES;
     Err(format!(
         "the rules of this session do not know {name}, use {first} deliver"
     ))

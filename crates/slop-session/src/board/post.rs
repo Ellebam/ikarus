@@ -1,9 +1,15 @@
-use super::{Client, LOST, Result, TEXT, transport};
+use super::{
+    Client, LOST, Result, TEXT,
+    transport::{self, REFUSED},
+};
 use base64::prelude::*;
 use clap::ArgMatches;
 use serde_json::{Value, json};
-use slop_core::api::boardwire::Question;
+use slop_core::api::{boardwire::Question, names};
 use std::io::Read;
+use std::path::Path;
+
+const ABSENT: &str = "the board does not show the question";
 
 fn image(path: &str) -> Result<String> {
     let bytes = transport::read(path.as_ref(), 1024 * 1024, false)?;
@@ -107,10 +113,34 @@ pub(super) fn comparable(mut value: Value) -> Result<Value> {
         for action in actions {
             let fields = action.as_object_mut().ok_or(LOST)?;
             fields.remove("command");
+            fields.remove("program");
             fields.entry("text").or_insert(json!(""));
         }
     }
     Ok(value)
+}
+
+/// Says in each push and review action whether the board may write the second name into its command. Returns whether one
+/// says so.
+fn name_program(req: &mut Value, allowed: bool) -> bool {
+    let mut named = false;
+    let actions = req.pointer_mut("/question/actions");
+    for action in actions.and_then(Value::as_array_mut).into_iter().flatten() {
+        let workspace = match action["kind"].as_str() {
+            Some("push") => action["target"]["directory"].as_str().map(Path::new),
+            Some("review") => None,
+            _ => continue,
+        };
+        let known = allowed && names::found() && names::known(workspace);
+        if let Some(fields) = action.as_object_mut() {
+            fields.remove("program");
+            if known {
+                fields.insert("program".into(), names::NAMES[1].into());
+                named = true;
+            }
+        }
+    }
+    named
 }
 
 /// The planet of the worker that asks. The board shows it with the question.
@@ -124,7 +154,7 @@ fn planet() -> Option<Value> {
 }
 
 impl Client<'_> {
-    pub(super) fn reconcile(&self, req: &Value) -> Result<Value> {
+    fn reconcile(&self, req: &Value) -> Result<Value> {
         let list = self.ask(json!({"op":"list"})).map_err(|_| LOST)?;
         let mut expected = req["question"].clone();
         if let Some(plot) = req.get("plot") {
@@ -143,7 +173,7 @@ impl Client<'_> {
                 return Err(LOST);
             }
         }
-        let number = found.ok_or(LOST)?;
+        let number = found.ok_or(ABSENT)?;
         // The list has no URL. Only the same idempotent request can recover it.
         let receipt = self.ask(req.clone()).map_err(|_| LOST)?;
         if receipt["number"] != *number {
@@ -152,17 +182,27 @@ impl Client<'_> {
         Ok(receipt)
     }
 
+    fn send(&self, req: &Value) -> Result<Value> {
+        match self.ask(req.clone()) {
+            Err(LOST) => self.reconcile(req),
+            result => result,
+        }
+    }
+
     pub(super) fn post(&self, mut req: Value) -> Result<Value> {
         if req["plot"].as_str().unwrap_or("").is_empty()
             && let Some(plot) = planet()
         {
             req["plot"] = plot
         }
-        let mut result = self.ask(req.clone());
-        if let Err(LOST) = result {
-            result = self.reconcile(&req)
+        let named = name_program(&mut req, true);
+        let mut result = self.send(&req);
+        // A board from before the second name refuses the word and stores nothing. It writes the first name itself.
+        if named && matches!(result, Err(REFUSED | ABSENT)) {
+            name_program(&mut req, false);
+            result = self.send(&req);
         }
-        let mut receipt = result?;
+        let mut receipt = result.map_err(|e| if e == ABSENT { LOST } else { e })?;
         receipt["board"] = self.endpoint.name().into();
         Ok(receipt)
     }

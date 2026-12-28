@@ -1,7 +1,7 @@
 use super::{Result, field, post::text};
 use regex::Regex;
 use serde_json::{Value, json};
-use slop_core::api::{hex, validate};
+use slop_core::api::{hex, names::NAMES, validate};
 use std::sync::LazyLock;
 
 static BRANCH: LazyLock<Regex> =
@@ -104,7 +104,7 @@ fn quote(s: &str) -> String {
     }
 }
 
-fn display(kind: &str, t: &Value, body: &str) -> Result<String> {
+fn display(program: &str, kind: &str, t: &Value, body: &str) -> Result<String> {
     let get = |k| field(t, k);
     if kind == "commit" {
         return Ok(format!(
@@ -115,10 +115,13 @@ fn display(kind: &str, t: &Value, body: &str) -> Result<String> {
     }
     if kind == "push" {
         let dir = get("directory")?;
-        return Ok(format!("slop deliver --push-only --cwd {}", quote(dir)));
+        return Ok(format!(
+            "{program} deliver --push-only --cwd {}",
+            quote(dir)
+        ));
     }
     if kind == "review" {
-        return Ok(format!("slop review run --mode {}", get("stage")?));
+        return Ok(format!("{program} review run --mode {}", get("stage")?));
     }
     let repo = get("repository")?;
     let n = &t["pull_request"];
@@ -158,7 +161,7 @@ pub(super) fn normalize(a: Value) -> Result<Value> {
     if a.as_object()
         .unwrap()
         .keys()
-        .any(|k| !matches!(k.as_str(), "target" | "text" | "kind"))
+        .any(|k| !matches!(k.as_str(), "target" | "text" | "kind" | "program"))
     {
         return Err("extra field".into());
     }
@@ -189,7 +192,15 @@ pub(super) fn normalize(a: Value) -> Result<Value> {
     {
         return Err("invalid action text".into());
     }
-    Ok(json!({"kind":kind,"target":t,"text":body,"command":display(kind,t,body)?}))
+    // Only the poster sees whether its worker can run the second name. Every other word means the first one, which each
+    // worker knows.
+    let [first, second] = NAMES;
+    let program = if a["program"] == second {
+        second
+    } else {
+        first
+    };
+    Ok(json!({"kind":kind,"target":t,"text":body,"command":display(program,kind,t,body)?}))
 }
 
 /// Every process of the user reaches a local board, so its press proves nothing for these.
@@ -277,6 +288,38 @@ pub(super) fn checked(q: &Value, a: Value, take: bool, expect: Option<&Value>) -
         return Err("no action".into());
     }
     Ok(result)
+}
+
+#[test]
+fn only_the_exact_word_of_the_poster_changes_the_name() {
+    let head = "a".repeat(40);
+    let push = json!({"kind":"push","target":{"directory":"/work","branch":"task",
+        "remote":"https://example.org/team/project","head":head}});
+    let review = json!({"kind":"review","target":{"task":"demo","stage":"end","used":2}});
+    let commit = json!({"kind":"commit","text":"Test","target":{"directory":"/work",
+        "branch":"task","head":head,"tree":head}});
+    for (action, rest) in [
+        (&push, "deliver --push-only --cwd /work"),
+        (&review, "review run --mode end"),
+    ] {
+        for (word, program) in [
+            (json!("ikarus"), "ikarus"),
+            (json!("slop"), "slop"),
+            (json!("Ikarus"), "slop"),
+            (json!("ikarus; true"), "slop"),
+            (json!(["ikarus"]), "slop"),
+            (json!({}), "slop"),
+        ] {
+            let mut action = action.clone();
+            action["program"] = word;
+            let stored = normalize(action).unwrap();
+            assert_eq!(stored["command"], format!("{program} {rest}"));
+            assert!(stored.get("program").is_none());
+        }
+    }
+    let mut named = commit.clone();
+    named["program"] = json!("ikarus");
+    assert_eq!(normalize(named).unwrap(), normalize(commit).unwrap());
 }
 
 #[test]

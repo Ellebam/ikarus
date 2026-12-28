@@ -1,6 +1,9 @@
 //! The program answers to two names. Whatever knows a command by the name of the program asks here, so that a rule for
 //! one name holds for the other.
 
+use crate::paths;
+use std::path::Path;
+
 pub const NAMES: [&str; 2] = ["slop", "ikarus"];
 
 /// Either name, also behind a folder.
@@ -43,6 +46,39 @@ pub fn second() -> bool {
     #[cfg(not(target_os = "linux"))]
     let file = std::env::current_exe().ok();
     called() == NAMES[1] || file.is_some_and(|f| f.file_name().is_some_and(|f| f == NAMES[1]))
+}
+
+/// Whether the saved rules of a session know the second name. A session from before it can hold back or allow `slop`
+/// alone. A ban for OpenCode or agy stands in no file, so this asks whether the rules know the name at all.
+fn ruled(dir: &Path) -> bool {
+    paths::read_mode(
+        &dir.join(".claude/access-settings.json"),
+        1024 * 1024,
+        0o022,
+    )
+    .ok()
+    .and_then(|bytes| String::from_utf8(bytes).ok())
+    .is_some_and(|text| text.contains(&format!("\"Bash({} ", NAMES[1])))
+}
+
+/// Whether the calling session and the session of this workspace both know the second name. They can be two sessions.
+pub fn known(workspace: Option<&Path>) -> bool {
+    let caller = std::env::var_os("SLOPMEISTER_SESSION_WORKSPACE").filter(|dir| !dir.is_empty());
+    let dirs = [workspace, caller.as_deref().map(Path::new)];
+    dirs.iter().any(Option::is_some) && dirs.into_iter().flatten().all(ruled)
+}
+
+/// Whether the second name leads the caller to this program. It can be missing or belong to another one.
+pub fn found() -> bool {
+    let own = std::env::current_exe().and_then(|file| file.canonicalize());
+    let first = std::env::var_os("PATH").and_then(|path| {
+        std::env::split_paths(&path)
+            .map(|dir| dir.join(NAMES[1]))
+            .find(|file| file.is_file())
+    });
+    first
+        .and_then(|file| file.canonicalize().ok())
+        .is_some_and(|file| own.is_ok_and(|own| own == file))
 }
 
 #[test]
