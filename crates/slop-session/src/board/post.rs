@@ -112,8 +112,13 @@ pub(super) fn comparable(mut value: Value) -> Result<Value> {
     if let Some(actions) = value["actions"].as_array_mut() {
         for action in actions {
             let fields = action.as_object_mut().ok_or(LOST)?;
-            fields.remove("command");
-            fields.remove("program");
+            // The same question under the other name is another question.
+            let second = format!("{} ", names::NAMES[1]);
+            if let Some(command) = fields.remove("command")
+                && command.as_str().is_some_and(|c| c.starts_with(&second))
+            {
+                fields.insert("program".into(), names::NAMES[1].into());
+            }
             fields.entry("text").or_insert(json!(""));
         }
     }

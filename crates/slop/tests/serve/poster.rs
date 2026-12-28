@@ -131,40 +131,75 @@ pub(super) fn check(b: &Board, sandbox: &Sandbox) {
     both("the second name is another program");
 }
 
+/// Answers like a board until a post gets a number, and returns the name that each post asked for.
+fn board(home: &Path, reply: impl Fn(&Value) -> String + Send + 'static) -> Names {
+    let dir = home.join("state/slopmeister/board");
+    fs::create_dir_all(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let listener = std::os::unix::net::UnixListener::bind(dir.join("agent.sock")).unwrap();
+    std::thread::spawn(move || {
+        let mut names = Vec::new();
+        loop {
+            let mut stream = listener.accept().unwrap().0;
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            let request: Value = serde_json::from_str(&line).unwrap();
+            if request["op"] == "post" {
+                names.push(request["question"]["actions"][0]["program"].clone());
+            }
+            let text = reply(&json!({"request":request,"posts":names.len()}));
+            stream.write_all(text.as_bytes()).unwrap();
+            if text.contains("\"url\"") {
+                return names;
+            }
+        }
+    })
+}
+type Names = std::thread::JoinHandle<Vec<Value>>;
+
 /// A board from before the second name refuses the word, or its refusal gets lost on the way.
 #[test]
 fn an_older_board_still_takes_the_question() {
-    for lost in [false, true] {
+    for refusal in ["{\"error\":\"request refused\"}\n", ""] {
         let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
         let w = Worker::new(&sandbox);
-        let dir = sandbox.home().join("state/slopmeister/board");
-        fs::create_dir_all(&dir).unwrap();
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
-        let listener = std::os::unix::net::UnixListener::bind(dir.join("agent.sock")).unwrap();
-        let board = std::thread::spawn(move || {
-            let mut words = Vec::new();
-            loop {
-                let mut stream = listener.accept().unwrap().0;
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let request: Value = serde_json::from_str(&line).unwrap();
-                if request["op"] == "list" {
-                    writeln!(stream, "{}", json!({"questions":[]})).unwrap();
-                    continue;
-                }
-                let word = request["question"]["actions"][0].get("program").cloned();
-                words.push(word.clone());
-                if word.is_none() {
-                    let reply = json!({"number":1,"url":"https://board.invalid/"});
-                    writeln!(stream, "{reply}").unwrap();
-                    return words;
-                }
-                if !lost {
-                    writeln!(stream, "{}", json!({"error":"request refused"})).unwrap();
-                }
+        let board = board(sandbox.home(), move |seen| {
+            let request = &seen["request"];
+            if request["op"] == "list" {
+                "{\"questions\":[]}\n".into()
+            } else if request["question"]["actions"][0]["program"].is_null() {
+                "{\"number\":1,\"url\":\"https://board.invalid/\"}\n".into()
+            } else {
+                refusal.into()
             }
         });
         assert_eq!(w.post(&w.push()), 1);
-        assert_eq!(board.join().unwrap(), [Some(json!("ikarus")), None]);
+        assert_eq!(board.join().unwrap(), [json!("ikarus"), Value::Null]);
     }
+}
+
+/// The reply got lost after the board stored the question. The same question from before the update still waits.
+#[test]
+fn a_lost_reply_finds_the_question_under_its_own_name() {
+    let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
+    let w = Worker::new(&sandbox);
+    let push = w.push();
+    let row = |number: u64, command: &str| {
+        let mut action = push.clone();
+        action["text"] = json!("");
+        action["command"] = json!(format!("{command} deliver"));
+        json!({"number":number,"state":"open","title":"Synthetic","actions":[action]})
+    };
+    let list = json!({"questions":[row(1, "slop"), row(2, "ikarus")]});
+    let board = board(sandbox.home(), move |seen| {
+        if seen["request"]["op"] == "list" {
+            format!("{list}\n")
+        } else if seen["posts"] == 1 {
+            String::new()
+        } else {
+            "{\"number\":2,\"url\":\"https://board.invalid/\"}\n".into()
+        }
+    });
+    assert_eq!(w.post(&push), 2);
+    assert_eq!(board.join().unwrap(), [json!("ikarus"), json!("ikarus")]);
 }
