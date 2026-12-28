@@ -162,6 +162,10 @@ pub(super) fn recover(install: &mut Install, bots: &[PathBuf]) -> io::Result<()>
     let Some((link, target, dev, ino)) = install.state.pending.take() else {
         return Ok(());
     };
+    let saved = Snapshot {
+        value: Entry::Link(target.clone()),
+        id: Some((dev, ino)),
+    };
     if bots
         .iter()
         .any(|bot| link.parent() == Some(bot.join("skills").as_path()))
@@ -169,10 +173,7 @@ pub(super) fn recover(install: &mut Install, bots: &[PathBuf]) -> io::Result<()>
             .file_name()
             .and_then(|n| n.to_str())
             .is_some_and(crate::render::safe_name)
-        && link
-            .symlink_metadata()
-            .is_ok_and(|m| (m.dev(), m.ino()) == (dev, ino))
-        && current(&link).ok().flatten().as_ref() == Some(&target)
+        && Snapshot::inspect(&link).is_ok_and(|now| now.is_saved(&saved))
     {
         install.state.links.insert(link, target);
     }

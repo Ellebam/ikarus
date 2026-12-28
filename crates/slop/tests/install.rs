@@ -347,6 +347,147 @@ fn recovery_before_and_after_publication_keeps_the_right_backup() {
     assert_eq!(fs::read(&key).unwrap(), ORIGINALS[0].1);
 }
 
+/// Models a restart of a Mac that gives the disk another device number.
+fn restart(home: &Path) {
+    let mut state: serde_json::Value =
+        serde_json::from_slice(&fs::read(home.join(LEDGER)).unwrap()).unwrap();
+    let mut changed = 0;
+    let mut change = |entry: &mut serde_json::Value| {
+        if let Some(device) = entry["id"].get_mut(0) {
+            *device = (device.as_u64().unwrap() + 1).into();
+            changed += 1;
+        }
+    };
+    for record in state["undo"].as_object_mut().unwrap().values_mut() {
+        change(&mut record["installed"]);
+    }
+    if let Some(intent) = state["intent"].as_object_mut() {
+        change(&mut intent["expected"]);
+        change(&mut intent["undo"]["installed"]);
+    }
+    assert!(changed > 0);
+    put(home, LEDGER, &serde_json::to_vec(&state).unwrap());
+}
+
+fn move_skills(home: &Path) {
+    fs::rename(home.join("dist/claude/skills"), home.join("moved")).unwrap();
+    put(
+        home,
+        ".config/slop/config.toml",
+        b"[paths]\nskills='~/moved'\n",
+    );
+}
+
+#[test]
+fn a_restart_keeps_own_links_and_the_way_back() {
+    let sandbox = Sandbox::new(Path::new("/usr/bin/false")).unwrap();
+    let home = sandbox.home();
+    let link = ".orca/bots/demo/skills/run";
+    let name = ".claude/CLAUDE.md";
+    put(home, ".orca/bots/demo/bot.json", b"{}");
+    put(home, "dist/claude/skills/run/SKILL.md", b"job");
+    put(home, "dist/claude/CLAUDE.md", b"global");
+    put(home, name, b"mine");
+    install(&sandbox, &[]);
+    install(&sandbox, &["--reset", name]);
+    let target = fs::read_link(home.join(link)).unwrap();
+    restart(home);
+    assert_eq!(install(&sandbox, &[]).trim(), "no changes");
+    move_skills(home);
+    let output = install(&sandbox, &[]);
+    assert!(output.contains(&format!("link {link}")), "{output}");
+    assert_eq!(
+        fs::read_link(home.join(link)).unwrap(),
+        home.join("moved/run")
+    );
+    restart(home);
+    install(&sandbox, &["--rollback", link]);
+    assert_eq!(fs::read_link(home.join(link)).unwrap(), target);
+    install(&sandbox, &["--rollback", name]);
+    assert_eq!(fs::read(home.join(name)).unwrap(), b"mine");
+}
+
+#[test]
+fn a_restart_still_protects_replaced_entries() {
+    let sandbox = Sandbox::new(Path::new("/usr/bin/false")).unwrap();
+    let home = sandbox.home();
+    let same = ".orca/bots/demo/skills/same";
+    let other = ".orca/bots/demo/skills/other";
+    let name = ".claude/CLAUDE.md";
+    put(home, ".orca/bots/demo/bot.json", b"{}");
+    put(home, "dist/claude/skills/same/SKILL.md", b"job");
+    put(home, "dist/claude/skills/other/SKILL.md", b"job");
+    put(home, "dist/claude/CLAUDE.md", b"global");
+    install(&sandbox, &[]);
+    let target = fs::read_link(home.join(same)).unwrap();
+    for (link, target) in [(same, target.as_path()), (other, Path::new("/mine"))] {
+        // The old link keeps its inode, so the new one cannot get the same number.
+        fs::rename(home.join(link), home.join(link).with_extension("old")).unwrap();
+        std::os::unix::fs::symlink(target, home.join(link)).unwrap();
+    }
+    // The same bytes in another file are not the file that the installer wrote.
+    fs::rename(home.join(name), home.join("old")).unwrap();
+    put(home, name, b"global");
+    restart(home);
+    for path in [same, other, name] {
+        refuse(&sandbox, &["--rollback", path], "installed target changed");
+    }
+    move_skills(home);
+    for retired in [false, true] {
+        if retired {
+            for skill in ["same", "other"] {
+                fs::rename(home.join("moved").join(skill), home.join(skill)).unwrap();
+            }
+        }
+        let output = install(&sandbox, &[]);
+        for link in [same, other] {
+            let line = format!("preserve foreign skill {link}");
+            assert!(output.contains(&line), "{output}");
+        }
+        assert_eq!(fs::read_link(home.join(same)).unwrap(), target);
+        assert_eq!(fs::read_link(home.join(other)).unwrap(), Path::new("/mine"));
+    }
+    assert_eq!(fs::read(home.join(name)).unwrap(), b"global");
+}
+
+#[test]
+fn a_restart_during_an_install_keeps_the_finished_step() {
+    for (name, replaced) in [
+        (".orca/bots/demo/skills/run", false),
+        (".orca/bots/demo/skills/run", true),
+        (".claude/CLAUDE.md", false),
+    ] {
+        let sandbox = Sandbox::new(Path::new("/usr/bin/false")).unwrap();
+        let home = sandbox.home();
+        put(home, ".orca/bots/demo/bot.json", b"{}");
+        put(home, "dist/claude/skills/run/SKILL.md", b"job");
+        put(home, "dist/claude/CLAUDE.md", b"global");
+        install(&sandbox, &[]);
+        let mut state: serde_json::Value =
+            serde_json::from_slice(&fs::read(home.join(LEDGER)).unwrap()).unwrap();
+        // The entry is in place, but the ledger still holds only the plan for it.
+        let key = home.join(name).to_str().unwrap().to_owned();
+        for part in ["links", "files"] {
+            state[part].as_object_mut().unwrap().remove(&key);
+        }
+        let undo = state["undo"].as_object_mut().unwrap().remove(&key).unwrap();
+        state["intent"] =
+            serde_json::json!({"path":key,"expected":undo["installed"],"undo":undo,"managed":true});
+        put(home, LEDGER, &serde_json::to_vec(&state).unwrap());
+        restart(home);
+        if replaced {
+            let target = fs::read_link(home.join(name)).unwrap();
+            fs::rename(home.join(name), home.join("old")).unwrap();
+            std::os::unix::fs::symlink(target, home.join(name)).unwrap();
+            refuse(&sandbox, &["--rollback", name], "no recorded backup");
+            assert!(home.join(name).is_symlink());
+        } else {
+            install(&sandbox, &["--rollback", name]);
+            assert!(home.join(name).symlink_metadata().is_err());
+        }
+    }
+}
+
 #[test]
 fn codex_uses_the_rendered_decision_and_preserves_local_comments() {
     let sandbox = Sandbox::new(Path::new("/usr/bin/false")).unwrap();
