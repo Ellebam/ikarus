@@ -40,15 +40,19 @@ tasks:
           file=cargo-nextest-0.9.154-x86_64-unknown-linux-musl.tar.gz
           mkdir -p target/nextest
           cd target/nextest
+          # Another run can use these files now, so each new one is finished first and then put in place.
+          new=$(mktemp -d new.XXXXXX)
+          trap 'rm -rf "$new"' EXIT
           if [ ! -e "$file" ]; then
-            curl -fsSL -o "$file.part" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/$file"
-            mv "$file.part" "$file"
+            curl -fsSL --max-time 300 -o "$new/$file" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/$file"
+            mv "$new/$file" "$file"
           fi
           if ! echo "20e8811cceb5e48aadaec635b5f8429933d358ab701891f2eebb31a8e1c080a1  $file" | sha256sum -c --quiet; then
             echo "The tests do not start, because target/nextest/$file is not the expected file. Remove it and start again." >&2
             exit 1
           fi
-          tar -xzf "$file" cargo-nextest
+          tar -xzf "$file" -C "$new" cargo-nextest
+          mv "$new/cargo-nextest" cargo-nextest
         platforms: [linux/amd64]
       # Another program can make /tmp/.git for a moment, and the launcher rightly refuses a folder below it.
       - |
@@ -63,8 +67,10 @@ tasks:
         fi
         if [ "$(uname -sm)" = "Linux x86_64" ]; then
           # One pool of threads for all test programs. The runner knows no documentation tests, so they follow.
-          sh taskfiles/full-test.sh sh -c 'target/nextest/cargo-nextest nextest run --locked --workspace --no-fail-fast &&
-            cargo test --locked --workspace --doc'
+          # With its progress bar it hides the failed tests in a terminal that cannot draw one.
+          sh taskfiles/full-test.sh sh -c '
+            target/nextest/cargo-nextest nextest run --locked --workspace --no-fail-fast --show-progress=none &&
+              cargo test --locked --workspace --doc'
         else
           sh taskfiles/full-test.sh cargo test --locked --workspace
         fi
