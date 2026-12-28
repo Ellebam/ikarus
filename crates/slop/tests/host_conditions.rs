@@ -130,6 +130,10 @@ impl HostWorld {
             home.join(".gitconfig"),
             "[user]\nname=Test\nemail=test@example.test\n",
         );
+        put(
+            home.join(".config/slop/overlay/plots/slopmeister/plot.toml"),
+            PLOT,
+        );
         release(&home, b"#!/bin/sh\nexec \"$TEST_SLOP\" \"$@\"\n", true);
         let t = Self {
             _sandbox: sandbox,

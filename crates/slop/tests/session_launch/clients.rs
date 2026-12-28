@@ -2050,7 +2050,7 @@ fn installed_plot_queries() {
         PLOT.replace("none = true", "max = 2\n[slots.ports]\nAPP_PORT = 4100"),
     );
     let config = t.home.join(".config/slop");
-    private_dir(&config);
+    fs::remove_dir_all(config.join("overlay")).unwrap();
     symlink(&overlay, config.join("overlay")).unwrap();
     let show = ["plots", "show", "--slots", "slopmeister"];
     assert!(
