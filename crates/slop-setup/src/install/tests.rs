@@ -128,23 +128,27 @@ fn unsafe_bot_parent_stops_before_writing() {
 
 #[test]
 fn interrupted_skill_creation_recovers_only_a_literal_match() {
-    let (_temp, home, dist) = workspace();
-    let dir = home.join(".orca/bots/Dispatcher/skills");
-    let link = dir.join("demo");
-    let target = dist.join("claude/skills/demo");
-    let file = home.join(".local/state/slop/install.json");
-    parents(&dir, true).unwrap();
-    symlink(&target, &link).unwrap();
-    let meta = link.symlink_metadata().unwrap();
-    let state = State {
-        pending: Some((link.clone(), target.clone(), meta.dev(), meta.ino())),
-        ..Default::default()
-    };
-    atomic(&file, &serde_json::to_vec(&state).unwrap(), None).unwrap();
-    install(&home, &dist, false, None, None).unwrap();
-    let saved: State = serde_json::from_slice(&read(&file, true).unwrap()).unwrap();
-    assert_eq!(saved.links.get(&link), Some(&target));
-    assert!(saved.pending.is_none());
+    // A restart can give the disk another device number.
+    for restarts in [0, 1] {
+        let (_temp, home, dist) = workspace();
+        let dir = home.join(".orca/bots/Dispatcher/skills");
+        let link = dir.join("demo");
+        let target = dist.join("claude/skills/demo");
+        let file = home.join(".local/state/slop/install.json");
+        parents(&dir, true).unwrap();
+        symlink(&target, &link).unwrap();
+        let meta = link.symlink_metadata().unwrap();
+        let device = meta.dev() + restarts;
+        let state = State {
+            pending: Some((link.clone(), target.clone(), device, meta.ino())),
+            ..Default::default()
+        };
+        atomic(&file, &serde_json::to_vec(&state).unwrap(), None).unwrap();
+        install(&home, &dist, false, None, None).unwrap();
+        let saved: State = serde_json::from_slice(&read(&file, true).unwrap()).unwrap();
+        assert_eq!(saved.links.get(&link), Some(&target));
+        assert!(saved.pending.is_none());
+    }
 }
 
 #[test]

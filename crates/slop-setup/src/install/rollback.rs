@@ -11,7 +11,8 @@ pub(super) enum Entry {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Snapshot {
     pub value: Entry,
-    id: Option<(u64, u64)>,
+    /// Device number and inode number.
+    pub id: Option<(u64, u64)>,
 }
 
 impl Snapshot {
@@ -42,6 +43,13 @@ impl Snapshot {
             value,
             id: Some((meta.dev(), meta.ino())),
         })
+    }
+
+    /// Compares an entry with a saved one. macOS can give the same disk another device number after a
+    /// restart, so only the kind, the content and the inode number count.
+    pub fn is_saved(&self, saved: &Self) -> bool {
+        let inode = |snapshot: &Self| snapshot.id.map(|(_, inode)| inode);
+        self.value == saved.value && inode(self) == inode(saved)
     }
 }
 
@@ -149,7 +157,7 @@ impl Install {
         let link = allowed(&self.home, &path)?;
         let before = Snapshot::inspect(&path)?;
         let (after, bytes, managed) = if let Some(record) = self.state.undo.get(&path) {
-            if record.installed != before {
+            if !before.is_saved(&record.installed) {
                 return Err(io::Error::other("installed target changed"));
             }
             let bytes = match (&record.before, &record.backup) {
@@ -275,7 +283,7 @@ impl Install {
         };
         let path = intent.path;
         allowed(&self.home, &path)?;
-        if Snapshot::inspect(&path)? == intent.expected {
+        if Snapshot::inspect(&path)?.is_saved(&intent.expected) {
             self.state.files.remove(&path);
             self.state.links.remove(&path);
             self.state.backups.remove(&path);
@@ -313,7 +321,7 @@ impl State {
                     && self
                         .undo
                         .get(path)
-                        .is_none_or(|record| record.installed == *snapshot)
+                        .is_none_or(|record| snapshot.is_saved(&record.installed))
             }
             Entry::Missing => false,
         }
