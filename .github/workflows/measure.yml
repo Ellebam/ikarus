@@ -14,14 +14,11 @@ env:
   CARGO_BUILD_JOBS: 4
   RUST_TEST_THREADS: 4
   TARGET: x86_64-unknown-linux-musl
-  KEY: measure-511-${{ github.event.pull_request.head.sha }}
+  LIBRARIES: measure-511-${{ github.event.pull_request.head.sha }}
 
 jobs:
   seed:
-    strategy:
-      matrix:
-        os: [ubuntu-26.04, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:
       - &checkout
@@ -31,24 +28,17 @@ jobs:
           persist-credentials: false
       - name: Build the libraries
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            cargo clippy --locked --workspace --all-targets -- -D warnings
-            cargo build --locked -p xtask
-            cargo test --locked --workspace --no-run
-            cargo test --locked -p slop --test setup --no-run
-          else
-            export RUSTC=$(command -v rustc) RUSTDOC=$(command -v rustdoc)
-            cargo test --locked --workspace --no-run
-            cargo test --locked -p slop-transcripts -p slop-spine -p slop-session -p slop-serve -p slop-setup -p slop --lib --test workflow --test bots --test workspace --no-run
-            cargo test --locked -p slop --test session --test session_remote --no-run
-          fi
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo build --locked -p xtask
+          cargo test --locked --workspace --no-run
+          cargo test --locked -p slop --test setup --no-run
           cargo clean --workspace
           rm -rf target/debug/incremental
           du -sh target/debug
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: target/debug
-          key: ${{ env.KEY }}-${{ runner.os }}-${{ runner.arch }}
+          key: ${{ env.LIBRARIES }}-${{ runner.os }}-${{ runner.arch }}
 
   build:
     needs: seed
@@ -68,7 +58,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: target/debug
-          key: ${{ env.KEY }}-${{ runner.os }}-${{ runner.arch }}
+          key: ${{ env.LIBRARIES }}-${{ runner.os }}-${{ runner.arch }}
           fail-on-cache-miss: true
       - run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: rustup target add "$TARGET"
@@ -105,24 +95,3 @@ jobs:
           "$bin" render --check
           "$bin" check
           "$bin" check --mutate --json | jq -e '.ok and .message == "intact passed, caught backup, push and escape"'
-
-  # The mac job differs only in the time to compile, so only that is timed.
-  mac:
-    needs: seed
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        run: [1, 2, 3, 4, 5]
-        cache: ['off', 'on']
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - *checkout
-      - *restore
-      - name: Compile the tests
-        run: |
-          export RUSTC=$(command -v rustc) RUSTDOC=$(command -v rustdoc)
-          cargo test --locked --workspace --no-run
-          cargo test --locked -p slop-transcripts -p slop-spine -p slop-session -p slop-serve -p slop-setup -p slop --lib --test workflow --test bots --test workspace --no-run
-          cargo test --locked -p slop --test session --test session_remote --no-run
