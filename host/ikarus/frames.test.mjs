@@ -171,7 +171,9 @@ test('in Chromium every bot gets a glow on an additive layer under the labels, a
         const beforeSwap = await page.evaluate(() => { window.__ikarus.frames = 90; return window.__frameSeq; });
         await page.waitForFunction(seq => { window.__ikarus.markDirty(); return window.__frameSeq > seq; }, beforeSwap); // a still page draws only when something changes
         frozenCloud = await page.evaluate(() => { const A = window.__ikarus.W.agents, bobbin = A.find(a => a.name === 'Bobbin'), plain = A.find(a => a.name === 'Plain'), emery = A.find(a => a.name === 'Emery');
-          const snap = {emery: emery.cloud.w[2], plain: plain.cloud.w[2]}; emery.live = ''; plain.live = 'working';
+          const snap = {emery: emery.cloud.w[2], plain: plain.cloud.w[2]};
+          // The sample of this test is silent after 25 seconds. The page would then keep the last state of a bot, so both hold their new one.
+          for (const [bot, live] of [[emery, ''], [plain, 'working']]) Object.defineProperties(bot, {live: {get: () => live, set() {}}, lastMood: {get() {}, set() {}}});
           // Emery stands apart, so its picture never pushes the one of Bobbin aside.
           for (const axis of ['x', 'y', 'z']) { Object.defineProperty(plain, axis, {get: () => bobbin[axis], set() {}, configurable: true}); Object.defineProperty(emery, axis, {get: () => bobbin[axis] + (axis === 'z' ? 12 : 0), set() {}, configurable: true}); }
           return snap; });
