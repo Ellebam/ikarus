@@ -57,7 +57,7 @@ Hidden external worktrees prevent Orca from showing agent status rows. The launc
 Your manager bot (or a direct launch) passes `--host <alias>` and quotes remote `~` paths so the local shell does not expand them. A bot's `--managed-by bot:<name>` resolves automatically across paired Orca environments when the bot lives on one paired host:
 
 ```bash
-task plot-session -- '~/.slopmeister/checkout' slopmeister slopmeister-123-example \
+task plot-session -- '~/.slopmeister/checkout' slopmeister ikarus-123-example \
   --host agent-host --managed-by bot:Lead --tool codex --issue-id 123 < kickoff.md
 
 task slot:up -- '<remote-repository>' <plot> <name> \

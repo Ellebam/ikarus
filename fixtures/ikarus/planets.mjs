@@ -30,7 +30,8 @@ const receive = planets => {
   execFileSync(binary, ['receive', directory, 'ash'], {input: JSON.stringify(value), env: {HOME: home, SSH_ORIGINAL_COMMAND: 'snapshot'}});
 };
 collect();
-assert.deepEqual(read('pine').host.planets, {garden: 'The Garden'});
+// The planet of this project ships with its name.
+assert.deepEqual(read('pine').host.planets, {garden: 'The Garden', slopmeister: 'Ikarus'});
 receive({garden: 'Old Garden', yard: 'Yard', Wrong: 'x', pond: ' x'});
 assert.deepEqual(read('ash').host.planets, {garden: 'Old Garden', yard: 'Yard'});
 
@@ -42,7 +43,7 @@ try {
   const [line] = await once(createInterface({input: child.stdout}), 'line'), origin = line.split(' ').at(-1);
   const get = async path => (await fetch(origin + path)).json();
   const wait = async good => { for (let n = 0; n < 60; n++) { if (good(await get('/api/config'))) return; await delay(100); } assert.fail(JSON.stringify(await get('/api/config'))); };
-  const shown = {garden: 'The Garden', hill: 'Hill', yard: 'Yard'};
+  const shown = {garden: 'The Garden', hill: 'Hill', slopmeister: 'Ikarus', yard: 'Yard'};
   const first = await get('/api/config');
   assert.deepEqual(first.planets, shown);
   assert.equal(first.planetClashes.length, 2);

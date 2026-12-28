@@ -63,7 +63,7 @@ mod transfer;
 
 const SLOP: &str = env!("CARGO_BIN_EXE_slop");
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-const PLOT: &str = include_str!("../../../assets/plots/slopmeister/plot.toml");
+const PLOT: &str = include_str!("../../../fixtures/session/planet.toml");
 
 fn text(path: impl AsRef<Path>) -> String {
     fs::read_to_string(path).unwrap()
@@ -183,6 +183,11 @@ exit 0
         put(
             home.join(".gitconfig"),
             "[user]\nname=Test\nemail=test@example.test\n",
+        );
+        // The workers of these tests start with the key of the planet, whatever name the shipped one shows.
+        put(
+            home.join(".config/slop/overlay/plots/slopmeister/plot.toml"),
+            PLOT,
         );
         release(&home, b"#!/bin/sh\nexec \"$TEST_SLOP\" \"$@\"\n", true);
         let t = Self {

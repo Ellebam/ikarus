@@ -7,11 +7,45 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Output},
     sync::OnceLock,
+    time::SystemTime,
 };
 
+/// The program that this test run has built already, unless a source is newer.
+/// Cargo puts it above the test programs and lists its sources in `slop.d`.
+fn built() -> Option<PathBuf> {
+    fn older(path: &Path, time: SystemTime) -> bool {
+        fs::metadata(path).is_ok_and(|info| {
+            info.modified().is_ok_and(|changed| changed <= time)
+                && (!info.is_dir()
+                    || fs::read_dir(path)
+                        .is_ok_and(|mut all| all.all(|e| e.is_ok_and(|e| older(&e.path(), time)))))
+        })
+    }
+    let test = std::env::current_exe().ok()?;
+    let list = test
+        .ancestors()
+        .map(|dir| dir.join("slop.d"))
+        .find(|file| file.is_file())?;
+    let program = list.with_extension("");
+    let time = fs::metadata(&program).ok()?.modified().ok()?;
+    let sources = fs::read_to_string(&list).ok()?.replace("\\ ", "\0");
+    sources
+        .split_once(": ")?
+        .1
+        .split_whitespace()
+        .map(|path| PathBuf::from(path.replace('\0', " ")))
+        // Git itself touches these two at any time, also when no source changes.
+        .filter(|path| !path.ends_with("index") && !path.ends_with("packed-refs"))
+        .all(|path| older(&path, time))
+        .then_some(program)
+}
+/// Each test can have its own process, so a build here would replace the program under other tests.
 fn binary() -> &'static Path {
     static EXE: OnceLock<PathBuf> = OnceLock::new();
     EXE.get_or_init(|| {
+        if let Some(program) = built() {
+            return program;
+        }
         let output = Command::new(env!("CARGO"))
             .args([
                 "build",

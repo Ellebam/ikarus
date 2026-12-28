@@ -94,7 +94,7 @@ Stopping at a question, hitting a gate, or reaching the context limit is a **pau
 After three context compactions, [automatic context redispatch](launcher-recovery.md) lets the worker's recovery owner replace it cleanly with a fresh conversation in the same worktree. On a host that is not a Mac, your bot hands recovery to a Dispatcher on a Mac. On Linux the [host meter](host-meter.md) can do it without a Mac, for workers with the recovery owner `host:local`. Without either, your bot tells you before the launch that recovery is unavailable. You or your bot can also trigger a manual replacement after the worker confirms its state is saved:
 
 ```bash
-task plot-session -- <repo-root> slopmeister slopmeister-123-search-box --redispatch --tool claude < kickoff.md
+task plot-session -- <repo-root> slopmeister ikarus-123-search-box --redispatch --tool claude < kickoff.md
 ```
 
 Use `--tool codex` or `--tool agy` to match the worker's tool. The launcher verifies the workspace and configuration before closing the old worker and opening a fresh conversation with the same fixed rules. The replacement reads Git, `<TASK-ID>-NOTES.md`, and saved review evidence, then resumes at the first unfinished step without repeating completed reviews. After a crash, only what is saved on disk survives.
