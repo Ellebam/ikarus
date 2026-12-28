@@ -8,16 +8,16 @@ A question can carry `actions` instead of `options` and `input`. These are one t
 
 A local board refuses a question with actions unless its `actions` setting is on, see [modes](board.md#modes). Only then can it record a `local` press. Any process of this user, an agent session included, can forge the Origin and press, so turn `actions` on only where no agent session runs as this user.
 
-Ikarus shows the exact command saved with each question. Older workers know only the executable named `slop`.
+Ikarus shows the exact command saved with each question, also after an update. A session started before the second name existed can deliver only under the name `slop`. Each `push` and `review` question therefore gets the command that its worker can run. `ikarus board post` adds `"program": "ikarus"` to the action only when the saved rules of the session, and for a push also those of the target directory, know `ikarus`, and `ikarus` on its `PATH` is this program. It replaces a `program` in the question file. The board writes `slop` when the field is missing or holds anything else, and it does not store the field. A board of an older version refuses the field, so `post` asks it again without the field.
 
 | Kind | Stored command |
 |---|---|
 | `commit` | `git -C <directory> commit --message <text>` |
-| `push` | `slop deliver --push-only --cwd <directory>` |
+| `push` | `ikarus deliver --push-only --cwd <directory>` |
 | `merge` | `gh pr merge <n> --repo <repository> --merge --match-head-commit <head>`, or `glab mr merge <n> --repo https://<repository> --sha <head> --auto-merge=false --yes` |
 | `pr-update` | `gh pr edit <n> --repo <repository> --title <title> --body-file <body_file>`, or `glab mr update <n> --repo https://<repository> --title <title> --description-file <body_file> --yes` |
 | `pr-comment` | `gh pr comment <n> --repo <repository> --body-file <body_file>`, or `glab mr note create <n> --repo https://<repository> --message <text>` |
-| `review` | `slop review run --mode <stage>` |
+| `review` | `ikarus review run --mode <stage>` |
 
 ## One more review
 

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{env, fs};
 
+pub(super) const REFUSED: &str = "board refused request";
 pub(super) const DOWN: &str = "board unreachable";
 pub(super) const LIMIT: u64 = 6 * 1024 * 1024;
 const REPLY: u64 = 1024 * 1024;
@@ -210,7 +211,7 @@ impl Endpoint {
             {
                 return Err("the operator removed this question from the board");
             }
-            return Err("board refused request");
+            return Err(REFUSED);
         }
         Ok(v)
     }
