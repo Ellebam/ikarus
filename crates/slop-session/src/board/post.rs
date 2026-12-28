@@ -113,16 +113,19 @@ pub(super) fn comparable(mut value: Value) -> Result<Value> {
         for action in actions {
             let fields = action.as_object_mut().ok_or(LOST)?;
             // The same question under the other name is another question.
-            let second = format!("{} ", names::NAMES[1]);
-            if let Some(command) = fields.remove("command")
-                && command.as_str().is_some_and(|c| c.starts_with(&second))
-            {
+            if fields.remove("command").is_some_and(|c| second(&c)) {
                 fields.insert("program".into(), names::NAMES[1].into());
             }
             fields.entry("text").or_insert(json!(""));
         }
     }
     Ok(value)
+}
+
+/// Whether the board wrote this command under the second name.
+fn second(command: &Value) -> bool {
+    let command = command.as_str().and_then(|c| c.split_once(' '));
+    command.is_some_and(|(program, _)| program == names::NAMES[1])
 }
 
 /// Says in each push and review action whether the board may write the second name into its command. Returns whether one
@@ -170,7 +173,8 @@ impl Client<'_> {
         }
         let expected = comparable(expected)?;
         let mut found = None;
-        for row in list["questions"].as_array().ok_or(LOST)? {
+        let rows = list["questions"].as_array().ok_or(LOST)?;
+        for row in rows {
             if row["state"] != "removed"
                 && comparable(row.clone())? == expected
                 && found.replace(&row["number"]).is_some()
@@ -178,7 +182,13 @@ impl Client<'_> {
                 return Err(LOST);
             }
         }
-        let number = found.ok_or(ABSENT)?;
+        // A board that wrote the second name once knows the word, so it did not refuse this question for it.
+        let mut actions = rows
+            .iter()
+            .filter_map(|r| r["actions"].as_array())
+            .flatten();
+        let knows = actions.any(|a| second(&a["command"]));
+        let number = found.ok_or(if knows { LOST } else { ABSENT })?;
         // The list has no URL. Only the same idempotent request can recover it.
         let receipt = self.ask(req.clone()).map_err(|_| LOST)?;
         if receipt["number"] != *number {

@@ -74,7 +74,11 @@ pub fn found() -> bool {
     let first = std::env::var_os("PATH").and_then(|path| {
         std::env::split_paths(&path)
             .map(|dir| dir.join(NAMES[1]))
-            .find(|file| file.is_file())
+            .find(|file| {
+                use std::os::unix::fs::PermissionsExt;
+                file.metadata()
+                    .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            })
     });
     first
         .and_then(|file| file.canonicalize().ok())

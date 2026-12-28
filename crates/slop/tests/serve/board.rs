@@ -42,7 +42,7 @@ impl Board<'_> {
         BufReader::new(sock).read_line(&mut line).unwrap();
         serde_json::from_str(&line).unwrap()
     }
-    fn deny(&self, op: &str, req: Value) {
+    pub(super) fn deny(&self, op: &str, req: Value) {
         let response = self.call(op, req);
         let err = response["error"].as_str().unwrap_or_default();
         assert!(

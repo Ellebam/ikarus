@@ -129,7 +129,10 @@ fn details(q: &mut Question, plot: &str) -> Result<Value> {
     }
     if let Some(flag) = q.approve_all {
         let list = d["actions"].as_array().ok_or("actions")?;
-        if !flag || list.len() < 2 || list.iter().enumerate().any(|(i, a)| list[..i].contains(a)) {
+        // The same action under the other program name is the same action.
+        let same = |a: &Value, b: &Value| ["kind", "target", "text"].iter().all(|k| a[k] == b[k]);
+        let twice = |(i, a)| list[..i].iter().any(|b| same(a, b));
+        if !flag || list.len() < 2 || list.iter().enumerate().any(twice) {
             return Err("approve_all".into());
         }
         d["approve_all"] = json!(true)

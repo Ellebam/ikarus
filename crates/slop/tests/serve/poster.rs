@@ -28,8 +28,11 @@ impl<'a> Worker<'a> {
     }
     fn board(&self, args: &[&str], input: &str) -> (bool, Value) {
         let mut command = self.sandbox.command(SLOP);
+        let home = self.work.parent().unwrap();
+        let path = std::env::join_paths([home.join("bin"), home.join("real")]).unwrap();
         command
             .current_dir(&self.work)
+            .env("PATH", path)
             .env("SLOPMEISTER_SESSION_WORKSPACE", &self.work)
             .args(["board", args[0], "--board", "local", "--run", "run_abcdef"])
             .args(&args[1..]);
@@ -38,9 +41,12 @@ impl<'a> Worker<'a> {
             .unwrap_or_else(|_| json!({"error":String::from_utf8(out.stderr.clone()).unwrap()}));
         (out.status.success(), reply)
     }
+    fn ask(&self, title: &str, action: &Value) -> (bool, Value) {
+        let question = json!({"title":title,"actions":[action]});
+        self.board(&["post"], &question.to_string())
+    }
     fn post(&self, action: &Value) -> u64 {
-        let question = json!({"title":"Synthetic","actions":[action]});
-        let (ok, reply) = self.board(&["post"], &question.to_string());
+        let (ok, reply) = self.ask("Synthetic", action);
         assert!(ok, "{reply}");
         reply["number"].as_u64().unwrap()
     }
@@ -124,8 +130,18 @@ pub(super) fn check(b: &Board, sandbox: &Sandbox) {
     let place = b.home.join("bin");
     let text = format!("slop deliver --push-only --cwd {}", place.display());
     first(&foreign, &text, "a target without rules");
+    let twice = json!([push, {"kind":"push","program":"ikarus","target":push["target"]}]);
+    let twice = json!({"title":"Twice","approve_all":true,"actions":twice});
+    b.deny("post", json!({"question":twice}));
+    // The shell skips a file that it cannot run.
     let link = b.home.join("bin/ikarus");
+    let real = b.home.join("real");
+    fs::create_dir(&real).unwrap();
+    fs::rename(&link, real.join("ikarus")).unwrap();
+    write_program(&link, "", 0o600);
+    first(&push, &deliver("ikarus"), "a second name that cannot run");
     fs::remove_file(&link).unwrap();
+    fs::remove_file(real.join("ikarus")).unwrap();
     both("no second name");
     write_program(&link, "#!/bin/sh\n", 0o700);
     both("the second name is another program");
@@ -202,4 +218,29 @@ fn a_lost_reply_finds_the_question_under_its_own_name() {
     });
     assert_eq!(w.post(&push), 2);
     assert_eq!(board.join().unwrap(), [json!("ikarus"), json!("ikarus")]);
+}
+
+/// The board stored the question in another form than the worker sent it. A second one would ask twice for one push.
+#[test]
+fn a_lost_reply_never_asks_twice() {
+    let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
+    let w = Worker::new(&sandbox);
+    let mut action = w.push();
+    action["command"] = json!("ikarus deliver");
+    let row = json!({"number":1,"state":"open","title":"Synthetic","actions":[action]});
+    let (posts, seen) = std::sync::mpsc::channel();
+    let _board = board(sandbox.home(), move |all| {
+        if all["request"]["op"] == "list" {
+            return format!("{}\n", json!({"questions":[row]}));
+        }
+        posts.send(all["posts"].clone()).unwrap();
+        if all["posts"] == 1 {
+            String::new()
+        } else {
+            "{\"number\":2,\"url\":\"https://board.invalid/\"}\n".into()
+        }
+    });
+    let (ok, reply) = w.ask(" Synthetic ", &w.push());
+    assert!(!ok, "{reply}");
+    assert_eq!(seen.try_iter().count(), 1);
 }
