@@ -87,7 +87,6 @@ fn add(
             .num_args(0..)
             .trailing_var_arg(page)
             .allow_hyphen_values(page)
-            .allow_negative_numbers(parent_name == "desktop")
             .value_parser(clap::value_parser!(OsString)),
     );
     if let Some(help) = help {
