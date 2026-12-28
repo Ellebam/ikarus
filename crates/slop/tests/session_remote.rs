@@ -231,7 +231,7 @@ esac
     write_file(
         &overlay,
         concat!(
-            include_str!("../../../assets/plots/slopmeister/plot.toml"),
+            include_str!("../../../fixtures/session/planet.toml"),
             "\n[target.readiness]\nfiles=['.env.local']\n"
         ),
         0o600,
@@ -362,7 +362,7 @@ esac
     let rules =
         || ["AGENTS.md", "CLAUDE.md"].map(|name| fs::read_to_string(ws.join(name)).unwrap());
     let before = rules();
-    let plot = include_str!("../../../assets/plots/slopmeister/plot.toml");
+    let plot = include_str!("../../../fixtures/session/planet.toml");
     let tight = format!("{plot}\n[autopilot]\nacceptance = \"operator\"\n");
     write_file(&overlay, tight, 0o600);
     let reload = [

@@ -1,5 +1,6 @@
 [plot]
 base = "code"
+display-name = "Ikarus"
 
 [target]
 tasks = "github"

@@ -16,7 +16,7 @@ use std::{
 
 const SLOP: &str = env!("CARGO_BIN_EXE_slop");
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-const PLOT: &str = include_str!("../../../assets/plots/slopmeister/plot.toml");
+const PLOT: &str = include_str!("../../../fixtures/session/planet.toml");
 
 fn s(p: &Path) -> &str {
     p.to_str().unwrap()

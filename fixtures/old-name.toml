@@ -77,7 +77,7 @@ texts = [
     '\[slopmeister\]\(\.\./assets/plots/slopmeister/\)',
     '\bslopmeister/CONTEXT\.md\b',
     '\bslopmeister-start-',
-    '''(<repo-root>|checkout'|/tmp/repo) slopmeister slopmeister-''',
+    '''(<repo-root>|checkout'|/tmp/repo) slopmeister (slopmeister|ikarus)-''',
     '\bslopmeister-(123-|<|resume|test\b)',
 ]
 
