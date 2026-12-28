@@ -72,6 +72,8 @@ fn fresh_board() {
 
 #[path = "serve/board.rs"]
 mod board;
+#[path = "serve/poster.rs"]
+mod poster;
 #[test]
 fn kernel_peers() {
     let sandbox = Sandbox::new(Path::new(SLOP)).unwrap();
@@ -190,7 +192,7 @@ fn local_board() {
             );
             drop(idle);
         }
-        board::local(home, port, actions);
+        board::local(&sandbox, home, port, actions);
         let start = Instant::now();
         while server.0.try_wait().unwrap().is_none() {
             assert!(start.elapsed() < HANG, "local board still runs");

@@ -19,7 +19,7 @@ A non-null `actions` list makes an action question. Show one button per action a
  "actions": [
   {"kind": "push", "text": "",
    "target": {"branch": "task-1", "directory": "/work/repo", "head": "aaaa…", "remote": "git@github.com:owner/repo.git"},
-   "command": "slop deliver --push-only --cwd /work/repo"},
+   "command": "ikarus deliver --push-only --cwd /work/repo"},
   {"kind": "merge", "text": "",
    "target": {"base": "bbbb…", "branch": "main", "forge": "github", "head": "aaaa…", "pull_request": 7, "repository": "github.com/owner/repo"},
    "command": "gh pr merge 7 --repo github.com/owner/repo --merge --match-head-commit aaaa…"}],
