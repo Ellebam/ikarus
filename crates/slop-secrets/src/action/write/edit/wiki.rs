@@ -9,8 +9,10 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
+static MACRO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{[A-Za-z]").unwrap());
 static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[ \t]*h([1-6])\.[ \t]").unwrap());
-static LIST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[ \t]*[*#-]+[ \t]+").unwrap());
+static LIST: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[ \t]*(?:[*#-]+|bq\.)[ \t]+").unwrap());
 /// A line with its end, which is one or two signs.
 static RAW_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+").unwrap());
@@ -20,6 +22,7 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
     let mut parts = vec![];
     let mut open: Vec<(&str, usize, usize)> = vec![];
     let mut others: Vec<(&str, usize, usize)> = vec![];
+    let mut strays = vec![];
     // The text with every token blanked, so its signs and line breaks count for no line or table.
     let mut plain = text.as_bytes().to_vec();
     let mut at = 0;
@@ -67,13 +70,19 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
                 }
             }
         }
+        // A macro still starts inside a link or fixed-width text, and nothing here shows its end.
+        let inside = found.as_str().strip_prefix("{{");
+        let inside = inside.or(found.as_str().strip_prefix('['));
+        if inside.is_some_and(|text| MACRO.is_match(text)) {
+            strays.push(start);
+        }
         plain[start..end].fill(b'x');
         at = end;
     }
     if !open.is_empty() {
         return None;
     }
-    let strays = others.len();
+    strays.extend(others.iter().map(|o| o.1));
     parts.extend(others.into_iter().map(|(_, start, end)| Part {
         kind: Kind::Other,
         start,

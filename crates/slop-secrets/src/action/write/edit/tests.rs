@@ -475,7 +475,7 @@ fn ticket_rows_and_fixed_width_text_have_clear_ends() {
         ticket(text, json!([{"after":after,"old":old,"new":new}]))
     };
     for (after, old, new) in [
-        ("{{", "b", "|{n"),
+        ("{{", "b", "|{1"),
         ("*", "c", "n"),
         ("", "{{b*c}}", "n"),
         ("|", "one", "n"),
@@ -556,5 +556,64 @@ fn a_ticket_change_takes_in_no_text_that_it_does_not_name() {
         ("", "here", "now"),
     ] {
         assert_eq!(change(after, old, new), Ok(()), "{after}{old} -> {new}");
+    }
+}
+
+#[test]
+fn an_old_fault_never_pays_for_a_new_one() {
+    let text = "Uses {id} here.\nParagraph one.\nHidden end.\nbq. Quote\nHidden quote.";
+    for changes in [
+        json!([{"old":"{id}","new":"{html}"}]),
+        json!([{"old":"{id}","new":"it"},{"old":"Paragraph","new":"{html}Paragraph"}]),
+        // A quoted line is a line of its own too.
+        json!([{"after":"Quote","old":"\n","new":" "}]),
+        json!([{"old":"Paragraph","new":"bq. Paragraph"}]),
+        json!([{"old":"Paragraph","new":"[{info}]"}]),
+        json!([{"old":"Paragraph","new":"{{ {info} }}"}]),
+        json!([{"old":"Hidden end","new":"Hidden\r\nbq. end"}]),
+    ] {
+        assert_eq!(ticket(text, changes.clone()), Err(CUTS), "{changes}");
+    }
+    let fine = json!([{"old":"{id}","new":"it"},{"old":"Quote","new":"Word"}]);
+    assert!(ticket(text, fine).is_ok());
+    assert!(ticket(text, json!([{"old":"Uses","new":"Takes"}])).is_ok());
+    assert!(ticket(text, json!([{"old":"Uses","new":"\\ü \\😀"}])).is_ok());
+
+    let text =
+        "<p><td>x</td></p><table><tbody><tr><td>a</td><td>b</td><td>c</td></tr></tbody></table>";
+    let row =
+        |cells: &str| json!({"after":"<td>c</td></tr>","old":"","new":format!("<tr>{cells}</tr>")});
+    let gone = json!({"old":"<td>x</td>","new":""});
+    let good = row("<td>1</td><td>2</td><td>3</td>");
+    assert!(page(text, json!([gone, good])).is_ok());
+    assert!(page(text, json!([good])).is_ok());
+    for cells in [
+        "<td colspan=\"0\">1</td><td>2</td><td>3</td>",
+        "<td rowspan=\"2\">1</td><td>2</td><td>3</td>",
+    ] {
+        assert_eq!(page(text, json!([gone, row(cells)])), Err(CUTS), "{cells}");
+    }
+    // Only a real attribute gives a cell its size.
+    for (cells, reason) in [
+        ("<td title=\"x colspan='3'\">1</td>", WIDTH),
+        (
+            "<td title=\"x colspan='1'\" colspan=\"9\">1</td><td>2</td><td>3</td>",
+            WIDTH,
+        ),
+        (
+            "<td title=\"x rowspan='1'\" rowspan=\"bad\">1</td><td>2</td><td>3</td>",
+            CUTS,
+        ),
+        ("<td colspan=\"1'bad\">1</td><td>2</td><td>3</td>", CUTS),
+        ("<td colspan=\"+3\">1</td>", CUTS),
+        ("<td colspan=\"\">1</td><td>2</td><td>3</td>", CUTS),
+        ("<td colspan=\"3\" COLSPAN=\"1\">1</td>", CUTS),
+        ("<td colspan=\"1\" COLSPAN=\"3\">1</td>", CUTS),
+        (
+            "<td colspan=\"1\" colspan=\"9\">1</td><td>2</td><td>3</td>",
+            NEW_BROKEN,
+        ),
+    ] {
+        assert_eq!(page(text, json!([row(cells)])), Err(reason), "{cells}");
     }
 }

@@ -12,8 +12,8 @@ static TAG: LazyLock<Regex> = LazyLock::new(|| {
 });
 static ENTITY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new("^&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);").unwrap());
-static SPAN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)[ \t\r\n](col|row)span[ \t\r\n]*=[ \t\r\n]*["']([^"']*)["']"#).unwrap()
+static ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"([A-Za-z_][\w.:-]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')"#).unwrap()
 });
 const CDATA: &str = "<![CDATA[";
 const CDATA_END: &str = "]]>";
@@ -64,19 +64,21 @@ impl Table {
         }
     }
     /// Counts a cell and says whether its size is a clear number.
-    fn cell(&mut self, attributes: &str) -> bool {
+    fn cell(&mut self, attributes: &[(&str, &str)]) -> bool {
         let mut clear = true;
         let mut span = |side: &str| {
-            let found = SPAN
-                .captures_iter(attributes)
-                .find(|c| c[1].eq_ignore_ascii_case(side));
-            let size = found.map_or(Some(1), |c| {
-                c[2].parse().ok().filter(|n| (1..=1000).contains(n))
+            let mut named = attributes.iter().filter(|a| a.0.eq_ignore_ascii_case(side));
+            let size = named.next().map_or(Some(1), |(_, value)| {
+                let digits = value.bytes().all(|b| b.is_ascii_digit());
+                value
+                    .parse()
+                    .ok()
+                    .filter(|n| digits && (1..=1000).contains(n))
             });
-            clear &= size.is_some();
+            clear &= size.is_some() && named.next().is_none();
             size.unwrap_or(1)
         };
-        let (cols, rows) = (span("col"), span("row"));
+        let (cols, rows) = (span("colspan"), span("rowspan"));
         self.width += cols;
         self.reach.push((rows - 1, cols));
         clear
@@ -101,7 +103,7 @@ fn kind(name: &str) -> Kind {
 pub(super) fn scan(text: &str) -> Option<Layout> {
     let mut layout = Layout {
         parts: vec![],
-        strays: 0,
+        strays: vec![],
     };
     let mut open: Vec<(&str, usize, usize)> = vec![];
     let mut tables: Vec<Table> = vec![];
@@ -112,7 +114,7 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
         let plain = rest.find(['<', '&', ']']).unwrap_or(rest.len());
         if plain > 0 {
             if children(parent).is_some() && !rest[..plain].trim().is_empty() {
-                layout.strays += 1;
+                layout.strays.push(at);
             }
             at += plain;
             continue;
@@ -147,13 +149,23 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
         } else if rest.starts_with('&') {
             let end = at + ENTITY.find(rest)?.end();
             part(Kind::Other, at, None, end);
-            layout.strays += usize::from(children(parent).is_some());
+            if children(parent).is_some() {
+                layout.strays.push(at);
+            }
             at = end;
         } else {
             let tag = TAG.captures(rest)?;
             let (closing, empty) = (!tag[1].is_empty(), !tag[4].is_empty());
             let name = tag.get(2)?.as_str();
             let end = at + tag[0].len();
+            let attributes = ATTRIBUTE
+                .captures_iter(tag.get(3)?.as_str())
+                .filter_map(|a| Some((a.get(1)?.as_str(), a.get(2).or(a.get(3))?.as_str())))
+                .collect::<Vec<_>>();
+            let twice = |(i, a): (usize, &(&str, &str))| attributes[..i].iter().any(|b| a.0 == b.0);
+            if attributes.iter().enumerate().any(twice) {
+                return None;
+            }
             if closing {
                 let (opened, start, inner) = open.pop()?;
                 if opened != name || empty || !tag[3].is_empty() {
@@ -162,7 +174,7 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
                 part(kind(name), start, Some((inner, at)), end);
             } else {
                 if misplaced(parent, name) {
-                    layout.strays += 1;
+                    layout.strays.push(at);
                 }
                 if empty {
                     part(kind(name), at, None, end);
@@ -177,7 +189,9 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
                     "tr" => tables.iter_mut().last().into_iter().for_each(Table::row),
                     "td" | "th" => {
                         if let Some(table) = tables.last_mut() {
-                            layout.strays += usize::from(!table.cell(&tag[3]));
+                            if !table.cell(&attributes) {
+                                layout.strays.push(at);
+                            }
                         }
                     }
                     _ => {}
@@ -191,11 +205,14 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
                         .into_iter()
                         .for_each(Table::row_end),
                     "thead" | "tbody" | "tfoot" => {
-                        layout.strays += tables.last_mut().map_or(0, Table::group_end);
+                        let cells = tables.last_mut().map_or(0, Table::group_end);
+                        layout.strays.extend(std::iter::repeat_n(at, cells));
                     }
                     "table" => {
                         if let Some(mut table) = tables.pop() {
-                            layout.strays += table.group_end();
+                            layout
+                                .strays
+                                .extend(std::iter::repeat_n(at, table.group_end()));
                         }
                     }
                     _ => {}

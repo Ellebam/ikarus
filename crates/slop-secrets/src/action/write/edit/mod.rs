@@ -104,8 +104,9 @@ impl Part {
 }
 struct Layout {
     parts: Vec<Part>,
-    /// Rows, cells and list lines out of place, and cells that reach below their table.
-    strays: usize,
+    /// Where a row, cell, list line or text is out of place, a cell reaches below its table, or a
+    /// macro has no end.
+    strays: Vec<usize>,
 }
 impl Layout {
     /// The section, table row or list line that `found` stands in, inside `area`.
@@ -249,11 +250,30 @@ pub(super) fn build(format: &Format, text: &str, changes: &[Change]) -> Result<S
             kept.insert(start, width);
         }
     }
+    // A fault that was there before may stay where it is. A new one is never traded for it.
+    let mut known = vec![];
+    'stray: for at in &before.strays {
+        let mut moved = *at;
+        for (range, new) in &edits {
+            if range.contains(at) {
+                continue 'stray;
+            }
+            if range.end <= *at {
+                moved = moved + new.len() - range.len();
+            }
+        }
+        known.push(moved);
+    }
+    let old_fault = |at: &usize| {
+        let found = known.iter().position(|k| k == at);
+        found.map(|i| known.swap_remove(i)).is_some()
+    };
+    let faults = !after.strays.iter().all(old_fault);
     // What is new stands in a new text as a whole, so it takes in nothing that the phone hides.
     let whole = |(_, start, end): &(Kind, usize, usize)| {
         places.iter().any(|p| p.start <= *start && *end <= p.end)
     };
-    if after.strays > before.strays || !there.iter().all(whole) {
+    if faults || !there.iter().all(whole) {
         return Err(CUTS);
     }
     // Real tables have merged cells and rows of different length, so a row is only compared with
