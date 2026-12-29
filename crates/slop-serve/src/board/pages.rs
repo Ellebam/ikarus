@@ -305,6 +305,7 @@ fn a_page_ends_after_its_time() {
         assert_eq!(pages.answer(&path, &yes).status(), 200);
         end(&pages, &id, ago);
         pages.sweep();
+        assert_eq!(pages.0.lock().unwrap().is_empty(), !taken);
         assert_eq!(ask(&pages, id).is_ok(), taken);
     }
 }

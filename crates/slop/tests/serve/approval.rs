@@ -176,6 +176,26 @@ fn a_long_change_is_answered_once_and_only_on_the_phone() {
     let last = opened(&b, &full, "full");
     full.text.push('a');
     assert!(open(&b, &full, "full")["error"].is_string());
+    // A form or target is one short line, and the key is a hash.
+    let odd = |form: &str, target: &str| ApprovalPage {
+        form: form.into(),
+        target: target.into(),
+        ..page(0)
+    };
+    let name = "a".repeat(1024);
+    for (form, target) in [
+        (&*format!("{name}a"), "7"),
+        ("one\ntwo", "7"),
+        ("one", &*format!("{name}a")),
+        ("one", "7\n8"),
+    ] {
+        assert!(open(&b, &odd(form, target), "odd")["error"].is_string());
+    }
+    let plain_key = b.call("approval_open", json!({"page":page(0),"key":"plain"}));
+    assert!(plain_key["error"].is_string());
+    let longest = opened(&b, &odd(&name, &name), "longest");
+    let closed = b.call("approval_close", json!({"id":longest,"key":"longest"}));
+    assert_eq!(closed, json!({"closed":longest}));
     for i in 1..16 {
         opened(&b, &page(0), &format!("page {i}"));
     }

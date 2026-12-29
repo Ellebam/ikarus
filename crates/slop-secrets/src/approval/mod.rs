@@ -132,7 +132,7 @@ pub(crate) fn preview(
 ) -> Result<Preview> {
     let message = compose(r, &session.task, cwd)?;
     let bytes = encode(&session.task, &"0".repeat(32), &message).len();
-    if bytes <= MAX_MESSAGE {
+    if !too_long(bytes) {
         return Ok(Preview::Phone { message, bytes });
     }
     let page = page::document(r, sent, &session.task, cwd)?;
@@ -140,8 +140,11 @@ pub(crate) fn preview(
     let text = page.text;
     Ok(Preview::Page { text, bytes })
 }
+fn too_long(bytes: usize) -> bool {
+    bytes > MAX_MESSAGE
+}
 fn bounded(body: Vec<u8>) -> Result<Vec<u8>> {
-    if body.len() > MAX_MESSAGE {
+    if too_long(body.len()) {
         return Err("request exceeds notification limit");
     }
     Ok(body)
@@ -514,7 +517,7 @@ fn request_with(
         .map_or("Phone session", |s| s.task.as_str());
     let body = encode(name, &id, &compose(&r, name, &here()?)?);
     // Only a write has a page. Every other request stops here.
-    let long = writer.filter(|_| body.len() > MAX_MESSAGE);
+    let long = writer.filter(|_| too_long(body.len()));
     let document = |w: &Writer<'_>| page::document(&r, w.sent, name, &here()?);
     let page = long.map(document).transpose()?;
     let config = tier::private(&tier::directory()?.join("home-assistant.json"))?;

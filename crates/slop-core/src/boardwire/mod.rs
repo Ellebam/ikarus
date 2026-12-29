@@ -65,7 +65,7 @@ impl ApprovalPage {
     pub const LIMIT: usize = 64 * 1024;
     pub const SECONDS: u64 = 1800;
     pub fn bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).unwrap_or_default()
+        serde_json::to_vec(self).expect("four texts always become JSON")
     }
     pub fn digest(&self) -> String {
         crate::hex::sha256(self.bytes())

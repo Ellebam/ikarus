@@ -127,6 +127,12 @@ fn the_page_shows_every_byte_and_belongs_to_one_command() {
     let page = document(&request(&args, &[]), &args[3..], "demo", cwd).unwrap();
     let shown = "\nAction: ikarus action jira-write\n--comment: DEMO-1\n--body (JSON): \"one\\u202e\\ntwo\"\n";
     assert!(page.text.contains(shown), "{}", page.text);
+    // The phone still gets no text of it.
+    FAKE.set(Fake::default());
+    let shown = Shown::open(board, page).unwrap();
+    let message = shown.message(&request(&args, &[]), "demo", cwd).unwrap();
+    assert!(message.contains("\nAction: ikarus action jira-write --comment DEMO-1\n"));
+    assert!(!message.contains("two"), "{message}");
 }
 
 /// Answers the question and each look at it like Home Assistant. Returns what was posted.
