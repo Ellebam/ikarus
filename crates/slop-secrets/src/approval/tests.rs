@@ -58,6 +58,7 @@ fn message_is_bounded_and_never_treats_an_argument_as_a_label() {
     let mut input = Request {
         reason: "Check one action",
         args: &args,
+        lines: &[],
         references: &[("NAME".into(), "op://First/Item/value".into())],
         files: &["input file".into()],
         literals: &["LIMIT".into()],
@@ -87,6 +88,52 @@ fn message_is_bounded_and_never_treats_an_argument_as_a_label() {
     ] {
         assert!(!safe(url));
     }
+}
+
+#[test]
+fn a_change_shows_one_line_for_each_text() {
+    let args = ["demo".to_owned(), "--change-page".into(), "7".into()];
+    let text = |text: &str| {
+        let lines = [
+            ("Title".into(), "Demo".into()),
+            ("New".into(), text.to_owned()),
+        ];
+        let input = Request {
+            reason: "Check one action",
+            args: &args,
+            lines: &lines,
+            references: &[],
+            files: &[],
+            literals: &[],
+        };
+        question(&input, "demo", "id").map(|body| {
+            let sent: Value = serde_json::from_slice(&body).unwrap();
+            (body.len(), sent["message"].as_str().unwrap().to_owned())
+        })
+    };
+    let shown = |t| text(t).unwrap().1;
+    assert!(shown("<a href=\"x\">ä</a>").contains(
+        "\nAction: demo --change-page 7\nTitle: Demo\nNew: <a href=\"x\">ä</a>\nReferences: "
+    ));
+    for (hidden, seen) in [
+        ("a\nOld: b", "New (JSON): \"a\\nOld: b\"\n"),
+        ("a\u{2028}Old: b", "New (JSON): \"a\\u2028Old: b\"\n"),
+        ("a\u{202e}b", "New (JSON): \"a\\u202eb\"\n"),
+        ("a\u{a0}b", "New (JSON): \"a\\u00a0b\"\n"),
+        ("a\u{e0041}b", "New (JSON): \"a\\udb40\\udc41b\"\n"),
+        ("a ", "New (JSON): \"a \"\n"),
+        ("a\\n", "New: a\\n\n"),
+    ] {
+        assert!(shown(hidden).contains(seen), "{hidden:?}");
+    }
+    // The limit counts the encoded message, where a quote takes two bytes.
+    let room = 3500 - text("").unwrap().0;
+    let full = format!("{}{}", "\"".repeat(room / 2), "a".repeat(room % 2));
+    assert_eq!(text(&full).unwrap().0, 3500);
+    assert_eq!(
+        text(&format!("{full}a")),
+        Err("request exceeds notification limit")
+    );
 }
 
 #[test]

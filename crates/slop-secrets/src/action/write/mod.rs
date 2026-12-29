@@ -11,8 +11,11 @@ pub const COMMANDS: &[Command] = &[
     },
 ];
 
+mod compare;
+mod edit;
 #[cfg(test)]
 mod tests;
+
 use super::{
     profile::{INVALID, hash, issue, number},
     transport::Result,
@@ -26,10 +29,144 @@ static TIMESTAMP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d{4}$").unwrap());
 static PROJECT_KEY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new("^[A-Z][A-Z0-9_]{0,254}$").unwrap());
+static FIELD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new("^(?:description|environment|customfield_[0-9]{1,10})$").unwrap());
 const RESPONSE: &str = "RESPONSE_INVALID";
 const CHANGED: &str = "CONTENT_CHANGED";
+const SELECTOR: &str = "SELECTOR_UNAVAILABLE";
+const TITLE: &str = "TITLE_DIFFERS: the page or ticket has another title, nothing was sent";
+const NO_TEXT: &str = "FIELD_IS_NOT_TEXT: this field holds no text now, nothing was sent";
+const INCOMPLETE: &str = "WRITE_INCOMPLETE";
+const READ_BACK: &[&str] = &[
+    "same",
+    "sent, but the text differs here, do not send it again",
+    "sent, but it could not be read back, do not send it again",
+];
 const MAX_TARGETS: usize = 3;
 const LIMIT: usize = 32768;
+
+/// A reason to stop before anything was sent. Every other failure keeps its text to itself.
+pub(super) fn stop(code: &str) -> Option<&'static str> {
+    let own = [CHANGED, SELECTOR, TITLE, NO_TEXT];
+    let all = own.iter().chain(edit::STOPS);
+    all.copied().find(|&c| c == code)
+}
+
+/// The form that changes an exact text, from its arguments. A page has no field.
+struct Exact<'a> {
+    field: Option<&'a str>,
+    title: &'a str,
+    changes: &'a str,
+}
+fn exact(a: &[String]) -> Option<Exact<'_>> {
+    let (field, title, changes) = match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [
+            "--change-page",
+            _,
+            "--title",
+            title,
+            "--changes",
+            changes,
+            "--if-version",
+            _,
+        ] => (None, title, changes),
+        [
+            "--change",
+            _,
+            "--field",
+            field,
+            "--title",
+            title,
+            "--changes",
+            changes,
+            "--if-updated",
+            _,
+        ] if FIELD.is_match(field) => (Some(field), title, changes),
+        _ => return None,
+    };
+    Some(Exact {
+        field,
+        title,
+        changes,
+    })
+}
+impl Exact<'_> {
+    fn text<'d>(&self, doc: &'d Value) -> Result<&'d str> {
+        match self.field {
+            Some(field) => doc["fields"][field].as_str().ok_or(NO_TEXT),
+            None => doc["body"]["storage"]["value"].as_str().ok_or(RESPONSE),
+        }
+    }
+    fn query(&self) -> String {
+        match self.field {
+            Some(field) => format!("fields=updated,summary,{field}"),
+            None => "expand=version,space,body.storage".into(),
+        }
+    }
+    /// The full new text, built from the current one.
+    fn build(&self, doc: &Value) -> Result<String> {
+        let (title, format) = match self.field {
+            Some(_) => (&doc["fields"]["summary"], edit::Format::Wiki),
+            None => (&doc["title"], edit::Format::Storage),
+        };
+        if title != self.title {
+            return Err(TITLE);
+        }
+        edit::build(&format, self.text(doc)?, &edit::parse(self.changes)?)
+    }
+}
+
+/// A label and a text for each line.
+type Lines = Vec<(String, String)>;
+/// What a person approves: the command and, for an exact change, one labelled line for each text.
+/// Another view of the change needs only this list.
+pub(super) fn shown(action: &str, a: &[String]) -> Result<(Vec<String>, Lines)> {
+    let mut command = vec!["ikarus".into(), "action".into(), action.into()];
+    let Some(form) = exact(a) else {
+        command.extend_from_slice(a);
+        return Ok((command, vec![]));
+    };
+    let hidden = |flag: &String| flag == "--title" || flag == "--changes";
+    for pair in a.chunks(2).filter(|pair| !hidden(&pair[0])) {
+        command.extend_from_slice(pair);
+    }
+    let changes = edit::parse(form.changes)?;
+    let mut lines = vec![("Title".to_owned(), form.title.to_owned())];
+    for (i, change) in changes.iter().enumerate() {
+        let mut line = |label: &str, text: &str| {
+            let label = if changes.len() == 1 {
+                label.to_owned()
+            } else {
+                format!("{}. {label}", i + 1)
+            };
+            lines.push((label, text.to_owned()));
+        };
+        for name in &change.context {
+            line("In", name);
+        }
+        if !change.after.is_empty() {
+            line("After", &change.after);
+        }
+        match (change.old.as_str(), change.new.as_str()) {
+            ("", new) => line("Insert", new),
+            (old, "") => line("Remove", old),
+            (old, new) => {
+                line("Old", old);
+                line("New", new);
+            }
+        }
+    }
+    Ok((command, lines))
+}
+
+/// The same search and the same checks as before a write, on an answer that was read earlier.
+pub(super) fn dry(action: &str, a: &[String], doc: &Value) -> Result<()> {
+    validate(action, a)?;
+    let form = exact(a).ok_or(INVALID)?;
+    let guard = a.last().ok_or(INVALID)?;
+    unchanged(action == "jira-write", doc, &a[1], guard)?;
+    form.build(doc).map(|_| ())
+}
 
 fn items(body: &str) -> Result<Vec<Value>> {
     let value: Value = serde_json::from_str(body).map_err(|_| INVALID)?;
@@ -84,6 +221,10 @@ pub(super) fn validate(action: &str, a: &[String]) -> Result<()> {
             "--body"
         }
         ("jira-write", "--transition") => "--to",
+        ("jira-write", "--change") | ("confluence-write", "--change-page") => {
+            edit::parse(exact(a).ok_or(INVALID)?.changes)?;
+            return guarded(a, jira);
+        }
         ("jira-write", "--link")
             if a.len() == 8
                 && a[4] == "--to-issue"
@@ -102,6 +243,9 @@ pub(super) fn validate(action: &str, a: &[String]) -> Result<()> {
     {
         return Err(INVALID);
     }
+    guarded(a, jira)
+}
+fn guarded(a: &[String], jira: bool) -> Result<()> {
     let keys = targets(a);
     let guards = a.last().unwrap().split(',').collect::<Vec<_>>();
     if keys.len() > MAX_TARGETS
@@ -147,9 +291,21 @@ fn transition(doc: &Value, name: &str) -> Result<Value> {
         .filter(|t| t["name"] == name || t["to"]["name"] == name)
         .collect::<Vec<_>>();
     if found.len() != 1 || !found[0]["id"].is_string() {
-        return Err("SELECTOR_UNAVAILABLE");
+        return Err(SELECTOR);
     }
     Ok(json!({"transition":{"id":found[0]["id"]}}))
+}
+
+/// The target still is what the agent read.
+fn unchanged(jira: bool, doc: &Value, key: &str, guard: &str) -> Result<()> {
+    let same = if jira {
+        let now = updated(doc, key)?;
+        now[..19] == guard[..19] && now[23..] == guard[23..]
+    } else {
+        let version = doc["version"]["number"].as_u64();
+        doc["id"] == key && version.ok_or(RESPONSE)?.to_string() == guard
+    };
+    same.then_some(()).ok_or(CHANGED)
 }
 
 pub(super) fn apply(
@@ -163,6 +319,8 @@ pub(super) fn apply(
     let mut planned = vec![];
     let value = &a[3];
     let mut link = false;
+    let form = exact(a);
+    let mut built = String::new();
     for (key, guard) in targets(a).into_iter().zip(a.last().unwrap().split(',')) {
         let path = if jira {
             format!("rest/api/2/issue/{key}")
@@ -181,10 +339,10 @@ pub(super) fn apply(
             }
             break;
         }
-        let query = if jira {
-            "fields=updated"
-        } else {
-            "expand=version,space"
+        let query = match &form {
+            Some(form) => form.query(),
+            None if jira => "fields=updated".into(),
+            None => "expand=version,space".into(),
         };
         let doc = send("GET", &format!("{path}?{query}"), None)?;
         if mode == "--create-page" {
@@ -202,20 +360,8 @@ pub(super) fn apply(
             }
             break;
         }
-        if jira {
-            let now = updated(&doc, key)?;
-            if now[..19] != guard[..19] || now[23..] != guard[23..] {
-                return Err(CHANGED);
-            }
-        } else if doc["id"] != key
-            || doc["version"]["number"]
-                .as_u64()
-                .ok_or(RESPONSE)?
-                .to_string()
-                != guard
-        {
-            return Err(CHANGED);
-        }
+        unchanged(jira, &doc, key, guard)?;
+        let next = || -> Result<u64> { Ok(guard.parse::<u64>().map_err(|_| INVALID)? + 1) };
         let entry = match mode {
             "--update" => (
                 key,
@@ -257,12 +403,25 @@ pub(super) fn apply(
                 "PUT",
                 path,
                 json!({"type":"page","id":key,"title":doc["title"].as_str().ok_or(RESPONSE)?,
-                "version":{"number":guard.parse::<u64>().map_err(|_|INVALID)?+1},"body":storage(value)}),
+                "version":{"number":next()?},"body":storage(value)}),
             ),
+            "--change" | "--change-page" => {
+                let form = form.as_ref().ok_or(INVALID)?;
+                built = form.build(&doc)?;
+                let payload = match form.field {
+                    Some(field) => json!({"fields":{field:built}}),
+                    None => {
+                        json!({"type":doc["type"].as_str().ok_or(RESPONSE)?,"id":key,"title":form.title,
+                        "version":{"number":next()?},"body":storage(&built)})
+                    }
+                };
+                (key, "PUT", path, payload)
+            }
             _ => return Err(INVALID),
         };
         planned.push(entry);
     }
+    let replaces = matches!(mode, "--update-page" | "--change-page");
     let mut written = Vec::new();
     for (key, method, path, body) in planned {
         let mut line = json!({"target":key,"payload_sha256":hash(body.to_string().as_bytes())});
@@ -270,7 +429,7 @@ pub(super) fn apply(
             Ok(doc) => doc,
             Err(error) => {
                 return Ok(
-                    json!({"result":"WRITE_INCOMPLETE","written":written,"failed":{"target":key,"error":error}}),
+                    json!({"result":INCOMPLETE,"written":written,"failed":{"target":key,"error":error}}),
                 );
             }
         };
@@ -292,19 +451,36 @@ pub(super) fn apply(
                 line["version_unconfirmed"] = true.into()
             }
         } else if let Some(id) = response["id"].as_str().filter(|v| number(v))
-            && (mode != "--update-page" || id == key)
+            && (!replaces || id == key)
             && response["version"]["number"]
                 .as_u64()
                 .is_some_and(|v| v > 0)
-            && (mode != "--update-page"
-                || response["version"]["number"] == body["version"]["number"])
+            && (!replaces || response["version"]["number"] == body["version"]["number"])
         {
             line["version"] = response["version"]["number"].clone();
-            if mode != "--update-page" {
+            if !replaces {
                 line["created"] = id.into()
             }
         } else {
             line["version_unconfirmed"] = true.into()
+        }
+        if let Some(form) = &form {
+            let path = if jira {
+                "rest/api/2/issue"
+            } else {
+                "rest/api/content"
+            };
+            let now = send("GET", &format!("{path}/{key}?{}", form.query()), None);
+            let now = now.as_ref().ok().and_then(|doc| form.text(doc).ok());
+            line["read_back"] = READ_BACK[match now {
+                Some(text) if text == built => 0,
+                Some(_) => 1,
+                None => 2,
+            }]
+            .into();
+            if let Some(text) = now.filter(|text| *text != built) {
+                line["differs"] = compare::places(&built, text);
+            }
         }
         written.push(line);
     }
@@ -339,6 +515,7 @@ pub(super) fn checked(
             || !(line["version_unconfirmed"] == true
                 || line["updated"].as_str().is_some_and(timestamp)
                 || line["version"].is_u64())
+            || exact(a).is_some() != READ_BACK.iter().any(|r| line["read_back"] == *r)
         {
             return Err(invalid);
         }
@@ -348,7 +525,7 @@ pub(super) fn checked(
         status == Some(0) && result["result"] == success
     } else {
         status == Some(1)
-            && result["result"] == "WRITE_INCOMPLETE"
+            && result["result"] == INCOMPLETE
             && result["failed"]["target"] == expected[written.len()]
     };
     valid.then_some(result).ok_or(invalid)

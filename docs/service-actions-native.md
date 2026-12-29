@@ -22,14 +22,63 @@ jira-write        --create PROJECT --fields JSON_OBJECT_OR_ARRAY_OF_1_TO_3
                   --comment KEYS --body TEXT --if-updated UPDATED,...
                   --transition KEYS --to TRANSITION_OR_STATUS_NAME --if-updated UPDATED,...
                   --link KEY --type LINK_TYPE --to-issue KEY --if-updated UPDATED,UPDATED
+                  --change KEY --field description|environment|customfield_N --title SUMMARY
+                    --changes JSON_ARRAY --if-updated UPDATED
 confluence-write  --create-page PARENT_ID --pages '[{"title": T, "body": STORAGE}, ...]'
                   --update-page PAGE_IDS --body STORAGE --if-version N,...
                   --comment-page PAGE_IDS --body STORAGE --if-version N,...
+                  --change-page PAGE_ID --title TITLE --changes JSON_ARRAY --if-version N
 ```
 
 Each command names at most three tickets or pages, and one payload applies to all of them. More work means more commands, each approved on its own. The preview is a read of the targets plus the exact write command. Every form on an existing target carries the value each target had in that read, Jira's `updated` or the Confluence version number, one per target in target order. Before any write, the consumer reads every target again and refuses the whole command with `CONTENT_CHANGED` if one differs. Jira values compare at whole seconds, because the search behind `jira-read --issues` returns `updated` without milliseconds, so one batch read supplies every guard. A change made in the same second as the change the read saw is not detected. A Confluence update sends the next version number, so the server itself refuses a page that changed in between. Nothing retries.
 
-`--create` takes the form project over `--fields.project`. `issuetype` and fields such as `parent` create sub-tasks or epics. `--transition --to` takes the exact name of an available transition or the exact name of its target status. The writer reads the available transitions of each ticket itself before it writes. Spaces and case must match. Exactly one transition must match, or the command returns `SELECTOR_UNAVAILABLE` before any write. A transition that matches both names counts once. `jira-read --issue` shows the current status of a ticket and does not list its transitions. `--link A --type Blocks --to-issue B` means A blocks B. `--update-page` preserves the title. All arguments of one command together accept up to 32768 characters, including newlines and tabs. The approval message shows the whole command. The complete request must fit in 3500 bytes, so a longer write returns `request exceeds notification limit` and asks nothing. Hand such writes and longer replacements to the operator without browser fallback. Deletion is unsupported.
+`--create` takes the form project over `--fields.project`. `issuetype` and fields such as `parent` create sub-tasks or epics. `--transition --to` takes the exact name of an available transition or the exact name of its target status. The writer reads the available transitions of each ticket itself before it writes. Spaces and case must match. Exactly one transition must match, or the command returns `SELECTOR_UNAVAILABLE` before any write. A transition that matches both names counts once. `jira-read --issue` shows the current status of a ticket and does not list its transitions. `--link A --type Blocks --to-issue B` means A blocks B. `--update-page` preserves the title. All arguments of one command together accept up to 32768 characters, including newlines and tabs. The approval message shows the whole command, or for `--change` and `--change-page` the exact old and new text. The complete request must fit in 3500 bytes, so a longer write returns `request exceeds notification limit` and asks nothing. To edit a long page or field, use an exact change. Hand other writes that are too long to the operator without browser fallback. Deletion is unsupported.
+
+### Change an exact piece of text
+
+`--change-page` and `--change` replace one exact text and leave every other byte of the page or field alone. The operator approves only the old and the new text. After the tap the writer reads the page again, finds the place, builds the full text, sends it and reads it back. The same form serves a paragraph, a heading, a list line, a table cell, a row and a section. `--changes` is a JSON array of 1 to 20 changes on the same page or field.
+
+```json
+[{"in": ["<h2>Plan</h2>", "<td>Server one</td>"], "old": "<td>open</td>", "new": "<td>done</td>"}]
+```
+
+- `old` and `new` are exact source text as the read returned it, Confluence storage markup or Jira wiki markup, including entities and line breaks.
+- An empty `new` removes `old`. An empty `old` inserts `new` directly behind the text in `after`.
+- `after` is optional otherwise. It names the text directly before `old`, and it stays.
+- `in` is optional. Use it when the text is there more than once. Each entry is a text that is there once, and narrows the search to its table row, its list line or the section of its heading. The phone shows it.
+- `--title` is the title of the page or the summary of the ticket. The phone shows it, and the writer compares it after the tap.
+
+Try the change before you ask for approval. Read the page or ticket with `--page` or `--issue`, write the input of the `run` tool to a file in the workspace as `{"reason": ..., "args": [...]}` and run the check with the `result_file` of that read. It uses no credential, contacts nobody and sends no request to the phone. It does the same search, measures the real message and prints it as `phone`. `CHECK_PASS` means that the change fits the page as it was read. The writer repeats every check after the tap.
+
+```text
+ikarus action confluence-write --check RESULT_FILE ASK_FILE
+ikarus action jira-write --check RESULT_FILE ASK_FILE
+```
+
+Each of these reasons means that nothing was sent.
+
+| Reason | What to do |
+| --- | --- |
+| `CONTENT_CHANGED` | The page or ticket was saved since the read. Read it again. |
+| `TITLE_DIFFERS` | The title is not the one in the command. Check that it is the right page. |
+| `TEXT_NOT_FOUND`, `CONTEXT_NOT_FOUND` | Copy the text exactly from the read. |
+| `TEXT_NOT_UNIQUE` | Name the heading, row or list line in `in`, or take a longer `old`. |
+| `CONTEXT_UNUSABLE` | The text in `in` is not in a heading, row or list line. |
+| `CHANGE_CUTS_MARKUP` | The change holds only one end of a link, comment mark, macro, row or other element. Take the whole element or only text inside it. |
+| `TABLE_ROW_UNEVEN` | A row would get another width than before, or a new row another width than the row next to it. Merged cells count with their full width. A new column needs a new whole table. |
+| `CHANGES_OVERLAP` | Two changes touch the same place. Join them. |
+| `NEW_TEXT_INCOMPLETE` | The new text opens or closes markup that it does not hold completely, or has a bare `<` or `&`. |
+| `TEXT_UNREADABLE` | The page has markup that the writer cannot follow. |
+| `FIELD_IS_NOT_TEXT` | The field is empty or holds no text. |
+| `request exceeds notification limit` | The message is too long for the phone. Take a shorter `old` with `after` or `in`, or make several approved changes. The check calls it `MESSAGE_TOO_LONG` with `bytes` and `limit`. |
+
+The receipt names in `read_back` whether the page now holds exactly the sent text, holds another text or could not be read. In the second case `differs` lists up to ten places with the sent and the found text, because a server may rewrite markup when it saves. In all three cases the change was sent. Never send it again by yourself. Read the page and tell the operator what you see.
+
+Confluence itself refuses a page that was saved between the last look and the sending. The command then ends with `WRITE_INCOMPLETE` and `HTTP_STATUS_REFUSED`, and the page is unchanged. Jira has no such lock. The writer compares `updated` directly before it sends, so a save in that short moment is overwritten, as with `--update`.
+
+The approval message shows each text on its own line. A text with line breaks, outer spaces or invisible characters appears as `Old (JSON)` or `New (JSON)` with escapes, so no text can look like another line of the message.
+
+### Permissions and results
 
 `--permissions` performs a read. You can run `ikarus action jira-read --permissions PROJECT` or `ikarus action confluence-read --permissions PAGE_ID` without write approval. Both commands return the provider's answer unchanged under `data`. For Jira, that is the `mypermissions` answer for the project. For Confluence, it is the page's restrictions by operation. That result does not prove that the account can update the page.
 

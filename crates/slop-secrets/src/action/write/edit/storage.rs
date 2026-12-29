@@ -1,0 +1,193 @@
+use super::{Kind, Layout, Part};
+use regex::Regex;
+use std::sync::LazyLock;
+
+static TAG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"^<(/?)([A-Za-z_][\w.:-]*)((?:[ \t\r\n]+[A-Za-z_][\w.:-]*[ \t\r\n]*=[ \t\r\n]*(?:"[^<"]*"|'[^<']*'))*)[ \t\r\n]*(/?)>"#,
+    )
+    .unwrap()
+});
+static ENTITY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new("^&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);").unwrap());
+static SPAN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"[ \t\r\n](col|row)span[ \t\r\n]*=[ \t\r\n]*["']([0-9]{1,3})["']"#).unwrap()
+});
+const CDATA: &str = "<![CDATA[";
+const CDATA_END: &str = "]]>";
+/// What these elements hold, and where alone the elements they hold can stand.
+const STRUCTURE: &[(&str, &[&str])] = &[
+    (
+        "table",
+        &[
+            "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr",
+        ],
+    ),
+    ("colgroup", &["col"]),
+    ("thead", &["tr"]),
+    ("tbody", &["tr"]),
+    ("tfoot", &["tr"]),
+    ("tr", &["td", "th"]),
+    ("ul", &["li"]),
+    ("ol", &["li"]),
+    ("ac:task-list", &["ac:task"]),
+    ("ac:layout", &["ac:layout-section"]),
+    ("ac:layout-section", &["ac:layout-cell"]),
+];
+
+fn children(parent: Option<&str>) -> Option<&'static [&'static str]> {
+    let found = STRUCTURE.iter().find(|(name, _)| Some(*name) == parent);
+    found.map(|(_, children)| *children)
+}
+fn misplaced(parent: Option<&str>, child: &str) -> bool {
+    children(parent).map_or_else(
+        || STRUCTURE.iter().any(|(_, c)| c.contains(&child)),
+        |allowed| !allowed.contains(&child),
+    )
+}
+
+#[derive(Default)]
+struct Table {
+    start: usize,
+    width: usize,
+    /// Cells that reach into the next rows, as rows left and columns.
+    reach: Vec<(usize, usize)>,
+}
+impl Table {
+    fn row(&mut self) {
+        self.width = self.reach.iter().map(|(_, cols)| cols).sum();
+        for (rows, _) in &mut self.reach {
+            // A cell without a row is counted as a stray, so there may be nothing left.
+            *rows = rows.saturating_sub(1);
+        }
+    }
+    fn cell(&mut self, attributes: &str) {
+        let span = |side| {
+            SPAN.captures_iter(attributes)
+                .find(|c| &c[1] == side)
+                .map_or(1, |c| c[2].parse::<usize>().unwrap_or(1).max(1))
+        };
+        self.width += span("col");
+        self.reach.push((span("row") - 1, span("col")));
+    }
+    fn row_end(&mut self) {
+        self.reach.retain(|(rows, _)| *rows > 0);
+    }
+    /// Cells that reach below the last row of a group.
+    fn group_end(&mut self) -> usize {
+        std::mem::take(&mut self.reach).len()
+    }
+}
+fn kind(name: &str) -> Kind {
+    match name.as_bytes() {
+        [b'h', n @ b'1'..=b'6'] => Kind::Heading(n - b'0'),
+        b"tr" => Kind::Row,
+        b"li" | b"ac:task" => Kind::Line,
+        _ => Kind::Other,
+    }
+}
+
+pub(super) fn scan(text: &str) -> Option<Layout> {
+    let mut layout = Layout {
+        parts: vec![],
+        strays: 0,
+    };
+    let mut open: Vec<(&str, usize, usize)> = vec![];
+    let mut tables: Vec<Table> = vec![];
+    let mut at = 0;
+    while at < text.len() {
+        let rest = &text[at..];
+        let parent = open.last().map(|o| o.0);
+        let plain = rest.find(['<', '&', ']']).unwrap_or(rest.len());
+        if plain > 0 {
+            if children(parent).is_some() && !rest[..plain].trim().is_empty() {
+                layout.strays += 1;
+            }
+            at += plain;
+            continue;
+        }
+        let row = tables.last().map(|t| (t.start, t.width));
+        let mut part = |kind, start, inner, end| {
+            layout.parts.push(Part {
+                kind,
+                start,
+                inner,
+                end,
+                row: row.filter(|_| kind == Kind::Row),
+            })
+        };
+        if rest.starts_with(CDATA) {
+            let close = at + rest.find(CDATA_END)?;
+            let end = close + CDATA_END.len();
+            part(Kind::Literal, at, Some((at + CDATA.len(), close)), end);
+            at = end;
+        } else if let Some(comment) = rest.strip_prefix("<!--") {
+            let end = at + "<!---->".len() + comment.find("-->")?;
+            part(Kind::Other, at, None, end);
+            at = end;
+        } else if rest.starts_with(CDATA_END) {
+            return None;
+        } else if rest.starts_with(']') {
+            at += 1;
+        } else if rest.starts_with('&') {
+            let end = at + ENTITY.find(rest)?.end();
+            part(Kind::Other, at, None, end);
+            layout.strays += usize::from(children(parent).is_some());
+            at = end;
+        } else {
+            let tag = TAG.captures(rest)?;
+            let (closing, empty) = (!tag[1].is_empty(), !tag[4].is_empty());
+            let name = tag.get(2)?.as_str();
+            let end = at + tag[0].len();
+            if closing {
+                let (opened, start, inner) = open.pop()?;
+                if opened != name || empty || !tag[3].is_empty() {
+                    return None;
+                }
+                part(kind(name), start, Some((inner, at)), end);
+            } else {
+                if misplaced(parent, name) {
+                    layout.strays += 1;
+                }
+                if empty {
+                    part(kind(name), at, None, end);
+                } else {
+                    open.push((name, at, end));
+                }
+                match name {
+                    "table" => tables.push(Table {
+                        start: at,
+                        ..Table::default()
+                    }),
+                    "tr" => tables.iter_mut().last().into_iter().for_each(Table::row),
+                    "td" | "th" => {
+                        if let Some(table) = tables.last_mut() {
+                            table.cell(&tag[3]);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if closing || empty {
+                match name {
+                    "tr" => tables
+                        .iter_mut()
+                        .last()
+                        .into_iter()
+                        .for_each(Table::row_end),
+                    "thead" | "tbody" | "tfoot" => {
+                        layout.strays += tables.last_mut().map_or(0, Table::group_end);
+                    }
+                    "table" => {
+                        if let Some(mut table) = tables.pop() {
+                            layout.strays += table.group_end();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            at = end;
+        }
+    }
+    open.is_empty().then_some(layout)
+}

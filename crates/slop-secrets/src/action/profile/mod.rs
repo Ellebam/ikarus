@@ -273,6 +273,12 @@ pub(crate) fn load_for(id: &origin::Identity, action: &str) -> Result<Value> {
     worker_for(&id.workspace, &id.task, &id.tool, action, false)
 }
 
+/// For the check of a write. It sends nothing, so like a read it runs with the release of the session.
+pub(crate) fn load_check(id: &origin::Identity, action: &str) -> Result<Value> {
+    enabled()?;
+    worker_for(&id.workspace, &id.task, &id.tool, action, true)
+}
+
 pub(crate) fn load_startup(action: &str) -> Result<(PathBuf, String, Value)> {
     enabled()?;
     let ws = origin::workspace()?;
