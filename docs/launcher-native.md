@@ -21,13 +21,11 @@ A fresh Claude worker, proof session or dispatcher uses `--dangerously-skip-perm
 
 ## Native write startup
 
-Immediately before opening the worker terminal, the launcher starts enabled required writers through the selected agent tool's native protocol. This makes no model request and invokes no service action. Optional servers alone do not trigger it. Explicit disable-only settings remain effective, and OpenCode keeps its existing route.
+After the workspace is ready and before the worker opens, the launch starts each selected writer once with `--native --check`. It uses the program, the arguments and the settings that the agent tool will use, and only the variables that Codex passes on to such a server. The writer checks the features, the saved state, its own settings, its release and the workspace, and answers with its list of forms. This check form has no way to a write, reads no secret, contacts no service and asks nobody. It needs no model request.
 
-Codex receives each complete delivered server definition after the accepted configuration tail, so the tail cannot widen it. An accepted disable follows the pins. The preflight uses the same definitions, approval settings and selected agent tool home. Its ephemeral thread request supplies no trust-mutating cwd. Claude uses the delivered settings and strict server file. Preflight strips Orca identity variables so it cannot appear as the worker.
+A writer that does not start within ten seconds does not stop the worker. The first message to the worker and the `warnings` of the launch reply name the tool and the cause in one sentence. The same happens for [an action without a profile](service-actions.md#declare-and-provision), which `--preflight` reports too. A redispatch checks again. A release without this check form is skipped.
 
-Protocol reads have a shared sixty-second deadline and bounded frames. Cleanup retains the unreaped process-group leader until its children are stopped. A failed startup opens no worker. If cleanup cannot be verified, the launcher retains the workspace and slot resources. Diagnose the reported failure of the agent tool or writer before retrying the saved session with `--redispatch`.
-
-Launch, redispatch and the printed resume command pin the complete definition of each required server. Preflight runs before closing the predecessor. Resume commands keep the accepted configuration overrides and the session's routes.
+The writer accepts only the real agent tool as its parent at the real start, so the check cannot show a fault in the way the agent tool starts it. Codex receives each complete delivered server definition after the accepted configuration tail, so the tail cannot widen it. Its settings do not mark the writers as required, because Codex would otherwise not open at all when one fails. Claude uses the delivered settings and the strict server file. Launch, redispatch and the printed resume command pin the complete definition of each writer.
 
 ## Rust test candidate
 

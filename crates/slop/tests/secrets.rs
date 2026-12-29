@@ -100,6 +100,7 @@ fn jira_read_help_prints_supported_options() {
             "--issue",
             "--related",
             "--issues",
+            "--transitions",
             "--find",
             "--text",
             "--summary",
@@ -529,6 +530,29 @@ if mode == "delayed_confirm":
         os.replace(tmp_f, rec_path)
     t = threading.Thread(target=confirm_later)
     t.start()
+def write(msg):
+    parent_s.sendall((json.dumps(msg) + "\n").encode())
+if mode in ("second", "cancel"):
+    # Ends this driver when an answer never comes.
+    __import__("signal").alarm(30)
+    args = ["--comment", "DEMO-1", "--body", "hi", "--if-updated", "2026-01-01T00:00:00.000+0000"]
+    ask = lambda i: write({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {
+        "name": "run", "arguments": {"reason": "Verify one write", "args": args}}})
+    ask(3)
+    time.sleep(0.3)
+    start = time.monotonic()
+    if mode == "second":
+        ask(4)
+    else:
+        write({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 3}})
+    replies = [json.loads(p.stdout.readline())]
+    if mode == "second":
+        replies.append(json.loads(p.stdout.readline()))
+    took = time.monotonic() - start
+    parent_s.close()
+    p.communicate(timeout=60)
+    print(json.dumps({"replies": replies, "took": took, "rc": p.returncode}))
+    sys.exit(0)
 call = send({
     "jsonrpc": "2.0",
     "id": 3,
@@ -707,6 +731,92 @@ print(json.dumps({"disc": disc, "init": init, "listed": listed, "call": call, "r
         pending_text.contains("record not confirmed"),
         "expected unconfirmed refusal, got {pending_text}"
     );
+
+    // A second request while the first one waits is refused, and the first one goes on to its own
+    // end. The cancel of the client still stops the first one at once.
+    let second = run_driver("second", &pinned_flags);
+    let said = |n: usize| {
+        let reply = &second["replies"][n];
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+        (reply["id"].clone(), text.to_owned())
+    };
+    assert_eq!(said(0).0, 4, "{second}");
+    assert!(said(0).1.contains("was not sent"), "{second}");
+    assert_eq!(said(1).0, 3, "{second}");
+    assert!(said(1).1.contains("record not confirmed"), "{second}");
+    let cancelled = run_driver("cancel", &pinned_flags);
+    assert_eq!(cancelled["replies"][0]["id"], 3, "{cancelled}");
+    let text = cancelled["replies"][0]["result"]["content"][0]["text"].as_str();
+    assert!(text.unwrap().contains("cancelled"), "{cancelled}");
+    assert!(cancelled["took"].as_f64().unwrap() < 3.0, "{cancelled}");
+
+    // The check of the launcher lists the forms without an agent tool as parent. The same start
+    // without the check still refuses such a parent.
+    let start = |args: &[&str], named: bool| {
+        let mut cmd = Command::new(&slop);
+        cmd.env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin");
+        if named {
+            cmd.env("SLOPMEISTER_SESSION_WORKSPACE", &ws);
+        }
+        // A write request waits on the input. Only a started writer would read it.
+        let (stdin, mut request) = std::io::pipe().unwrap();
+        let call = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run","arguments":{"args":["--comment","DEMO-1","--body","x","--if-updated","2026-01-01T00:00:00.000+0000"],"reason":"x"}}}"#;
+        std::io::Write::write_all(&mut request, format!("{call}\n").as_bytes()).unwrap();
+        drop(request);
+        let out = cmd
+            .args(["action", "jira-write"])
+            .args(args)
+            .stdin(stdin)
+            .output()
+            .unwrap();
+        let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+        (out.status.code(), text(out.stdout), text(out.stderr))
+    };
+    let check = ["--native", "--check"];
+    let features = home.join(".config/slop/config.toml");
+    let off = fs::read_to_string(&features).unwrap();
+    let (code, _, err) = start(&check, true);
+    assert_eq!((code, err.trim()), (Some(78), "home_assistant is disabled"));
+    put(
+        features.clone(),
+        &off.replace("home_assistant=false", "home_assistant=true"),
+        0o600,
+    );
+    let (code, out, err) = start(&check, true);
+    assert_eq!(code, Some(0), "{err}");
+    // Nothing but the list comes out, and nothing of the profile.
+    assert!(err.is_empty(), "{err}");
+    let listed: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let keys = |v: &serde_json::Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(keys(&listed), ["tools"]);
+    assert_eq!(listed["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        keys(&listed["tools"][0]),
+        ["description", "inputSchema", "name"]
+    );
+    for private in ["op://", "https://", "token_file", "expected_user"] {
+        assert!(!out.contains(private), "{private}");
+    }
+    let about = listed["tools"][0]["description"].as_str().unwrap();
+    for part in [
+        "--transition KEYS",
+        "moved to the background",
+        "second request is refused",
+    ] {
+        assert!(about.contains(part), "{about}");
+    }
+    let (code, _, err) = start(&check, false);
+    assert!(code == Some(1) && err.contains("no record"), "{err}");
+    let (code, out, err) = start(&["--native"], true);
+    assert!(code == Some(1) && out.is_empty(), "{err}");
+    let (code, _, err) = start(&["--native", "--check", "--comment"], true);
+    assert!(
+        code == Some(1) && err.contains("NATIVE_APPROVAL_REQUIRED"),
+        "{err}"
+    );
+    put(features, &off, 0o600);
 
     // 5. Wrong input: no record ever created fails tools/call with "no record".
     fs::remove_file(&record_path).unwrap();

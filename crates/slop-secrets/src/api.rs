@@ -4,6 +4,7 @@ use std::ffi::OsString;
 pub use crate::approval::page::Board;
 
 pub use crate::COMMANDS;
+pub use crate::action::native::forms;
 pub const CHECKS: &[Check] = &[];
 pub const UNITS: &[Unit] = &[];
 
@@ -36,6 +37,7 @@ fn action_run(action: &str, argv: &[OsString], board: Board) -> crate::tier::Res
     if action.ends_with("-write") {
         return match argv {
             [flag] if flag == "--native" => native::serve(action, board),
+            [flag, check] if flag == "--native" && check == "--check" => native::check(action),
             [flag, read, ask] if flag == "--check" => {
                 native::dry::run(action, read.as_ref(), ask.as_ref())
             }

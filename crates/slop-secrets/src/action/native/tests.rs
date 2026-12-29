@@ -73,6 +73,44 @@ fn cancellation_stops_before_provider_access() {
 }
 
 #[test]
+fn a_second_request_is_refused_and_only_a_cancel_stops_the_first() {
+    let first = json!(7);
+    let run = |req: Value| {
+        let mut out = vec![];
+        (meanwhile(&first, &req, &mut out), out)
+    };
+    let request =
+        |id: Value| json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"run"}});
+    for id in [json!(8), json!("next")] {
+        let (goes_on, out) = run(request(id.clone()));
+        assert!(goes_on, "{id}");
+        let reply: Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(reply["id"], id);
+        assert_eq!(reply["result"]["isError"], true);
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("was not sent"), "{text}");
+    }
+    let cancel =
+        |params: Value| json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":params});
+    assert_eq!(run(cancel(json!({"requestId":8}))), (true, vec![]));
+    for stop in [
+        cancel(json!({"requestId":7})),
+        cancel(json!({})),
+        request(json!(7)),
+        request(Value::Null),
+        request(json!([1])),
+        request(json!("x".repeat(129))),
+        request(json!("line\nbreak")),
+        json!({"id":8,"method":"tools/call"}),
+        json!({"jsonrpc":"2.0","id":8,"method":"tools/list"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+        json!({"jsonrpc":"2.0","method":"exit","params":{"requestId":8}}),
+    ] {
+        assert_eq!(run(stop.clone()), (false, vec![]), "{stop}");
+    }
+}
+
+#[test]
 fn supervisor_action_accepts_optional_leading_json_flag() {
     let ok = |a: &[&str]| supervisor_action(&a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
     assert_eq!(

@@ -164,7 +164,8 @@ pub(crate) fn script(
                 .map_err(|_| "invalid Codex settings")?;
             if let Some(servers) = config.get("mcp_servers").and_then(|v| v.as_table()) {
                 for (key, t) in servers {
-                    if t.get("required").and_then(|v| v.as_bool()) == Some(true) {
+                    // A write tool refuses to start when the command line does not pin it.
+                    if crate::workspace::service::is_write_tool(key) {
                         let fields = t
                             .as_table()
                             .ok_or("invalid MCP table")?

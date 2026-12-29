@@ -39,7 +39,8 @@ jobs:
       - *checkout
       - *task
       - run: sudo apt-get update && sudo apt-get install -y shellcheck
-      - run: task lint
+      # On main the job build in slop.yml runs the four Rust commands of task lint.
+      - run: task ${{ github.event_name == 'push' && 'lint:shell' || 'lint' }}
 
   quality:
     runs-on: ubuntu-26.04

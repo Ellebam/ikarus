@@ -1007,6 +1007,10 @@ fn agy_launches_with_service_actions_and_opencode_refuses_clearly() {
     let profile_path = access_dir.join("jira-read.json");
     put(&profile_path, profile.to_string());
     fs::set_permissions(&profile_path, fs::Permissions::from_mode(0o600)).unwrap();
+    put(
+        home.join(".config/slop/config.toml"),
+        "[features]\nonepassword = true\nservice_actions = true\n",
+    );
 
     // OpenCode stays refused before creating a worktree, naming issue #286 and docs/opencode.md.
     executable(t.tools.join("opencode"), "#!/bin/sh\nexit 0\n");
@@ -1039,6 +1043,8 @@ fn agy_launches_with_service_actions_and_opencode_refuses_clearly() {
 
     let reply = t.launch(&["--tool", "agy", "--model", "fixture/model"]);
     assert_eq!(reply["result"]["confirmed"], true, "{reply}");
+    let warnings = reply["result"]["warnings"].to_string();
+    assert!(warnings.contains("jira-write"), "{warnings}");
     for rel in [
         ".agents/agy-settings.json",
         ".agents/service-actions/agy/jira-read/config.json",
@@ -1126,6 +1132,10 @@ fn repin_codex_to_agy_installs_service_actions_and_pinned_settings() {
     let profile_path = access_dir.join("jira-read.json");
     put(&profile_path, profile.to_string());
     fs::set_permissions(&profile_path, fs::Permissions::from_mode(0o600)).unwrap();
+    put(
+        home.join(".config/slop/config.toml"),
+        "[features]\nonepassword = true\nservice_actions = true\n",
+    );
 
     // Launch initial Codex worker: no agy settings or plugin files are emitted.
     t.env.insert("TEST_TOOL", "codex".into());

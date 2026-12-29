@@ -70,6 +70,9 @@ fn run_jira(args: &[&str], fields: Value) -> (Value, Vec<String>) {
         if p.starts_with("rest/api/2/mypermissions") {
             return Ok(json!({"permissions": {}}));
         }
+        if p.starts_with("rest/api/2/issue/DEMO-1/transitions") {
+            return Ok(json!({"transitions": []}));
+        }
         panic!("unexpected path: {p}");
     })
     .unwrap();
@@ -208,6 +211,10 @@ fn every_documented_jira_read_option_is_accepted() {
             &["--permissions", "DEMO"],
             "rest/api/2/mypermissions?projectKey=DEMO",
         ),
+        (
+            &["--transitions", "DEMO-1"],
+            "rest/api/2/issue/DEMO-1/transitions?expand=transitions.fields",
+        ),
     ];
     for (args, needle) in cases {
         let (reply, paths) = run_jira(args, fields_fixture());
@@ -247,6 +254,11 @@ fn wrong_or_incomplete_jira_options_refuse() {
         &["--find", "--board", "abc"],
         &["--find", "--filter", "0"],
         &["--find", "--sprint", "closed"],
+        &["--transitions"],
+        &["--transitions", "DEMO"],
+        &["--transitions", "DEMO-1,DEMO-2"],
+        &["--transitions", "DEMO-1", "--limit", "5"],
+        &["--transitions", "DEMO-1", "--related"],
     ] {
         let args = bad.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
         assert_eq!(
@@ -262,6 +274,53 @@ fn wrong_or_incomplete_jira_options_refuse() {
         err.starts_with("CONFIG_INVALID:") && err.contains("backlog_jql"),
         "{err}"
     );
+}
+
+#[test]
+fn next_states_come_with_their_names_and_required_fields() {
+    let args = ["--transitions", "DEMO-1"].map(String::from);
+    let read = |doc: Value| {
+        fetch(&jira_profile(), &args, |p| {
+            Ok(if p == "rest/api/2/myself" {
+                json!({"name": "reader"})
+            } else {
+                doc.clone()
+            })
+        })
+    };
+    let doc = json!({"expand": "transitions", "transitions": [
+        {"id": "11", "name": "Start work", "to": {"name": "In Progress"}},
+        {"id": "21", "name": "Park", "to": {"name": "Waiting"}, "fields": null},
+        {"id": "31", "name": "Close", "to": {"name": "Done"}, "fields": {
+            "resolution": {"required": true, "hasDefaultValue": false, "name": "Resolution",
+                "allowedValues": [{"id": "1", "name": "Fixed"}]},
+            "comment": {"required": false, "name": "Comment"},
+            "customfield_10020": {"required": true, "hasDefaultValue": true, "name": "Team"}
+        }}
+    ]});
+    let reply = read(doc.clone()).unwrap();
+    assert_eq!(reply["result"], "JIRA_CONTEXT_PASS");
+    assert_eq!(reply["data"], doc);
+    assert_eq!(
+        reply["next"],
+        json!([
+            {"name": "Start work", "to": "In Progress", "required": []},
+            {"name": "Park", "to": "Waiting", "required": []},
+            {"name": "Close", "to": "Done", "required": [
+                {"field": "customfield_10020", "name": "Team", "has_default": true},
+                {"field": "resolution", "name": "Resolution", "has_default": false}
+            ]}
+        ])
+    );
+    for wrong in [
+        json!({}),
+        json!({"transitions": {}}),
+        json!({"transitions": [{"id": "11", "to": {"name": "Done"}}]}),
+        json!({"transitions": [{"id": "11", "name": "Close"}]}),
+        json!({"transitions": [{"id": "11", "name": "Close", "to": {"name": "Done"}, "fields": []}]}),
+    ] {
+        assert_eq!(read(wrong.clone()), Err(RESPONSE), "{wrong}");
+    }
 }
 
 #[test]
