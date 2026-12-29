@@ -597,13 +597,17 @@ fn steps(
         if let Some(ref info) = repin {
             reply["repin"] = json!({"old": info.old, "new": info.new, "changed": info.changed});
         }
-        let warnings = clients::other_op(&pin.binary)?;
+        let mut warnings = clients::other_op(&pin.binary)?;
+        warnings.extend(workspace::service::missing(&state, &home)?);
         if !warnings.is_empty() {
             reply["warnings"] = json!(warnings);
         }
         return Ok(reply);
     }
-    let kickoff = if dispatcher.is_some() || o.has("confirm") || o.has("reload") || o.has("abandon")
+    let mut kickoff = if dispatcher.is_some()
+        || o.has("confirm")
+        || o.has("reload")
+        || o.has("abandon")
     {
         String::new()
     } else {
@@ -644,7 +648,7 @@ fn steps(
     if launching && !o.has("preflight") {
         clients::preflight_start(o, &ws, &home, &policy, &pin, reuse, probe.is_some())?;
     }
-    let warnings = if launching || dispatcher.is_some() {
+    let mut warnings = if launching || dispatcher.is_some() {
         clients::other_op(&pin.binary)?
     } else {
         vec![]
@@ -835,6 +839,19 @@ fn steps(
     })?;
     if (!reuse || pending) && launching {
         check_outputs(&mut readiness, !state["allocation"].is_null(), true)?;
+    }
+    // The release probe answers one exact prompt in one turn.
+    if launching && probe.is_none() {
+        let mut lines = workspace::service::missing(&state, &home)?;
+        lines.extend(workspace::service::failing(&ws, &state)?);
+        for line in &lines {
+            eprintln!("{line}");
+        }
+        if !lines.is_empty() && !kickoff.is_empty() {
+            let text = format!("\n\n{} {}", lines.join(" "), workspace::service::WITHOUT);
+            kickoff.push_str(&text);
+        }
+        warnings.extend(lines);
     }
     let trust_root = match repo.as_deref() {
         Some(repo) => repo,

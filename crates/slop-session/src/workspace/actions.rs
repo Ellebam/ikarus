@@ -154,8 +154,8 @@ fn agy_action_config_emits_readonly_profiles_and_plugin() {
 // A write waits up to 1810 seconds for the approval and then runs for up to 300. Without a
 // limit of our own agy ends the call after three minutes and Claude after 30.
 const TOOL_SECONDS: u32 = 2160;
-const CLAUDE_SERVERS: &str = ".claude/service-actions/mcp.json";
-const AGY_SERVERS: &str = ".agents/plugins/slop-service-actions/mcp_config.json";
+pub(super) const CLAUDE_SERVERS: &str = ".claude/service-actions/mcp.json";
+pub(super) const AGY_SERVERS: &str = ".agents/plugins/slop-service-actions/mcp_config.json";
 
 /// Gives the write tools of a session from an earlier release the present limit.
 pub(super) fn limits(key: &str, text: String) -> Result<String, String> {
@@ -207,8 +207,12 @@ pub(super) fn apply(
             })
             .ok_or("unsupported service action")?;
         let source = action.replace("-write", "-read");
-        let mut profile = slop_core::api::validate::service_profile(home, plot, &source)?
-            .ok_or("missing or unsafe service profile")?;
+        let profile = slop_core::api::validate::service_profile(home, plot, &source)
+            .map_err(|e| format!("{e} ~/.config/slopmeister/access/{plot}/{source}.json"))?;
+        // The worker starts without the action, and `service::missing` says so.
+        let Some(mut profile) = profile else {
+            continue;
+        };
         let write = action.ends_with("-write");
         let mut why = None;
         if write {
@@ -222,7 +226,7 @@ pub(super) fn apply(
                     json!({"command":binary,"args":args,"timeoutSeconds":TOOL_SECONDS});
             }
             codex.push_str(&format!(
-                "\n[mcp_servers.{name}]\ncommand={}\nargs={args}\nenv_vars=[\"SLOPMEISTER_SESSION_WORKSPACE\",\"CODEX_THREAD_ID\"]\nrequired=true\ntool_timeout_sec={TOOL_SECONDS}\n",
+                "\n[mcp_servers.{name}]\ncommand={}\nargs={args}\nenv_vars=[\"SLOPMEISTER_SESSION_WORKSPACE\",\"CODEX_THREAD_ID\"]\ntool_timeout_sec={TOOL_SECONDS}\n",
                 json!(binary)
             ));
             let policy: toml::Table = source_rules.parse().map_err(|_| "invalid service policy")?;
@@ -246,7 +250,7 @@ pub(super) fn apply(
                     json!({"tool":tool,"workspace":s["worktree"],"why":reason,"cli":cli});
             }
             files.insert(
-                format!(".{tool}/service-actions/{action}/config.json"),
+                super::service::config(tool, action),
                 (format!("{profile:#}\n").into_bytes(), 0o400),
             );
         }
@@ -257,7 +261,7 @@ pub(super) fn apply(
                     json!({"tool":"agy","workspace":s["worktree"],"why":reason,"cli":cli});
             }
             files.insert(
-                format!(".agents/service-actions/agy/{action}/config.json"),
+                super::service::config("agy", action),
                 (format!("{profile:#}\n").into_bytes(), 0o400),
             );
         }

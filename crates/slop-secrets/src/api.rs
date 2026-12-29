@@ -2,6 +2,7 @@ use slop_core::api::{Unavailable, doctor::Check, units::Unit};
 use std::ffi::OsString;
 
 pub use crate::COMMANDS;
+pub use crate::action::native::forms;
 pub const CHECKS: &[Check] = &[];
 pub const UNITS: &[Unit] = &[];
 
@@ -31,10 +32,11 @@ fn action_run(action: &str, argv: &[OsString]) -> crate::tier::Result<u8> {
         };
     }
     if action.ends_with("-write") {
-        if argv.len() != 1 || argv[0] != "--native" {
-            return Err(native::DENIED);
-        }
-        return native::serve(action);
+        return match argv {
+            [native] if native == "--native" => native::serve(action),
+            [native, check] if native == "--native" && check == "--check" => native::check(action),
+            _ => Err(native::DENIED),
+        };
     }
     let (data, argv) = profile::load_read(action, argv)?;
     let args = argv

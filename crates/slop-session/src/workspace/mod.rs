@@ -273,6 +273,7 @@ pub mod payload;
 mod permissions;
 mod reload;
 mod roles;
+pub(crate) mod service;
 mod shipping;
 pub(crate) use shipping::{allow_shipping, allowed, plot_shipping};
 #[cfg(test)]

@@ -99,6 +99,7 @@ fn add(
              --backlog [--start N] [--limit N]\n  \
              --issue KEY [--related [links,children,parent]]\n  \
              --issues KEY,KEY,...\n  \
+             --transitions KEY\n  \
              --find [--text T] [--summary T] [--project KEY] [--component NAME] [--label NAME]\n         \
              [--status-category todo|in-progress|done] [--assignee me|none|USER]\n         \
              [--sprint ID|open] [--epic KEY] [--parent KEY] [--board ID] [--filter ID]\n         \
@@ -127,6 +128,11 @@ fn add(
              --feedback [--limit N]\n  \
              --releases [--limit N]",
         ),
+        ("action", write) => slop_secrets::api::forms(write)
+            .map(|forms| {
+                format!("A shell cannot write. Give one of these forms to the tool run of {write}, one array entry in args for each word or value.\n{forms}")
+            })
+            .map(|text| &*text.leak()),
         _ => None,
     };
     if let Some(after) = after {

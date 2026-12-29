@@ -110,7 +110,7 @@ pub fn service_profile(
                 && m.nlink() == 1
         })
     {
-        return Err("missing or unsafe service profile".into());
+        return Err("unsafe service profile".into());
     }
     let profile: Value = state::load(&path).map_err(|_| "invalid service profile")?;
     if profile["action"] != source

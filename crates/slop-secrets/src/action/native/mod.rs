@@ -5,6 +5,9 @@ mod os;
 #[path = "macos.rs"]
 mod os;
 
+mod forms;
+pub use forms::forms;
+
 use super::{
     profile::{self, INVALID, field},
     transport::Result,
@@ -19,6 +22,7 @@ use std::{
     sync::mpsc,
 };
 pub(crate) const DENIED: &str = "NATIVE_APPROVAL_REQUIRED";
+const WAITING: &str = "WRITE_WAITING: one request is still waiting for the tap or running, this one was not sent. Wait for the result of the first one.";
 pub(super) const PEER_NOT_SOCKET: &str =
     "ACTION_FAILED: supervisor peer socket check failed: not a socket";
 pub(super) const PEER_DISCONNECTED: &str =
@@ -292,6 +296,62 @@ fn discover_error(id: &Value) -> Value {
     })
 }
 
+fn tools(data: &Value) -> Result<Value> {
+    let forms = forms(field(data, "action")?).ok_or(INVALID)?;
+    let about = format!(
+        "`args` takes one of these forms, one array entry for each word or value, and `reason` one line for the operator.\n{forms}\n{}",
+        field(&data["native"], "why")?
+    );
+    Ok(json!({"tools":[{"name":"run","description":about,
+        "inputSchema":{"type":"object","properties":{"args":{"type":"array","items":{"type":"string"}},"reason":{"type":"string"}},"required":["reason","args"],"additionalProperties":false}}]}))
+}
+
+/// The start of a writer without its agent tool, for the launcher. It lists the forms and has no
+/// way to a write.
+pub(crate) fn check(action: &str) -> Result<u8> {
+    let (ws, tool, data) = profile::load_startup(action)?;
+    let binding = &data["native"];
+    if binding["workspace"] != ws.to_str().ok_or(DENIED)? {
+        return Err(origin::WRONG_WORKSPACE);
+    }
+    if binding["tool"] != tool || !Path::new(field(binding, "cli")?).is_file() {
+        return Err("CONFIG_INVALID: the agent tool of this worker is missing");
+    }
+    // The record can still name the agent tool or the session before a restart.
+    origin::check_startup_for(None, None)?;
+    if !crate::op::enabled("home_assistant") {
+        return Err("home_assistant is disabled");
+    }
+    writeln!(io::stdout().lock(), "{}", tools(&data)?).map_err(|_| DENIED)?;
+    Ok(0)
+}
+
+/// A message that arrives while a write waits. A second request gets its refusal and the first one
+/// goes on. Its own cancellation and every message that is not expected here stop the first one.
+fn meanwhile(waiting: &Value, req: &Value, mut out: impl Write) -> bool {
+    if req["jsonrpc"] != "2.0" {
+        return false;
+    }
+    let id = &req["id"];
+    if req["method"] == "notifications/cancelled" && id.is_null() {
+        let other = &req["params"]["requestId"];
+        return !other.is_null() && other != waiting;
+    }
+    if req["method"] != "tools/call" || !identifier(id) || id == waiting {
+        return false;
+    }
+    let result = json!({"isError":true,"content":[{"type":"text","text":json!({"result":WAITING}).to_string()}]});
+    let reply = json!({"jsonrpc":"2.0","id":id,"result":result});
+    writeln!(out, "{reply}").is_ok()
+}
+
+fn identifier(id: &Value) -> bool {
+    id.is_i64()
+        || id
+            .as_str()
+            .is_some_and(|id| id.len() <= 128 && !id.contains(char::is_control))
+}
+
 fn call(
     data: &Value,
     ws: &Path,
@@ -379,11 +439,7 @@ pub(crate) fn serve(action: &str) -> Result<u8> {
         if req.get("id").is_none() {
             continue;
         }
-        if !req["id"].is_i64()
-            && !req["id"]
-                .as_str()
-                .is_some_and(|id| id.len() <= 128 && !id.contains(char::is_control))
-        {
+        if !identifier(&req["id"]) {
             return Err(INVALID);
         }
         if req["method"].as_str() == Some("server/discover") {
@@ -394,17 +450,15 @@ pub(crate) fn serve(action: &str) -> Result<u8> {
             Some("initialize") => {
                 json!({"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":action,"version":"1"}})
             }
-            Some("tools/list") => {
-                json!({"tools":[{"name":"run","description":field(&data["native"],"why")?,
-              "inputSchema":{"type":"object","properties":{"args":{"type":"array","items":{"type":"string"}},"reason":{"type":"string"}},"required":["reason","args"],"additionalProperties":false}}]})
-            }
+            Some("tools/list") => tools(&data)?,
             Some("tools/call") => {
                 let stopped = std::cell::Cell::new(false);
                 let cancel = || {
-                    if !channel.valid()
-                        || parent() != Ok(pid)
-                        || !matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty))
-                    {
+                    let goes_on = || match rx.try_recv() {
+                        Err(e) => e == mpsc::TryRecvError::Empty,
+                        Ok(other) => meanwhile(&req["id"], &other, io::stdout().lock()),
+                    };
+                    if !channel.valid() || parent() != Ok(pid) || !goes_on() {
                         stopped.set(true)
                     }
                     stopped.get()

@@ -115,6 +115,10 @@ fn agreement(mut text: String, s: &Value, plot: &toml::Table) -> Result<String, 
     } else {
         SINGLE_COMMANDS
     });
+    if let Some(service) = super::service::agreement(s) {
+        text.push('\n');
+        text.push_str(&service);
+    }
     if let Some(name) = s["proof_owner"]["name"].as_str() {
         text.push('\n');
         text.push_str(&PROOF.replace("{name}", name));
@@ -375,7 +379,8 @@ pub fn build(
             ));
         }
     }
-    super::actions::apply(&mut files, &mut codex, s, binary, home, &source)?;
+    let served = super::service::usable(s, home);
+    super::actions::apply(&mut files, &mut codex, &served, binary, home, &source)?;
     if s["tool"] == "agy" {
         let (config, _) = crate::clients::policy::agy(&source, home, ws, s)?;
         files.insert(
@@ -396,7 +401,8 @@ pub(crate) fn agy_repin(
 ) -> Result<Files, String> {
     let source = rules(dist)?;
     let mut files = Files::new();
-    super::actions::apply_agy(&mut files, s, binary, home, &source)?;
+    let served = super::service::usable(s, home);
+    super::actions::apply_agy(&mut files, &served, binary, home, &source)?;
     let (config, _) = crate::clients::policy::agy(&source, home, ws, s)?;
     files.insert(
         ".agents/agy-settings.json".into(),
