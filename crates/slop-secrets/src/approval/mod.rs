@@ -3,6 +3,7 @@ pub(crate) mod origin;
 mod tests;
 
 use crate::tier::{self, Result};
+use regex::Regex;
 use rustix::{
     process::{Signal, getpid, kill_process},
     thread::{Timespec, nanosleep},
@@ -13,7 +14,10 @@ use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
     path::Path,
-    sync::atomic::{AtomicI32, Ordering},
+    sync::{
+        LazyLock,
+        atomic::{AtomicI32, Ordering},
+    },
     time::Duration,
 };
 use ureq::{
@@ -83,22 +87,17 @@ pub(crate) struct Request<'a> {
     pub literals: &'a [String],
 }
 /// Signs that a person cannot see, or that change the order of the text around them.
-fn invisible(c: char) -> bool {
-    c.is_control()
-        || (c.is_whitespace() && c != ' ')
-        || matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
-            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
-            | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}'
-            | '\u{e0000}'..='\u{e0fff}')
-}
+static INVISIBLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\x{2800}--\x20]").unwrap()
+});
 /// One line for one text. A text that could look like another one is shown with escapes.
 fn line(label: &str, text: &str) -> String {
-    if !text.contains(invisible) && text.trim() == text {
+    if !INVISIBLE.is_match(text) && text.trim() == text {
         return format!("{label}: {text}\n");
     }
     let mut shown = String::new();
     for c in json!(text).to_string().chars() {
-        if invisible(c) {
+        if INVISIBLE.is_match(c.encode_utf8(&mut [0; 4])) {
             for unit in c.encode_utf16(&mut [0; 2]) {
                 shown.push_str(&format!("\\u{unit:04x}"));
             }
@@ -164,8 +163,9 @@ fn compose(r: &Request<'_>, session: &str, id: &str, cwd: &Path) -> Result<Quest
         .map(|(k, v)| format!("{k}={v}"))
         .collect::<Vec<_>>()
         .join(", ");
+    let why = line("Why", &reason);
     let mut message =
-        format!("Why: {reason}\nSession: {session}\nHost: {host}\n{command}\nReferences: {refs}\n");
+        format!("{why}Session: {session}\nHost: {host}\n{command}\nReferences: {refs}\n");
     if !r.files.is_empty() {
         message.push_str(&format!("Env files: {}\n", quote(r.files)))
     }

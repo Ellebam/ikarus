@@ -269,6 +269,11 @@ fn a_change_that_does_not_fit_the_page_sends_nothing() {
     ] {
         assert!(apply("confluence-write", &bad, |_, _, _| panic!()).is_err());
     }
+    // One approval never covers two pages, also with a version for each.
+    let mut two = change("7,8", "Demo", &good);
+    assert!(validate("confluence-write", &change("7", "Demo", &good)).is_ok());
+    *two.last_mut().unwrap() = "4,4".into();
+    assert_eq!(validate("confluence-write", &two), Err(INVALID));
 }
 
 #[test]
@@ -348,6 +353,10 @@ fn a_ticket_field_changes_in_one_place() {
     let receipt = checked("jira-write", &form("description"), Some(0), result).unwrap();
     assert_eq!(receipt["written"][0]["read_back"], "same");
     assert!(validate("jira-write", &form("summary")).is_err());
+    let mut two = form("description");
+    two[1] = "DEMO-7,DEMO-8".into();
+    two[9] = format!("{updated},{updated}");
+    assert_eq!(validate("jira-write", &two), Err(INVALID));
     for (key, now, result) in [
         ("DEMO-7", updated, Ok(())),
         ("DEMO-7", "2026-01-01T00:00:01.000+0000", Err(CHANGED)),

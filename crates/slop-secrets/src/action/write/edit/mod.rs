@@ -101,9 +101,6 @@ impl Part {
     fn open(&self) -> bool {
         self.inner.is_some_and(|(_, b)| b == self.end)
     }
-    fn key(&self, start: usize, end: usize) -> (Kind, usize, usize) {
-        (self.kind, start, if self.open() { 0 } else { end })
-    }
 }
 struct Layout {
     parts: Vec<Part>,
@@ -209,10 +206,10 @@ pub(super) fn build(format: &Format, text: &str, changes: &[Change]) -> Result<S
 
     // The new text can still change what the text around it means, so read the result again.
     let after = scan(&built).ok_or(CUTS)?;
-    let there = after
+    let mut there = after
         .parts
         .iter()
-        .map(|p| p.key(p.start, p.end))
+        .map(|p| (p.kind, p.start, p.end))
         .collect::<HashSet<_>>();
     // Where the rows that stay stand now with their width, and the width of each replaced row.
     let mut kept = HashMap::new();
@@ -227,11 +224,17 @@ pub(super) fn build(format: &Format, text: &str, changes: &[Change]) -> Result<S
                 }
                 Side::After => {}
                 Side::Inside => {
-                    // A new line would take the rest of a heading or list line out of it.
-                    if part.open() && range.end < part.end && new.contains(['\n', '\r']) {
-                        return Err(CUTS);
+                    let mut grown = new.len();
+                    if part.open()
+                        && let Some(line) = new.find(['\n', '\r'])
+                    {
+                        // A new line would take the rest of a heading or list line out of it.
+                        if range.end < part.end {
+                            return Err(CUTS);
+                        }
+                        grown = line;
                     }
-                    end = end + new.len() - range.len();
+                    end = end + grown - range.len();
                 }
                 Side::Before => {
                     start = start + new.len() - range.len();
@@ -239,14 +242,18 @@ pub(super) fn build(format: &Format, text: &str, changes: &[Change]) -> Result<S
                 }
             }
         }
-        if !there.contains(&part.key(start, end)) {
+        if !there.remove(&(part.kind, start, end)) {
             return Err(CUTS);
         }
         if let Some((_, width)) = part.row {
             kept.insert(start, width);
         }
     }
-    if after.strays > before.strays {
+    // What is new stands in a new text as a whole, so it takes in nothing that the phone hides.
+    let whole = |(_, start, end): &(Kind, usize, usize)| {
+        places.iter().any(|p| p.start <= *start && *end <= p.end)
+    };
+    if after.strays > before.strays || !there.iter().all(whole) {
         return Err(CUTS);
     }
     // Real tables have merged cells and rows of different length, so a row is only compared with

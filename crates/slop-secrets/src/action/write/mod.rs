@@ -223,7 +223,9 @@ pub(super) fn validate(action: &str, a: &[String]) -> Result<()> {
         ("jira-write", "--transition") => "--to",
         ("jira-write", "--change") | ("confluence-write", "--change-page") => {
             edit::parse(exact(a).ok_or(INVALID)?.changes)?;
-            return guarded(a, jira);
+            guarded(a, jira)?;
+            // One approval is for one page or ticket.
+            return (targets(a).len() == 1).then_some(()).ok_or(INVALID);
         }
         ("jira-write", "--link")
             if a.len() == 8

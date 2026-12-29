@@ -3,15 +3,17 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 static TAG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"^<(/?)([A-Za-z_][\w.:-]*)((?:[ \t\r\n]+[A-Za-z_][\w.:-]*[ \t\r\n]*=[ \t\r\n]*(?:"[^<"]*"|'[^<']*'))*)[ \t\r\n]*(/?)>"#,
-    )
+    let entity = "&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);";
+    let value = format!(r#""(?:[^<"&]|{entity})*"|'(?:[^<'&]|{entity})*'"#);
+    Regex::new(&format!(
+        r"^<(/?)([A-Za-z_][\w.:-]*)((?:[ \t\r\n]+[A-Za-z_][\w.:-]*[ \t\r\n]*=[ \t\r\n]*(?:{value}))*)[ \t\r\n]*(/?)>"
+    ))
     .unwrap()
 });
 static ENTITY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new("^&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);").unwrap());
 static SPAN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"[ \t\r\n](col|row)span[ \t\r\n]*=[ \t\r\n]*["']([0-9]{1,3})["']"#).unwrap()
+    Regex::new(r#"(?i)[ \t\r\n](col|row)span[ \t\r\n]*=[ \t\r\n]*["']([^"']*)["']"#).unwrap()
 });
 const CDATA: &str = "<![CDATA[";
 const CDATA_END: &str = "]]>";
@@ -61,14 +63,23 @@ impl Table {
             *rows = rows.saturating_sub(1);
         }
     }
-    fn cell(&mut self, attributes: &str) {
-        let span = |side| {
-            SPAN.captures_iter(attributes)
-                .find(|c| &c[1] == side)
-                .map_or(1, |c| c[2].parse::<usize>().unwrap_or(1).max(1))
+    /// Counts a cell and says whether its size is a clear number.
+    fn cell(&mut self, attributes: &str) -> bool {
+        let mut clear = true;
+        let mut span = |side: &str| {
+            let found = SPAN
+                .captures_iter(attributes)
+                .find(|c| c[1].eq_ignore_ascii_case(side));
+            let size = found.map_or(Some(1), |c| {
+                c[2].parse().ok().filter(|n| (1..=1000).contains(n))
+            });
+            clear &= size.is_some();
+            size.unwrap_or(1)
         };
-        self.width += span("col");
-        self.reach.push((span("row") - 1, span("col")));
+        let (cols, rows) = (span("col"), span("row"));
+        self.width += cols;
+        self.reach.push((rows - 1, cols));
+        clear
     }
     fn row_end(&mut self) {
         self.reach.retain(|(rows, _)| *rows > 0);
@@ -122,7 +133,11 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
             part(Kind::Literal, at, Some((at + CDATA.len(), close)), end);
             at = end;
         } else if let Some(comment) = rest.strip_prefix("<!--") {
-            let end = at + "<!---->".len() + comment.find("-->")?;
+            let length = comment.find("--")?;
+            if !comment[length..].starts_with("-->") {
+                return None;
+            }
+            let end = at + "<!---->".len() + length;
             part(Kind::Other, at, None, end);
             at = end;
         } else if rest.starts_with(CDATA_END) {
@@ -162,7 +177,7 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
                     "tr" => tables.iter_mut().last().into_iter().for_each(Table::row),
                     "td" | "th" => {
                         if let Some(table) = tables.last_mut() {
-                            table.cell(&tag[3]);
+                            layout.strays += usize::from(!table.cell(&tag[3]));
                         }
                     }
                     _ => {}

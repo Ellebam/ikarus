@@ -36,7 +36,7 @@ Each command names at most three tickets or pages, and one payload applies to al
 
 ### Change an exact piece of text
 
-`--change-page` and `--change` replace one exact text and leave every other byte of the page or field alone. The operator approves only the old and the new text. After the tap the writer reads the page again, finds the place, builds the full text, sends it and reads it back. The same form serves a paragraph, a heading, a list line, a table cell, a row and a section. `--changes` is a JSON array of 1 to 20 changes on the same page or field.
+`--change-page` and `--change` replace one exact text and leave every other byte of the page or field alone. The operator approves only the old and the new text. After the tap the writer reads the page again, finds the place, builds the full text, sends it and reads it back. The same form serves a paragraph, a heading, a list line, a table cell, a row and a section. `--changes` is a JSON array of 1 to 20 changes on the same page or field. One approval covers one page or ticket.
 
 ```json
 [{"in": ["<h2>Plan</h2>", "<td>Server one</td>"], "old": "<td>open</td>", "new": "<td>done</td>"}]
@@ -64,7 +64,7 @@ Each of these reasons means that nothing was sent.
 | `TEXT_NOT_FOUND`, `CONTEXT_NOT_FOUND` | Copy the text exactly from the read. |
 | `TEXT_NOT_UNIQUE` | Name the heading, row or list line in `in`, or take a longer `old`. |
 | `CONTEXT_UNUSABLE` | The text in `in` is not in a heading, row or list line. |
-| `CHANGE_CUTS_MARKUP` | The change holds only one end of a link, comment mark, macro, row or other element. Take the whole element or only text inside it. |
+| `CHANGE_CUTS_MARKUP` | The change holds only one end of a link, comment mark, macro, row or other element. Take the whole element or only text inside it. In a ticket it also means that text the phone does not show would become part of a heading, list line or row, or that a macro such as `{info}` would stay without its end. |
 | `TABLE_ROW_UNEVEN` | A row would get another width than before, or a new row another width than the row next to it. Merged cells count with their full width. A new column needs a new whole table. |
 | `CHANGES_OVERLAP` | Two changes touch the same place. Join them. |
 | `NEW_TEXT_INCOMPLETE` | The new text opens or closes markup that it does not hold completely, or has a bare `<` or `&`. |
@@ -76,7 +76,7 @@ The receipt names in `read_back` whether the page now holds exactly the sent tex
 
 Confluence itself refuses a page that was saved between the last look and the sending. The command then ends with `WRITE_INCOMPLETE` and `HTTP_STATUS_REFUSED`, and the page is unchanged. Jira has no such lock. The writer compares `updated` directly before it sends, so a save in that short moment is overwritten, as with `--update`.
 
-The approval message shows each text on its own line. A text with line breaks, outer spaces or invisible characters appears as `Old (JSON)` or `New (JSON)` with escapes, so no text can look like another line of the message.
+The approval message shows each text on its own line. A text with line breaks, outer spaces or invisible characters appears as `Old (JSON)` or `New (JSON)` with escapes, so no text can look like another line of the message. The same holds for the reason.
 
 ### Permissions and results
 

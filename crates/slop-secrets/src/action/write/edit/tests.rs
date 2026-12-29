@@ -182,6 +182,9 @@ fn a_change_never_cuts_through_markup() {
         "a < b",
         "<br>",
         "x]]>",
+        "<!-- a--b -->",
+        "<!-- a --->",
+        "<a href=\"?a=1&b=2\">x</a>",
     ] {
         let result = page(PAGE, json!([{"old":"Ask the team","new":new}]));
         assert_eq!(result, Err(NEW_BROKEN), "{new}");
@@ -317,6 +320,22 @@ fn table_rows_keep_their_width() {
             "{row}"
         );
     }
+    // A size that is no clear number is refused, however it is written.
+    for size in [
+        "colspan=\"0\"",
+        "ROWSPAN='x'",
+        "rowspan=\"0\"",
+        "colspan=\"1001\"",
+    ] {
+        let row = format!("<tr><td {size}>1</td><td>2</td><td>3</td></tr>");
+        assert_eq!(
+            ok(json!([{"after":last,"old":"","new":row}])),
+            Err(CUTS),
+            "{size}"
+        );
+    }
+    let wide = "<tr><td COLSPAN=\"5\">1</td><td>2</td><td>3</td></tr>";
+    assert_eq!(ok(json!([{"after":last,"old":"","new":wide}])), Err(WIDTH));
     // The next row loses the cell that reaches into it.
     let first = "<tr><td rowspan=\"2\">a</td><td>b</td><td>c</td></tr>";
     assert_eq!(ok(json!([{"old":first,"new":""}])), Err(WIDTH));
@@ -438,6 +457,8 @@ fn a_ticket_takes_the_same_form() {
         // The rest of a line would stand in a line of its own.
         ("Backup", "Back\r\nup", CUTS),
         ("Backup", "Back\rup", CUTS),
+        // Half a line break is a line break too.
+        ("\nh2. Old\r\n", "* ", CUTS),
     ] {
         assert_eq!(
             ticket(TICKET, json!([{"old":old,"new":new}])),
@@ -470,7 +491,7 @@ fn ticket_rows_and_fixed_width_text_have_clear_ends() {
         ("c}", "} d", "n", CUTS),
         ("|two|", "", "n", CUTS),
         ("|", "four", "a|b", WIDTH),
-        ("|three|", "four", "", CUTS),
+        ("|three|", "four", "", WIDTH),
         ("|", "one", "a|b", WIDTH),
         ("|two| \n", "", "|1|\n", WIDTH),
         ("|two| \n", "", "|1|2|3|\n", WIDTH),
@@ -501,4 +522,39 @@ fn a_list_of_changes_is_closed() {
     }
     let most = json!(vec![json!({"old":"a","new":"b"}); MAX_CHANGES]);
     assert!(parse(&most.to_string()).is_ok());
+}
+
+#[test]
+fn a_ticket_change_takes_in_no_text_that_it_does_not_name() {
+    let text = "h2. Plan\nHidden one.\n* item\nHidden two.\n|a|b\nHidden three.\n{info}Note this{info}\nuse {id} here";
+    let change = |after: &str, old: &str, new: &str| {
+        ticket(text, json!([{"after":after,"old":old,"new":new}])).map(|_| ())
+    };
+    for (after, old, new) in [
+        // The next line would become a part of the heading, the list line or the row.
+        ("Plan", "\n", " "),
+        ("item", "\n", " "),
+        ("|b", "\n", " "),
+        // The rest of a line would become a heading, a list line or a row.
+        ("", "Hidden one", "h1. Hidden"),
+        ("Hidden one.\n", "", "* "),
+        ("Hidden", " three", "\n|three"),
+        // Half a macro, or a new one without its end.
+        ("", "{info}Note", "Note"),
+        ("", "Hidden two", "{html}Hidden"),
+        ("Note ", "this", "{info}"),
+    ] {
+        assert_eq!(change(after, old, new), Err(CUTS), "{after}{old} -> {new}");
+    }
+    for (after, old, new) in [
+        ("", "h2. Plan", "h3. Aim"),
+        ("Plan", "", " and aim\n\n* new\n* list"),
+        ("Hidden one.\n", "", "* new\n"),
+        ("", "{info}Note this{info}", "{warning}This{warning}"),
+        ("Note", " this", " {anchor:x}that"),
+        ("use ", "{id}", "it"),
+        ("", "here", "now"),
+    ] {
+        assert_eq!(change(after, old, new), Ok(()), "{after}{old} -> {new}");
+    }
 }

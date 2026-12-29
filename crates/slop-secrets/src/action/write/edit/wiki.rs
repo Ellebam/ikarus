@@ -11,11 +11,15 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
 });
 static HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[ \t]*h([1-6])\.[ \t]").unwrap());
 static LIST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[ \t]*[*#-]+[ \t]+").unwrap());
+/// A line with its end, which is one or two signs.
+static RAW_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+").unwrap());
 static BARS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\|+").unwrap());
 
 pub(super) fn scan(text: &str) -> Option<Layout> {
     let mut parts = vec![];
     let mut open: Vec<(&str, usize, usize)> = vec![];
+    let mut others: Vec<(&str, usize, usize)> = vec![];
     // The text with every token blanked, so its signs and line breaks count for no line or table.
     let mut plain = text.as_bytes().to_vec();
     let mut at = 0;
@@ -51,7 +55,17 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
             _ if found.as_str().starts_with("{{") => {
                 part(Kind::Literal, start, Some((start + 2, end - 2)), end);
             }
-            _ => part(Kind::Other, start, None, end),
+            // Whether another macro has an end shows only in the text. {anchor} never has one.
+            "" | "anchor" => part(Kind::Other, start, None, end),
+            _ => {
+                let last = others.iter().rposition(|o| o.0 == name);
+                if let Some(i) = last.filter(|_| tag.get(2).is_none()) {
+                    let (_, from, inner) = others.remove(i);
+                    part(Kind::Other, from, Some((inner, start)), end);
+                } else {
+                    others.push((name, start, end));
+                }
+            }
         }
         plain[start..end].fill(b'x');
         at = end;
@@ -59,9 +73,17 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
     if !open.is_empty() {
         return None;
     }
+    let strays = others.len();
+    parts.extend(others.into_iter().map(|(_, start, end)| Part {
+        kind: Kind::Other,
+        start,
+        inner: None,
+        end,
+        row: None,
+    }));
     let plain = String::from_utf8(plain).ok()?;
     let (mut start, mut table) = (0, None);
-    for raw in plain.split_inclusive('\n') {
+    for raw in RAW_LINE.find_iter(&plain).map(|m| m.as_str()) {
         let line = raw.trim_end_matches(['\n', '\r']);
         let end = start + line.len();
         let mut bars = BARS.find_iter(line);
@@ -102,5 +124,5 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
         }
         start += raw.len();
     }
-    Some(Layout { parts, strays: 0 })
+    Some(Layout { parts, strays })
 }
