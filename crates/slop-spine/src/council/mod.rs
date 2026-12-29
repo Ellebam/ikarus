@@ -14,7 +14,7 @@ use crate::{
     Result, arg,
     lock::Session,
     profile::Choice,
-    review::{models, runner},
+    review::{Scratch, models, runner},
 };
 pub fn run(s: &Session, args: &clap::ArgMatches) -> Result<serde_json::Value> {
     let round = arg(args, "round")
@@ -60,12 +60,14 @@ pub fn run(s: &Session, args: &clap::ArgMatches) -> Result<serde_json::Value> {
     if selected.is_empty() {
         return Err("no council reviewers".into());
     }
+    runner::catch_signals().map_err(|e| e.to_string())?;
+    let scratch = Scratch::open(s)?;
     std::thread::scope(|scope| {
         let jobs: Vec<_> = selected
             .iter()
             .map(|choice| {
                 scope.spawn(|| {
-                    runner::execute(cwd, choice, &prompt, None, &[])
+                    runner::execute(cwd, choice, &prompt, &scratch, &[], true)
                         .map(|outcome| outcome.observation)
                         .map_err(|failure| failure.message)
                 })

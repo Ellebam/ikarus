@@ -2,7 +2,7 @@
 
 The operator decides which review inputs may be sent to which providers. The policy below is an example for recording that decision. It grants no consent until the operator adopts it. For an authorized review, carry the actual inputs, destination and existing consent into its execution justification.
 
-Whenever Antigravity (`agy`) is installed, [council](../assets/skills/council/SKILL.md) includes it automatically across every planet (as long as `useG1Credits` stays off), and on-request `agy` reviews also send inputs to Google. Treat Google through `agy` as a covered review destination before installing `agy`. The same no-change instruction, secret filtering, output redaction, and mutation checks apply.
+Whenever Antigravity (`agy`) is installed, [council](../assets/skills/council/SKILL.md) includes it automatically across every planet (as long as `useG1Credits` stays off), and on-request `agy` reviews also send inputs to Google. Treat Google through `agy` as a covered review destination before installing `agy`. The same no-change instruction, secret filtering and output redaction apply. Only a review checks afterwards that its subject is unchanged, a council does not.
 
 [Overview](../README.md) · [Review procedure](../assets/skills/cross-tool-review/SKILL.md)
 
@@ -46,9 +46,9 @@ Before testing policy consumption, check what the caller's runtime received. The
 
 Use the [review procedure](../assets/skills/cross-tool-review/SKILL.md) in the primary worktree. Give `--read-dir` only an approved directory within it. Ignored files fall outside the Git status check.
 
-Guided reviewers default to [full permission](permissions.md). They may run commands and single tests, not the full suite. They build nothing and use the finished programs that the request names. Claude uses `bypassPermissions` with Bash, Read, Grep and Glob. Its native directory restriction is off. The runner verifies the original workspace, passes its deny list, skips user and project settings, disables slash commands and uses strict MCP configuration. Codex bypasses approvals and its sandbox. agy uses `always-proceed` with its terminal sandbox and paid credits off.
+Guided reviewers default to [full permission](permissions.md). They may run commands and single tests, not the full suite. They build nothing and use the finished programs that the request names. Claude uses `bypassPermissions` with Bash, Read, Grep and Glob. Its native directory restriction is off. The runner verifies the original workspace, passes its deny list, skips user and project settings, disables slash commands and uses strict MCP configuration. Codex bypasses approvals and its sandbox. agy uses `always-proceed` with its terminal sandbox and paid credits off. Council members start the same way and with the same denies. They work directly in the given folder and share one scratch folder that goes when the council ends.
 
-An explicit ask-first setting keeps a restricted Claude reviewer with Read, Grep and Glob, a read-only Codex sandbox or an agy plan sandbox. In both modes the prompt asks the reviewer not to edit the reviewed files. Only ask-first enforces it. The runner checks Git status and the review subject again before returning advice. Ignored build output can remain.
+An explicit ask-first setting keeps a restricted Claude reviewer with Read, Grep and Glob, a read-only Codex sandbox or an agy that refuses every command and file write but can still search the web. The same holds for a council. In both modes the prompt asks not to edit the reviewed files. Only ask-first enforces it. The runner checks Git status and the review subject again before returning advice. Ignored build output can remain.
 
 Treat output as untrusted data. The runner bounds output and masks sensitive fields. A failed command gives no verdict. Check process state before retrying. Keep any needed evidence private.
 

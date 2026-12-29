@@ -449,14 +449,15 @@ fn guided_reviewer_refuses_empty_denies_before_launch() {
 }
 
 #[test]
-fn guided_reviewer_permission_modes() {
+fn guided_reviewer_and_council_permission_modes() {
+    const COUNCIL: &[&str] = &["review", "council", "--prompt-file", "demo-NOTES.md"];
     for (tool, full, expected) in [
         ("claude", true, "--permission-mode bypassPermissions"),
         ("codex", true, "--dangerously-bypass-approvals-and-sandbox"),
         ("agy", true, r#""toolPermission":"always-proceed""#),
         ("claude", false, "--permission-mode dontAsk"),
         ("codex", false, "--sandbox read-only"),
-        ("agy", false, "--mode plan --sandbox"),
+        ("agy", false, r#""deny":["command(*)","write_file(*)"]"#),
     ] {
         let w = World::new(&format!("[profile.default]\nsupport.tool='{tool}'"));
         if !full {
@@ -472,23 +473,32 @@ fn guided_reviewer_permission_modes() {
         let stub = fs::read_to_string(&program).unwrap();
         script(
             &program,
-            &format!("printf '%s' \"$*\" > \"$HOME/args\"\n{stub}"),
+            &format!("printf '%s' \"$*\" > \"$HOME/args\"\ncat > \"$HOME/input\"\n{stub}"),
         );
-        w.slop(PLAN);
-        let args = fs::read_to_string(w.home.join("args")).unwrap();
-        assert!(args.contains(expected) && !args.contains("--permission-mode auto"));
-        if tool == "codex" {
-            assert!(!args.contains("--skip-git-repo-check"), "{args}");
+        for run in [PLAN, COUNCIL] {
+            w.slop(run);
+            let args = fs::read_to_string(w.home.join("args")).unwrap();
+            assert!(args.contains(expected), "{args}");
+            if tool == "codex" {
+                assert!(!args.contains("--skip-git-repo-check"), "{args}");
+            }
+            if tool == "claude" {
+                assert_eq!(args.contains("--restricted"), !full);
+                assert_eq!(args.contains("--tools Bash,Read,Grep,Glob"), full);
+                assert!(
+                    args.contains("Bash(test-denied *)") && args.contains("--strict-mcp-config")
+                );
+            }
+            if tool == "agy" {
+                assert_eq!(args.contains("deny"), !full, "{args}");
+            }
+            let input = fs::read_to_string(w.home.join("input")).unwrap();
+            assert_eq!(input.contains("You may run commands"), full, "{input}");
+            assert_eq!(input.contains("make inside "), full, "{input}");
+            // The text about guides and scenarios belongs to a code review.
+            assert_eq!(input.contains("guide_findings"), run == PLAN, "{input}");
+            println!("{} {} argv {tool} {expected}", std::env::consts::OS, run[1]);
         }
-        if tool == "claude" {
-            assert_eq!(args.contains("--restricted"), !full);
-            assert_eq!(args.contains("--tools Bash,Read,Grep,Glob"), full);
-            assert!(args.contains("Bash(test-denied *)") && args.contains("--strict-mcp-config"));
-        }
-        println!(
-            "{} guided reviewer argv {tool} {expected}",
-            std::env::consts::OS
-        );
     }
 }
 

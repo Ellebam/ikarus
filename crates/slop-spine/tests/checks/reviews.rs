@@ -892,6 +892,59 @@ fn a_stopped_review_leaves_no_reviewer_and_no_copy() {
 }
 
 #[test]
+fn a_stopped_council_leaves_no_member_and_no_folder() {
+    use rustix::process::{Pid, Signal, kill_process, test_kill_process_group};
+    let w = World::new("");
+    w.slop(&["candidate", "freeze"]);
+    let record = w.dir.join("review-run.json");
+    let until = |what: &str, done: &dyn Fn() -> bool| {
+        for _ in 0..1000 {
+            if done() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("timed out: {what}");
+    };
+    let codex = w.home.join("bin/codex");
+    let ready = fs::read_to_string(&codex).unwrap();
+    for signal in [Signal::TERM, Signal::KILL] {
+        for tool in ["claude", "codex", "agy"] {
+            script(&w.home.join("bin").join(tool), "sleep 300");
+        }
+        let mut council = w
+            .cmd(binary())
+            .args(["review", "council", "--prompt-file", "demo-NOTES.md"])
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let saved = || state::load::<Value>(&record).unwrap_or_default();
+        until("three members", &|| {
+            saved()["others"].as_array().is_some_and(|o| o.len() == 2)
+        });
+        let run = saved();
+        let folder = PathBuf::from(run["dir"].as_str().unwrap());
+        let members: Vec<_> = std::iter::once(&run["reviewer"])
+            .chain(run["others"].as_array().unwrap())
+            .map(|m| Pid::from_raw(m[0].as_i64().unwrap().try_into().unwrap()).unwrap())
+            .collect();
+        assert!(folder.is_dir());
+        kill_process(Pid::from_child(&council), signal).unwrap();
+        assert!(!council.wait().unwrap().success());
+        if signal == Signal::KILL {
+            // The next review of the workspace ends what is left.
+            assert!(folder.is_dir());
+            script(&codex, &ready);
+            w.slop(DIFF);
+        }
+        until("members end", &|| {
+            members.iter().all(|m| test_kill_process_group(*m).is_err())
+        });
+        assert!(!folder.exists() && !record.exists(), "{signal:?}");
+    }
+}
+
+#[test]
 fn directory_session_runs_explain_plan_and_end_review() {
     let w = World::new("");
     let folder = w.home.join("plain-session");

@@ -31,7 +31,7 @@ use std::collections::BTreeSet;
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 
 /// Replaces the open review questions of a stage, or of every stage, on the decision board.
 pub(crate) type Ask =
@@ -47,19 +47,23 @@ const EXEMPT: &str = "The plan says that this change has no observable behavior.
 
 const RUN: &str = "review-run.json";
 
-// What a killed review leaves behind. The reviewer is its process number and start time.
+// What a killed review leaves behind. A reviewer is its process number and start time.
 #[derive(Deserialize, Serialize)]
 struct Running {
     dir: PathBuf,
     reviewer: Option<(i32, String)>,
+    /// The other members of a council.
+    #[serde(default)]
+    others: Vec<(i32, String)>,
 }
 impl Running {
     fn clear(&self) -> Result<()> {
-        if let Some((pid, start)) = &self.reviewer
-            && let Some(group) = Pid::from_raw(*pid)
-            && started(group).as_ref() == Some(start)
-        {
-            runner::stop(group, || ());
+        for (pid, start) in self.reviewer.iter().chain(&self.others) {
+            if let Some(group) = Pid::from_raw(*pid)
+                && started(group).as_ref() == Some(start)
+            {
+                runner::stop(group, || ());
+            }
         }
         let left = |why: &str| format!("left {}: {why}", self.dir.display());
         match self.dir.symlink_metadata() {
@@ -93,10 +97,12 @@ fn started(pid: Pid) -> Option<String> {
 pub(crate) struct Scratch<'a> {
     s: &'a Session,
     dir: PathBuf,
+    // The members of a council start at the same time.
+    reviewers: Mutex<Vec<(i32, String)>>,
 }
 impl<'a> Scratch<'a> {
     // The session lock is held, so the review of an older record has ended.
-    fn open(s: &'a Session) -> Result<Self> {
+    pub(crate) fn open(s: &'a Session) -> Result<Self> {
         if s.dir.join(RUN).symlink_metadata().is_ok()
             && let Err(e) = s.load::<Running>(RUN)?.clear()
         {
@@ -107,13 +113,24 @@ impl<'a> Scratch<'a> {
             .tempdir()
             .map_err(|e| e.to_string())?
             .keep();
-        let scratch = Self { s, dir };
+        let scratch = Self {
+            s,
+            dir,
+            reviewers: Mutex::default(),
+        };
         scratch.save(None)?;
         Ok(scratch)
     }
-    fn save(&self, reviewer: Option<(i32, String)>) -> Result<()> {
-        let dir = self.dir.clone();
-        self.s.save(RUN, &Running { dir, reviewer })
+    fn save(&self, started: Option<(i32, String)>) -> Result<()> {
+        let mut all = self.reviewers.lock().map_err(|e| e.to_string())?;
+        all.extend(started);
+        let mut others = all.clone().into_iter();
+        let record = Running {
+            dir: self.dir.clone(),
+            reviewer: others.next(),
+            others: others.collect(),
+        };
+        self.s.save(RUN, &record)
     }
     // Without a start time the reviewer has ended already, or no later review could end it.
     fn reviewer(&self, pid: Pid) -> Result<bool> {
@@ -648,7 +665,7 @@ pub(crate) fn run(group: &Group, args: &clap::ArgMatches, ask: Ask) -> Result<se
             .collect()
     };
     let before = status()?;
-    let outcome = match runner::execute(cwd, &selected, &prompt, Some(&scratch), &directories) {
+    let outcome = match runner::execute(cwd, &selected, &prompt, &scratch, &directories, false) {
         Ok(outcome) => outcome,
         Err(failure) => return Err(record_failure(s, mode, &id, &selected, *failure)),
     };
