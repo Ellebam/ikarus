@@ -31,6 +31,18 @@ fn profile(t: &World, mode: u32) {
     fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
 }
 
+/// Installs the real program, because the writer compares its own with the release of the worker.
+fn real_release(t: &World) {
+    fs::remove_file(t.home.join(".local/share/slop/current")).unwrap();
+    let program = t.root.join("program");
+    // Debug symbols can exceed the 128 MiB limit of a release.
+    if fs::copy(SLOP, &program).unwrap() > 128 * 1024 * 1024 {
+        let mut strip = Command::new("strip");
+        assert!(strip.arg("-S").arg(&program).status().unwrap().success());
+    }
+    release(&t.home, &fs::read(program).unwrap(), true);
+}
+
 /// What the worker reads first.
 fn first_message(t: &World) -> String {
     let name = t.ws.file_name().unwrap().to_str().unwrap();
@@ -102,9 +114,7 @@ fn a_launch_starts_the_writer_once_and_names_why_it_fails() {
         &ON.replace("home_assistant = true", "home_assistant = false"),
     );
     profile(&t, 0o600);
-    // The writer compares its own program with the release of the worker.
-    fs::remove_file(t.home.join(".local/share/slop/current")).unwrap();
-    release(&t.home, &fs::read(SLOP).unwrap(), true);
+    real_release(&t);
     let look = t.launch(&[&FRESH[..], &["--preflight"]].concat());
     assert_eq!(look["result"]["preflight"], true, "{look}");
     assert!(look["result"].get("warnings").is_none(), "{look}");
@@ -195,8 +205,7 @@ fn claude_hears_of_a_failing_writer_and_of_a_profile_that_came_later() {
     );
     t.env.insert("TEST_TOOL", "claude".into());
     private_dir(&t.root.join("claude/projects"));
-    fs::remove_file(t.home.join(".local/share/slop/current")).unwrap();
-    release(&t.home, &fs::read(SLOP).unwrap(), true);
+    real_release(&t);
     let fresh = ["--tool", "claude", "--model", "fixture-model"];
     let again = [&fresh[..], &["--redispatch"]].concat();
     let line = told(&t, &t.launch(&fresh));
