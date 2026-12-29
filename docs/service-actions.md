@@ -10,11 +10,24 @@ Bots automatically use the sole matching project. For shared actions specify the
 
 `assets/permissions.toml` allows reads. Each worker [write](service-actions-native.md) requires a Home Assistant tap in either permission mode, separate from [tier approvals](1password-access.md).
 
+## Which job goes to which command
+
+| Job | Command |
+|---|---|
+| Read a ticket, search tickets, list boards and sprints | `ikarus action jira-read` |
+| See which states a ticket can move to next | `ikarus action jira-read --transitions KEY` |
+| Read, search and list pages | `ikarus action confluence-read` |
+| Create, change, comment, link or move tickets | the native tool `jira_write` |
+| Create, change or comment pages | the native tool `confluence_write` |
+| Files, history, inline comments, a move that requires a field without a default | the browser, because no command can do it |
+
+A worker finds these commands in its working agreement, limited to the ones its planet selects. The option `--help` after a command lists every form, also for the two write tools. When a command is missing or a tool does not start, the worker does not use the browser instead. It mails its manager and goes on with the work that does not need it.
+
 ## Declare and provision
 
 Set `service_actions = ["jira-read", "confluence-read"]` under the planet's `[target]`. An empty or omitted list delivers nothing. Unknown actions fail delivery. Each integration needs a declaration and checked-in consumer. Arbitrary commands and URLs are forbidden.
 
-Keep operator-owned `0600` profiles at `~/.config/slopmeister/access/<plot>/jira-read.json` or `confluence-read.json`, outside Ikarus and shared notes. Reads and writes share routing, expected identity and credential references. Delivery sets the action and drops read queries for writers. Profiles contain no credentials or write authority. Field notes own access facts and references.
+Keep operator-owned `0600` profiles at `~/.config/slopmeister/access/<plot>/jira-read.json` or `confluence-read.json`, outside Ikarus and shared notes. A worker starts without an action whose profile is missing on this computer, and also when one of the two features is off. It gets no settings and no write tool for it. Its first message and the reply of the launch say in one sentence what is missing and who can add it. An unsafe or broken profile file still stops the launch and is named. Reads and writes share routing, expected identity and credential references. Delivery sets the action and drops read queries for writers. Profiles contain no credentials or write authority. Field notes own access facts and references.
 
 ```json
 {
@@ -82,6 +95,7 @@ Select `jira-read`, provision `jira-read.json` with the same schema and `action`
 --issue TEST-7
 --issue TEST-7 --related [links,children,parent]
 --issues TEST-7,TEST-8
+--transitions TEST-7
 --find [--text T] [--summary T] [--project KEY] [--component NAME] [--label NAME]
        [--status-category todo|in-progress|done] [--assignee me|none|USER] [--sprint ID|open]
        [--epic KEY] [--parent KEY] [--board ID] [--filter ID] [--keys KEY,...] [--linked-to KEY]
@@ -95,9 +109,11 @@ Every form returns `result`, `operation` and Jira's raw answer in `data`. The re
 
 `--backlog` sends the profile query with the same candidate fields as `--find`, without ticket bodies. The dispatcher distinguishes available, blocked and unknown from the returned link direction and status category, retaining unknown when link/status evidence or relationship semantics are unavailable.
 
-`--issue` requests `/rest/api/2/issue/{key}`. Field names, transitions, remote links and the changelog are not requested. Comments and worklogs are the ones Jira embeds, so compare their own `total` with the entries you got.
+`--issue` requests `/rest/api/2/issue/{key}`. Field names, remote links and the changelog are not requested. Comments and worklogs are the ones Jira embeds, so compare their own `total` with the entries you got.
 
 `--related` adds `related` with one hop of neighbours: both link directions, parent, epic, parent link, subtasks and epic children. `relationships` names how each key relates, and `not_searched` lists relations the instance cannot resolve. More than 50 neighbours fails with `RELATED_LIMIT`. `--issues` reads 1 to 50 known keys through one key search. Compare the returned keys with your list, because Jira can leave some out.
+
+`--transitions` requests `/rest/api/2/issue/{key}/transitions` and returns the moves that the account can make now. `next` lists each one with its `name`, the state it leads `to` and its `required` fields. `has_default` says whether Jira fills a required field itself. The full answer with the allowed values stays in `data`. An empty list means that this account cannot move the ticket at present.
 
 `--find` combines typed filters into fixed JQL. Text, names and keys are escaped into string literals. Status categories use their IDs and Sprint, Epic Link and Rank clauses use `cf[id]` resolved from `/rest/api/2/field` by schema type, so localized field names do not matter. An explicit filter or order that does not resolve to exactly one field or board filter fails with `SELECTOR_UNAVAILABLE` instead of running a wider search. Results are candidate metadata, including the status with its category and raw `issuelinks`, also for blockers outside the query. `--projects`, `--boards` and `--sprints` list the IDs other forms take, the latter two through the Jira Software agile API where the instance provides it.
 

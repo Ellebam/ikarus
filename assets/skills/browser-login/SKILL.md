@@ -11,6 +11,8 @@ Use `ikarus browser`. It works in a named, persistent Chrome profile for agents,
 
 ## Bound the task
 
+For Jira and Confluence use the commands and tools that your working agreement names. Open the browser only for a job that none of their forms offers. When one of them is missing or does not start, mail your manager instead.
+
 For local fixtures under the global rule, use repository routes instead.
 
 First find the service and the account in the login index that the global rules or your planet's login notes (`fields/<plot>/logins.md`) name, whichever own planet the task belongs to. Open the entry of that row and use its 1Password reference and its source of the second factor as they stand. A client planet reads only its own login notes, and no other planet reads those. Never search 1Password for a login. Without any index, the login notes hold the entries themselves. Without a row or a reference, ask your manager, who asks the operator once when no note has it. Without a manager, ask the operator once. Write `reference unknown`, never "not in 1Password".

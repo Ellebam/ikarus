@@ -2,6 +2,7 @@ use slop_core::api::{Unavailable, doctor::Check, units::Unit};
 use std::ffi::OsString;
 
 pub use crate::COMMANDS;
+pub use crate::action::native::forms;
 pub const CHECKS: &[Check] = &[];
 pub const UNITS: &[Unit] = &[];
 
@@ -33,6 +34,7 @@ fn action_run(action: &str, argv: &[OsString]) -> crate::tier::Result<u8> {
     if action.ends_with("-write") {
         return match argv {
             [flag] if flag == "--native" => native::serve(action),
+            [flag, check] if flag == "--native" && check == "--check" => native::check(action),
             [flag, read, ask] if flag == "--check" => {
                 native::dry::run(action, read.as_ref(), ask.as_ref())
             }

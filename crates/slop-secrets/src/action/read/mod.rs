@@ -151,6 +151,13 @@ fn parse<'a>(data: &'a Value, args: &'a [String]) -> Result<Parsed<'a>> {
             key_arg = Some(key);
             format!("rest/api/2/issue/{key}")
         }
+        ("jira-read", "--transitions") => {
+            let key = take(&mut tail)?;
+            if !issue(key) || !tail.is_empty() {
+                return Err(INVALID);
+            }
+            format!("rest/api/2/issue/{key}/transitions?expand=transitions.fields")
+        }
         ("jira-read", "--issues") => {
             let keys = split_keys(take(&mut tail)?)?;
             format!(
@@ -617,6 +624,27 @@ fn fetch_related(
     }))
 }
 
+/// The states a ticket can move to now, with the fields Jira wants for each move.
+fn next_states(doc: &Value) -> Result<Value> {
+    let mut states = Vec::new();
+    for t in doc["transitions"].as_array().ok_or(RESPONSE)? {
+        let name = t["name"].as_str().ok_or(RESPONSE)?;
+        let to = t["to"]["name"].as_str().ok_or(RESPONSE)?;
+        let mut required = Vec::new();
+        // Jira leaves `fields` out when the move has no screen.
+        if let Some(fields) = t.get("fields").filter(|f| !f.is_null()) {
+            for (id, field) in fields.as_object().ok_or(RESPONSE)? {
+                if field["required"] == true {
+                    let default = field["hasDefaultValue"] == true;
+                    required.push(json!({"field":id,"name":field["name"],"has_default":default}));
+                }
+            }
+        }
+        states.push(json!({"name":name,"to":to,"required":required}));
+    }
+    Ok(states.into())
+}
+
 pub(super) fn identify(data: &Value, mut get: impl FnMut(&str) -> Result<Value>) -> Result<()> {
     let valid = match field(data, "action")? {
         "jira-read" | "jira-write" => get("rest/api/2/myself")?["name"] == data["expected_user"],
@@ -695,6 +723,9 @@ pub(super) fn fetch(
 
     let doc = get(&parsed.route)?;
     let mut result = json!({"operation": &args[0][2..], "data": doc});
+    if parsed.mode == "--transitions" {
+        result["next"] = next_states(&result["data"])?;
+    }
     if parsed.service == "asc-read" {
         result["has_more"] = result["data"]["links"]["next"].is_string().into();
         asc::relate(&mut result["data"], asc::include(parsed.mode))?;
@@ -724,6 +755,8 @@ pub(super) fn checked(data: &Value, args: &[String], mut result: Value) -> Resul
             && !matches!(args[0].as_str(), "--page" | "--permissions")
             && !doc["results"].is_array())
         || (args[0] == "--issue" && (doc["key"] != args[1] || !doc["fields"].is_object()))
+        || (args[0] == "--transitions"
+            && (!doc["transitions"].is_array() || !result["next"].is_array()))
         || (args[0] == "--page"
             && (doc["id"] != page(&args[1], field(data, "origin")?)?
                 || !doc["version"]["number"].is_u64()))
