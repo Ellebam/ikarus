@@ -854,6 +854,62 @@ print(json.dumps({"disc": disc, "init": init, "listed": listed, "call": call, "r
         read_err.contains("ACTION_FAILED") || read_err.contains("unsafe or missing private file"),
         "read action should pass identity and config checks to reach provider execution, got: {read_err}"
     );
+
+    // 7. The check of an exact change prints the phone text from a shell, a write stays refused there.
+    let changes = r#"[{"old":"on Monday","new":"on Tuesday"}]"#;
+    let updated = "2026-01-01T00:00:00.000+0000";
+    let args = [
+        "--change",
+        "DEMO-1",
+        "--field",
+        "description",
+        "--title",
+        "Demo",
+        "--changes",
+        changes,
+        "--if-updated",
+        updated,
+    ];
+    let (read_file, ask_file) = (home.join("read.json"), home.join("ask.json"));
+    let ask = serde_json::json!({"reason": "Move the start", "args": args});
+    put(ask_file.clone(), &ask.to_string(), 0o600);
+    let check = |text: &str, args: &[&str]| {
+        let fields =
+            serde_json::json!({"summary": "Demo", "updated": updated, "description": text});
+        let read = serde_json::json!({"data": {"key": "DEMO-1", "fields": fields}});
+        put(read_file.clone(), &read.to_string(), 0o600);
+        let out = Command::new(&slop)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("SLOPMEISTER_SESSION_WORKSPACE", &ws)
+            .args(["action", "jira-write"])
+            .args(args)
+            .output()
+            .unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (out.status.code(), text(out.stdout), text(out.stderr))
+    };
+    let files = [
+        "--check",
+        read_file.to_str().unwrap(),
+        ask_file.to_str().unwrap(),
+    ];
+    let (code, out, err) = check("We start on Monday.", &files);
+    assert_eq!(code, Some(0), "{err}");
+    let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(out["result"], "CHECK_PASS");
+    let phone = out["phone"].as_str().unwrap();
+    assert!(
+        phone.contains("\nTitle: Demo\nOld: on Monday\nNew: on Tuesday\n"),
+        "{phone}"
+    );
+    let (code, out, err) = check("We start on Friday.", &files);
+    assert_eq!((code, out.as_str()), (Some(1), ""));
+    assert!(err.contains("TEXT_NOT_FOUND"), "{err}");
+    let (code, _, err) = check("We start on Monday.", &args);
+    assert_eq!(code, Some(1));
+    assert!(err.contains("NATIVE_APPROVAL_REQUIRED"), "{err}");
 }
 
 #[test]

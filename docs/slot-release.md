@@ -8,7 +8,7 @@ Run `task slot:down` outside the worktree. It verifies the planet and session al
 
 A worker occupies the worktree when a `claude`, `codex`, `agy`, or `opencode` tool process has its working directory at the worktree or beneath it. `ikarus workspace occupants` is the one definition, shared with the launcher's redispatch, and the refusal names every occupant. Use launcher redispatch or abandonment to close a known worker before `slot:down`. That path records its descendants before signalling, stops them child-first and verifies every recorded process has gone. Manually closing a terminal must stop that worker's descendants too, because resource teardown cannot reconstruct ownership after the tool disappears. When a slotted launch fails, the launcher's message stands and no cleanup command is printed, because the launcher can fail after its worker has started.
 
-A worker ends through [dock](../assets/skills/dock/SKILL.md). Its single `ikarus workspace remove --self -- <primary-worktree>` entry verifies the slot before shutdown, then releases it after the worker stops. Finished and unfinished dockings share the [report and shutdown contract](workspace-removal.md#a-worker-removes-its-own-worktree) and unique result logs.
+A worker ends through [dock](../assets/skills/dock/SKILL.md). Its single `ikarus workspace remove --self -- <primary-worktree>` entry verifies the slot before shutdown, then releases it after the worker stops. For an unfinished task with an issue claim, the worker only stops, and its manager releases the claim and the slot. Finished and unfinished dockings share the [report and shutdown contract](workspace-removal.md#a-worker-removes-its-own-worktree) and unique result logs.
 
 | Removed | Kept |
 |---|---|

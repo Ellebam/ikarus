@@ -1,6 +1,6 @@
 # Issue ownership
 
-GitHub records whether work is owned. A worker waiting for an operator decision still owns its issue.
+GitHub records whether work is owned. A worker in a short pause still owns its issue. A worker that only waits is closed and its claim released.
 
 | GitHub state | Meaning |
 |---|---|
@@ -33,12 +33,12 @@ Run these templates from the invoking Ikarus checkout, replacing the paths, plan
 
 1. Ask for the backlog: `task issue:claims -- backlog --repo <project-root> --plot <plot> --json`. This reads only. Report available, claimed, blocked and unknown issues, including drift. Recommend only the returned available issue numbers.
 2. Dispatch the issue using [Choose the worker command](../assets/skills/launch-agent/dispatcher.md#choose-the-worker-command). Keep `--issue-id <number> --tool <tool> --model <model>` on the selected command and pipe the kickoff on stdin. `agy` works here unless it is set to [ask first](permissions.md). Add `--managed-by bot:<name>` when launching from a manager bot. The brief starts with its `Mode:` line. Alternatively, `--issue <number>` fetches and associates that issue. A custom brief without `--issue-id` never selects a ticket from its text or name.
-3. Pause for a frame, plan, review or testing decision. Leave the claim in place. Save the handoff before planned replacement, then use `task plot-session -- <project-root> <plot> <name> --redispatch --tool <tool> < kickoff.md`. The saved association and claim remain, with no duplicate label transition. When the issue was closed meanwhile, the redispatch of its own worker still starts and changes nothing on the tracker, while a fresh launch on a closed issue refuses.
+3. For a short pause leave the claim in place. Save the handoff before planned replacement, then use `task plot-session -- <project-root> <plot> <name> --redispatch --tool <tool> < kickoff.md`. The saved association and claim remain, with no duplicate label transition. When the issue was closed meanwhile, the redispatch of its own worker still starts and changes nothing on the tracker, while a fresh launch on a closed issue refuses.
 4. To abandon, save a nonempty handoff inside the workspace. Run `task plot-session -- <project-root> <plot> <name> --abandon --handoff <absolute-task-notes> --tool <tool>`. The launcher verifies ownership, stops the worker and releases the open issue.
-5. On docking, after the verified merge and with no live check owed, the worker runs `ikarus claims close --workspace <worker-root>`. It verifies closure before removing the label. When only a live check is owed after the merge, docking adds `blocked` instead and the issue stays open. Remove `blocked` once the check passed, then close.
-6. To hand back unfinished work, first record the next step on the issue. Keep the claim while there is unsaved work or an open pull request. Otherwise use `claims release --workspace <worker-root>` in the same command. It keeps the issue open.
+5. On docking, after the verified merge and with no live check owed, the worker runs `ikarus claims close --workspace <worker-root>`. It verifies closure before removing the label. When only a live check is owed after the merge, docking adds `blocked` instead and the issue stays open. Remove `blocked` once the check passed, then close. The same label marks an unfinished issue that waits for something outside.
+6. To hand back unfinished work, first record the next step on the issue and save everything outside the worktree. After the worker stopped, use `claims release --workspace <worker-root>` in the same command, also with an open pull request. It keeps the issue open.
 
-Both commands refuse a different worker. Release requires the caller to own the workspace or the workspace to be empty. Repeat a failed command without changing it. The bot can retry on the same host after the worker stops.
+Both commands refuse a different worker. Release requires a stopped worker. Repeat a failed command without changing it. The bot can retry on the same host after the worker stops.
 
 ## Permission and authorization
 

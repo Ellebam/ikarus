@@ -343,7 +343,10 @@ fn execute_with_op(
                 .as_object()
                 .is_some_and(|o| o.len() == 1 && o.contains_key("error"))
         {
-            return Err(FAILED);
+            return Err(result["error"]
+                .as_str()
+                .and_then(write::stop)
+                .unwrap_or(FAILED));
         }
         return write::checked(action, args, status, result);
     }
@@ -575,7 +578,14 @@ pub(crate) fn serve() -> Result<u8> {
     };
     write::validate(&caller, &args)?;
     read::identify(&data, |path| client.send("GET", path, None))?;
-    let result = write::apply(&caller, &args, |m, p, b| client.send(m, p, b))?;
+    let result = match write::apply(&caller, &args, |m, p, b| client.send(m, p, b)) {
+        Ok(result) => result,
+        Err(error) => {
+            let code = write::stop(error).ok_or(error)?;
+            println!("{}", json!({"error": code}));
+            return Ok(1);
+        }
+    };
     let encoded = result.to_string();
     if encoded.len() >= transport::LIMIT
         || encoded.contains(&token)
@@ -729,6 +739,20 @@ esac
         execute_with_op(&op_bin, &write_data, &write_args, None, &|| false).unwrap_err(),
         "ACTION_FAILED"
     );
+
+    // A reason of the writer that nothing was sent reaches the agent. An unknown text does not.
+    for (text, seen) in [
+        ("CONTENT_CHANGED", "CONTENT_CHANGED"),
+        ("CONTENT_CHANGED ops_secret_leak", "ACTION_FAILED"),
+    ] {
+        write_stub(&format!(
+            r#"cat >/dev/null; echo '{{"error":"{text}"}}'; exit 1"#
+        ));
+        assert_eq!(
+            execute_with_op(&op_bin, &write_data, &write_args, None, &|| false).unwrap_err(),
+            seen
+        );
+    }
 }
 
 #[test]

@@ -33,8 +33,11 @@ fn action_run(action: &str, argv: &[OsString]) -> crate::tier::Result<u8> {
     }
     if action.ends_with("-write") {
         return match argv {
-            [native] if native == "--native" => native::serve(action),
-            [native, check] if native == "--native" && check == "--check" => native::check(action),
+            [flag] if flag == "--native" => native::serve(action),
+            [flag, check] if flag == "--native" && check == "--check" => native::check(action),
+            [flag, read, ask] if flag == "--check" => {
+                native::dry::run(action, read.as_ref(), ask.as_ref())
+            }
             _ => Err(native::DENIED),
         };
     }
