@@ -37,8 +37,10 @@ fn ask(b: &Board, id: &str, key: &str) -> Value {
 fn send(b: &Board, method: &str, id: &str, headers: &str, form: &str) -> (u16, String, String) {
     let socket = UnixStream::connect(b.home.join("run/web.sock")).unwrap();
     socket.set_read_timeout(Some(HANG)).unwrap();
+    // Without more headers, a line break at the end would close the head too early.
     let headers = format!("Host: {HOST}\r\n{headers}");
-    http(socket, method, &format!("/approval/{id}"), &headers, form)
+    let path = format!("/approval/{id}");
+    http(socket, method, &path, headers.trim_end(), form)
 }
 fn read(b: &Board, id: &str) -> (u16, String, String) {
     send(b, "GET", id, PHONE, "")
