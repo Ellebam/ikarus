@@ -90,10 +90,15 @@ pub(crate) fn missing(s: &Value, home: &Path) -> Result<Vec<String>, String> {
         if absent.is_empty() {
             continue;
         }
-        if validate::service_profile(home, plot, source)?.is_none() {
-            lines.push(format!("This worker has no {absent}, because this computer has no profile ~/.config/slopmeister/access/{plot}/{source}.json. The operator can add it as docs/service-actions.md describes, then a new worker gets it."));
-        } else if !s["files"].is_null() {
-            lines.push(format!("This worker has no {absent}, because its profile was not there when the worker was created. The operator or your manager can start a new worker, which gets it."));
+        let file = format!("~/.config/slopmeister/access/{plot}/{source}.json");
+        let new = s["files"].is_null();
+        match validate::service_profile(home, plot, source) {
+            Ok(None) => lines.push(format!("This worker has no {absent}, because this computer has no profile {file}. The operator can add it as docs/service-actions.md describes, then a new worker gets it.")),
+            Ok(Some(_)) if new => {}
+            Ok(Some(_)) => lines.push(format!("This worker has no {absent}, because its profile was not there when the worker was created. The operator or your manager can start a new worker, which gets it.")),
+            Err(e) if new => return Err(format!("{e} {file}")),
+            // A restart has stopped the worker already, so it comes back and hears the cause.
+            Err(e) => lines.push(format!("This worker has no {absent}, because of its profile ({e} {file}). The operator can repair it, then a new worker gets it.")),
         }
     }
     Ok(lines)

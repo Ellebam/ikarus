@@ -85,13 +85,14 @@ fn a_worker_without_a_profile_or_the_features_starts_and_is_told() {
 fn an_unsafe_profile_still_stops_the_launch_and_is_named() {
     let t = world("slopmeister-open-profile", ON);
     profile(&t, 0o644);
-    let reply = t.launch(&FRESH);
-    let error = reply["error"].as_str().unwrap();
-    assert!(
-        error.contains("unsafe service profile") && error.contains("slopmeister/jira-read.json"),
-        "{reply}"
-    );
-    assert!(!t.ws.exists());
+    for more in [&["--preflight"][..], &[]] {
+        let reply = t.launch(&[&FRESH[..], more].concat());
+        let error = reply["error"].as_str().unwrap();
+        for part in ["unsafe service profile", "slopmeister/jira-read.json"] {
+            assert!(error.contains(part), "{reply}");
+        }
+        assert!(!t.ws.exists());
+    }
 }
 
 #[test]
@@ -195,6 +196,15 @@ fn claude_hears_of_a_failing_writer_and_of_a_profile_that_came_later() {
     let again = [&fresh[..], &["--redispatch"]].concat();
     let line = told(&t, &t.launch(&fresh));
     assert!(line.contains("no profile"), "{line}");
+
+    // A restart with an unsafe profile brings the worker back too.
+    profile(&t, 0o644);
+    let look = t.launch(&[&again[..], &["--preflight"]].concat());
+    let line = told(&t, &t.launch(&again));
+    assert_eq!(look["result"]["warnings"][0], line.as_str(), "{look}");
+    for part in ["unsafe service profile", "slopmeister/jira-read.json"] {
+        assert!(line.contains(part), "{line}");
+    }
 
     // The worker keeps the settings it was created with, so only a new worker gets the tool.
     profile(&t, 0o600);
