@@ -271,6 +271,7 @@ fn resolve(args: &[String], bot: bool) -> Result<u8> {
                 Request {
                     reason: &env::var(REASON).unwrap_or_default(),
                     args: child,
+                    lines: &[],
                     references: &input.references,
                     files: &input.files,
                     literals: &input.literals,

@@ -3,6 +3,7 @@ pub(crate) mod origin;
 mod tests;
 
 use crate::tier::{self, Result};
+use regex::Regex;
 use rustix::{
     process::{Signal, getpid, kill_process},
     thread::{Timespec, nanosleep},
@@ -12,7 +13,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
-    sync::atomic::{AtomicI32, Ordering},
+    path::Path,
+    sync::{
+        LazyLock,
+        atomic::{AtomicI32, Ordering},
+    },
     time::Duration,
 };
 use ureq::{
@@ -36,7 +41,7 @@ const WITHDRAW: Duration = Duration::from_secs(2);
 const EXCHANGE: Duration = Duration::from_secs(5);
 const INTERVAL: Duration = Duration::from_secs(2);
 // Apple refuses a push above 4096 bytes, and Home Assistant adds the buttons to this body.
-const MAX_MESSAGE: usize = 3500;
+pub(crate) const MAX_MESSAGE: usize = 3500;
 const MAX_REASON: usize = 160;
 
 #[derive(Deserialize)]
@@ -75,17 +80,56 @@ fn quote(args: &[String]) -> String {
 pub(crate) struct Request<'a> {
     pub reason: &'a str,
     pub args: &'a [String],
+    /// What the command changes, as label and text. The command then leaves these texts out.
+    pub lines: &'a [(String, String)],
     pub references: &'a [(String, String)],
     pub files: &'a [String],
     pub literals: &'a [String],
 }
+/// Signs that a person cannot see, or that change the order of the text around them.
+static INVISIBLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\x{2800}--\x20]").unwrap()
+});
+/// One line for one text. A text that could look like another one is shown with escapes.
+fn line(label: &str, text: &str) -> String {
+    if !INVISIBLE.is_match(text) && text.trim() == text {
+        return format!("{label}: {text}\n");
+    }
+    let mut shown = String::new();
+    for c in json!(text).to_string().chars() {
+        if INVISIBLE.is_match(c.encode_utf8(&mut [0; 4])) {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                shown.push_str(&format!("\\u{unit:04x}"));
+            }
+        } else {
+            shown.push(c);
+        }
+    }
+    format!("{label} (JSON): {shown}\n")
+}
+/// The text that a person sees, and the request that carries it at its full length.
+pub(crate) struct Question {
+    pub message: String,
+    pub body: Vec<u8>,
+}
+/// The question that `approve` asks from `cwd`. Nobody is asked here.
+pub(crate) fn preview(r: &Request<'_>, session: &origin::Identity, cwd: &Path) -> Result<Question> {
+    compose(r, &session.task, &"0".repeat(32), cwd)
+}
 fn question(r: &Request<'_>, session: &str, id: &str) -> Result<Vec<u8>> {
+    let cwd = std::env::current_dir().map_err(|_| FAILED)?;
+    let body = compose(r, session, id, &cwd)?.body;
+    if body.len() > MAX_MESSAGE {
+        return Err("request exceeds notification limit");
+    }
+    Ok(body)
+}
+fn compose(r: &Request<'_>, session: &str, id: &str, cwd: &Path) -> Result<Question> {
     let reason = r.reason.split_whitespace().collect::<Vec<_>>().join(" ");
     if reason.is_empty() || reason.chars().count() > MAX_REASON || reason.contains(char::is_control)
     {
         return Err("a one-line reason of at most 160 characters is required");
     }
-    let cwd = std::env::current_dir().map_err(|_| FAILED)?;
     let cwd = cwd
         .to_str()
         .filter(|s| !s.contains(char::is_control))
@@ -100,7 +144,15 @@ fn question(r: &Request<'_>, session: &str, id: &str) -> Result<Vec<u8>> {
     if host.is_empty() || host.contains(char::is_control) {
         return Err(FAILED);
     }
-    let command = if r.args.iter().any(|a| a.contains(char::is_control)) {
+    let command = if !r.lines.is_empty() {
+        let lines = r.lines.iter().map(|(label, text)| line(label, text));
+        let lines = lines.collect::<String>();
+        format!(
+            "Action: {}\n{}",
+            quote(r.args),
+            lines.trim_end_matches('\n')
+        )
+    } else if r.args.iter().any(|a| a.contains(char::is_control)) {
         format!("Command arguments (JSON): {}", json!(r.args))
     } else {
         format!("Command: {}", quote(r.args))
@@ -111,8 +163,9 @@ fn question(r: &Request<'_>, session: &str, id: &str) -> Result<Vec<u8>> {
         .map(|(k, v)| format!("{k}={v}"))
         .collect::<Vec<_>>()
         .join(", ");
+    let why = line("Why", &reason);
     let mut message =
-        format!("Why: {reason}\nSession: {session}\nHost: {host}\n{command}\nReferences: {refs}\n");
+        format!("{why}Session: {session}\nHost: {host}\n{command}\nReferences: {refs}\n");
     if !r.files.is_empty() {
         message.push_str(&format!("Env files: {}\n", quote(r.files)))
     }
@@ -125,10 +178,10 @@ fn question(r: &Request<'_>, session: &str, id: &str) -> Result<Vec<u8>> {
     message.push_str(&format!("Directory: {cwd}"));
     let body = json!({"id":id,"title":format!("Secret approval: {session}"),"message":message,"seconds":WINDOW.as_secs()})
         .to_string();
-    if body.len() > MAX_MESSAGE {
-        return Err("request exceeds notification limit");
-    }
-    Ok(body.into_bytes())
+    Ok(Question {
+        message,
+        body: body.into_bytes(),
+    })
 }
 
 fn decision(data: &Value, id: &str) -> Result<Option<bool>> {

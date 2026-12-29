@@ -83,6 +83,7 @@ pub(crate) fn run(args: &[String]) -> Result<u8> {
         Request {
             reason: &std::env::var("SECRET_ASK_REASON").unwrap_or_default(),
             args: &command,
+            lines: &[],
             references: &[("VAULT_METADATA".into(), format!("op://{vault}"))],
             files: &[],
             literals: &[],

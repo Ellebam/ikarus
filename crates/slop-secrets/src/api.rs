@@ -31,10 +31,13 @@ fn action_run(action: &str, argv: &[OsString]) -> crate::tier::Result<u8> {
         };
     }
     if action.ends_with("-write") {
-        if argv.len() != 1 || argv[0] != "--native" {
-            return Err(native::DENIED);
-        }
-        return native::serve(action);
+        return match argv {
+            [flag] if flag == "--native" => native::serve(action),
+            [flag, read, ask] if flag == "--check" => {
+                native::dry::run(action, read.as_ref(), ask.as_ref())
+            }
+            _ => Err(native::DENIED),
+        };
     }
     let (data, argv) = profile::load_read(action, argv)?;
     let args = argv
