@@ -18,7 +18,7 @@ Post each open operator decision on the [board](../board/SKILL.md) first where a
 **New** <each addition, what it replaces or why nothing can go, what you tried and why it failed, or "Nothing new.">
 **Your call** <choices and recommendation or "There is no open choice, I start now.">
 **Risk** <main failure>
-**Proof** <depth and operator-only action>
+**Proof** <proof depth and each action that only the operator can take, named as what they do>
 
 **Details**
 <decisions, reading and build, first acceptance command and expected result, exclusions and notes path>
