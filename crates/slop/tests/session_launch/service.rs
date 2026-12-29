@@ -158,9 +158,14 @@ fn a_launch_starts_the_writer_once_and_names_why_it_fails() {
     let settings = text(t.ws.join(SETTINGS));
     let without = settings.replace("\"SLOPMEISTER_SESSION_WORKSPACE\",", "");
     assert_ne!(settings, without);
+    let without = format!("{without}\n[mcp_servers.other]\ncommand=\"/bin/true\"\n");
     deliver(&t, SETTINGS, &without, 0o644);
     let line = told(&t, &t.launch(&again));
     assert!(line.contains("no record"), "{line}");
+    // Only a write tool needs the command line, any other server stays in the settings.
+    let command = text(t.state.join(format!("{name}.command")));
+    assert!(command.contains("mcp_servers.jira_write={"), "{command}");
+    assert!(!command.contains("mcp_servers.other"), "{command}");
 }
 
 /// Puts other bytes in a delivered file, as another release would have delivered them.

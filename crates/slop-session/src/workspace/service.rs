@@ -200,3 +200,48 @@ pub(crate) fn failing(ws: &Path, s: &Value) -> Result<Vec<String>, String> {
     }
     Ok(lines)
 }
+
+#[test]
+fn writers_reads_the_settings_of_each_tool_and_names_an_unreadable_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let ws = temp.path();
+    for (tool, file) in [
+        ("agy", super::actions::AGY_SERVERS),
+        ("claude", super::actions::CLAUDE_SERVERS),
+    ] {
+        assert_eq!(writers(ws, tool), Ok(Value::Null));
+        let file = ws.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let text = json!({"mcpServers":{"jira_write":{"command":tool}}}).to_string();
+        std::fs::write(file, text).unwrap();
+        assert_eq!(writers(ws, tool).unwrap()["jira_write"]["command"], tool);
+    }
+    assert_eq!(writers(ws, "codex"), Ok(Value::Null));
+    // A folder in the place of the file is there, but nobody can read it as text.
+    std::fs::create_dir_all(ws.join(".codex/config.toml")).unwrap();
+    let error = writers(ws, "codex").unwrap_err();
+    assert_eq!(error, "cannot read .codex/config.toml");
+}
+
+#[test]
+fn failing_wants_the_list_and_a_good_end() {
+    let temp = tempfile::tempdir().unwrap();
+    let ws = temp.path();
+    let file = ws.join(super::actions::CLAUDE_SERVERS);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let state = json!({"run":"worker","tool":"claude","service_actions":["jira-write"]});
+    let list = r#"echo '{"tools":[{"name":"run"}]}'"#;
+    for (script, said) in [
+        (list.to_owned(), None),
+        (format!("{list}; exit 3"), Some("it ended with code 3")),
+        ("exit 0".into(), Some("it ended with code 0")),
+        ("echo first >&2; echo why >&2; exit 1".into(), Some("(why)")),
+    ] {
+        let server = json!({"command":"/bin/sh","args":["-c",script]});
+        let text = json!({"mcpServers":{"jira_write":server}}).to_string();
+        std::fs::write(&file, text).unwrap();
+        let lines = failing(ws, &state).unwrap();
+        assert_eq!(lines.len(), usize::from(said.is_some()), "{lines:?}");
+        assert!(said.is_none_or(|said| lines[0].contains(said)), "{lines:?}");
+    }
+}
