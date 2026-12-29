@@ -337,7 +337,7 @@ fn read_tail(file: &mut File, jsonl: bool) -> Option<String> {
 mod telemetry;
 use telemetry::LIMIT;
 
-fn schema() -> serde_json::Value {
+fn schema(council: bool) -> serde_json::Value {
     let rows = |fields: &[&str]| {
         let mut properties = serde_json::Map::new();
         for &name in fields {
@@ -347,14 +347,21 @@ fn schema() -> serde_json::Value {
         json!({"type":"array","items":{"type":"object","properties":properties,
             "required":fields,"additionalProperties":false}})
     };
-    json!({"type":"object","additionalProperties":false,
-    "required":["passed","score","reason","findings","scenarios","guide_findings"],
-    "properties":{
+    let mut properties = json!({
         "passed":{"type":"boolean"},"score":{"type":"integer"},"reason":{"type":"string"},
-        "findings":rows(&["severity","file","line","title","failure","suggested_action"]),
-        "scenarios":rows(&["id","status","reason"]),
-        "guide_findings":rows(&["scenario","problem"])
-    }})
+        "findings":rows(&["severity","file","line","title","failure","suggested_action"])
+    });
+    if !council {
+        properties["scenarios"] = rows(&["id", "status", "reason"]);
+        properties["guide_findings"] = rows(&["scenario", "problem"]);
+    }
+    let required: Vec<_> = properties
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|p| p.0)
+        .collect();
+    json!({"type":"object","additionalProperties":false,"required":required,"properties":properties})
 }
 
 static STOP: AtomicI32 = AtomicI32::new(0);
@@ -366,7 +373,7 @@ unsafe extern "C" {
 }
 
 // The reviewer has its own process group, so a signal to the review does not reach it.
-pub(super) fn catch_signals() -> std::io::Result<()> {
+pub(crate) fn catch_signals() -> std::io::Result<()> {
     const IGNORED: usize = 1;
     for sig in [Signal::INT, Signal::TERM, Signal::HUP] {
         // SAFETY: the command owns these dispositions until exit. The handler only stores an atomic.
@@ -418,10 +425,11 @@ pub fn execute(
     cwd: &Path,
     selection: &Choice,
     prompt: &str,
-    scratch: Option<&super::Scratch>,
+    scratch: &super::Scratch,
     directories: &[std::path::PathBuf],
+    council: bool,
 ) -> std::result::Result<RunOutcome, Box<RunFailure>> {
-    let run = |old| attempt(cwd, selection, prompt, scratch, directories, old);
+    let run = |old| attempt(cwd, selection, prompt, scratch, directories, council, old);
     match run(false) {
         // Codex before 0.180.0 takes the effort only as a setting.
         Err(e)
@@ -441,40 +449,43 @@ fn attempt(
     cwd: &Path,
     selection: &Choice,
     prompt: &str,
-    scratch: Option<&super::Scratch>,
+    scratch: &super::Scratch,
     directories: &[std::path::PathBuf],
+    council: bool,
     old_effort: bool,
 ) -> std::result::Result<RunOutcome, Box<RunFailure>> {
-    let session = scratch.map(|scratch| scratch.s);
-    let council = session.is_none();
-    let full = session
-        .map(|s| crate::resolve::full_permission(&selection.tool, &s.settings.plot))
-        .transpose()
-        .map_err(RunFailure::pre_spawn)?
-        .unwrap_or(false);
+    let s = scratch.s;
+    let full = crate::resolve::full_permission(&selection.tool, &s.settings.plot)
+        .map_err(RunFailure::pre_spawn)?;
     let mut cmd = crate::ship::child(cwd, &selection.tool).map_err(RunFailure::pre_spawn)?;
-    if let Some(scratch) = scratch {
-        // Generated files name the checkout, so a build must not reach the target of the worktree.
-        cmd.env("CARGO_TARGET_DIR", scratch.dir.join("target"));
-    }
+    // Generated files name the checkout, so a build must not reach the target of the worktree.
+    cmd.env("CARGO_TARGET_DIR", scratch.dir.join("target"));
     // Only a request. A reviewer that writes elsewhere leaves its files there.
-    let place = match scratch {
-        Some(scratch) if full => format!(
+    let place = if full {
+        format!(
             " Keep every file and copy you make inside {}.",
             scratch.dir.display()
-        ),
-        _ => String::new(),
+        )
+    } else {
+        String::new()
     };
     let model = &selection.model;
     let effort = &selection.effort;
     let mut input = tempfile::tempfile().map_err(|e| RunFailure::pre_spawn(e.to_string()))?;
-    let role = if full {
+    let role = if full && council {
+        "You may run commands, try things out and look things up. Do not edit the files of the subject, publish or contact anyone."
+    } else if full {
         "You may run commands, single tests and the scenarios of the guide, if there is one, but not the full test suite or the full gate. Use the finished programs that the request names and build nothing yourself. Report a scenario as could_not_run when its program is missing. End each test that you start after 5 minutes at the latest. Do not edit the reviewed files, publish or contact anyone."
     } else {
         "Review read-only."
     };
+    let report = if council {
+        "a short reason and findings (severity, file, line, title, failure, suggested_action)."
+    } else {
+        "a short reason, findings (severity, file, line, title, failure, suggested_action), scenarios (unique id, status, reason) and guide_findings (scenario, problem). Put scratch guide wording and path notes in guide_findings, separate from product findings. Use pass only for tests you ran successfully, fail for failures including setup errors, and could_not_run for unrun tests."
+    };
     let prompt = format!(
-        "{role}{place} {} Report only JSON with passed (boolean), score (1 to 10), a short reason, findings (severity, file, line, title, failure, suggested_action), scenarios (unique id, status, reason) and guide_findings (scenario, problem). Put scratch guide wording and path notes in guide_findings, separate from product findings. Use pass only for tests you ran successfully, fail for failures including setup errors, and could_not_run for unrun tests. Do not reproduce secrets, logs or private inputs.\n{prompt}",
+        "{role}{place} {} Report only JSON with passed (boolean), score (1 to 10), {report} Do not reproduce secrets, logs or private inputs.\n{prompt}",
         time_left(crate::now())
     );
     let message = json!({"role":"user","content":prompt});
@@ -491,33 +502,29 @@ fn attempt(
     input
         .rewind()
         .map_err(|e| RunFailure::pre_spawn(e.to_string()))?;
-    if let Some(s) = session {
-        crate::ship::workspace(s).map_err(RunFailure::pre_spawn)?;
-    }
+    crate::ship::workspace(s).map_err(RunFailure::pre_spawn)?;
     let schema_file;
     match selection.tool.as_str() {
         "claude" => {
-            if let Some(s) = session {
-                // A frozen review checkout has no launcher files. Use the verified
-                // session denies without accepting settings from the reviewed tree.
-                let text = crate::read(&s.repo().join(".claude/access-settings.json"), false)
-                    .map_err(RunFailure::pre_spawn)?;
-                let access: serde_json::Value = serde_json::from_str(&text)
-                    .map_err(|_| RunFailure::pre_spawn("invalid Claude reviewer permissions"))?;
-                let deny = access["permissions"]["deny"]
-                    .as_array()
-                    .filter(|a| {
-                        !a.is_empty() && a.iter().all(|v| v.as_str().is_some_and(|s| !s.is_empty()))
-                    })
-                    .ok_or_else(|| RunFailure::pre_spawn("missing Claude reviewer denies"))?;
-                cmd.args([
-                    "--setting-sources",
-                    "",
-                    "--disable-slash-commands",
-                    "--settings",
-                ])
-                .arg(json!({"permissions":{"deny":deny}}).to_string());
-            }
+            // A frozen review checkout has no launcher files. Use the verified
+            // session denies without accepting settings from the reviewed tree.
+            let text = crate::read(&s.repo().join(".claude/access-settings.json"), false)
+                .map_err(RunFailure::pre_spawn)?;
+            let access: serde_json::Value = serde_json::from_str(&text)
+                .map_err(|_| RunFailure::pre_spawn("invalid Claude reviewer permissions"))?;
+            let deny = access["permissions"]["deny"]
+                .as_array()
+                .filter(|a| {
+                    !a.is_empty() && a.iter().all(|v| v.as_str().is_some_and(|s| !s.is_empty()))
+                })
+                .ok_or_else(|| RunFailure::pre_spawn("missing Claude reviewer denies"))?;
+            cmd.args([
+                "--setting-sources",
+                "",
+                "--disable-slash-commands",
+                "--settings",
+            ])
+            .arg(json!({"permissions":{"deny":deny}}).to_string());
             if full {
                 cmd.args([
                     "--permission-mode",
@@ -528,7 +535,7 @@ fn attempt(
             } else {
                 cmd.args([
                     "--permission-mode",
-                    if council { "auto" } else { "dontAsk" },
+                    "dontAsk",
                     "--tools",
                     "Read,Grep,Glob",
                     "--restricted",
@@ -565,18 +572,12 @@ fn attempt(
                     return Err(RunFailure::pre_spawn("agy paid credits enabled"));
                 }
             }
-            if full {
-                cmd.args(["--settings",r#"{"useG1Credits":false,"toolPermission":"always-proceed","enableTerminalSandbox":false}"#]);
-            } else {
-                cmd.args([
-                    "--mode",
-                    "plan",
-                    "--sandbox",
-                    "--settings",
-                    r#"{"useG1Credits":false}"#,
-                ]);
+            let mut settings = json!({"useG1Credits":false,"toolPermission":"always-proceed","enableTerminalSandbox":false});
+            if !full {
+                // Without a terminal agy cannot ask, and its plan mode and sandbox refuse nothing here.
+                settings["permissions"] = json!({"deny":["command(*)","write_file(*)"]});
             }
-            cmd.args([
+            cmd.arg("--settings").arg(settings.to_string()).args([
                 "--model",
                 model,
                 "--effort",
@@ -594,19 +595,16 @@ fn attempt(
             if cwd.as_os_str().as_encoded_bytes().contains(&b'\n') {
                 return Err(RunFailure::pre_spawn("invalid review directory"));
             }
-            schema_file = match scratch {
-                Some(scratch) => tempfile::NamedTempFile::new_in(&scratch.dir),
-                None => tempfile::NamedTempFile::new(),
-            }
-            .map_err(|e| RunFailure::pre_spawn(e.to_string()))?;
-            serde_json::to_writer(&schema_file, &schema())
+            schema_file = tempfile::NamedTempFile::new_in(&scratch.dir)
+                .map_err(|e| RunFailure::pre_spawn(e.to_string()))?;
+            serde_json::to_writer(&schema_file, &schema(council))
                 .map_err(|_| RunFailure::pre_spawn("cannot write verdict schema"))?;
             cmd.arg("exec");
             if full {
                 cmd.arg("--dangerously-bypass-approvals-and-sandbox");
             } else {
                 cmd.args(["--sandbox", "read-only"]);
-                if session.is_some_and(|s| s.launch.directory) {
+                if s.launch.directory {
                     cmd.arg("--skip-git-repo-check");
                 }
             }
@@ -681,7 +679,7 @@ fn attempt(
             stderr_tail: read_tail(diagnostics, false),
         })
     };
-    let recorded = scratch.map_or(Ok(true), |scratch| scratch.reviewer(group));
+    let recorded = scratch.reviewer(group);
     if recorded != Ok(true) && (recorded.is_err() || matches!(child.try_wait(), Ok(None))) {
         stop(group, || drop(child.try_wait()));
         return Err(fail(
