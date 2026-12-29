@@ -260,7 +260,7 @@ fn a_page_that_cannot_answer_sends_nothing() {
     }
     assert_eq!(shown.answer().err(), Some(SILENT));
     // At its end the page is gone, and the request ends as timed out.
-    shown.opened = clock().saturating_sub(WINDOW);
+    shown.ends = clock();
     assert!(matches!(shown.answer(), Ok(Poll::Pending)));
     // A yes for another text is none.
     drop(shown);

@@ -63,14 +63,14 @@ pub(super) struct Shown {
     key: String,
     digest: String,
     url: String,
-    opened: Duration,
+    ends: Duration,
     failures: Cell<u8>,
     /// The board forgets the page when it hands out the answer.
     taken: Cell<bool>,
 }
 impl Shown {
     pub(super) fn open(board: Board, page: ApprovalPage) -> Result<Self> {
-        let (key, digest, opened) = (random()?, page.digest(), clock());
+        let (key, digest, ends) = (random()?, page.digest(), clock() + WINDOW);
         let request = Operation::ApprovalOpen {
             page: Box::new(page),
             key: hex::sha256(&key),
@@ -88,7 +88,7 @@ impl Shown {
             key,
             digest,
             url,
-            opened,
+            ends,
             failures: Cell::new(0),
             taken: Cell::new(false),
         };
@@ -124,7 +124,7 @@ impl Shown {
                 Ok(approved.map_or(Poll::Pending, Poll::Decided))
             }
             // The board forgets the page at its end, while this still waits a moment.
-            _ if clock().saturating_sub(self.opened) + EXCHANGE >= WINDOW => Ok(Poll::Pending),
+            _ if clock() + EXCHANGE >= self.ends => Ok(Poll::Pending),
             Err("board refused request") => Err(GONE),
             _ => {
                 self.failures.set(self.failures.get() + 1);
