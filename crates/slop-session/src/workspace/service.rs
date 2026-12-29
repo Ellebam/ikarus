@@ -200,7 +200,7 @@ pub(crate) fn failing(ws: &Path, s: &Value) -> Result<Vec<String>, String> {
                 }
             }
         };
-        lines.push(format!("The tool {action} of this worker does not start ({reason}). The operator can repair the cause, then a restart of the worker brings it back."));
+        lines.push(format!("The tool {action} of this worker does not start ({reason}). The operator can repair the cause, then a restart of the worker brings it back, or a new worker when its profile was wrong."));
     }
     Ok(lines)
 }

@@ -155,6 +155,8 @@ fn a_launch_starts_the_writer_once_and_names_why_it_fails() {
         line.contains("agent tool of this worker is missing"),
         "{line}"
     );
+    // A restart keeps the profile of the worker, so the advice names the way that works.
+    assert!(line.contains("new worker when its profile"), "{line}");
     deliver(&t, WRITER, &config.to_string(), 0o400);
 
     // Codex passes the workspace on only when the settings name it.
