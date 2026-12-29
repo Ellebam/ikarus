@@ -27,19 +27,19 @@ These stops stay, also with the line, under Autopilot and after those 30 minutes
 
 Use GitHub via `gh` and a merge commit unless the planet supplies another forge or policy.
 
-Use the given PR number or the current branch’s PR.
+Use a given PR number.
 
 ## Process
 
 ### 1. Find the PR
 
-`git branch --show-current`, then `gh pr list --head <branch> --json number,url,state,title,mergeable,baseRefName,headRefName,headRefOid,isCrossRepository`.
+`<branch>` is `ship_target.push` in `$(git rev-parse --absolute-git-dir)/slopmeister-config/state.json`, else the current branch. Run `gh pr list --head <branch> --json number,url,state,title,mergeable,baseRefName,headRefName,headRefOid,isCrossRepository`.
 
-If no open PR is found, run the same command with `--state merged` before the no-PR response below. Select the unique matching merged PR whose `headRefOid` equals the current `git rev-parse HEAD`. If none or more than one match that head, stop and name the PRs.
+If no open PR is found, run the same command with `--state merged`. Select the unique matching merged PR whose `headRefOid` equals the current `git rev-parse HEAD`. If none or more than one match that head, stop and name the PRs.
 
-Confirm `baseRefName` is the repository's default branch and `headRefName` is the current branch. If `isCrossRepository` is true, stop, a fork PR can share the branch name and its CI never runs. Save `headRefOid` now, the exact code whose checks may authorize the merge, and never replace it with a later head. Where the merge waits for the manager, stop without a merge when it differs from the head the manager's word names.
+Confirm `baseRefName` is the repository's default branch and `headRefName` is `<branch>`. If `isCrossRepository` is true, stop, a fork PR can share the branch name and its CI never runs. Save `headRefOid` now, the exact code whose checks may authorize the merge, and never replace it with a later head. Where the merge waits for the manager, stop without a merge when it differs from the head the manager's word names.
 
-On the default branch, "This is the default branch. There is nothing to merge.". No PR, "Run the deliver step first". Already merged, resume step 4 without another merge. CONFLICTING stops and names the conflict. UNKNOWN uses step 3's bounded reads before any merge.
+On the default branch, there is nothing to merge. No PR, "Run the deliver step first". Already merged, resume step 4 without another merge. CONFLICTING stops and names the conflict. UNKNOWN uses step 3's bounded reads before any merge.
 
 ### 2. Check status
 

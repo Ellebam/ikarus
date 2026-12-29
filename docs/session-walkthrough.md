@@ -81,7 +81,7 @@ At the end of the spine, the worker also runs the live check named in its plan (
   <img src="../assets/task-ends.webp" width="838" alt="Searching for blue finds the blue mug. Another agent checks the result. You accept the change and order docking.">
 </picture>
 
-On docking the worker closes a finished GitHub issue or [hands it back](issue-claims.md) if the remaining work has no open pull request or unsaved changes. It runs its own cleanup.
+On docking the worker closes a finished GitHub issue or [hands it back](issue-claims.md) with what is done, open and next. An open pull request stays open. It runs its own cleanup.
 
 If the search box finds the wrong product, send feedback to your bot or worker. When everything checks out, accept testing and order docking.
 
@@ -89,7 +89,7 @@ If the search box finds the wrong product, send feedback to your bot or worker. 
 
 ## Pause and resume
 
-Stopping at a question, hitting a gate, or reaching the context limit is a **pause**. The worktree, notes file, and issue claim stay intact, and the worker leaves a handoff with open questions and next commands.
+When the same worker goes on soon, or only reached the context limit, it is a **pause**. The worktree, notes file, and issue claim stay intact, and the worker leaves a handoff with open questions and next commands. When a task waits longer, such as for a review, an answer or a date, your bot docks the worker. The branch, pull request and issue stay open, and a fresh worker goes on when the answer comes.
 
 After three context compactions, [automatic context redispatch](launcher-recovery.md) lets the worker's recovery owner replace it cleanly with a fresh conversation in the same worktree. On a host that is not a Mac, your bot hands recovery to a Dispatcher on a Mac. On Linux the [host meter](host-meter.md) can do it without a Mac, for workers with the recovery owner `host:local`. Without either, your bot tells you before the launch that recovery is unavailable. You or your bot can also trigger a manual replacement after the worker confirms its state is saved:
 

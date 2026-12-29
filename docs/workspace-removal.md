@@ -17,7 +17,8 @@ All supported tools share these paths on macOS and Linux. Slots add resource rel
 | Finished docking: `ikarus workspace remove --self -- <primary>` | Persist report, detach, stop caller and descendants, verify terminal closure, recheck ownership, remove the saved set and slot. |
 | Retained worktree: `ikarus workspace remove --self --stop-only -- <primary>` | Persist report and stop caller. Keep work, notes, registration, slot and claim. |
 | Directory session that does not act on its inbox | Stop through `--directory --abandon --handoff <notes>`. Remove separately with `task workspace:remove -- <directory>` when ordered. |
-| Pause at a question, gate or context limit | Keep worker and recovery notes available. |
+| Docking of an unfinished task with an issue claim | Stop caller as above. Then the manager runs `ikarus claims release --workspace <primary>` and removes the workspace from outside. Branch, pull request and open issue stay. |
+| Short pause or context limit | Keep worker and recovery notes available. |
 | `task plot-session -- ... --redispatch` | Validate the saved set, close the predecessor, start one replacement. Keep configuration and work. |
 | `task plot-session -- ... --abandon --handoff <notes>` | Stop the worker. Keep its workspace. Release a managed GitHub claim, retaining the open issue. Without an association, touch no tracker or claim. |
 | Tool exit, terminal closure or crash | Retain workspace, allocation and claim. Recover through redispatch or the owning dock/abandon route. Never adopt orphaned processes for signalling. |
@@ -80,7 +81,7 @@ To clear Orca's entry, `forget` places an empty detached checkout back at the re
 
 ## A worker removes its own worktree
 
-For finished work, [dock](../assets/skills/dock/SKILL.md) runs `cd <main-checkout> && ikarus workspace remove --self -- <absolute-worktree>`. Handed-back or unfinished work keeps its worktree and uses [`--stop-only`](#stop-an-unfinished-session). Only the calling worker can occupy it. Removal forgets its saved inbox only if the launch command identifies that workspace.
+For finished work, and for unfinished work without an issue claim, [dock](../assets/skills/dock/SKILL.md) runs `cd <main-checkout> && ikarus workspace remove --self -- <absolute-worktree>`. Unfinished work with an issue claim, or with changes you may not commit, first uses [`--stop-only`](#stop-an-unfinished-session), because a live worker cannot release its claim and removal refuses unsaved work. Only the calling worker can occupy it. Removal forgets its saved inbox only if the launch command identifies that workspace.
 
 Finished and unfinished dockings require a nonempty UTF-8 report on standard input. Use a quoted here-document, as below, with a delimiter absent from the report. The parent writes the report to the private 0600 result log and flushes it to standard output before forking. The report counts as delivered in that log. The tool may close before showing the output. A manager, dispatcher or proof owner that sent docking reads the complete report from the exact result log on the worker host and passes it on. Confirm shutdown separately from report delivery. Input must close within five seconds and fit in 65,536 bytes. Terminal control characters other than newline and tab are refused. Missing, blank, unreadable or oversized input and failed report delivery refuse shutdown. Ordinary removal without `--self` reads no report. No removal command reads a session transcript.
 
@@ -90,7 +91,7 @@ The command returns a pending line with that private result log under Ikarus's `
 
 ## Stop an unfinished session
 
-When docking keeps a worktree, save its recovery notes and include the full report in the shutdown call:
+When a claim is still active or a docking step failed, save the handoff and include the full report in the shutdown call:
 
 ```sh
 ikarus workspace remove --self --stop-only -- <absolute-worktree> <<'HARVEST_REPORT'
@@ -102,4 +103,4 @@ Run outside the tool's sandbox. The delivered permission binds the saved executa
 
 The sole calling worker is identified before detachment and checked again by process ID and birth identity before shutdown. A different caller, a nested reviewer, another occupant, a replacement worker or failed inspection refuses the stop. The existing shutdown closes that worker and its recorded descendants. Finished worktree and slot self-cleanup use the same identity check.
 
-Stop-only preserves the worktree, registration, branch, tracked and untracked work, locks, slot and claim. It skips deletion guards and resource release. The unique result log must contain `session stopped, workspace kept:`. A pending line proves neither shutdown nor removal. A refusal preserves the workspace. Resume through redispatch. A pending docking question remains a pause.
+Stop-only preserves the worktree, registration, branch, tracked and untracked work, locks, slot and claim. It skips deletion guards and resource release. The unique result log must contain `session stopped, workspace kept:`. A pending line proves neither shutdown nor removal. A refusal preserves the workspace. After a failed step resume through redispatch.
