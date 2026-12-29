@@ -22,7 +22,7 @@ const PASSED: [&str; 11] = [
 const SESSION: &str = "SLOPMEISTER_SESSION_WORKSPACE";
 /// The answer of a release that has no check yet.
 const UNKNOWN_CHECK: &str = "NATIVE_APPROVAL_REQUIRED";
-const START: Duration = Duration::from_secs(10);
+const START: Duration = Duration::from_secs(30);
 /// What a worker does without the action.
 pub(crate) const WITHOUT: &str = "Mail your manager about it and go on with the work that does not need it. Do not use the browser instead.";
 
@@ -184,6 +184,10 @@ pub(crate) fn failing(ws: &Path, s: &Value) -> Result<Vec<String>, String> {
         }
         let reason = match process::run(&mut cmd, START, 64 * 1024) {
             Err(_) => "it cannot run".into(),
+            Ok(out) if out.code == 124 => {
+                lines.push(format!("The tool {action} of this worker did not answer in time and may still work. When it does not, a restart of the worker brings it back."));
+                continue;
+            }
             Ok(out) => {
                 let reply: Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
                 if out.code == 0 && reply["tools"][0]["name"] == "run" {
@@ -239,6 +243,11 @@ fn failing_wants_the_list_and_a_good_end() {
         (list.to_owned(), None),
         (format!("{list}; exit 3"), Some("it ended with code 3")),
         ("exit 0".into(), Some("it ended with code 0")),
+        // The code of a call whose time is over.
+        (
+            "exit 124".into(),
+            Some("did not answer in time and may still work"),
+        ),
         ("echo first >&2; echo why >&2; exit 1".into(), Some("(why)")),
     ] {
         let server = json!({"command":"/bin/sh","args":["-c",script]});

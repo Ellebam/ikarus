@@ -142,7 +142,7 @@ switch (key) {
     // The tool runs but leaves no transcript, so the start is never confirmed.
     if (process.env.TEST_SILENT) break
     if (process.env.TEST_TOOL) execFileSync(base+'/'+name+'.command',[],{
-      env:{...process.env,ORCA_TERMINAL_HANDLE:handle},timeout:15000})
+      env:{...process.env,ORCA_TERMINAL_HANDLE:handle}})
     if (process.env.TEST_FIELD) {
       const id = process.env.TEST_FIELD === 'foreign process' ? 'ses_other' : fs.readFileSync(process.env.HOME+'/imported','utf8')
       const window = require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},60000)','opencode','--session',id],{detached:true,stdio:'ignore'})

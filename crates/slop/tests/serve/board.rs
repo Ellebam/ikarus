@@ -1,6 +1,8 @@
 use super::*;
 #[path = "actions.rs"]
 mod actions;
+#[path = "approval.rs"]
+mod approval;
 #[path = "improve.rs"]
 mod improve;
 const LOGIN: &str = "Tailscale-User-Login: operator@example.invalid";
@@ -433,8 +435,11 @@ fn devices(home: &Path) {
             while !line.ends_with("\r\n\r\n") {
                 assert_ne!(reader.read_line(&mut line).unwrap(), 0);
             }
-            let last = if line.contains("192.0.2.1 ") { 1 } else { 3 };
-            let device = if last == 1 { "test-mac" } else { "other" };
+            let (last, device) = match line.split_once("192.0.2.").map(|(_, s)| &s[..2]) {
+                Some("1 ") => (1, "test-mac"),
+                Some("2 ") => (2, "test-phone"),
+                _ => (3, "other"),
+            };
             let node =
                 json!({"Node":{"StableID":device,"Addresses":[format!("192.0.2.{last}/32")]}});
             write!(stream, "HTTP/1.0 200 OK\r\n\r\n{node}").unwrap();

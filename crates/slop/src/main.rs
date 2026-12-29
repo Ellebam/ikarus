@@ -301,7 +301,9 @@ fn main() -> ExitCode {
         } else {
             (args[2].to_str().unwrap_or_default(), &args[3..])
         };
-        return ExitCode::from(slop_secrets::api::run(name, rest).unwrap_or(78));
+        return ExitCode::from(
+            slop_secrets::api::run(name, rest, slop_session::api::approval).unwrap_or(78),
+        );
     }
     if args.len() == 2 && args[1] == "__inbox" {
         return match slop_session::api::bootstrap() {

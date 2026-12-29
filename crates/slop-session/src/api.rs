@@ -1,6 +1,6 @@
 use slop_core::api::{
     Unavailable,
-    boardwire::{AgentReply, AgentRequest},
+    boardwire::{AgentReply, AgentRequest, Operation},
     doctor::Check,
     units::Unit,
 };
@@ -20,6 +20,11 @@ pub const UNITS: &[Unit] = &[];
 
 pub fn board(request: &AgentRequest) -> Result<AgentReply, Unavailable> {
     crate::board::board(request).map_err(|_| Unavailable)
+}
+
+/// Asks the board of this computer about one page with a long change.
+pub fn approval(operation: Operation) -> Result<AgentReply, &'static str> {
+    crate::board::approval(operation)
 }
 
 pub fn usage(run: &str) -> Result<Usage, Unavailable> {

@@ -112,7 +112,7 @@ pub(super) fn request(config: &Value, mut request: Value) -> Result<Value> {
                         | Operation::Take { number, .. }
                         | Operation::Remove { number }
                         | Operation::Withdraw { number } => i64::try_from(number.get())?,
-                        _ => unreachable!(),
+                        _ => return Err("operation".into()),
                     };
                     let owner = params![number, run, env];
                     let (mut q, answer) = tx.query_row(

@@ -59,7 +59,7 @@ pub(crate) mod takeover;
 pub(crate) mod transport;
 use clap::ArgMatches;
 use serde_json::{Value, json};
-use slop_core::api::boardwire::{AgentReply, AgentRequest};
+use slop_core::api::boardwire::{AgentReply, AgentRequest, Operation};
 use std::io::{self, Write};
 use std::process::ExitCode;
 use transport::Endpoint;
@@ -130,6 +130,21 @@ impl<'a> Client<'a> {
         }
         Ok(reply)
     }
+}
+
+/// One page with a long change belongs to no Run. Its random key says who may ask.
+pub(crate) fn approval(operation: Operation) -> Result<AgentReply> {
+    let endpoint = Endpoint::resolve(None, None)?;
+    if matches!(endpoint, Endpoint::Local) {
+        return Err("the board of one computer cannot approve a page");
+    }
+    let request = AgentRequest {
+        run: String::new(),
+        environment: String::new(),
+        operation,
+    };
+    let reply = endpoint.call(&serde_json::to_value(request).map_err(|_| BAD)?)?;
+    serde_json::from_value(reply).map_err(|_| BAD)
 }
 
 pub(crate) fn board(request: &AgentRequest) -> Result<AgentReply> {

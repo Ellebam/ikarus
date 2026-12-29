@@ -340,25 +340,29 @@ pub(crate) fn validate(
 /// With this option the window has its own server, which reads the rules of this launch.
 const STANDALONE: &str = "--standalone";
 
-fn knows(program: &Path, args: &[&str], option: &str) -> bool {
+/// An error means that the program did not answer in time, which says nothing about its version.
+fn knows(program: &Path, args: &[&str], option: &str) -> Result<bool, String> {
     let mut cmd = std::process::Command::new(program);
     let help = slop_core::api::process::run(
         cmd.args(args).arg("--help"),
-        std::time::Duration::from_secs(10),
+        std::time::Duration::from_secs(30),
         1024 * 1024,
     );
-    help.is_ok_and(|out| {
+    if help.as_ref().is_ok_and(|out| out.code == 124) {
+        return Err("the check of OpenCode did not answer in time. Perhaps this computer is busy. Repeat the command".into());
+    }
+    Ok(help.is_ok_and(|out| {
         out.code == 0
             && String::from_utf8_lossy(&out.stdout)
                 .split_whitespace()
                 .any(|word| word == option)
-    })
+    }))
 }
 
 /// The program that starts the worker can be older than this one, the workspace's own or the installed one.
 /// An older one cannot run the start command of today.
 pub(crate) fn startable(program: &Path, upgrade: bool, take_over: bool) -> Result<(), String> {
-    if knows(program, &["opencode", "start"], provider::SESSION) {
+    if knows(program, &["opencode", "start"], provider::SESSION)? {
         return Ok(());
     }
     Err(if upgrade {
@@ -376,7 +380,7 @@ pub(crate) fn standalone(home: &Path) -> Result<(), String> {
         &binary("opencode", home).ok_or("missing tool")?,
         &[],
         STANDALONE,
-    ) {
+    )? {
         return Ok(());
     }
     Err("the installed OpenCode does not know --standalone, which Ikarus needs for its rules. Update OpenCode and launch again, see docs/opencode.md".into())

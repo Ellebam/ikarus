@@ -68,6 +68,12 @@ fn message_is_bounded_and_never_treats_an_argument_as_a_label() {
     assert!(message.contains("Command arguments (JSON)"));
     assert!(!message.contains("\nHost: forged"));
     assert!(message.contains("Env files: 'input file'"));
+    // The command line marks invisible signs like every other line.
+    let hidden = ["demo".to_owned(), "one\u{202e}two\u{a0}".into()];
+    input.args = &hidden;
+    let body: Value = serde_json::from_slice(&question(&input, "demo", "id").unwrap()).unwrap();
+    let shown = "\nCommand arguments (JSON): [\"demo\",\"one\\u202etwo\\u00a0\"]\n";
+    assert!(body["message"].as_str().unwrap().contains(shown), "{body}");
     let reason = "a".repeat(161);
     input.reason = &reason;
     assert!(question(&input, "demo", "id").is_err());
@@ -249,7 +255,7 @@ fn dropped_answer_preserves_the_accepted_question() {
     });
     let start = std::time::Instant::now();
     route
-        .exchange("request", b"", || start.elapsed() > EXCHANGE)
+        .exchange("request", b"", None, || start.elapsed() > EXCHANGE)
         .unwrap();
     recorder.join().unwrap();
 }

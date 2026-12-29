@@ -12,7 +12,8 @@ const imported = () => fs.readFileSync(HOME+'/imported','utf8')
 const used = () => process.env.TEST_OTHER ? id : imported()
 if (args[0] === '--help') {
   console.log(process.env.TEST_OLD_CLIENT === 'old' ? '  --auto' : '  --standalone  Run with a private server')
-  process.exit(process.env.TEST_OLD_CLIENT === 'broken' ? 1 : 0)
+  // 124 is the code of a call whose time is over.
+  process.exit({broken:1,slow:124}[process.env.TEST_OLD_CLIENT] || 0)
 }
 const text = fs.readFileSync(base+'/'+path.basename(ws)+'.md','utf8').trimEnd()
 if (args[0] === 'session' && args[1] === 'import') {

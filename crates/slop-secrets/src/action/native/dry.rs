@@ -4,9 +4,10 @@ use crate::{
         transport::{self, Result},
         write,
     },
-    approval::{self, origin},
+    approval::{self, Preview, origin, page::TOO_LONG},
 };
 use serde_json::{Value, json};
+use slop_core::api::boardwire::ApprovalPage;
 use std::{
     fs,
     io::{self, Read, Write},
@@ -21,7 +22,7 @@ pub(super) fn references(data: &Value) -> Result<Vec<(String, String)>> {
     Ok(references)
 }
 
-/// Tries an exact change on an answer that was read earlier and prints what the phone would show.
+/// Tries an exact change on an answer that was read earlier and prints what the phone or the page would show.
 /// It uses no credential, contacts nobody and leaves every check of the write in place.
 pub(crate) fn run(action: &str, read: &Path, ask: &Path) -> Result<u8> {
     let load = |path: &Path| -> Result<Value> {
@@ -54,15 +55,16 @@ pub(crate) fn run(action: &str, read: &Path, ask: &Path) -> Result<u8> {
         files: &[],
         literals: &[],
     };
-    let question = approval::preview(&request, &id, &id.workspace)?;
-    let (bytes, limit) = (question.body.len(), approval::MAX_MESSAGE);
-    let fits = bytes <= limit;
-    let result = if fits {
-        "CHECK_PASS"
-    } else {
-        "MESSAGE_TOO_LONG"
+    let line = match approval::preview(&request, &args, &id, &id.workspace) {
+        Ok(Preview::Phone { message, bytes }) => {
+            json!({"result":"CHECK_PASS","bytes":bytes,"limit":approval::MAX_MESSAGE,"phone":message})
+        }
+        Ok(Preview::Page { text, bytes }) => {
+            json!({"result":"CHECK_PASS","bytes":bytes,"limit":ApprovalPage::LIMIT,"page":text})
+        }
+        Err(TOO_LONG) => json!({"result":"MESSAGE_TOO_LONG","limit":ApprovalPage::LIMIT}),
+        Err(e) => return Err(e),
     };
-    let line = json!({"result":result,"bytes":bytes,"limit":limit,"phone":question.message});
     writeln!(io::stdout().lock(), "{line}").map_err(|_| "OUTPUT_FILE_UNSAFE")?;
-    Ok(u8::from(!fits))
+    Ok(u8::from(line["result"] != "CHECK_PASS"))
 }

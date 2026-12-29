@@ -12,6 +12,17 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const MAX_EXIT_BACKOFF: Duration = Duration::from_millis(2);
+/// Counts the time that the computer sleeps, which `Instant` leaves out.
+pub fn clock() -> Duration {
+    use rustix::time::{ClockId, clock_gettime};
+    #[cfg(target_os = "linux")]
+    const CLOCK: ClockId = ClockId::Boottime;
+    #[cfg(not(target_os = "linux"))]
+    const CLOCK: ClockId = ClockId::Monotonic;
+    let now = clock_gettime(CLOCK);
+    Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
+}
+
 pub struct Output {
     pub code: i32,
     pub stdout: Vec<u8>,

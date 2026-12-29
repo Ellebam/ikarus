@@ -904,6 +904,31 @@ print(json.dumps({"disc": disc, "init": init, "listed": listed, "call": call, "r
         phone.contains("\nTitle: Demo\nOld: on Monday\nNew: on Tuesday\n"),
         "{phone}"
     );
+    // A long change opens on the page, and a longer one than the page holds stops here.
+    let ask_change = |new: &str| {
+        let changes = serde_json::json!([{"old": "on Monday", "new": new}]).to_string();
+        let mut args = args;
+        args[7] = &changes;
+        let ask = serde_json::json!({"reason": "Move the start", "args": args});
+        put(ask_file.clone(), &ask.to_string(), 0o600);
+        let (code, out, err) = check("We start on Monday.", &files);
+        let out: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{err}"));
+        (code, out)
+    };
+    let long = "on Tuesday ".repeat(1800) + "or later";
+    let (code, out) = ask_change(&long);
+    assert_eq!((code, &out["result"]), (Some(0), &"CHECK_PASS".into()));
+    assert_eq!(
+        (&out["limit"], &out["phone"]),
+        (&65536.into(), &serde_json::Value::Null)
+    );
+    assert!(out["bytes"].as_u64().unwrap() > 20_000);
+    let line = format!("\nTitle: Demo\nOld: on Monday\nNew: {long}\n");
+    assert!(out["page"].as_str().unwrap().contains(&line));
+    let (code, out) = ask_change(&"€".repeat(25_000));
+    let over = serde_json::json!({"result": "MESSAGE_TOO_LONG", "limit": 65536});
+    assert_eq!((code, out), (Some(1), over));
+    put(ask_file.clone(), &ask.to_string(), 0o600);
     let (code, out, err) = check("We start on Friday.", &files);
     assert_eq!((code, out.as_str()), (Some(1), ""));
     assert!(err.contains("TEXT_NOT_FOUND"), "{err}");

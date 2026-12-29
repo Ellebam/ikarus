@@ -184,7 +184,16 @@ impl Endpoint {
     pub(super) fn call(&self, request: &Value) -> Result<Value> {
         let mutate = matches!(
             request["op"].as_str(),
-            Some("post" | "take" | "remove" | "withdraw" | "stop")
+            Some(
+                "post"
+                    | "take"
+                    | "remove"
+                    | "withdraw"
+                    | "stop"
+                    | "approval_open"
+                    | "approval_answer"
+                    | "approval_close"
+            )
         );
         let failed = if mutate { LOST } else { "invalid board reply" };
         let v = match self {

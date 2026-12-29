@@ -2,12 +2,16 @@ pub(crate) mod actions;
 mod answers;
 pub(crate) mod dil;
 mod opendil;
+mod pages;
 mod post;
 mod store;
 pub(crate) mod web;
 use rustix::fs::OFlags;
 use serde_json::{Value, json};
-use slop_core::Command;
+use slop_core::{
+    Command,
+    api::boardwire::{AgentRequest, ApprovalPage},
+};
 use std::{
     fs,
     io::Read,
@@ -36,6 +40,8 @@ pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + S
 const POST: u64 = 6 * 1024 * 1024;
 const REPLY: usize = 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(10);
+const SWEEP: Duration = Duration::from_secs(5);
+const REQUEST: usize = 16 * 1024;
 pub(crate) const CONFIG: &str = "/etc/slopmeister/decision-board.json";
 
 pub(crate) fn settings(path: &Path) -> Result<Value> {
@@ -182,14 +188,22 @@ enum Web {
     Remote(UnixListener, u32),
 }
 impl Web {
-    async fn accept(&self, config: Arc<Value>, limit: Arc<tokio::sync::Semaphore>) -> Result<()> {
+    async fn accept(
+        &self,
+        config: Arc<Value>,
+        pages: Arc<pages::Pages>,
+        limit: Arc<tokio::sync::Semaphore>,
+    ) -> Result<()> {
         let permit = limit.acquire_owned().await?;
         match self {
             Web::Local(listener) => {
                 let (stream, _) = listener.accept().await?;
                 tokio::spawn(async move {
                     let _permit = permit;
-                    web::connection(stream, |req| web::handle(config.clone(), req)).await;
+                    web::connection(stream, |req| {
+                        web::handle(config.clone(), pages.clone(), req)
+                    })
+                    .await;
                 });
             }
             Web::Remote(listener, proxy) => {
@@ -199,7 +213,10 @@ impl Web {
                 }
                 tokio::spawn(async move {
                     let _permit = permit;
-                    web::connection(stream, |req| web::handle(config.clone(), req)).await;
+                    web::connection(stream, |req| {
+                        web::handle(config.clone(), pages.clone(), req)
+                    })
+                    .await;
                 });
             }
         }
@@ -236,6 +253,14 @@ async fn serve(config: Value) -> Result<()> {
         if local { 0o600 } else { 0o666 },
     )?;
     let config = Arc::new(config);
+    let pages = Arc::new(pages::Pages::default());
+    let old = pages.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(SWEEP).await;
+            old.sweep();
+        }
+    });
     let web_limit = Arc::new(tokio::sync::Semaphore::new(16));
     let agent_limit = Arc::new(tokio::sync::Semaphore::new(16));
     let stop = Arc::new(tokio::sync::Notify::new());
@@ -250,7 +275,7 @@ async fn serve(config: Value) -> Result<()> {
                 let (stream, _) = listener.accept().await?;
                 Result::Ok((stream, permit))
             } => result?,
-            result = web.accept(config.clone(), web_limit.clone()) => {
+            result = web.accept(config.clone(), pages.clone(), web_limit.clone()) => {
                 result?;
                 continue;
             }
@@ -259,10 +284,11 @@ async fn serve(config: Value) -> Result<()> {
             continue;
         }
         let config = config.clone();
+        let pages = pages.clone();
         let stop = stop.clone();
         tokio::spawn(async move {
             let _permit = permit;
-            let _ = timeout(DEADLINE, handle(stream, config, stop)).await;
+            let _ = timeout(DEADLINE, handle(stream, config, pages, stop)).await;
         });
     }
 }
@@ -283,6 +309,7 @@ fn separator_spaces(value: &Value) -> usize {
 async fn handle(
     mut stream: UnixStream,
     config: Arc<Value>,
+    pages: Arc<pages::Pages>,
     stop: Arc<tokio::sync::Notify>,
 ) -> Result<()> {
     let mut line = Vec::new();
@@ -301,8 +328,16 @@ async fn handle(
         } else {
             None
         };
+        let approval = request["op"]
+            .as_str()
+            .is_some_and(|op| op.starts_with("approval_"));
+        let limit = if approval {
+            REQUEST + ApprovalPage::LIMIT
+        } else {
+            REQUEST
+        };
         let compact = serde_json::to_string(&request)?;
-        if compact.len() + separator_spaces(&request) + 1 > 16 * 1024 {
+        if compact.len() + separator_spaces(&request) + 1 > limit {
             return Err("request limit".into());
         }
         if let Some(images) = images {
@@ -311,6 +346,9 @@ async fn handle(
         let stopping = config["mode"] == "local" && request["op"] == "stop";
         let reply = if stopping {
             json!({"board":"local","stopped":true})
+        } else if approval {
+            let request: AgentRequest = serde_json::from_value(request)?;
+            pages.request(&config, request.operation)?
         } else {
             store::request(&config, request)?
         };

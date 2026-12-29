@@ -234,10 +234,11 @@ fn exchange(
         json!({"v":1,"request_id":id,"op":op,"payload":payload})
     );
     Request::read(bytes.as_bytes()).map_err(|_| "invalid remote request")?;
-    let timeout = if op == Operation::Preflight {
-        PREFLIGHT_SECONDS
-    } else {
-        300
+    let timeout = match (op, payload["op"].as_str()) {
+        (Operation::Preflight, _) => PREFLIGHT_SECONDS,
+        // A stalled look at an approval page must not hold back the end of its request.
+        (Operation::Board, Some(name)) if name.starts_with("approval_") => 20,
+        _ => 300,
     };
     let lost = if mutating {
         "uncertain_mutation"

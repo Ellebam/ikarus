@@ -592,15 +592,16 @@ fn tools_require_the_rendered_guards() {
         let args = ["--tool", tool, "--model", "fixture/model"];
         if tool == "opencode" {
             // The help text counts only when it names --standalone and the call ended without an error.
-            for variant in ["old", "broken"] {
+            // A help text that did not come in time says nothing about the version.
+            for (variant, says) in [
+                ("old", "does not know --standalone"),
+                ("broken", "does not know --standalone"),
+                ("slow", "check of OpenCode did not answer in time"),
+            ] {
                 t.env.insert("TEST_OLD_CLIENT", variant.into());
                 let refused = t.launch(&args);
                 assert!(
-                    refused["error"]
-                        .as_str()
-                        .unwrap()
-                        .contains("does not know --standalone")
-                        && !t.ws.exists(),
+                    refused["error"].as_str().unwrap().contains(says) && !t.ws.exists(),
                     "{variant}: {refused}"
                 );
             }

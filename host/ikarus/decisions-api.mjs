@@ -32,6 +32,10 @@ function model(q) {
     run: str(q.run), env: str(q.environment), plot: str(q.plot), posted: Number.isFinite(q.posted) ? q.posted : 0};
 }
 
+// A change that is too long for the phone waits on a page of the board. The list names it without its text.
+const waiting = origin => value => /^[0-9a-f]{32}$/.test(value?.id) && value.form && typeof value.form === 'string' && typeof value.target === 'string'
+  ? {id: value.id, form: value.form, target: value.target, posted: Number.isFinite(value.posted) ? value.posted : 0, url: `${origin}/approval/${value.id}`} : null;
+
 export function boardApi(origin) {
   // `fields` are the [name, value] pairs of the board form. Gives {outcome} when the board took the request, else {error} with its reason.
   // keepalive lets an answer leave also while the page closes.
@@ -47,7 +51,8 @@ export function boardApi(origin) {
       if (!reply.ok) throw new Error('The board refused the read');
       const value = await reply.json();
       if (!Array.isArray(value?.questions)) throw new Error('The board sent no question list');
-      return {device: ['mac', 'phone'].includes(value.device) ? value.device : 'none', questions: value.questions.map(model).filter(Boolean)};
+      return {device: ['mac', 'phone'].includes(value.device) ? value.device : 'none', questions: value.questions.map(model).filter(Boolean),
+        approvals: Array.isArray(value.approvals) ? value.approvals.map(waiting(origin)).filter(Boolean) : []};
     },
     // One screenshot of an open question as a data address. Throws when the board refuses it or sends no PNG or JPEG.
     async image(number, position, raw = false) {
