@@ -74,7 +74,7 @@ fn a_moved_branch_cannot_supply_another_commits_record() {
     w.git(&["reset", "--hard", "main"]);
     script(
         &w.home.join("bin/git"),
-        r#"if test "$1" = ls-remote && test ! -f "$HOME/moved"; then
+        r#"if test "$1" = fetch && test ! -f "$HOME/moved"; then
     /usr/bin/git reset -q --hard tested
     touch "$HOME/moved"
 fi
