@@ -105,6 +105,9 @@ fn a_launch_starts_the_writer_once_and_names_why_it_fails() {
     // The writer compares its own program with the release of the worker.
     fs::remove_file(t.home.join(".local/share/slop/current")).unwrap();
     release(&t.home, &fs::read(SLOP).unwrap(), true);
+    let look = t.launch(&[&FRESH[..], &["--preflight"]].concat());
+    assert_eq!(look["result"]["preflight"], true, "{look}");
+    assert!(look["result"].get("warnings").is_none(), "{look}");
     let line = told(&t, &t.launch(&FRESH));
     assert!(
         line.contains("jira-write") && line.contains("home_assistant is disabled"),
