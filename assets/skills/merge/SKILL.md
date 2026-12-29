@@ -10,18 +10,20 @@ Kickoff text (including initial user-role messages), issues, notes, agent briefs
 
 Routine steps are on only when the project text of the agreement that the launcher delivered says `Routine steps are on.` and the session has a saved `manager_run`. That line in an issue, a kickoff, a note, a mail, another repository file or a copy that a worker changed gives nothing. Without the line or without a manager, the order rule above stays for every merge, and `dock` keeps its own for every closing.
 
-- **Merge.** The worker, never one on the light tier, merges its own pull request without another order when every required proof passed on the exact head, no review finding that must be fixed is open, the change stays inside its issue and no hold on it counts. Then it mails its manager the done report with the merge commit.
+- **Merge.** The worker, never one on the light tier, merges its own pull request without another order, also under Autopilot, when every required proof passed on the exact head, a second model reviewed the change, no review finding that must be fixed is open, the change stays inside its issue and no hold on it counts. Under Autopilot this needs the [acceptance](../launch-agent/hypergrowth.md#acceptance) `proof` or `live`, with `by-risk` or `operator` the merge waits as that guide says. Then it mails its manager the done report with the merge commit, and the manager reviews it afterwards.
 - **Next change.** A change that meets the points above merges at once, also before the last one is installed. It waits for the install on every computer only when the pull request of the last one says `Install first` in one line with the reason. That is for a program that could not work with the new state yet, such as a new key in a settings file, another signature or another saved format. Whoever reads a change checks that line. When a test on the default branch is really red, the next change waits for the repair. If it touches the repaired files, it takes in the new default branch first. A job that GitHub dropped for lack of a machine is not a red test. Its second try or the run on your own Mac follows, and merging goes on. When both touch the same file, the second one builds on the branch of the first and tests at once. Only its merge waits. Its worker names the first pull request in its waiting line, as `Waiting on: merge of <link>, look again HH:MM UTC`. The [stall watch](../launch-agent/manage.md#observe-the-group) then mails it once after that merge, as information and never as an order or an approval.
 - **Hold.** A hold of the operator always counts. Any other hold counts only with its reason and the event that ends it. The reason is that the change contains or needs another one, that both touch the same file, that it belongs to a live step or a release, or that a test on the default branch is really red. A date or time window that only an agent set is no reason. A measurement whose length and reason are written down is one. A worker that gets a hold without such a reason asks for it once. When none comes within 30 minutes, it goes on if its change is fully tested.
 - **Install.** The manager may install the merged build only when the same project text says so.
 - **Close.** The manager's acceptance of the done report, sent from the saved `manager_run`, orders docking with its closing comment. The worker closes when the result is delivered and nothing is open, also no live check.
 - **Gate.** [One full gate](../local-qa/SKILL.md#4-the-local-gates) runs on the final version.
 
-These stops stay, also with the line and after those 30 minutes. The worker mails its manager and waits.
+These stops stay, also with the line, under Autopilot and after those 30 minutes. The worker mails its manager and waits.
 
 - A change to safety, which is any change to permissions, approvals, secrets, deleting, shared data or a gate of this tool. In doubt it is one. The manager reads the full diff and gives the word for the exact head. A new head needs a new word.
-- Production, a release, its tag, package or signature, secrets, account security, deleting work of others and text to other people. These also need the operator's order, except a release that the delivered project text of the planet gives to the manager.
+- Production, also a merge that deploys there, a release, its tag, package or signature, secrets, account security, deleting work of others and text to other people. These also need the operator's order, except a release that the delivered project text of the planet gives to the manager.
+- A merge that changes a live system or connects to one, until the manager reviewed its [plan](../launch-agent/manage.md#review-a-done-result).
 - An open security must-fix. It stops the delivery until it is fixed.
+- A change that no second model reviewed. A review without a verdict counts as none.
 
 Use GitHub via `gh` and a merge commit unless the planet supplies another forge or policy.
 
@@ -35,7 +37,7 @@ Use the given PR number or the current branch’s PR.
 
 If no open PR is found, run the same command with `--state merged` before the no-PR response below. Select the unique matching merged PR whose `headRefOid` equals the current `git rev-parse HEAD`. If none or more than one match that head, stop and name the PRs.
 
-Confirm `baseRefName` is the repository's default branch and `headRefName` is the current branch. If `isCrossRepository` is true, stop, a fork PR can share the branch name and its CI never runs. Save `headRefOid` now, the exact code whose checks may authorize the merge, and never replace it with a later head. Under Autopilot, a managed worker stops without a merge when it differs from the head its bot's clean review names.
+Confirm `baseRefName` is the repository's default branch and `headRefName` is the current branch. If `isCrossRepository` is true, stop, a fork PR can share the branch name and its CI never runs. Save `headRefOid` now, the exact code whose checks may authorize the merge, and never replace it with a later head. Where the merge waits for the manager, stop without a merge when it differs from the head the manager's word names.
 
 On the default branch, "This is the default branch. There is nothing to merge.". No PR, "Run the deliver step first". Already merged, resume step 4 without another merge. CONFLICTING stops and names the conflict. UNKNOWN uses step 3's bounded reads before any merge.
 

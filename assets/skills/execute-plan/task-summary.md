@@ -28,7 +28,7 @@ Include new rules, processes, commands, credentials, schemas, setup, tests, docu
 
 ## The closing message
 
-At testing handoff start with a failed or blocked check and its effect, otherwise what the operator should try. Open Details with the link or steps and expected results. Include exact status and later fixes. Ask once for remaining operator checks or, when permitted and none remain, acceptance of the evidence. Keep separate consent on its own route. At a halt name the cause and lead Your move with the recommendation.
+At testing handoff start with a failed or blocked check and its effect, otherwise what the operator should try. Open Details with the link or steps and expected results. Include exact status and later fixes. Ask once for the remaining operator checks. When none remain and the required proof permits it, ask only for acceptance of the evidence. Keep separate consent on its own route. At a halt name the cause and lead Your move with the recommendation.
 
 ```markdown
 **Result** <outcome in one sentence>
@@ -53,6 +53,6 @@ The tracker closing comment keeps the same summary and full detail without an ov
 
 ## Evidence
 
-Use current notes, Git and producer receipts directly. Keep each fact once and originals with producers. Preserve exact verdicts, scenario statuses and uncertainty in Details or linked evidence. Leave passed scenarios in evidence. Make each finding traceable. At docking use links that survive cleanup.
+Use current notes, Git and producer receipts directly. Keep each fact once and originals with producers. Preserve exact verdicts, scenario statuses and uncertainty in Details or linked evidence. Leave passed scenarios in evidence. Missing evidence stays unproven. Make each finding traceable. At docking use links that survive cleanup.
 
-Report before asking in the same handoff. Replace stale results after a fix or review. Never infer consent, change a verdict or claim future cleanup. These formats grant no authority.
+Write no extra report file. Report before asking in the same handoff. Replace stale results after a fix or review. Never infer consent, change a verdict or claim future cleanup. These formats grant no authority.
