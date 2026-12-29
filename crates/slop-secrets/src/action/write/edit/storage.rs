@@ -188,10 +188,10 @@ pub(super) fn scan(text: &str) -> Option<Layout> {
                     }),
                     "tr" => tables.iter_mut().last().into_iter().for_each(Table::row),
                     "td" | "th" => {
-                        if let Some(table) = tables.last_mut() {
-                            if !table.cell(&attributes) {
-                                layout.strays.push(at);
-                            }
+                        if let Some(table) = tables.last_mut()
+                            && !table.cell(&attributes)
+                        {
+                            layout.strays.push(at);
                         }
                     }
                     _ => {}
