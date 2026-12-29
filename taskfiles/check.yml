@@ -18,11 +18,16 @@ tasks:
   lint:
     desc: Check formatting, lints, crate boundaries and the public asset inventory
     cmds:
-      - git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+      - task: lint:shell
       - cargo fmt --all --check
       - cargo clippy --locked --workspace --all-targets -- -D warnings
       - cargo run --locked -p xtask -- graph
       - cargo run --locked -p xtask -- assets
+
+  lint:shell:
+    desc: Check the shell scripts
+    cmds:
+      - git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
 
   quality:
     desc: Check the working tree, outgoing history, renders and sandbox
