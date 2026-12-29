@@ -1,4 +1,8 @@
-use super::{DEADLINE, Result, actions, answers, field, store};
+use super::{
+    DEADLINE, Result, actions, answers, field,
+    pages::{Pages, ROUTE},
+    store,
+};
 use crate::planets;
 use base64::prelude::*;
 use http_body_util::{BodyExt, Full, Limited};
@@ -80,39 +84,23 @@ fn device(config: &Value, headers: &HeaderMap) -> Option<String> {
     Some(field(node, "StableID").ok()?.into())
 }
 
-fn identity(
-    config: &Value,
-    headers: &HeaderMap,
-    post: bool,
-    api: bool,
-) -> Result<Option<&'static str>> {
-    let own = field(config, "origin")?;
-    let local = config["mode"] == "local";
-    let host = own.split_once("://").ok_or("origin")?.1;
+/// The name in the address, and never a request from the public internet.
+fn host(config: &Value, headers: &HeaderMap) -> Result<()> {
+    let host = field(config, "origin")?
+        .split_once("://")
+        .ok_or("origin")?
+        .1;
     let actual = single(headers, "host")?.ok_or("host")?;
-    if (actual != host && (local || actual != "localhost"))
+    if (actual != host && (config["mode"] == "local" || actual != "localhost"))
         || headers.contains_key("tailscale-funnel-request")
     {
         return Err("host".into());
     }
-    let origin = single(headers, "origin")?;
-    if let Some(s) = origin {
-        if s == "null"
-            || !((local && s == own)
-                || config["ikarus_origins"]
-                    .as_str()
-                    .unwrap_or("")
-                    .split_whitespace()
-                    .any(|v| v == s))
-        {
-            return Err("origin".into());
-        }
-    } else if post || (!local && api) {
-        return Err("missing origin".into());
-    }
-    if local {
-        return Ok(Some("local"));
-    }
+    Ok(())
+}
+
+/// Only the operator, with the device that asks when it is a pinned one.
+fn operator(config: &Value, headers: &HeaderMap) -> Result<Option<&'static str>> {
     let login = single(headers, "tailscale-user-login")?;
     let mac = field(config, "operator_device_id").ok();
     let phone = field(config, "operator_phone_device_id").ok();
@@ -131,6 +119,81 @@ fn identity(
     } else {
         None
     })
+}
+
+fn identity(
+    config: &Value,
+    headers: &HeaderMap,
+    post: bool,
+    api: bool,
+) -> Result<Option<&'static str>> {
+    host(config, headers)?;
+    let own = field(config, "origin")?;
+    let local = config["mode"] == "local";
+    let origin = single(headers, "origin")?;
+    if let Some(s) = origin {
+        if s == "null"
+            || !((local && s == own)
+                || config["ikarus_origins"]
+                    .as_str()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .any(|v| v == s))
+        {
+            return Err("origin".into());
+        }
+    } else if post || (!local && api) {
+        return Err("missing origin".into());
+    }
+    if local {
+        return Ok(Some("local"));
+    }
+    operator(config, headers)
+}
+
+/// A page with a long change. Every program on the Mac shares its device identity, so only the phone counts,
+/// for the text as well as for the answer. An answer comes from the page itself and never from another website.
+fn approval(
+    config: &Value,
+    pages: &Pages,
+    parts: &hyper::http::request::Parts,
+    body: &[u8],
+) -> Result<Reply> {
+    let headers = &parts.headers;
+    let post = parts.method == "POST";
+    host(config, headers)?;
+    let origin = single(headers, "origin")?;
+    if config["mode"] == "local"
+        || (post || origin.is_some()) && origin != Some(field(config, "origin")?)
+        || single(headers, "tailscale-user-login")?.is_none()
+        || operator(config, headers)? != Some("phone")
+    {
+        return Err("only the phone of the operator".into());
+    }
+    let path = parts.uri.path();
+    if parts.uri.query().is_some() || (!post && parts.method != "GET") {
+        return Ok(response(404, json!({})));
+    }
+    if !post {
+        return Ok(pages.show(path));
+    }
+    Ok(pages.answer(path, &form(headers, body)?))
+}
+
+fn form(headers: &HeaderMap, body: &[u8]) -> Result<answers::Fields> {
+    if single(headers, "content-type")?
+        .unwrap_or("")
+        .split(';')
+        .next()
+        != Some("application/x-www-form-urlencoded")
+        || single(headers, "content-length")?
+            .ok_or("length")?
+            .parse::<usize>()?
+            != body.len()
+    {
+        return Err("form".into());
+    }
+    Ok(serde_urlencoded::from_bytes(body)?)
 }
 
 fn response(status: u16, data: Value) -> Reply {
@@ -181,8 +244,16 @@ fn get_root(config: &Value) -> Result<Reply> {
     Ok(r.body(Full::new(body))?)
 }
 
-fn route(config: &Value, parts: hyper::http::request::Parts, body: Bytes) -> Result<Reply> {
+fn route(
+    config: &Value,
+    pages: &Pages,
+    parts: hyper::http::request::Parts,
+    body: Bytes,
+) -> Result<Reply> {
     let path = parts.uri.path();
+    if path.starts_with(ROUTE) {
+        return approval(config, pages, &parts, &body);
+    }
     let post = parts.method == "POST";
     let h = &parts.headers;
     let source = identity(config, h, post, path != "/")?;
@@ -210,6 +281,12 @@ fn route(config: &Value, parts: hyper::http::request::Parts, body: Bytes) -> Res
     let mut db = store::open(config)?;
     let (code, data) = if !post && path == "/api/questions" {
         let mut page = json!({"device":source.unwrap_or("none"),"questions":store::opened(&db)?});
+        if source == Some("phone") {
+            let waiting = pages.waiting();
+            if !waiting.is_empty() {
+                page["approvals"] = json!(waiting)
+            }
+        }
         if config["mode"] == "local" {
             let (names, clashes) = planets::join([
                 ("plot.toml", planets::own()),
@@ -234,16 +311,7 @@ fn route(config: &Value, parts: hyper::http::request::Parts, body: Bytes) -> Res
         let id = path.rsplit('/').next().unwrap().parse()?;
         let remove = path.starts_with("/api/remove/");
         let mut apply = || -> Result<Value> {
-            if single(h, "content-type")?.unwrap_or("").split(';').next()
-                != Some("application/x-www-form-urlencoded")
-                || single(h, "content-length")?
-                    .ok_or("length")?
-                    .parse::<usize>()?
-                    != body.len()
-            {
-                return Err("form".into());
-            }
-            let fields: answers::Fields = serde_urlencoded::from_bytes(&body)?;
+            let fields = form(h, &body)?;
             if fields.len() > 8
                 || (config["actions"] == false && fields.iter().any(|(k, _)| k == "action"))
             {
@@ -273,12 +341,12 @@ fn route(config: &Value, parts: hyper::http::request::Parts, body: Bytes) -> Res
     Ok(r)
 }
 
-pub(super) async fn handle(config: Arc<Value>, req: Request<Incoming>) -> Reply {
+pub(super) async fn handle(config: Arc<Value>, pages: Arc<Pages>, req: Request<Incoming>) -> Reply {
     let (parts, body) = req.into_parts();
     let Ok(data) = Limited::new(body, 16384).collect().await else {
         return response(413, json!({}));
     };
-    tokio::task::spawn_blocking(move || route(&config, parts, data.to_bytes()))
+    tokio::task::spawn_blocking(move || route(&config, &pages, parts, data.to_bytes()))
         .await
         .ok()
         .and_then(Result::ok)

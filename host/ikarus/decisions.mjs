@@ -27,8 +27,9 @@ export function startDecisions(E, origin) {
   // arm is the time from which a send counts again. lock is the number of a question that takes no send until the operator acts on it. last is the answer that the one-line receipt shows above the question that followed it.
   // held lists the answers that have not left the page yet, the latest last. why has the reason of a question that the board did not store, and fail is the number of the latest one.
   const S = {sel: 0, sort: saved.dz.sort, full: saved.dz.full, list: false, draft: {}, sent: {}, why: {}, fail: 0, confirm: 0, raw: 0, last: null, held: [], back: false, arm: 0, lock: 0, cut: {}};
+  // approvals has the changes that wait on their own page of the board, and only that page takes the answer.
   // Q has the questions in the order of the board's time, the longest wait first. down says that the board is out of reach. from is where the mouse pointer was when a question came in.
-  const D = {E, W, S, Q: [], device: 'none', down: false, from: null, $, dz, dq: $('dq'), scroll: $('dq-scroll'), foot: $('dq-foot'), bar: $('dz-bar'), grip: $('dz-grip'), chip, cq: $('cq'), card};
+  const D = {E, W, S, Q: [], approvals: [], device: 'none', down: false, from: null, $, dz, dq: $('dq'), scroll: $('dq-scroll'), foot: $('dq-foot'), bar: $('dz-bar'), grip: $('dz-grip'), chip, cq: $('cq'), card};
   document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches);
   D.byN = n => D.Q.find(q => q.n === n);
   // The feed names the agent that owns a Run as <host>:run:<id>, and a bot as <host>:bot:<name>. An empty environment means the board's own host, which is the viewer host.
@@ -211,7 +212,7 @@ export function startDecisions(E, origin) {
   async function refresh() { if (busy) { again = true; return; } busy = true; let got = null;
     try { got = await api.questions(); } catch { /* out of reach */ }
     busy = false; const was = D.shown(), shut = !!was?.closed;
-    D.down = !got; if (got) { D.device = got.device; merge(got.questions); if (kept) takeDrafts(); }
+    D.down = !got; D.approvals = got?.approvals ?? []; if (got) { D.device = got.device; merge(got.questions); if (kept) takeDrafts(); }
     // a question that comes to an empty pane came by itself, so it takes no send until the operator acts on it
     if (!dz.hidden && !D.byN(S.sel)) { const l = D.order(), q = l.find(o => o.n === kept?.sel) ?? l[0]; if (q) { S.sel = q.n; lock(q.n); D.guard(); if (card.hidden) focus(q); } }
     if (got) kept = null;

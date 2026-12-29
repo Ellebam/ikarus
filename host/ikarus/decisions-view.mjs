@@ -54,8 +54,10 @@ export function view(D) { const {E, W, S, $, dz, scroll, bar, chip, cq, card} = 
   // a board out of reach, and an answer that the board did not store, stand above the receipt until they are over
   const trouble = q => (D.down ? '<p class="rcpt fail" role="alert"><b>!</b><span><strong>Decisions cannot reach the board</strong> · Answer in the chat of the agent until the board is back.</span></p>' : '')
     + (S.fail ? `<p class="rcpt fail" role="alert"><b>!</b><span><strong>No. ${S.fail} not stored</strong> · ${esc((S.why[S.fail] ?? '').replace(/^Not stored:\s*/i, ''))}</span>${q?.n === S.fail ? '' : `<button type="button" class="pill" data-q="${S.fail}" aria-label="Show question ${S.fail}">Show</button>`}</p>` : '');
+  // Each change that waits on its own page of the board has one line with the link to it.
+  const approvals = () => D.approvals.length ? `<div class="apvs">${D.approvals.map(a => `<a class="apv" data-approval="${a.id}" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer"><span><strong>Open the page to answer</strong> · ${esc(a.form)} ${esc(a.target)}</span><small>${age(a)}</small></a>`).join('')}</div>` : '';
   let seenR = '';
-  D.setBar = q => { bar.innerHTML = trouble(q) + top(q); paint(bar); const r = bar.querySelector('.rcpt:not(.fail)'), id = r ? r.className + '|' + (r.querySelector('strong')?.textContent || '') : ''; if (r && id !== seenR) r.classList.add('in'); seenR = id; }; // a new receipt fades in, a new render of the same one does not
+  D.setBar = q => { bar.innerHTML = trouble(q) + approvals() + top(q); paint(bar); const r = bar.querySelector('.rcpt:not(.fail)'), id = r ? r.className + '|' + (r.querySelector('strong')?.textContent || '') : ''; if (r && id !== seenR) r.classList.add('in'); seenR = id; }; // a new receipt fades in, a new render of the same one does not
 
   function pane(q) {
     if (!q) {
@@ -115,8 +117,8 @@ ${q.closed ? '' : `<p class="sub src"><span>${a ? '' : 'The agent that asks has 
     const limit = $('card-limit'), r = card.hidden ? null : D.reviewOf(W.sel), n0 = r ? String(r.n) : '';
     if (limit.dataset.n !== n0) { if (limit.dataset.n && n0) D.guard(); limit.dataset.n = n0; limit.querySelector('[role=alert]').hidden = true; }
     limit.hidden = !r; if (r) limit.querySelector('p').textContent = r.ctx;
-    chip.firstElementChild.textContent = D.down ? '–' : n; chip.setAttribute('aria-pressed', String(!dz.hidden)); chip.classList.toggle('zero', !D.down && n === 0);
-    const titleEl = $('dz-title'); titleEl.replaceChildren(document.createTextNode('Decisions'), Object.assign(document.createElement('span'), {className: 'dz-cnt', textContent: ` · ${n} open`}));
+    const open = n + D.approvals.length; chip.firstElementChild.textContent = D.down ? '–' : open; chip.setAttribute('aria-pressed', String(!dz.hidden)); chip.classList.toggle('zero', !D.down && open === 0);
+    const titleEl = $('dz-title'); titleEl.replaceChildren(document.createTextNode('Decisions'), Object.assign(document.createElement('span'), {className: 'dz-cnt', textContent: ` · ${open} open`}));
     for (const b of dz.querySelectorAll('[data-sort]')) b.setAttribute('aria-pressed', String(b.dataset.sort === S.sort));
     $('dz-body').innerHTML = list(); paint($('dz-body')); clear(); }
   let seenN = -1;

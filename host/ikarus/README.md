@@ -99,7 +99,7 @@ A fact that the feed does not carry reads `unknown`, never an invented value.
 
 ## Decisions
 
-The **Decisions** chip counts the open questions on the remote decision board and opens them. You answer a question there, or remove it, and the page sends your answer straight to the board. No question text, token or answer goes through the server of the Star Map. The board knows you by your Tailscale connection and records whether you answered on the phone or on the computer.
+The **Decisions** chip counts the open questions on the remote decision board and opens them. You answer a question there, or remove it, and the page sends your answer straight to the board. No question text, token or answer goes through the server of the Star Map. The board knows you by your Tailscale connection and records whether you answered on the phone or on the computer. On the phone it also counts each Jira or Confluence change that is too long for the phone message, with a link to its [private page](../../docs/service-actions-native.md#approve-a-long-change).
 
 Tap **Super cryptic** to send “Super cryptic, did not understand anything.” immediately. This sends only that note, even if you selected an option or wrote a draft. It approves no action. You cannot undo this reply. If it fails, reopen the question to see your draft and try again. For an ordinary answer, tap **Undo** or press **Z** during the five-second wait.
 

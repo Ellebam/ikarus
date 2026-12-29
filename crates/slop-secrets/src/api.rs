@@ -1,15 +1,18 @@
 use slop_core::api::{Unavailable, doctor::Check, units::Unit};
 use std::ffi::OsString;
 
+pub use crate::approval::page::Board;
+
 pub use crate::COMMANDS;
 pub const CHECKS: &[Check] = &[];
 pub const UNITS: &[Unit] = &[];
 
-pub fn run(action: &str, argv: &[OsString]) -> Result<u8, Unavailable> {
+/// `board` shows a change that is too long for the phone.
+pub fn run(action: &str, argv: &[OsString], board: Board) -> Result<u8, Unavailable> {
     match action {
         "op" => Ok(crate::op::run(argv)),
         "--provider" | "jira-read" | "confluence-read" | "asc-read" | "jira-write"
-        | "confluence-write" => Ok(action_run(action, argv).unwrap_or_else(|e| {
+        | "confluence-write" => Ok(action_run(action, argv, board).unwrap_or_else(|e| {
             eprintln!("{e}");
             if e.ends_with("disabled") { 78 } else { 1 }
         })),
@@ -17,7 +20,7 @@ pub fn run(action: &str, argv: &[OsString]) -> Result<u8, Unavailable> {
     }
 }
 
-fn action_run(action: &str, argv: &[OsString]) -> crate::tier::Result<u8> {
+fn action_run(action: &str, argv: &[OsString], board: Board) -> crate::tier::Result<u8> {
     use crate::action::{native, profile};
     use std::{
         io::Write,
@@ -32,7 +35,7 @@ fn action_run(action: &str, argv: &[OsString]) -> crate::tier::Result<u8> {
     }
     if action.ends_with("-write") {
         return match argv {
-            [flag] if flag == "--native" => native::serve(action),
+            [flag] if flag == "--native" => native::serve(action, board),
             [flag, read, ask] if flag == "--check" => {
                 native::dry::run(action, read.as_ref(), ask.as_ref())
             }

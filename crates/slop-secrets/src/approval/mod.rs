@@ -1,4 +1,5 @@
 pub(crate) mod origin;
+pub(crate) mod page;
 #[cfg(test)]
 mod tests;
 
@@ -7,13 +8,13 @@ use regex::Regex;
 use rustix::{
     process::{Signal, getpid, kill_process},
     thread::{Timespec, nanosleep},
-    time::{ClockId, clock_gettime},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use slop_core::api::process::clock;
 use std::{
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         LazyLock,
         atomic::{AtomicI32, Ordering},
@@ -77,6 +78,7 @@ fn quote(args: &[String]) -> String {
         .join(" ")
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
     pub reason: &'a str,
     pub args: &'a [String],
@@ -95,8 +97,12 @@ fn line(label: &str, text: &str) -> String {
     if !INVISIBLE.is_match(text) && text.trim() == text {
         return format!("{label}: {text}\n");
     }
+    format!("{label} (JSON): {}\n", marked(&json!(text)))
+}
+/// JSON with an escape for each sign that a person cannot see.
+fn marked(value: &Value) -> String {
     let mut shown = String::new();
-    for c in json!(text).to_string().chars() {
+    for c in value.to_string().chars() {
         if INVISIBLE.is_match(c.encode_utf8(&mut [0; 4])) {
             for unit in c.encode_utf16(&mut [0; 2]) {
                 shown.push_str(&format!("\\u{unit:04x}"));
@@ -105,26 +111,49 @@ fn line(label: &str, text: &str) -> String {
             shown.push(c);
         }
     }
-    format!("{label} (JSON): {shown}\n")
+    shown
 }
-/// The text that a person sees, and the request that carries it at its full length.
-pub(crate) struct Question {
-    pub message: String,
-    pub body: Vec<u8>,
+/// The request to Home Assistant. Its length counts, because a quote in the message takes two bytes.
+fn encode(session: &str, id: &str, message: &str) -> Vec<u8> {
+    json!({"id":id,"title":format!("Secret approval: {session}"),"message":message,"seconds":WINDOW.as_secs()})
+        .to_string()
+        .into_bytes()
 }
-/// The question that `approve` asks from `cwd`. Nobody is asked here.
-pub(crate) fn preview(r: &Request<'_>, session: &origin::Identity, cwd: &Path) -> Result<Question> {
-    compose(r, &session.task, &"0".repeat(32), cwd)
+/// What a person would see, asked from `cwd`. Nobody is asked here.
+pub(crate) enum Preview {
+    Phone { message: String, bytes: usize },
+    Page { text: String, bytes: usize },
 }
-fn question(r: &Request<'_>, session: &str, id: &str) -> Result<Vec<u8>> {
-    let cwd = std::env::current_dir().map_err(|_| FAILED)?;
-    let body = compose(r, session, id, &cwd)?.body;
+pub(crate) fn preview(
+    r: &Request<'_>,
+    sent: &[String],
+    session: &origin::Identity,
+    cwd: &Path,
+) -> Result<Preview> {
+    let message = compose(r, &session.task, cwd)?;
+    let bytes = encode(&session.task, &"0".repeat(32), &message).len();
+    if bytes <= MAX_MESSAGE {
+        return Ok(Preview::Phone { message, bytes });
+    }
+    let page = page::document(r, sent, &session.task, cwd)?;
+    let bytes = page.bytes().len();
+    let text = page.text;
+    Ok(Preview::Page { text, bytes })
+}
+fn bounded(body: Vec<u8>) -> Result<Vec<u8>> {
     if body.len() > MAX_MESSAGE {
         return Err("request exceeds notification limit");
     }
     Ok(body)
 }
-fn compose(r: &Request<'_>, session: &str, id: &str, cwd: &Path) -> Result<Question> {
+fn here() -> Result<PathBuf> {
+    std::env::current_dir().map_err(|_| FAILED)
+}
+#[cfg(test)]
+fn question(r: &Request<'_>, session: &str, id: &str) -> Result<Vec<u8>> {
+    bounded(encode(session, id, &compose(r, session, &here()?)?))
+}
+fn compose(r: &Request<'_>, session: &str, cwd: &Path) -> Result<String> {
     let reason = r.reason.split_whitespace().collect::<Vec<_>>().join(" ");
     if reason.is_empty() || reason.chars().count() > MAX_REASON || reason.contains(char::is_control)
     {
@@ -152,8 +181,8 @@ fn compose(r: &Request<'_>, session: &str, id: &str, cwd: &Path) -> Result<Quest
             quote(r.args),
             lines.trim_end_matches('\n')
         )
-    } else if r.args.iter().any(|a| a.contains(char::is_control)) {
-        format!("Command arguments (JSON): {}", json!(r.args))
+    } else if r.args.iter().any(|a| INVISIBLE.is_match(a)) {
+        format!("Command arguments (JSON): {}", marked(&json!(r.args)))
     } else {
         format!("Command: {}", quote(r.args))
     };
@@ -176,12 +205,7 @@ fn compose(r: &Request<'_>, session: &str, id: &str, cwd: &Path) -> Result<Quest
         ))
     }
     message.push_str(&format!("Directory: {cwd}"));
-    let body = json!({"id":id,"title":format!("Secret approval: {session}"),"message":message,"seconds":WINDOW.as_secs()})
-        .to_string();
-    Ok(Question {
-        message,
-        body: body.into_bytes(),
-    })
+    Ok(message)
 }
 
 fn decision(data: &Value, id: &str) -> Result<Option<bool>> {
@@ -272,15 +296,6 @@ impl Drop for Signals {
         }
     }
 }
-/// Counts the time that the computer sleeps, which `Instant` leaves out.
-fn clock() -> Duration {
-    #[cfg(target_os = "linux")]
-    const CLOCK: ClockId = ClockId::Boottime;
-    #[cfg(not(target_os = "linux"))]
-    const CLOCK: ClockId = ClockId::Monotonic;
-    let now = clock_gettime(CLOCK);
-    Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
-}
 /// A signal ends this pause, `std::thread::sleep` would go on.
 fn pause(time: Duration) {
     let _ = nanosleep(&Timespec {
@@ -360,7 +375,14 @@ pub(crate) enum Outcome {
 }
 
 impl Route {
-    fn exchange(&self, id: &str, body: &[u8], cancel: impl Fn() -> bool) -> Result<Outcome> {
+    /// With a page, only the yes on the page counts, while a no counts in both places.
+    fn exchange(
+        &self,
+        id: &str,
+        body: &[u8],
+        page: Option<&page::Shown>,
+        cancel: impl Fn() -> bool,
+    ) -> Result<Outcome> {
         if !safe(&self.ask_url)
             || !safe(&self.answer_url)
             || self.token.is_empty()
@@ -371,11 +393,11 @@ impl Route {
         }
         // Once the POST might have reached the server, only its decision counts.
         let result = match self.post(body, EXCHANGE) {
-            Ok(response) => self.wait(id, response, cancel),
+            Ok(response) => self.wait(id, response, page, cancel),
             Err(Error::HostNotFound | Error::ConnectionFailed) => return Ok(Outcome::Unreachable),
             Err(_) => Err(FAILED),
         };
-        if result.is_err_and(|e| e != DENIED) {
+        if page.is_some() || result.is_err_and(|e| e != DENIED) {
             // Nobody reads a later press, so the question leaves the phone.
             let body = json!({"id":id,"withdraw":true}).to_string();
             let _ = self.post(body.as_bytes(), WITHDRAW);
@@ -396,6 +418,7 @@ impl Route {
         &self,
         id: &str,
         response: ureq::http::Response<ureq::Body>,
+        page: Option<&page::Shown>,
         cancel: impl Fn() -> bool,
     ) -> Result<()> {
         if reply(response)?["accepted"] != true {
@@ -429,18 +452,30 @@ impl Route {
                 if response.status().is_server_error() {
                     return Ok(Poll::Server);
                 }
-                Ok(decision(&reply(response)?, id)?.map_or(Poll::Pending, Poll::Decided))
+                Ok(match (decision(&reply(response)?, id)?, page) {
+                    // Approve on the phone is a habit there and says nothing about the page.
+                    (Some(true) | None, Some(page)) => page.answer()?,
+                    (decided, _) => decided.map_or(Poll::Pending, Poll::Decided),
+                })
             },
-            pause,
+            // A page can be on another computer, where each look opens a connection.
+            |time| pause(if page.is_some() { time * 2 } else { time }),
         )
     }
 }
+/// A write that waits for its approval.
+pub(crate) struct Writer<'a> {
+    /// The exact arguments that go out after a yes.
+    pub sent: &'a [String],
+    pub session: &'a origin::Identity,
+    pub board: page::Board,
+}
 pub(crate) fn approve(
     r: Request<'_>,
-    confirmed: &origin::Identity,
+    writer: &Writer<'_>,
     cancel: impl Fn() -> bool,
 ) -> Result<()> {
-    match request_with(r, Some(confirmed), cancel)? {
+    match request_with(r, Some(writer), cancel)? {
         Outcome::Approved => Ok(()),
         Outcome::Unreachable => Err(FAILED),
     }
@@ -448,41 +483,56 @@ pub(crate) fn approve(
 pub(crate) fn request(r: Request<'_>, cancel: impl Fn() -> bool) -> Result<Outcome> {
     request_with(r, None, cancel)
 }
+fn random() -> Result<String> {
+    let mut random = [0; 16];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut random))
+        .map_err(|_| FAILED)?;
+    Ok(format!("{:032x}", u128::from_be_bytes(random)))
+}
 fn request_with(
     r: Request<'_>,
-    confirmed: Option<&origin::Identity>,
+    writer: Option<&Writer<'_>>,
     cancel: impl Fn() -> bool,
 ) -> Result<Outcome> {
     if !crate::op::enabled("home_assistant") {
         return Err("home_assistant is disabled");
     }
-    let session = match confirmed {
-        Some(expected) => {
+    let session = match writer {
+        Some(writer) => {
             let current = origin::identity()?;
-            if current != *expected {
+            if current != *writer.session {
                 return Err("approval origin changed");
             }
             Some(current)
         }
         None => origin::session_wait(&cancel)?,
     };
-    let mut random = [0; 16];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut random))
-        .map_err(|_| FAILED)?;
-    let id = format!("{:032x}", u128::from_be_bytes(random));
-    let body = question(
-        &r,
-        session
-            .as_ref()
-            .map_or("Phone session", |s| s.task.as_str()),
-        &id,
-    )?;
+    let id = random()?;
+    let name = session
+        .as_ref()
+        .map_or("Phone session", |s| s.task.as_str());
+    let body = encode(name, &id, &compose(&r, name, &here()?)?);
+    // Only a write has a page. Every other request stops here.
+    let long = writer.filter(|_| body.len() > MAX_MESSAGE);
+    let document = |w: &Writer<'_>| page::document(&r, w.sent, name, &here()?);
+    let page = long.map(document).transpose()?;
     let config = tier::private(&tier::directory()?.join("home-assistant.json"))?;
     let route: Route = serde_json::from_slice(&config).map_err(|_| FAILED)?;
     let _signals = Signals::hold();
     let cancel = || STOP.load(Ordering::Relaxed) != 0 || cancel();
-    let outcome = route.exchange(&id, &body, cancel)?;
+    let shown = match (long, page) {
+        (Some(writer), Some(page)) => Some(page::Shown::open(writer.board, page)?),
+        _ => None,
+    };
+    let body = match &shown {
+        Some(shown) => encode(name, &id, &shown.message(&r, name, &here()?)?),
+        None => body,
+    };
+    let outcome = route.exchange(&id, &bounded(body)?, shown.as_ref(), cancel)?;
+    if let (Some(shown), Some(writer)) = (&shown, long) {
+        shown.covers(&document(writer)?)?;
+    }
     if origin::session()? != session || cancel() {
         return Err("approval origin changed");
     }

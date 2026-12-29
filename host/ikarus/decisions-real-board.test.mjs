@@ -7,6 +7,7 @@ import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 import {spawn, execFileSync} from 'node:child_process';
 import http from 'node:http';
+import {createHash} from 'node:crypto';
 import {mkdtemp, rm, realpath, writeFile} from 'node:fs/promises';
 import {existsSync, readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
@@ -382,5 +383,71 @@ test('the card of an agent at its review limit has one button, and one press all
   assert.deepEqual([state(first), state(second)], ['answered', 'open']);
   await page.keyboard.up('Enter'); await button.click(); await button.waitFor({state: 'hidden'});
   assert.equal(state(second), 'answered');
+  assert.deepEqual(ikarus.errors, []);
+});
+
+test('a change that is too long for the phone has one line in Decisions and is answered on its own page', {timeout: 90000}, async t => {
+  const {ikarus, call, remote} = await startBoard(t, true), {origin, peer} = await operatorProxy(t, remote);
+  const sha = text => createHash('sha256').update(text).digest('hex'), key = sha('key');
+  const row = '<td>Row &amp; "one"</td><script>document.title = "ran"</script><img src="https://elsewhere.invalid/a.png">';
+  const change = row.repeat(200), text = `Why: Move the start\nOld: on Monday\nNew: ${change}\nMark (JSON): "one\\ntwo\\u202e"\nDirectory: /work/demo`;
+  assert.ok(Buffer.byteLength(change) > 20000);
+  const open = target => call('approval_open', {page: {form: 'confluence-write --change-page', target, text, command: sha('command')}, key: sha(key)});
+  const answer = id => call('approval_answer', {id, key});
+  peer.mode = 'phone';
+  ikarus.config.board = remote.origin;
+  const page = await ikarus.open(), context = page.context(), outside = [];
+  await page.setViewportSize({width: 390, height: 844});
+  // The browser believes in the private address, so it sends its own Origin. Only the way to the board is synthetic.
+  await context.route(url => !url.href.startsWith(ikarus.origin), async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== remote.origin) { outside.push(url.href); return route.abort(); }
+    await route.fulfill({response: await route.fetch({url: origin + url.pathname + url.search, headers: await route.request().allHeaders()})});
+  });
+  ikarus.errors.length = 0; // the first read of the page came before this route
+  const refresh = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  const count = n => page.waitForFunction(n => document.querySelector('#g-dz b').textContent === n, String(n));
+  const [first, second] = [open('7'), open('<b>8</b>')];
+  assert.equal(first.url, `${remote.origin}/approval/${first.id}`);
+  await refresh(); await count(2);
+  if (!await page.locator('#dz').isVisible()) await page.locator('#g-dz').click();
+  const lines = page.locator('#dz .apv');
+  assert.deepEqual(await lines.evaluateAll(all => all.map(a => a.querySelector('span').textContent)), ['7', '<b>8</b>'].map(target => `Open the page to answer · confluence-write --change-page ${target}`));
+  assert.ok(!(await page.locator('#dz').innerText()).includes('Move the start'));
+  assert.ok(await lines.first().isVisible());
+  const shown = async line => { const [tab] = await Promise.all([context.waitForEvent('page'), line.click()]); await tab.waitForLoadState(); return tab; };
+  const tab = await shown(lines.first());
+  await tab.setViewportSize({width: 390, height: 844});
+  assert.equal(tab.url(), first.url);
+  // The whole change is there as text. Nothing of it ran or loaded, and the page is no wider than the phone.
+  const part = name => tab.locator('section', {has: tab.locator('h2', {hasText: name})}).locator('pre');
+  assert.equal(await part('New').textContent(), change);
+  assert.equal(await part('Mark').textContent(), '"one\\n\ntwo\\u202e"');
+  assert.deepEqual([await tab.locator('script,img,iframe').count(), outside], [0, []]);
+  assert.notEqual(await tab.title(), 'ran');
+  assert.ok(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(await tab.locator('main *:not([type=hidden])').evaluateAll(all => all.filter(e => parseFloat(getComputedStyle(e).fontSize) < 14).map(e => e.tagName)), [], 'phone text under 14 px');
+  // A foreign page cannot show it in a frame.
+  const frame = await context.newPage();
+  await frame.goto(ikarus.origin + '/style.css');
+  await frame.evaluate(src => new Promise(done => { const f = Object.assign(document.createElement('iframe'), {src, onload: done}); document.body.append(f); }), first.url);
+  assert.equal(await frame.frameLocator('iframe').locator('button').count(), 0);
+  await frame.close();
+  assert.equal(answer(first.id).approved, null);
+  await tab.getByRole('button', {name: 'Yes', exact: false}).click();
+  await tab.waitForLoadState();
+  assert.ok(!(await tab.content()).includes('Move the start'));
+  assert.equal(answer(first.id).approved, true);
+  assert.match(answer(first.id).error, /refused/);
+  await page.bringToFront(); await refresh(); await count(1);
+  const other = await shown(lines.first());
+  await other.getByRole('button', {name: 'No', exact: false}).click();
+  await other.waitForLoadState();
+  assert.equal(answer(second.id).approved, false);
+  // The Mac sees no line and no page.
+  const third = open('9');
+  peer.mode = 'mac';
+  await page.bringToFront(); await refresh(); await count(0);
+  assert.equal((await tab.goto(third.url)).status(), 403);
   assert.deepEqual(ikarus.errors, []);
 });

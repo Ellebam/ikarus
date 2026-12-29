@@ -1,0 +1,15 @@
+:root{color-scheme:light dark;--line:#8886;--old:#d33;--new:#1a8f4a}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,sans-serif}
+main{max-width:60rem;margin:0 auto;padding:1rem 1rem 3rem}
+h1{font-size:1.3rem;margin:.5rem 0}
+h2{font-size:.9rem;margin:0 0 .25rem}
+section{border-left:.25rem solid var(--line);margin:.75rem 0;padding:.25rem 0 .25rem .75rem}
+.old{border-color:var(--old)}
+.new{border-color:var(--new)}
+pre{margin:0;font:.9rem/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
+code{font-size:.9rem;overflow-wrap:anywhere}
+form{display:grid;gap:1rem;margin:2rem 0}
+button{font:inherit;font-weight:600;min-height:3.25rem;border:2px solid var(--line);border-radius:.6rem;background:none;color:inherit}
+button[value=yes]{border-color:var(--new)}
+button[value=no]{border-color:var(--old)}

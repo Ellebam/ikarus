@@ -300,6 +300,7 @@ fn call(
     tool: &str,
     params: &Value,
     pid: i32,
+    board: approval::page::Board,
     cancel: &dyn Fn() -> bool,
 ) -> Result<Value> {
     let action = field(data, "action")?;
@@ -327,7 +328,11 @@ fn call(
             files: &[],
             literals: &[],
         },
-        &pre_id,
+        &approval::Writer {
+            sent: &args,
+            session: &pre_id,
+            board,
+        },
         cancel,
     )?;
     let post_id = origin::identity()?;
@@ -340,7 +345,7 @@ fn call(
     profile::execute(data, &args, None, cancel)
 }
 
-pub(crate) fn serve(action: &str) -> Result<u8> {
+pub(crate) fn serve(action: &str, board: approval::page::Board) -> Result<u8> {
     let (ws, tool, data) = profile::load_startup(action)?;
     let pid = parent()?;
     let expected_session = host_for(&data, pid, &ws, &tool)?;
@@ -407,7 +412,7 @@ pub(crate) fn serve(action: &str) -> Result<u8> {
                     }
                     stopped.get()
                 };
-                let response = call(&data, &ws, &tool, &req["params"], pid, &cancel)
+                let response = call(&data, &ws, &tool, &req["params"], pid, board, &cancel)
                     .unwrap_or_else(|e| json!({"result":e}));
                 let failed = !matches!(
                     response["result"].as_str(),

@@ -34,7 +34,7 @@ pub const MODULES: &[Module] = &[
 fn shared_interfaces_refuse_without_a_service() {
     use slop_core::api::boardwire::{AgentReply, AgentRequest};
     assert_eq!(policy::wrapped_command(&[], None), policy::Decision::Deny);
-    assert!(tools::run_action("disabled", &[]).is_err());
+    assert!(tools::run_action("disabled", &[], slop_session::api::approval).is_err());
     // Check the shared interface without contacting a configured board.
     type Board = fn(&AgentRequest) -> Result<AgentReply, slop_core::api::Unavailable>;
     let _: [Board; 2] = [session::board, serve::board];
