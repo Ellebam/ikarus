@@ -152,7 +152,7 @@ export function addLabels(E, g2, {cs, ui, icons}) {
     for (let k = names.length; k > 0; k--) { const txt = names.slice(0, k).join(', ') + (k < names.length ? ' +' + (names.length - k) + ' more' : '');
       if (textWidth(font, txt) <= room && nameTag(txt, x, y, 10, .66, 500, own)) return; }
     if (names.length) nameTag(names.length === 1 ? '1 repository' : names.length + ' repositories', x, y, 10, .66, 500, own); }
-  // Machine: the name of a planet stands once at each computer, outside its rounds and beside the arc of its agents. A planet with agents in an inner lane only gets a thin line from there to its name. A name without room stays away.
+  // Machine: the name of a planet stands once at each computer, outside its rounds and beside the arc of its agents. A planet with agents in an inner lane only gets a thin line from there to its name. Without room there it goes a little further out, and only then it stays away.
   const shades = new Map(), shade = p => { const c = THEME.planet(p), key = c.join(); if (!shades.has(key)) shades.set(key, 'rgb(' + c.map(v => Math.round(v * 255)).join() + ')'); return shades.get(key); };
   const beside = (x, y, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, t = clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1); return hypot(x - a.x - t * dx, y - a.y - t * dy); };
   function planets() { const font = '600 10px ' + fam, h = 14;
@@ -160,10 +160,10 @@ export function addLabels(E, g2, {cs, ui, icons}) {
       for (const a of W.agents) if (a.anchor === m && !a.route && a.vis > .5) { if (!crews.has(a.project)) crews.set(a.project, []); crews.get(a.project).push(a); }
       for (const [o, all] of crews) { const outer = all.filter(a => a.orad > rim - .1), crew = outer.length ? outer : all, inner = !outer.length && max(...all.map(a => a.orad + a.r * 1.3)), txt = planetTag(o), w = textWidth(font, txt) + 8, angle = a => Math.atan2(a.z - m.z, a.x - m.x), mid = Math.atan2(crew.reduce((s, a) => s + Math.sin(angle(a)), 0), crew.reduce((s, a) => s + Math.cos(angle(a)), 0));
         const reach = max(...crew.map(a => { const d = angle(a) - mid; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) + a.slot / 2; }));
-        for (const part of [0, .3, -.3, .6, -.6, .85, -.85]) { const g = mid + part * reach, at = r => cam.project(m.x + Math.cos(g) * r, m.y, m.z + Math.sin(g) * r), p = at(m.span), q = at(m.span * .9); if (!p || !q) continue;
-          const d = hypot(p.x - q.x, p.y - q.y) || 1, ux = (p.x - q.x) / d, uy = (p.y - q.y) / d, x = p.x + (ux - 1) * w / 2, y = p.y + (uy - 1) * h / 2; if (!free(x, y, w, h)) continue;
+        name: for (const out of [0, 8, 16, 24]) for (const part of [0, .3, -.3, .6, -.6, .85, -.85]) { const g = mid + part * reach, at = r => cam.project(m.x + Math.cos(g) * r, m.y, m.z + Math.sin(g) * r), p = at(m.span), q = at(m.span * .9); if (!p || !q) continue;
+          const d = hypot(p.x - q.x, p.y - q.y) || 1, ux = (p.x - q.x) / d, uy = (p.y - q.y) / d, x = p.x + ux * out + (ux - 1) * w / 2, y = p.y + uy * out + (uy - 1) * h / 2; if (!free(x, y, w, h)) continue;
           if (inner) { const from = at(inner); if (!from || discs.some(({a, x, y, r}) => a.type === 'agent' && !all.includes(a) && beside(x, y, from, p) < r)) continue; g2.globalAlpha = .8; g2.strokeStyle = shade(o); g2.lineWidth = 1; g2.beginPath(); g2.moveTo(from.x, from.y); g2.lineTo(p.x, p.y); g2.stroke(); g2.globalAlpha = 1; }
-          placed.push([x, y, w, h, txt]); g2.fillStyle = 'rgba(4,7,16,.62)'; rr(x, y, w, h, 5); g2.fill(); g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillStyle = shade(o); g2.fillText(txt, x + w / 2, y + h / 2 + .5); break; } } } }
+          placed.push([x, y, w, h, txt]); g2.fillStyle = 'rgba(4,7,16,.62)'; rr(x, y, w, h, 5); g2.fill(); g2.font = font; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillStyle = shade(o); g2.fillText(txt, x + w / 2, y + h / 2 + .5); break name; } } } }
   const color = a => THEME.colors[THEME.state[stateKey(a)]];
   const proj = new Map();
   let lastDrawAt = -1e9, iw, ih;

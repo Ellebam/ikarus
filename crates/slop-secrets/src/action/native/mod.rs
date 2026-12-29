@@ -5,6 +5,8 @@ mod os;
 #[path = "macos.rs"]
 mod os;
 
+pub(crate) mod dry;
+
 use super::{
     profile::{self, INVALID, field},
     transport::Result,
@@ -315,17 +317,13 @@ fn call(
     if pre_id.tool != tool || profile::load_for(&pre_id, action)? != *data {
         return Err(DENIED);
     }
-    let mut shown = vec!["ikarus".into(), "action".into(), action.into()];
-    shown.extend_from_slice(&args);
-    let mut references = vec![("JIRA_PAT".into(), field(data, "pat_ref")?.into())];
-    if let Some(password) = data["password_ref"].as_str() {
-        references.push(("JIRA_CERT_PASSWORD".into(), password.into()));
-    }
+    let (shown, lines) = write::shown(action, &args)?;
     approval::approve(
         approval::Request {
             reason: field(input, "reason")?,
             args: &shown,
-            references: &references,
+            lines: &lines,
+            references: &dry::references(data)?,
             files: &[],
             literals: &[],
         },
