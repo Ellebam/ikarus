@@ -268,6 +268,37 @@ fn less_access_ends_running_plugins() {
     }
 }
 
+/// What `plugin add` and `plugin remove` send. The commands themselves need the real root.
+fn reload(keeper: &Keeper, name: &str) -> UnixStream {
+    let mut admin = UnixStream::connect(keeper.socket("admin.sock")).unwrap();
+    let message = format!(r#"{{"Reload":{{"name":"{name}"}}}}"#);
+    admin
+        .write_all(&u32::try_from(message.len()).unwrap().to_be_bytes())
+        .unwrap();
+    admin.write_all(message.as_bytes()).unwrap();
+    admin
+}
+
+#[test]
+fn a_plugin_that_starts_before_its_new_description_ends() {
+    let program = env!("CARGO_BIN_EXE_keyward");
+    let keeper = Keeper::start(
+        Path::new(program),
+        &[("echolate", example(program, "echo"))],
+    );
+    keeper.add("robot", "work", VALUE);
+    good(keeper.root(&["level", "work", "free"]));
+    good(keeper.root(&["allow", "robot", "echolate", "to=here"]));
+    let mut admin = reload(&keeper, "echolate");
+    // The keeper reads the description for a second now, and only the old one is known.
+    std::thread::sleep(Duration::from_millis(100));
+    let mut talk = keeper.talk("echolate-robot.sock");
+    admin.read_exact(&mut [0; 4]).unwrap();
+    assert_eq!(talk.ask("read one"), "", "it kept the old description");
+    let mut talk = keeper.talk("echolate-robot.sock");
+    assert_eq!(talk.ask("read two"), format!("value {VALUE}"));
+}
+
 #[test]
 fn a_plugin_that_changes_during_its_start_ends() {
     let program = env!("CARGO_BIN_EXE_keyward");
@@ -282,14 +313,7 @@ fn a_plugin_that_changes_during_its_start_ends() {
     good(keeper.root(&["allow", "robot", "echoslow", &long]));
     let mut talk = keeper.talk("echoslow-robot.sock");
     assert_eq!(talk.hear(), "started");
-    // What `plugin add` and `plugin remove` send. The commands themselves need the real root.
-    let mut admin = UnixStream::connect(keeper.socket("admin.sock")).unwrap();
-    let message = br#"{"Reload":{"name":"echoslow"}}"#;
-    admin
-        .write_all(&u32::try_from(message.len()).unwrap().to_be_bytes())
-        .unwrap();
-    admin.write_all(message).unwrap();
-    admin.read_exact(&mut [0; 4]).unwrap();
+    reload(&keeper, "echoslow").read_exact(&mut [0; 4]).unwrap();
     assert_eq!(talk.ask("read one"), "", "the old program still works");
     let mut talk = keeper.talk("echoslow-robot.sock");
     assert_eq!(talk.hear(), "started");

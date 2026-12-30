@@ -507,8 +507,6 @@ impl Service {
                 });
             }
             M::Reload { name } => {
-                core.reloads += 1;
-                Self::stop(&mut core, |_, r| r.plugin == name);
                 drop(core);
                 let found = self.plugins.all();
                 lines.extend(found.keys().cloned());
@@ -516,7 +514,11 @@ impl Service {
                     .descriptions
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner) = found;
-                self.sockets(&mut self.lock());
+                // Only now, so that whatever started with an old description ends too.
+                let mut core = self.lock();
+                core.reloads += 1;
+                Self::stop(&mut core, |_, r| r.plugin == name);
+                self.sockets(&mut core);
                 return Ok(Reply {
                     lines,
                     ..Reply::default()
