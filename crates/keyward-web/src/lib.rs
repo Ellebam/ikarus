@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use keyward::api::{Allowed, Description, Keeper, Plugin, Settings, Value, Want};
+use keyward_plugin::{Allowed, Description, Keeper, Plugin, Settings, Value, Want};
 use ureq::config::AutoHeaderValue;
 use ureq::http;
 use ureq::tls::{Certificate, RootCerts, TlsConfig};

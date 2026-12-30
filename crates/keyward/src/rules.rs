@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::api::{Settings, Value};
+use keyward_plugin::{Settings, Value};
 
 pub const DAY: u64 = 24 * 60 * 60;
 pub const LONGEST_GRANT: u64 = DAY;

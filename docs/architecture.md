@@ -16,7 +16,7 @@ The workspace builds `ikarus` and its alias `slop`. The [binary](../crates/slop/
 | Transcript reading and timing | [slop-transcripts](../crates/slop-transcripts) |
 | Board, collector and receiver | [slop-serve](../crates/slop-serve) |
 | Browser and CI integrations | [slop-tools](../crates/slop-tools) |
-| [Password keeper](keyward.md), a separate macOS program that no other crate uses | [keyward](../crates/keyward), [keyward-ssh](../crates/keyward-ssh), [keyward-web](../crates/keyward-web) |
+| [Password keeper](keyward.md), a separate macOS program with a small library for its plugins, that no other crate uses | [keyward](../crates/keyward), [keyward-plugin](../crates/keyward-plugin), [keyward-ssh](../crates/keyward-ssh), [keyward-web](../crates/keyward-web) |
 
 ## The way of one task
 

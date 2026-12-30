@@ -6,7 +6,7 @@ use std::net::{TcpListener, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::process::Command;
 
-use keyward::api::{Allowed, Description, Keeper, Plugin, Settings, Value, Want, run};
+use keyward_plugin::{Allowed, Description, Keeper, Plugin, Settings, Value, Want, run};
 
 struct Echo;
 

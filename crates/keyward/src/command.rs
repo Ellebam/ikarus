@@ -14,7 +14,6 @@ use clap::builder::PossibleValuesParser;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::api::{Settings, Value, receive, send};
 use crate::guard;
 use crate::install;
 use crate::message::{Answer, Message, Reply};
@@ -22,6 +21,7 @@ use crate::rules::Level;
 use crate::service::{Setup, serve};
 use crate::setup;
 use crate::store::{KeyPlace, Store};
+use keyward_plugin::{Settings, Value, receive, send};
 
 pub const FOLDER: &str = "/Library/Keyward";
 pub const KEY: &str = "/System/Volumes/Preboot/Keyward/key";

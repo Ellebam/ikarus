@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::api::{Settings, Value};
 use crate::rules::Level;
+use keyward_plugin::{Settings, Value};
 
 #[derive(Serialize, Deserialize)]
 pub enum Message {

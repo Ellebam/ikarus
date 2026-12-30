@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use crate::api::{Allowed, Description, Job, Settings, Value, receive, send};
 use crate::rules::{Use, check_name};
+use keyward_plugin::{Allowed, Description, Job, Settings, Value, receive, send};
 
 const CHECK_TIME: Duration = Duration::from_secs(20);
 const MAX_DESCRIPTION: u64 = 64 * 1024;

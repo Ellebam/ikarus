@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: cargo test --locked -p keyward -p keyward-ssh -p keyward-web
+      - run: cargo test --locked -p keyward -p keyward-plugin -p keyward-ssh -p keyward-web
       - run: bash .github/scripts/keyward-package.sh "$RUNNER_TEMP/keeper.tar"
       - run: |
           tar -xf "$RUNNER_TEMP/keeper.tar" -C "$RUNNER_TEMP"

@@ -1,4 +1,5 @@
-//! What a plugin needs: its job from the service, the caller's connection and one secret for one action.
+//! What a plugin of the keeper needs: its job from the service, the caller's connection and one secret for one action.
+//! It knows no part of the keeper itself. The keeper speaks the same way with it.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -159,7 +160,8 @@ impl Write for Length {
 
 /// Text that can hold secrets, with empty bytes in front and room behind.
 /// It gets its whole room at once, because a growing buffer leaves copies behind.
-pub(crate) fn plain_text(
+#[doc(hidden)]
+pub fn plain_text(
     message: &impl Serialize,
     front: usize,
     behind: usize,
@@ -194,4 +196,21 @@ pub fn receive<T: DeserializeOwned>(stream: &mut impl Read) -> io::Result<T> {
     let mut bytes = Zeroizing::new(vec![0; length]);
     stream.read_exact(&mut bytes)?;
     serde_json::from_slice(&bytes).map_err(|_| io::Error::other("the message has a wrong form"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_with_secrets_gets_its_room_at_once() {
+        let value = Value::new(vec![b'x'; 65_536]);
+        // A buffer that grew would have more room than somebody asked for.
+        let text = plain_text(&value, 4, 16).unwrap();
+        assert_eq!(text[4..], serde_json::to_vec(&value).unwrap());
+        assert_eq!(
+            (&text[..4], text.capacity()),
+            (&[0; 4][..], text.len() + 16)
+        );
+    }
 }

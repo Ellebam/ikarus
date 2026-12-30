@@ -2,7 +2,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use keyward::api::{Settings, Value};
+use keyward_plugin::{Settings, Value};
 use zeroize::Zeroizing;
 
 const KNOWN: [&str; 5] = ["auth", "ca", "host", "path", "port"];

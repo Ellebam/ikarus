@@ -1,4 +1,3 @@
-pub mod api;
 #[doc(hidden)]
 pub mod command;
 mod guard;

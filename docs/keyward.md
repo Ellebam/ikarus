@@ -2,6 +2,8 @@
 
 Keyward is a separate macOS program that uses passwords for your agents without showing them. An agent can push to your Git server or read a ticket, and never sees the key or the token. Only you can open the keeper, with `sudo`. It is a first version. Ikarus does not install it or need it.
 
+It consists of one program, one small library for plugins and two plugins, `ssh` for Git and `web` for requests to a server.
+
 ## How it works
 
 A hidden service account owns the passwords. The service runs all the time and gives a password only to a plugin, for one action that you allowed. You need no second admin account, no second computer and no password manager.
@@ -18,7 +20,7 @@ The encrypted passwords and their key lie on two volumes. A program with Full Di
 
 ## Install and remove
 
-Build the programs with `cargo build --release -p keyward -p keyward-ssh -p keyward-web`. Then run the following commands from the login that will use the keeper.
+Build the keeper and its two plugins with `cargo build --release -p keyward -p keyward-ssh -p keyward-web`. Then run the following commands from the login that will use the keeper.
 
 ```sh
 shasum -a 256 target/release/keyward
@@ -104,7 +106,7 @@ Learning ends after at most 14 days. Then every open password waits for your dec
 
 A plugin is one program. `sudo keyward plugin add FILE` shows its checksum before it adds it. The system closes the stored passwords, the key and the sockets to every plugin. A plugin still sees the password for each action, so add only plugins that you trust.
 
-If you write a plugin: the keeper passes the connection of the caller on to it. On macOS a caller that closes only its sending side counts as gone, and a question that still waits for you ends. A client must keep both sides open until it has its answer.
+If you write a plugin, use the library `keyward-plugin`. It holds what a plugin and the keeper say to each other and needs no part of the keeper. The keeper passes the connection of the caller on to it. On macOS a caller that closes only its sending side counts as gone, and a question that still waits for you ends. A client must keep both sides open until it has its answer.
 
 `sudo keyward update FILE` accepts only a newer version with a valid signature. If the new version does not start, the previous one returns by itself. `sudo keyward update --back` returns later. A keeper without a public key for updates refuses them all.
 
@@ -120,4 +122,5 @@ If you write a plugin: the keeper passes the connection of the caller on to it. 
 - `sudo` remembers your password for a moment while the command runs. `sudo -k keyward ...` closes this gap too.
 - Your login can restart the service. That ends what is running and takes about ten seconds, but opens nothing.
 - The tests restart the service, not the whole computer.
+- A plugin that hangs while it describes itself holds up `plugin add`, `plugin remove` and the start of the service, because this reading has no time limit.
 - The log grows slowly and is never cut.

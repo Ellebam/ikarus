@@ -12,13 +12,13 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::api::{Description, Value, Want, receive, send};
 use crate::guard;
 use crate::message::{Answer, Message, Reply};
 use crate::plugins::Plugins;
 use crate::rules::{Caller, Decision, Level, State, Use, Wish, clean};
 use crate::store::{KeyPlace, Store};
 use crate::system::{now, peer};
+use keyward_plugin::{Description, Value, Want, receive, send};
 
 const MAX_CALLS: usize = 64;
 const MAX_ROOT_CALLS: usize = 16;

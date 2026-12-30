@@ -20,6 +20,7 @@ slop-setup = { path = "crates/slop-setup" }
 slop-serve = { path = "crates/slop-serve" }
 slop-tools = { path = "crates/slop-tools" }
 keyward = { path = "crates/keyward" }
+keyward-plugin = { path = "crates/keyward-plugin" }
 keyward-testkit = { path = "crates/keyward-testkit" }
 aws-lc-rs = { version = "=1.20.0", default-features = false }
 base64 = "=0.23.1"

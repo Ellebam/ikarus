@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use keyward::api::{Allowed, Description, Keeper, Plugin, Settings, Value, Want};
+use keyward_plugin::{Allowed, Description, Keeper, Plugin, Settings, Value, Want};
 
 use keys::{KIND, LoginKey, fingerprint, verify};
 use wire::{Reader, put};

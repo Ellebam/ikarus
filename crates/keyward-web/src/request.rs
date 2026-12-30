@@ -2,7 +2,7 @@
 
 use std::io::{self, Read};
 
-use keyward::api::Allowed;
+use keyward_plugin::Allowed;
 
 use crate::target::Target;
 

@@ -1,3 +1,3 @@
 fn main() -> std::io::Result<()> {
-    keyward::api::run::<keyward_ssh::Ssh>()
+    keyward_plugin::run::<keyward_ssh::Ssh>()
 }

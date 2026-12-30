@@ -9,10 +9,11 @@ publish.workspace = true
 aws-lc-rs = { workspace = true, features = ["aws-lc-sys", "alloc"] }
 base64.workspace = true
 httparse.workspace = true
-keyward.workspace = true
+keyward-plugin.workspace = true
 ureq.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+keyward.workspace = true
 keyward-testkit.workspace = true
 serde_json.workspace = true

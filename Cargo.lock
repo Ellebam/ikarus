@@ -476,6 +476,7 @@ dependencies = [
  "aws-lc-rs",
  "base64",
  "clap",
+ "keyward-plugin",
  "keyward-testkit",
  "libc",
  "rustix",
@@ -487,12 +488,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyward-plugin"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "keyward-ssh"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "base64",
  "keyward",
+ "keyward-plugin",
  "keyward-testkit",
  "zeroize",
 ]
@@ -513,6 +525,7 @@ dependencies = [
  "base64",
  "httparse",
  "keyward",
+ "keyward-plugin",
  "keyward-testkit",
  "serde_json",
  "ureq",

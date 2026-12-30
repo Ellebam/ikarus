@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use aws_lc_rs::aead::{AES_256_GCM, Aad, Nonce, RandomizedNonceKey};
 use zeroize::Zeroizing;
 
-use crate::api::plain_text;
 use crate::rules::State;
+use keyward_plugin::plain_text;
 
 const FORMAT: &[u8] = b"keyward1";
 const NONCE: usize = 12;
@@ -171,7 +171,7 @@ mod tests {
         Store::create(&path, &key).unwrap();
         let (store, mut state) = Store::open(&path, &key).unwrap();
         for number in 0..20 {
-            let value = crate::api::Value::new(vec![b'x'; 65_536]);
+            let value = keyward_plugin::Value::new(vec![b'x'; 65_536]);
             state
                 .add(
                     crate::rules::Caller::Root,
@@ -181,13 +181,6 @@ mod tests {
                 )
                 .unwrap();
         }
-        // A buffer that grew would have more room than somebody asked for.
-        let text = plain_text(&state, 4, 16).unwrap();
-        assert_eq!(text[4..], serde_json::to_vec(&state).unwrap());
-        assert_eq!(
-            (&text[..4], text.capacity()),
-            (&[0; 4][..], text.len() + 16)
-        );
         store.save(&state).unwrap();
         let (_, state) = Store::open(&path, &key).unwrap();
         assert_eq!(state.value("n19").unwrap().bytes().len(), 65_536);

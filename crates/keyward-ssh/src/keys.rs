@@ -7,7 +7,7 @@ use aws_lc_rs::signature::{
 };
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
-use keyward::api::Value;
+use keyward_plugin::Value;
 use zeroize::Zeroizing;
 
 use crate::wire::{Reader, put};
