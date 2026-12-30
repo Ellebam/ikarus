@@ -443,6 +443,8 @@ fn devices(home: &Path) {
             let node =
                 json!({"Node":{"StableID":device,"Addresses":[format!("192.0.2.{last}/32")]}});
             write!(stream, "HTTP/1.0 200 OK\r\n\r\n{node}").unwrap();
+            // On a Mac a program that another test starts can still hold the connection open.
+            stream.shutdown(std::net::Shutdown::Write).unwrap();
         }
     });
 }
@@ -504,7 +506,8 @@ fn a_review_press_counts_once_for_its_exact_target() {
         let answer = &b.call("take", json!({"number":n,"expect":fresh}))["answer"];
         assert_eq!(answer["matched"].is_object(), counts, "{fresh}: {answer}");
         b.deny("take", json!({"number":n,"expect":fresh}));
-        assert!(b.remote(&path, &form, HOST, VIEWER, mac).1.contains("gone"));
+        let late = b.remote(&path, &form, HOST, VIEWER, mac);
+        assert!(late.1.contains("gone"), "{late:?}");
     }
     // The board gives the operator's answer to nobody after the worker took the question back.
     let n = b.post(question(&shown));
