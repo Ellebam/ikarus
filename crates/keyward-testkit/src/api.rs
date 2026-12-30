@@ -150,9 +150,9 @@ impl Drop for Keeper {
 fn launch(program: &Path, folder: &Path) -> Child {
     let user = rustix::process::getuid().as_raw().to_string();
     let _ = fs::remove_file(folder.join("run/keyward.sock"));
-    // As few open files as macOS gives a service.
+    // Half as many open files as macOS gives a service, so that a test needs fewer programs to go past them.
     let service = Command::new("/bin/sh")
-        .args(["-c", "ulimit -Sn 256; exec \"$0\" \"$@\""])
+        .args(["-c", "ulimit -Sn 128; exec \"$0\" \"$@\""])
         .arg(program)
         .arg("--folder")
         .arg(folder)

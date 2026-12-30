@@ -520,7 +520,8 @@ works "the login works afterwards" wait_for answers
 
 title "5 many held connections"
 paths=()
-for count in $(seq 70); do
+# More passwords than connections, because the service must have more than 256 open files.
+for count in $(seq 140); do
     echo "$value" | "$program" add "held$count" --area many >/dev/null || bad "add"
     "$program" allow "held$count" echo to=here >/dev/null || bad "allow"
     ((count <= 64)) && paths+=("$keeper/run/echo-held$count.sock")

@@ -213,7 +213,7 @@ fn broken_huge_and_many_calls_do_not_stop_the_service() {
     good(keeper.root(&["level", "work", "free"]));
     drop(silent);
     until("a free place", || keeper.agent(&["status"]).0.then_some(()));
-    // Each of these starts a plugin, and the service began with room for 256 open files.
+    // Each of these starts a plugin, and the service began with room for 128 open files.
     good(keeper.root(&["allow", "robot", "echo", "to=here"]));
     let mut talks: Vec<_> = (0..60).map(|_| keeper.talk("echo-robot.sock")).collect();
     let last = talks.len() - 1;
@@ -351,6 +351,21 @@ fn a_question_ends_with_its_caller() {
         until("its end", || (questions(&keeper) == 0).then_some(()));
         drop(rest);
     }
+}
+
+#[test]
+fn a_caller_that_says_more_is_not_gone() {
+    let keeper = keeper();
+    good(keeper.root(&["allow", "robot", "echo", "to=here"]));
+    let mut talk = keeper.talk("echo-robot.sock");
+    talk.say("read one");
+    until("the question", || (questions(&keeper) == 1).then_some(()));
+    talk.say("nothing");
+    // The keeper looks after its callers once a second.
+    std::thread::sleep(Duration::from_millis(2500));
+    keeper.decide("yes");
+    assert_eq!(talk.hear(), format!("value {VALUE}"));
+    assert_eq!(talk.hear(), "no such word");
 }
 
 #[test]
