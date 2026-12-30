@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 /// What everybody can see. A snapshot would show files of the hidden account to a program with Full Disk Access.
 pub fn snapshots(key: &Path) -> Option<String> {
@@ -20,6 +20,10 @@ pub fn snapshots(key: &Path) -> Option<String> {
             .stdin(Stdio::null())
             .output()
     });
+    judge_snapshots(output)
+}
+
+fn judge_snapshots(output: io::Result<Output>) -> Option<String> {
     match output {
         Ok(output) if output.status.success() => {
             let none = String::from_utf8_lossy(&output.stdout).starts_with("No snapshots");
@@ -51,6 +55,10 @@ pub fn readable(key: &Path, user: Option<u32>) -> Option<String> {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output();
+    judge_attempt(output)
+}
+
+fn judge_attempt(output: io::Result<Output>) -> Option<String> {
     match output {
         Ok(output) if output.stdout == b"tried\n" => None,
         Ok(output) if output.stdout.ends_with(b"tried\n") => Some("WARNING: the normal login can read the key. Renew all passwords and install the keeper again.".into()),
@@ -91,6 +99,8 @@ fn volume(_key: &Path) -> io::Result<PathBuf> {
 mod tests {
     use std::fs::Permissions;
     use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::ExitStatus;
 
     use super::*;
 
@@ -103,8 +113,53 @@ mod tests {
         fs::set_permissions(&key, Permissions::from_mode(0o600)).unwrap();
         fs::set_permissions(folder.path(), Permissions::from_mode(0o700)).unwrap();
         assert!(open_to_others(&key).is_none());
-        assert!(readable(&key, None).unwrap().contains("can read the key"));
+        assert!(
+            readable(&key, None)
+                .unwrap()
+                .contains("Renew all passwords")
+        );
         fs::set_permissions(folder.path(), Permissions::from_mode(0o750)).unwrap();
         assert!(open_to_others(&key).is_some());
+    }
+
+    #[test]
+    fn only_a_clear_answer_counts_as_good() {
+        let output = |code: i32, text: &str| {
+            Ok(Output {
+                status: ExitStatus::from_raw(code << 8),
+                stdout: text.into(),
+                stderr: Vec::new(),
+            })
+        };
+        let failed = || Err(io::ErrorKind::NotFound.into());
+        let none = "No snapshots for disk3s2\n";
+        assert_eq!(judge_snapshots(output(0, none)), None);
+        let found = judge_snapshots(output(0, "Snapshots for disk3s2 (1 found)\n"));
+        assert!(found.unwrap().contains("has snapshots, so"));
+        for unclear in [output(1, none), failed()] {
+            let text = judge_snapshots(unclear).unwrap();
+            assert!(text.contains("cannot see"), "{text}");
+        }
+        assert_eq!(judge_attempt(output(0, "tried\n")), None);
+        assert!(
+            judge_attempt(output(0, "xtried\n"))
+                .unwrap()
+                .contains("Renew all passwords")
+        );
+        for unclear in [output(0, ""), output(0, "x"), failed()] {
+            let text = judge_attempt(unclear).unwrap();
+            assert!(text.contains("cannot see"), "{text}");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_volume_of_a_file_is_found() {
+        for (path, found) in [
+            ("/not/there", "/"),
+            (crate::command::KEY, "/System/Volumes/Preboot"),
+        ] {
+            assert_eq!(volume(Path::new(path)).unwrap(), Path::new(found));
+        }
     }
 }

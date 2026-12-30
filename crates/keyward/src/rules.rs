@@ -308,7 +308,7 @@ impl State {
             self.may_change(caller, &home)?;
             let secret = self.secret_mut(name)?;
             let old = std::mem::replace(&mut secret.value, value);
-            if !secret.replaced || secret.previous.is_none() {
+            if !secret.replaced {
                 secret.previous = Some(old);
             }
             secret.replaced = caller != Caller::Root;
@@ -330,7 +330,7 @@ impl State {
                 area: area.into(),
                 value,
                 previous: None,
-                replaced: caller != Caller::Root,
+                replaced: false,
                 uses: Vec::new(),
                 hand_out: false,
                 seen: caller != Caller::Root,
@@ -1192,6 +1192,20 @@ mod tests {
             .unwrap();
         state.restore("robot").unwrap();
         assert_eq!(state.value("robot").unwrap().bytes(), b"x");
+        // Only a value that the operator set himself is one that nobody else knows.
+        state
+            .add(Caller::Login, "robot", None, value("six"))
+            .unwrap();
+        assert!(state.status(&now)[1].contains("renew it"));
+        state
+            .add(Caller::Root, "robot", None, value("seven"))
+            .unwrap();
+        assert!(!state.status(&now)[1].contains("renew it"));
+        state
+            .add(Caller::Login, "robot", None, value("eight"))
+            .unwrap();
+        state.restore("robot").unwrap();
+        assert_eq!(state.value("robot").unwrap().bytes(), b"seven");
         // An own password of the agent has a previous value too.
         state
             .add(Caller::Login, "own", Some("work"), value("a"))
