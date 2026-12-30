@@ -1,0 +1,73 @@
+//! A plugin for tests. It does what the caller says and tells what came out.
+
+use std::fs;
+use std::io::{self, BufRead, BufReader, Write};
+use std::net::TcpStream;
+use std::os::unix::net::UnixStream;
+use std::process::Command;
+
+use keyward::api::{Allowed, Description, Keeper, Plugin, Settings, Value, Want, run};
+
+struct Echo;
+
+impl Plugin for Echo {
+    fn describe() -> Description {
+        let words = ["push", "pull"].map(String::from).to_vec();
+        Description {
+            socket: true,
+            network: false,
+            programs: [("sh".into(), words)].into(),
+        }
+    }
+
+    fn check(settings: Settings, _secret: &Value) -> Result<Settings, String> {
+        if settings.contains_key("to") {
+            Ok(settings)
+        } else {
+            Err("Say to=NAME.".into())
+        }
+    }
+
+    fn connect(
+        _uses: Vec<Allowed>,
+        _token: Option<String>,
+        client: UnixStream,
+        keeper: &mut Keeper,
+    ) -> io::Result<()> {
+        let mut output = client.try_clone()?;
+        for line in BufReader::new(client).lines() {
+            let line = line?;
+            let (word, rest) = line.split_once(' ').unwrap_or((&line, ""));
+            let answer = match word {
+                "read" | "change" => {
+                    let want = Want {
+                        number: Some(0),
+                        change: word == "change",
+                        text: rest.into(),
+                    };
+                    match keeper.ask(&want)? {
+                        Ok(value) => format!("value {}", String::from_utf8_lossy(value.bytes())),
+                        Err(text) => format!("no {text}"),
+                    }
+                }
+                "open" => shown(fs::read(rest).map(|_| ())),
+                "list" => shown(fs::read_dir(rest).map(|_| ())),
+                "write" => shown(fs::write(rest, "x")),
+                "socket" => shown(UnixStream::connect(rest).map(|_| ())),
+                "net" => shown(TcpStream::connect(rest).map(|_| ())),
+                "start" => shown(Command::new(rest).output().map(|_| ())),
+                _ => "no such word".into(),
+            };
+            writeln!(output, "{answer}")?;
+        }
+        Ok(())
+    }
+}
+
+fn shown(result: io::Result<()>) -> String {
+    result.map_or_else(|e| format!("closed {e}"), |()| "open".into())
+}
+
+fn main() -> io::Result<()> {
+    run::<Echo>()
+}

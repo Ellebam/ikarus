@@ -470,6 +470,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyward"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "clap",
+ "keyward-testkit",
+ "libc",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "time",
+ "zeroize",
+]
+
+[[package]]
+name = "keyward-ssh"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "keyward",
+ "keyward-testkit",
+ "zeroize",
+]
+
+[[package]]
+name = "keyward-testkit"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tempfile",
+]
+
+[[package]]
+name = "keyward-web"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "httparse",
+ "keyward",
+ "keyward-testkit",
+ "serde_json",
+ "ureq",
+ "zeroize",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

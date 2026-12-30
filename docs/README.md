@@ -67,6 +67,7 @@ Four words come up everywhere. A **bot** is the manager you talk to, and it star
 | See how these rules look for Antigravity | [agy rules](agy-rules.md) |
 | Decide which company may receive my code for a review | [Review consent](review-consent.md) |
 | Let agents use a password without seeing it | [Secret requests](1password-access.md) and [their setup](1password-setup.md) |
+| Let agents on a Mac use Git keys and web tokens without 1Password, first version | [Keyward](keyward.md) |
 | Give a project its own passwords | [Project secrets through 1Password](1password.md) |
 | Use a password on another computer | [Remote secret consumers](1password-remote.md) |
 | Let an agent sign in to a website | [Browser login](browser-login.md) and [browser profiles](browser-runtime.md) |

@@ -65,7 +65,7 @@ fn graph() -> Result<()> {
         let mut edges = BTreeSet::new();
         for dep in node["deps"].as_array().unwrap() {
             if let Some(&target) = names.get(dep["pkg"].as_str().unwrap()) {
-                if target == "slop-testkit"
+                if ["slop-testkit", "keyward-testkit"].contains(&target)
                     && dep["dep_kinds"]
                         .as_array()
                         .unwrap()
@@ -119,6 +119,11 @@ fn check_edges(mut actual: BTreeMap<&str, BTreeSet<&str>>) -> Result<()> {
         ("slop", libraries),
         ("slop-core", BTreeSet::new()),
         ("slop-testkit", BTreeSet::new()),
+        // The keeper is a program of its own. Nothing of Ikarus uses it.
+        ("keyward", BTreeSet::new()),
+        ("keyward-ssh", BTreeSet::from(["keyward"])),
+        ("keyward-web", BTreeSet::from(["keyward"])),
+        ("keyward-testkit", BTreeSet::new()),
         ("xtask", BTreeSet::new()),
     ] {
         let edges = actual

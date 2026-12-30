@@ -75,7 +75,8 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         "600",
         "--cargo-arg=--locked",
     ]);
-    if *package != "slop" {
+    // The keeper is a program of its own, so the tests of slop say nothing about it.
+    if *package != "slop" && !package.starts_with("keyward") {
         run.arg("--cargo-arg=--package=slop");
     }
     let status = run.arg("--output").arg(scratch.path()).status()?;

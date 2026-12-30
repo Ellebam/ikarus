@@ -19,6 +19,13 @@ slop-session = { path = "crates/slop-session" }
 slop-setup = { path = "crates/slop-setup" }
 slop-serve = { path = "crates/slop-serve" }
 slop-tools = { path = "crates/slop-tools" }
+keyward = { path = "crates/keyward" }
+keyward-testkit = { path = "crates/keyward-testkit" }
+aws-lc-rs = { version = "=1.20.0", default-features = false }
+base64 = "=0.23.1"
+httparse = "=1.10.1"
+libc = "=0.2.191"
+zeroize = "=1.9.2"
 clap = "=4.6.10"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"

@@ -1,0 +1,21 @@
+[package]
+name = "keyward"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs = { workspace = true, features = ["aws-lc-sys", "alloc"] }
+base64.workspace = true
+clap.workspace = true
+libc.workspace = true
+rustix = { workspace = true, features = ["net", "termios", "time"] }
+serde.workspace = true
+serde_json.workspace = true
+time = { workspace = true, features = ["formatting"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+keyward-testkit.workspace = true
+tempfile.workspace = true
