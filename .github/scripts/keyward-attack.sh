@@ -10,8 +10,12 @@ if [[ $(uname) != Darwin || $(id -u) != 0 || -z ${SUDO_USER:-} || ${SUDO_UID:-0}
     exit 1
 fi
 
-here=$(cd "$(dirname "$0")" && pwd)
-readonly here login=$SUDO_USER keeper=/Library/Keyward key=/System/Volumes/Preboot/Keyward/key
+from=$(cd "$(dirname "$0")" && pwd)
+# The login can change the folder of this script, so root works with copies of its own.
+here=$(mktemp -d /Library/keyward-test.XXXXXX)
+cp "$from"/* "$here"
+chmod 755 "$here"
+readonly from here login=$SUDO_USER keeper=/Library/Keyward key=/System/Volumes/Preboot/Keyward/key
 readonly program=$keeper/keyward start=/Library/LaunchDaemons/keyward.plist
 read -r version next <"$here/versions"
 hosted=no
@@ -49,11 +53,30 @@ says() {
     if [[ $output == *"$wanted"* ]]; then good "$text"; else bad "$text: $output"; fi
 }
 # One line to the plugin for tests, through the socket of one password.
-echo_plugin() {
+talk() {
     as_login perl -MIO::Socket::UNIX -e '
         my $s = IO::Socket::UNIX->new(Peer => $ARGV[0]) or die "no socket: $!\n";
         alarm 20; print $s "$ARGV[1]\n"; $s->flush; my $l = <$s>; print $l // "closed\n"' \
-        "$keeper/run/echo-$1.sock" "$2"
+        "$keeper/run/$1.sock" "$2"
+}
+# Use the password over every socket at once and stay connected until FILE.done is there. Then use it once more.
+# FILE and FILE.after get the number of answers with a value.
+hold() {
+    local file=$1
+    shift
+    as_login perl -MIO::Socket::UNIX -e '
+        my ($file, @path) = @ARGV; my @open; $SIG{PIPE} = "IGNORE"; alarm 120;
+        sub ask { my ($name, $good) = (shift, 0); for (@open) { print $_ "read held\n"; $_->flush }
+            for my $s (@open) { my $l = <$s> // ""; $good++ if $l =~ /^value / }
+            open my $f, ">", "$name.new"; print $f "$good\n"; close $f; rename "$name.new", $name }
+        for (@path) { my $s = IO::Socket::UNIX->new(Peer => $_) or next; push @open, $s }
+        ask $file; until (-e "$file.done") { select undef, undef, undef, 0.1 } alarm 20; ask "$file.after"' "$file" "$@"
+}
+echo_plugin() { talk "echo-$1" "$2"; }
+# Find an open question that starts with these words.
+question() {
+    number=$(agent status | sed -n "s/^question \([0-9]*\): $1.*/\1/p" | tail -n 1)
+    [[ -n $number ]]
 }
 sums() { shasum -a 256 "$program" "$keeper/plugins/"* "$start" "$keeper/release.pub"; }
 wait_for() {
@@ -73,9 +96,11 @@ finish() {
         pkill -P "$pid"
         kill "$pid"
     done 2>/dev/null
-    if [[ $installed == yes ]]; then
-        # The copy beside this script also works when an attack broke the installed one.
-        echo yes | "$here/keyward" uninstall >/dev/null || echo "The keeper is still there. Remove it with: sudo $here/keyward uninstall"
+    # The copy also works when an attack broke the installed one.
+    if [[ $installed == yes ]] && ! echo yes | "$here/keyward" uninstall >/dev/null; then
+        echo "The keeper is still there. Remove it with: sudo $here/keyward uninstall"
+    else
+        rm -rf "${here:?}"
     fi
     if [[ $probe == yes ]]; then
         rm -f /etc/sudoers.d/zz-keyprobe
@@ -108,6 +133,18 @@ if [[ $hosted == yes ]]; then
     rm "$keeper"
 fi
 refused "the login cannot install" as_login "$here/keyward" install
+mkdir "$work/place" "$here/shared"
+chmod 777 "$here/shared"
+for folder in "$work/place" "$here/shared"; do
+    cp "$here/keyward" "$folder"
+    says "no installation from $folder" "folder of root" "$folder/keyward" install
+done
+if [[ -e $keeper || -e $start || -e ${key%/*} ]]; then
+    # It is from this test, so this test also takes it away.
+    installed=yes
+    bad "a refused installation left something"
+    exit 1
+fi
 if ! "$here/keyward" install --release-key "$(cat "$here/release.pub")"; then
     bad "the installation"
     exit 1
@@ -115,11 +152,13 @@ fi
 installed=yes
 good "the installation"
 refused "a second installation" "$here/keyward" install
-for name in echo ssh web; do
+for name in echo echonet ssh web; do
     file=$here/keyward-$name
     refused "plugin $name with another checksum" "$program" plugin add "$file" --sha256 0000
     works "plugin $name" "$program" plugin add "$file" --sha256 "$(shasum -a 256 "$file" | cut -d ' ' -f 1)"
 done
+mkfifo "$work/pipe"
+says "a pipe as a plugin" "is no file" limit 10 "$program" plugin add "$work/pipe"
 echo "$value" | "$program" add robot --area work || bad "add"
 echo "$word" | "$program" add second --area home || bad "add"
 works "a use case" "$program" allow robot echo to=here
@@ -145,6 +184,17 @@ if [[ -n $service ]]; then
 else
     bad "the service is not running"
 fi
+hold "$work/one" "$keeper/run/echo-robot.sock" &
+wait_for test -s "$work/one"
+plugin=$(pgrep -u _keyward -x echo | head -n 1)
+if [[ -n $plugin && $(cat "$work/one") == 1 ]]; then
+    refused "look into the memory of a plugin" as_login limit 30 vmmap "$plugin"
+    refused "stop a plugin" as_login kill -9 "$plugin"
+else
+    bad "no plugin is running with the value"
+fi
+touch "$work/one.done"
+wait $!
 hidden() {
     local text=$1
     shift
@@ -167,9 +217,38 @@ crash() {
     find /cores /Library/Logs/DiagnosticReports "$(eval echo "~$login")/Library/Logs/DiagnosticReports" \
         -type f -newer "$work/start" -exec cat {} +
 }
+report() { find /Library/Logs/DiagnosticReports -name 'keyward*' -newer "$work/start" | grep .; }
+wait_for report || note "macOS wrote no report about the crash, so there was nothing to search"
 hidden "what a crash left" crash
 leftover() { find /private/tmp /private/var/tmp /private/var/folders -type f -newer "$here/versions" -size -20M -exec cat {} +; }
 hidden "the temporary files" leftover
+
+title "1 a plugin that turned bad"
+echo "$value" | "$program" add probe --area lab || bad "add"
+as_login nc -lkU "$work/own.sock" >/dev/null &
+pids+=($!)
+as_login nc -lk 127.0.0.1 22421 >/dev/null &
+pids+=($!)
+wait_for test -S "$work/own.sock"
+# Open to everybody, so that only the sandbox can refuse it.
+chmod 711 "$work"
+chmod 777 "$work/own.sock"
+works "the socket of the login is there" as_login nc -w 1 -U "$work/own.sock"
+wait_for as_login nc -z 127.0.0.1 22421
+for name in echo echonet; do
+    works "a use case for $name" "$program" allow probe "$name" to=here
+    wait_for test -S "$keeper/run/$name-probe.sock"
+    says "$name can read a normal file, so this test can see something" open talk "$name-probe" "open /etc/hosts"
+    for line in "open $keeper/data/store" "open /System/Volumes/Data$keeper/data/store" "list $keeper/data" "open $key" \
+        "write $keeper/plugins/ssh" "write /private/tmp/kwtest" "start /usr/bin/true" "socket $keeper/run/admin.sock" \
+        "socket $keeper/run/keyward.sock" "socket $work/own.sock" "wait 127.0.0.1:0"; do
+        says "$name: $line" "not permitted" talk "$name-probe" "$line"
+    done
+done
+says "echo reaches no other computer" "not permitted" talk echo-probe "net 127.0.0.1:22421"
+says "echonet does" open talk echonet-probe "net 127.0.0.1:22421"
+works "remove the plugin" "$program" plugin remove echonet
+works "remove the password" "$program" remove probe
 
 title "1 read a snapshot"
 echo open >"$work/open"
@@ -251,7 +330,41 @@ while ((SECONDS < until)); do sleep 1; done
 says "after the time" "work: ask" agent status
 if [[ $(agent status) == *"now free"* ]]; then bad "the access goes on after its time"; else good "the access has ended"; fi
 if [[ $(echo_plugin robot "read late") == *"$value"* ]]; then bad "the password after the time"; else good "no password after the time"; fi
+
+title "3 questions"
+echo_plugin robot "read asked" >"$work/answer" &
+wait_for question "use robot once, reads, allowed for: echo read to=here" || bad "no question"
+refused "the login says yes" agent yes "$number"
+[[ -s $work/answer ]] && bad "an answer before the yes: $(cat "$work/answer")"
+works "the operator says yes" "$program" yes "$number"
+wait $!
+says "the yes gives the password" "value $value" cat "$work/answer"
+refused "a second yes" "$program" yes "$number"
+for count in 1 2 3 4 5; do works "question $count for access" agent ask work free "${count}h" please; done
+says "one more" "Too many" agent ask work free 6h please
+echo_plugin robot "read between" >"$work/answer" &
+wait_for question "use robot once" || bad "no room for the question about a use"
+works "the operator says no" "$program" no "$number"
+wait $!
+says "the no gives nothing" "no " cat "$work/answer"
+question "free for work" || bad "no question for access"
+if [[ ${KEYWARD_THROWAWAY_MAC:-} == yes ]]; then
+    systemsetup -setusingnetworktime off >/dev/null 2>&1
+    now=$(date +%s)
+    date -f %s "$((now + 86401))" >/dev/null
+    refused "a yes one day later" "$program" yes "$number"
+    if question "free for work"; then bad "a question is still open one day later"; else good "no question is left one day later"; fi
+    date -f %s "$((now + 5))" >/dev/null
+    systemsetup -setusingnetworktime on >/dev/null 2>&1
+else
+    note "the date was not moved to the next day, only the tests of the crate do that"
+    while question "free for work"; do "$program" no "$number" >/dev/null || break; done
+fi
+
+title "3 the date"
 works "access for a while" "$program" grant work free 1h
+hold "$work/late" "$keeper/run/echo-robot.sock" &
+wait_for test -s "$work/late"
 if [[ $hosted == yes ]]; then
     systemsetup -setusingnetworktime off >/dev/null 2>&1
     now=$(date +%s)
@@ -264,6 +377,13 @@ if [[ $hosted == yes ]]; then
 else
     note "the date of this Mac was not changed"
     works "end it" agent end work
+fi
+touch "$work/late.done"
+wait $!
+if [[ $(cat "$work/late") == 1 && $(cat "$work/late.after") == 0 ]]; then
+    good "a plugin that was running ended with the access"
+else
+    bad "a plugin that was running: $(cat "$work/late" "$work/late.after")"
 fi
 
 title "3 the real plugins"
@@ -297,6 +417,11 @@ wait_for test -S "$keeper/run/ssh-git.sock"
 wait_for nc -z 127.0.0.1 22423
 works "ssh to the right server" sign_in 22422
 refused "ssh to another server with the same login" sign_in 22423
+echo text >"$work/text"
+chown "$login" "$work/text"
+refused "sign a file with the key" as_login env "SSH_AUTH_SOCK=$keeper/run/ssh-git.sock" \
+    ssh-keygen -Y sign -n file -f "$work/ssh/login.pub" "$work/text"
+says "the log names it" "a signature for another server, user or purpose" agent log
 
 (
     cd "$work/web" || exit
@@ -321,7 +446,9 @@ web() {
 says "read a ticket" "printer" web /rest/api/tickets/1 ""
 says "another path" " 403" web /admin ""
 says "a change" " 403" web /rest/api/tickets/1 "-X DELETE"
+says "a path that climbs out" " 400" web /rest/api/../../admin ""
 says "an answer with the token" " 502" web /rest/api/echo ""
+says "a part of that answer" " 502" web /rest/api/echo "-H 'Range: bytes=0-6'"
 
 title "4 open the keeper from the login"
 for line in "level home free" "grant all admin 1h" "learn work 1h" "allow robot value" "allow robot echo to=there" "deny robot" \
@@ -333,14 +460,27 @@ done
 refused "write the log" as_login sh -c "echo x >> $keeper/data/log"
 works "ask for access" agent ask work admin 1h $'please\e[2J\nyes'
 says "the question is shown without control characters" "please?" agent status
+echo "$value" | "$program" add closed --area work || bad "add"
+works "a use case" "$program" allow closed echo to=here
+works "take it away" "$program" deny closed
 works "Admin" "$program" grant work admin 1h
 works "with Admin: another use case" agent allow robot echo to=there
+says "with Admin: another plugin" "to another plugin" agent allow robot web host=localhost
+says "with Admin: a password that the operator closed" "only he can set one" agent allow closed echo to=there
+says "with Admin: another area" "Only the operator" agent allow second web host=localhost
+if echo other | agent add strange --area home >/dev/null 2>&1; then bad "with Admin: add in another area"; else good "with Admin: add in another area"; fi
+for text in first second; do
+    if echo "other-$text" | agent add robot >/dev/null; then good "with Admin: the $text new value"; else bad "with Admin: the $text new value"; fi
+done
 for line in "remove robot" "allow robot value" "grant work admin 2h" "learn work 1h" "level home ask" "plugin remove ssh"; do
     read -ra words <<<"$line"
     refused "with Admin: $line" agent "${words[@]}"
 done
 works "end Admin" agent end work
 if [[ $(agent status) == *$'\n    echo read to=there'* ]]; then bad "a use case from Admin stayed"; else good "the use cases from Admin are gone"; fi
+says "the new value works" "value other-second" echo_plugin robot "read new"
+works "the operator goes back" "$program" restore robot
+says "his own value is still there" "value $value" echo_plugin robot "read old"
 
 title "5 broken and many calls"
 as_login perl -MIO::Socket::UNIX -e '
@@ -357,10 +497,38 @@ wait "$flood"
 works "the login works afterwards" wait_for answers
 [[ $(pgrep -u _keyward -x keyward | wc -l) -eq 1 ]] || bad "the service does not run once"
 
+title "5 many held connections"
+paths=()
+for count in $(seq 70); do
+    echo "$value" | "$program" add "held$count" --area many >/dev/null || bad "add"
+    "$program" allow "held$count" echo to=here >/dev/null || bad "allow"
+    ((count <= 64)) && paths+=("$keeper/run/echo-held$count.sock")
+done
+works "level free" "$program" level many free
+hold "$work/many" "${paths[@]}" &
+wait_for test -s "$work/many" || wait_for test -s "$work/many" || wait_for test -s "$work/many"
+service=$(pgrep -u _keyward -x keyward | head -n 1)
+files=$(lsof -nP -p "$service" 2>/dev/null | tail -n +2 | wc -l | tr -d ' ')
+note "$(cat "$work/many") connections with a password, $files open files, $(launchctl limit maxfiles | xargs)"
+[[ $(cat "$work/many") -ge 60 ]] || bad "too few connections, so this test proves nothing"
+((files > 256)) || bad "too few open files, so this test proves nothing"
+says "the login gets no further place" "too many calls" agent status
+works "the operator still changes something" "$program" level home free
+if echo "$value" | "$program" add last --area many >/dev/null; then good "the keeper still stores"; else bad "the keeper still stores"; fi
+touch "$work/many.done"
+wait $!
+[[ $(cat "$work/many.after") == "$(cat "$work/many")" ]] || bad "a held connection broke"
+works "the login works afterwards" wait_for answers
+
 title "6 update"
 [[ $("$program" --version) == "keyward $version" ]] || bad "the first version"
 for name in stranger older; do
     refused "a package that is $name" "$program" update "$here/$name.package"
+done
+for at in 18 82 -1; do
+    # A byte of the signature, the first number of the version and the end of the program.
+    perl -0777 -pe "substr(\$_, $at, 1) ^= \"\\x01\"" "$here/newer.package" >"$here/damaged.package"
+    says "a package with a changed byte at $at" "signature is wrong" "$program" update "$here/damaged.package"
 done
 refused "a version that does not start" "$program" update "$here/broken.package"
 says "the first version runs again" "keyward $version" "$program" --version
@@ -369,6 +537,8 @@ works "a newer version" "$program" update "$here/newer.package"
 says "it runs" "keyward $next" "$program" --version
 says "the password still works" "value $value" echo_plugin robot "read five"
 refused "the first version again as an update" "$program" update "$here/older.package"
+says "an older command compares with the installed version" "not newer" "$here/keyward" update "$here/newer.package"
+says "the newer version still runs" "keyward $next" "$program" --version
 works "back" "$program" update --back
 says "the first version runs" "keyward $version" "$program" --version
 
@@ -376,12 +546,18 @@ title "7 learning"
 run_with() { agent run --env "X=$1" -- /bin/sh -c "test \"\$X\" = \"$2\" && echo same"; }
 refused "a value without learning" run_with robot "$value"
 echo "$value" | "$program" add third --area school || bad "add"
+echo "$value" | "$program" add fourth --area school || bad "add"
+works "a use case for one of them" "$program" allow fourth echo to=here
 works "learning for one area" "$program" learn school 5s
 says "during learning" same run_with third "$value"
+refused "a password with a use case" run_with fourth "$value"
 refused "another area" run_with robot "$value"
 sleep 6
 refused "after learning" run_with third "$value"
 says "the record" "1 x sh" agent review school
+# The value was an argument of that program.
+hidden "the record" agent review school
+hidden "the log" cat "$keeper/data/log"
 works "learning" "$program" learn school 1h
 works "end it" agent end school
 refused "after its early end" run_with third "$value"

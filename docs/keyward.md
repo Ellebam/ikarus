@@ -21,10 +21,17 @@ The encrypted passwords and their key lie on two volumes. A program with Full Di
 Build the programs with `cargo build --release -p keyward -p keyward-ssh -p keyward-web`. Then run the following commands from the login that will use the keeper.
 
 ```sh
-sudo target/release/keyward install
+shasum -a 256 target/release/keyward
+sudo mkdir -m 755 /Library/keyward-new
+sudo cp target/release/keyward /Library/keyward-new
+shasum -a 256 /Library/keyward-new/keyward
+sudo /Library/keyward-new/keyward install
 sudo keyward plugin add target/release/keyward-ssh
 sudo keyward plugin add target/release/keyward-web
+sudo rm -r /Library/keyward-new
 ```
+
+Go on after the second checksum only when it equals the first one and the one that the builder named to you. An agent in your login can exchange a file in the build folder at any moment, but not the copy. The installation refuses a program in a folder that others than root can change. A plugin needs no copy, because the command shows the checksum of exactly the file that it adds.
 
 The installation takes itself back when the service does not answer, when your login can read the key, or when the volume with the key has snapshots. The keeper repeats the last two checks at each start and in `keyward status`. Then it only warns. It never deletes or locks anything by itself.
 
@@ -53,10 +60,10 @@ Take the fingerprint from the website of your provider. Without `<`, `add` asks 
 | `grant work,home free 2h` | Give more access for at most 24 hours, for some areas or for `all` |
 | `keep` | Keep the use cases that a password got during Admin |
 | `yes`, `no` | Answer the question with this number |
-| `ask`, `end` | For agents, ask you for more access, or end it early |
+| `ask`, `end` | For agents, ask you for more access, or end it early. A question ends after 24 hours |
 | `status`, `review`, `log` | For everybody, show the state, what learning saw and what happened. Never a value |
 
-At the end of Admin the use cases from before come back. `status` shows the new ones and marks every password of the area for renewal, because an agent could have pointed it at another server.
+At the end of Admin the use cases from before come back. `status` shows the new ones and marks every password of the area for renewal, because an agent could have pointed it at another server. During Admin an agent can also set the first use case of a password that you added and never decided about.
 
 A time ends by the running clock or by the date, whichever comes first. If the date goes back by more than two minutes, all temporary access ends.
 
@@ -80,7 +87,7 @@ sudo keyward allow tickets web host=tickets.example.com path=/rest/api
 keyward open tickets --env JIRA_URL={url} --env JIRA_TOKEN={token} -- my-mcp-server
 ```
 
-The program gets a local address and a password that works only for this start. The real token never reaches it. Settings are `host`, `port`, `path`, `auth=bearer` or `auth=basic:USER`, and `ca` with the text of a certificate authority of your own. Without `--change` only `GET`, `HEAD` and `OPTIONS` pass. The plugin follows no redirect and stops an answer that contains the token.
+The program gets a local address and a password that works only for this start. The real token never reaches it. Settings are `host`, `port`, `path`, `auth=bearer` or `auth=basic:USER`, and `ca` with the text of a certificate authority of your own. Without `--change` only `GET`, `HEAD` and `OPTIONS` without a body pass. The plugin asks for whole answers and never for a part of one, and it refuses headers with an underscore or about forwarding. The plugin follows no redirect and stops an answer that contains the token.
 
 ## Start with learning
 
@@ -109,5 +116,6 @@ A plugin is one program. `sudo keyward plugin add FILE` shows its checksum befor
 - An agent can put another program named `keyward` in your `PATH`. Type `sudo /usr/local/bin/keyward` when you are unsure.
 - A program that already runs as root can read everything.
 - `sudo` remembers your password for a moment while the command runs. `sudo -k keyward ...` closes this gap too.
+- Your login can restart the service. That ends what is running and takes about ten seconds, but opens nothing.
 - The tests restart the service, not the whole computer.
 - The log grows slowly and is never cut.

@@ -15,7 +15,7 @@ cd "$root"
 cargo build --locked -p keyward -p keyward-ssh -p keyward-web
 cargo build --locked -p keyward --examples
 cp "$target"/debug/{keyward,keyward-ssh,keyward-web} "$work/keeper"
-cp "$target/debug/examples/echo" "$work/keeper/keyward-echo"
+for name in echo echonet; do cp "$target/debug/examples/echo" "$work/keeper/keyward-$name"; done
 
 # The same source with the next number, so that an update has something newer to install.
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/keyward/Cargo.toml)

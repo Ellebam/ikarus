@@ -14,8 +14,10 @@ const SHORTEST: u64 = 1;
 const DATE_TOLERANCE: u64 = 120;
 const MAX_USES: usize = 16;
 const MAX_REQUESTS: usize = 20;
-/// Questions for more access wait without an end, so they must leave room for the others.
+/// Questions for more access wait for a day, so they must leave room for the others.
 const MAX_ACCESS_REQUESTS: usize = 5;
+/// An old question must not be answered by mistake.
+const LONGEST_QUESTION: u64 = DAY;
 const MAX_RECORDS: usize = 200;
 const MAX_VALUE: usize = 64 * 1024;
 const MAX_TEXT: usize = 200;
@@ -161,6 +163,8 @@ pub struct Request {
     pub number: u64,
     pub wish: Wish,
     pub answer: Option<bool>,
+    /// The date of the question.
+    asked: u64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -205,6 +209,10 @@ impl State {
                 .is_some_and(|e| back || e.reached(now));
             self.stop(name, grant, learning);
         }
+        // Nobody waits at the other end of these. The others end with their caller.
+        self.requests.retain(|r| {
+            !matches!(r.wish, Wish::Access { .. }) || !back && now.date < r.asked + LONGEST_QUESTION
+        });
         self.date = if back {
             now.date
         } else {
@@ -598,6 +606,7 @@ impl State {
             number: self.last_number,
             wish,
             answer: None,
+            asked: self.date,
         });
         Ok(self.last_number)
     }
@@ -1133,6 +1142,7 @@ mod tests {
                 text: "GET /\u{202e}\u{1b}[2J".into(),
             },
             answer: None,
+            asked: 0,
         };
         let long = robot("web", &"x".repeat(81), true);
         assert_eq!(
@@ -1255,6 +1265,40 @@ mod tests {
                 })
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_question_for_access_ends_after_a_day() {
+        let access = || Wish::Access {
+            areas: vec!["work".into()],
+            level: Level::Free,
+            seconds: 60,
+            reason: String::new(),
+        };
+        let used = Wish::Use {
+            secret: "robot".into(),
+            used: None,
+            change: false,
+            text: String::new(),
+        };
+        for (date, open) in [
+            (1_086_399, true),
+            (1_086_400, false),
+            (999_880, true),
+            (999_879, false),
+        ] {
+            let mut state = state();
+            let number = state.ask(access()).unwrap();
+            let waiting = state.ask(used.clone()).unwrap();
+            state.expire(&at(1_000_010, 110, "a"));
+            // The same question again does not make it younger.
+            assert_eq!(state.ask(access()), Ok(number));
+            state.date = 1_000_000;
+            let now = at(date, 120, "a");
+            state.expire(&now);
+            assert_eq!(state.answer(number, true, &now).is_ok(), open, "{date}");
+            assert!(state.answer(waiting, true, &now).is_ok(), "{date}");
+        }
     }
 
     #[test]

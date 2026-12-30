@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::process::Command;
 
@@ -15,7 +15,10 @@ impl Plugin for Echo {
         let words = ["push", "pull"].map(String::from).to_vec();
         Description {
             socket: true,
-            network: false,
+            // The same program under another name gets the wider sandbox of a plugin with network.
+            network: std::env::args()
+                .next()
+                .is_some_and(|name| name.ends_with("net")),
             programs: [("sh".into(), words)].into(),
         }
     }
@@ -55,6 +58,7 @@ impl Plugin for Echo {
                 "write" => shown(fs::write(rest, "x")),
                 "socket" => shown(UnixStream::connect(rest).map(|_| ())),
                 "net" => shown(TcpStream::connect(rest).map(|_| ())),
+                "wait" => shown(TcpListener::bind(rest).map(|_| ())),
                 "start" => shown(Command::new(rest).output().map(|_| ())),
                 _ => "no such word".into(),
             };
