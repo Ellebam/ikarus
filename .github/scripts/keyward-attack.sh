@@ -73,6 +73,12 @@ hold() {
         ask $file; until (-e "$file.done") { select undef, undef, undef, 0.1 } alarm 20; ask "$file.after"' "$file" "$@"
 }
 echo_plugin() { talk "echo-$1" "$2"; }
+# Something else on this Mac can listen already, so take the next free port.
+port=22420
+next_port() {
+    port=$((port + 1))
+    while nc -z 127.0.0.1 "$port" 2>/dev/null; do port=$((port + 1)); done
+}
 # Find an open question that starts with these words.
 question() {
     number=$(agent status | sed -n "s/^question \([0-9]*\): $1.*/\1/p" | tail -n 1)
@@ -227,14 +233,15 @@ title "1 a plugin that turned bad"
 echo "$value" | "$program" add probe --area lab || bad "add"
 as_login nc -lkU "$work/own.sock" >/dev/null &
 pids+=($!)
-as_login nc -lk 127.0.0.1 22421 >/dev/null &
+next_port
+as_login nc -lk 127.0.0.1 "$port" >/dev/null &
 pids+=($!)
 wait_for test -S "$work/own.sock"
 # Open to everybody, so that only the sandbox can refuse it.
 chmod 711 "$work"
 chmod 777 "$work/own.sock"
 works "the socket of the login is there" as_login nc -w 1 -U "$work/own.sock"
-wait_for as_login nc -z 127.0.0.1 22421
+wait_for as_login nc -z 127.0.0.1 "$port"
 for name in echo echonet; do
     works "a use case for $name" "$program" allow probe "$name" to=here
     wait_for test -S "$keeper/run/$name-probe.sock"
@@ -245,8 +252,8 @@ for name in echo echonet; do
         says "$name: $line" "not permitted" talk "$name-probe" "$line"
     done
 done
-says "echo reaches no other computer" "not permitted" talk echo-probe "net 127.0.0.1:22421"
-says "echonet does" open talk echonet-probe "net 127.0.0.1:22421"
+says "echo reaches no other computer" "not permitted" talk echo-probe "net 127.0.0.1:$port"
+says "echonet does" open talk echonet-probe "net 127.0.0.1:$port"
 works "remove the plugin" "$program" plugin remove echonet
 works "remove the password" "$program" remove probe
 
@@ -391,12 +398,13 @@ mkdir "$work/ssh" "$work/web"
 as_login true
 ssh-keygen -q -t ed25519 -N '' -C test -f "$work/ssh/login"
 for name in host other; do ssh-keygen -q -t ed25519 -N '' -C test -f "$work/ssh/$name"; done
-port=22422
+ports=()
 for name in host other; do
+    next_port
+    ports+=("$port")
     printf '%s\n' "Port $port" "ListenAddress 127.0.0.1" "HostKey $work/ssh/$name" "PidFile none" "UsePAM no" \
         "StrictModes no" "PasswordAuthentication no" "KbdInteractiveAuthentication no" \
         "AuthorizedKeysFile $work/ssh/login.pub" >"$work/ssh/$name.conf"
-    port=$((port + 1))
 done
 chown -R "$login" "$work/ssh"
 "$program" add git --area work <"$work/ssh/login" || bad "add the key"
@@ -414,9 +422,9 @@ sign_in() {
         -o "IdentityAgent=$keeper/run/ssh-git.sock" "$login@127.0.0.1" true
 }
 wait_for test -S "$keeper/run/ssh-git.sock"
-wait_for nc -z 127.0.0.1 22423
-works "ssh to the right server" sign_in 22422
-refused "ssh to another server with the same login" sign_in 22423
+for port in "${ports[@]}"; do wait_for nc -z 127.0.0.1 "$port" || bad "no server on port $port"; done
+works "ssh to the right server" sign_in "${ports[0]}"
+refused "ssh to another server with the same login" sign_in "${ports[1]}"
 echo text >"$work/text"
 chown "$login" "$work/text"
 refused "sign a file with the key" as_login env "SSH_AUTH_SOCK=$keeper/run/ssh-git.sock" \
