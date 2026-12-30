@@ -143,10 +143,38 @@ pub fn run<P: Plugin>() -> io::Result<()> {
     }
 }
 
+/// Counts what comes and keeps nothing.
+struct Length(usize);
+
+impl Write for Length {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Text that can hold secrets, with empty bytes in front and room behind.
+/// It gets its whole room at once, because a growing buffer leaves copies behind.
+pub(crate) fn plain_text(
+    message: &impl Serialize,
+    front: usize,
+    behind: usize,
+) -> io::Result<Zeroizing<Vec<u8>>> {
+    let mut length = Length(front + behind);
+    serde_json::to_writer(&mut length, message)?;
+    let mut text = Zeroizing::new(Vec::with_capacity(length.0));
+    text.resize(front, 0);
+    serde_json::to_writer(&mut *text, message)?;
+    Ok(text)
+}
+
 /// Send one message with its length in front.
 pub fn send(stream: &mut impl Write, message: &impl Serialize) -> io::Result<()> {
-    let mut bytes = Zeroizing::new(vec![0; 4]);
-    serde_json::to_writer(&mut *bytes, message)?;
+    let mut bytes = plain_text(message, 4, 0)?;
     let length = bytes.len() - 4;
     if length > MAX_FRAME {
         return Err(io::Error::other("the message is too long"));

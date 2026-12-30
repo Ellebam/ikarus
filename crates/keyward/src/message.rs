@@ -68,8 +68,10 @@ pub enum Message {
     Log,
     /// Says which program runs, so that an update can check itself.
     Version,
-    /// Look at the plugins again. The answer names those that work.
-    Reload,
+    /// Look at the plugins again and end this one where it runs. The answer names those that work.
+    Reload {
+        name: String,
+    },
     /// Which programs and subcommands a learning record may name.
     Programs,
     /// Hand out values for one program.

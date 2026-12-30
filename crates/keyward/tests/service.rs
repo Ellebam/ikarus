@@ -268,6 +268,58 @@ fn less_access_ends_running_plugins() {
     }
 }
 
+fn questions(keeper: &Keeper) -> usize {
+    let status = good(keeper.agent(&["status"]));
+    status
+        .lines()
+        .filter(|l| l.starts_with("question "))
+        .count()
+}
+
+#[test]
+fn a_question_ends_with_its_caller() {
+    let keeper = keeper();
+    good(keeper.root(&["allow", "robot", "echo", "to=here"]));
+    keeper.talk("echo-robot.sock");
+    let half: &[bool] = if cfg!(target_os = "macos") {
+        &[false, true]
+    } else {
+        &[false]
+    };
+    for half in half {
+        let mut caller = UnixStream::connect(keeper.socket("echo-robot.sock")).unwrap();
+        caller.write_all(b"read one\n").unwrap();
+        until("the question", || (questions(&keeper) == 1).then_some(()));
+        // The command open passes on in this way that its program gave up.
+        let rest = half.then(|| {
+            caller.shutdown(std::net::Shutdown::Write).unwrap();
+            caller.try_clone().unwrap()
+        });
+        drop(caller);
+        until("its end", || (questions(&keeper) == 0).then_some(()));
+        drop(rest);
+    }
+}
+
+#[test]
+fn less_access_ends_a_waiting_question() {
+    let keeper = keeper();
+    for words in [
+        &["level", "work", "ask"][..],
+        &["end", "work"],
+        &["deny", "robot"],
+        &["remove", "robot"],
+    ] {
+        good(keeper.root(&["allow", "robot", "echo", "to=here"]));
+        let mut talk = keeper.talk("echo-robot.sock");
+        talk.say("read one");
+        until("the question", || (questions(&keeper) == 1).then_some(()));
+        good(keeper.root(words));
+        assert_eq!(talk.hear(), "", "{words:?}");
+        until("its end", || (questions(&keeper) == 0).then_some(()));
+    }
+}
+
 #[test]
 fn a_missing_key_changes_nothing() {
     let mut keeper = keeper();

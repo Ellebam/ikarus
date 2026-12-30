@@ -254,7 +254,13 @@ for name in echo echonet; do
 done
 says "echo reaches no other computer" "not permitted" talk echo-probe "net 127.0.0.1:$port"
 says "echonet does" open talk echonet-probe "net 127.0.0.1:$port"
+works "level free" "$program" level lab free
+hold "$work/net" "$keeper/run/echonet-probe.sock" &
+wait_for test -s "$work/net"
 works "remove the plugin" "$program" plugin remove echonet
+touch "$work/net.done"
+wait $!
+if [[ $(cat "$work/net") == 1 && $(cat "$work/net.after") == 0 ]]; then good "it ended where it ran"; else bad "the removed plugin still runs"; fi
 works "remove the password" "$program" remove probe
 
 title "1 read a snapshot"
@@ -347,6 +353,13 @@ works "the operator says yes" "$program" yes "$number"
 wait $!
 says "the yes gives the password" "value $value" cat "$work/answer"
 refused "a second yes" "$program" yes "$number"
+as_login perl -MIO::Socket::UNIX -e '
+    my $s = IO::Socket::UNIX->new(Peer => $ARGV[0]) or die; print $s "read gone\n"; $s->flush; select undef, undef, undef, 3' \
+    "$keeper/run/echo-robot.sock" &
+wait_for question "use robot once" || bad "no question"
+wait $!
+no_question() { ! question "use robot once"; }
+works "the question ends with its caller" wait_for no_question
 for count in 1 2 3 4 5; do works "question $count for access" agent ask work free "${count}h" please; done
 says "one more" "Too many" agent ask work free 6h please
 echo_plugin robot "read between" >"$work/answer" &

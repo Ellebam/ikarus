@@ -47,7 +47,7 @@ fn cli() -> Command {
         Arg::new("time")
             .required(true)
             .value_parser(seconds)
-            .help("Such as 30m, 2h or 7d")
+            .help("Such as 30m or 2h, for learning also 7d")
     };
     let number = || {
         Arg::new("number")

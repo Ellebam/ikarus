@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use aws_lc_rs::aead::{AES_256_GCM, Aad, Nonce, RandomizedNonceKey};
 use zeroize::Zeroizing;
 
+use crate::api::plain_text;
 use crate::rules::State;
 
 const FORMAT: &[u8] = b"keyward1";
@@ -92,11 +93,7 @@ impl Store {
     }
 
     fn seal(&self, state: &State) -> io::Result<Vec<u8>> {
-        // Room for the whole text at once, so that a growing buffer leaves no copy behind.
-        let mut length = Length(0);
-        serde_json::to_writer(&mut length, state)?;
-        let mut text = Zeroizing::new(Vec::with_capacity(length.0 + AES_256_GCM.tag_len()));
-        serde_json::to_writer(&mut *text, state)?;
+        let mut text = plain_text(state, 0, AES_256_GCM.tag_len())?;
         let nonce = self
             .key
             .seal_in_place_append_tag(Aad::from(FORMAT), &mut *text)
@@ -114,20 +111,6 @@ impl Store {
             .open_in_place(nonce, Aad::from(FORMAT), text)
             .ok()?;
         serde_json::from_slice(text).ok()
-    }
-}
-
-/// Counts what comes and keeps nothing.
-struct Length(usize);
-
-impl Write for Length {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0 += bytes.len();
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
     }
 }
 
@@ -198,10 +181,13 @@ mod tests {
                 )
                 .unwrap();
         }
-        let mut length = Length(0);
-        serde_json::to_writer(&mut length, &state).unwrap();
-        length.flush().unwrap();
-        assert_eq!(length.0, serde_json::to_vec(&state).unwrap().len());
+        // A buffer that grew would have more room than somebody asked for.
+        let text = plain_text(&state, 4, 16).unwrap();
+        assert_eq!(text[4..], serde_json::to_vec(&state).unwrap());
+        assert_eq!(
+            (&text[..4], text.capacity()),
+            (&[0; 4][..], text.len() + 16)
+        );
         store.save(&state).unwrap();
         let (_, state) = Store::open(&path, &key).unwrap();
         assert_eq!(state.value("n19").unwrap().bytes().len(), 65_536);

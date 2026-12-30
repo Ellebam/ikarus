@@ -123,7 +123,7 @@ pub fn add_plugin(folder: &Path, service: &Address, file: &Path, sum: Option<&st
     let failed = |e: io::Error| e.to_string();
     update::place_program(&plugins, name, &bytes).map_err(failed)?;
     if service
-        .call(&Message::Reload)?
+        .call(&Message::Reload { name: name.into() })?
         .lines
         .iter()
         .any(|known| known == name)
@@ -135,7 +135,7 @@ pub fn add_plugin(folder: &Path, service: &Address, file: &Path, sum: Option<&st
         Some(before) => update::place_program(&plugins, name, &before).map_err(failed)?,
         None => fs::remove_file(plugins.join(name)).map_err(failed)?,
     }
-    service.call(&Message::Reload)?;
+    service.call(&Message::Reload { name: name.into() })?;
     Err("This plugin does not describe itself, so nothing was changed.".into())
 }
 
@@ -144,7 +144,7 @@ pub fn remove_plugin(folder: &Path, service: &Address, name: &str) -> Result {
     check_name(name)?;
     let path = folder.join("plugins").join(name);
     fs::remove_file(&path).map_err(|e| format!("The plugin {name} cannot be removed: {e}"))?;
-    service.call(&Message::Reload)?;
+    service.call(&Message::Reload { name: name.into() })?;
     println!("OK, the plugin {name} is gone. Its use cases stay but do nothing.");
     Ok(())
 }

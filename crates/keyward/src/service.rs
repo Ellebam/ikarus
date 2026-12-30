@@ -105,6 +105,9 @@ impl Log {
 
 struct Running {
     secret: String,
+    plugin: String,
+    /// The program that asked. Closing it ends a question that still waits.
+    client: Arc<UnixStream>,
     /// Closing this way ends the plugin.
     keeper: UnixStream,
     process: u32,
@@ -365,7 +368,7 @@ impl Service {
         }
         for area in &ended {
             let _ = core.log.write(&format!("ended the time of area {area}"));
-            Self::stop(core, |state, secret| within(state, secret, area));
+            Self::stop(core, |state, r| within(state, &r.secret, area));
         }
         self.sockets(core);
         self.answered.notify_all();
@@ -374,11 +377,12 @@ impl Service {
             .map_err(|e| format!("The keeper cannot store that a time is over: {e}"))
     }
 
-    /// End the plugins that still work for these secrets.
-    fn stop(core: &mut Core, over: impl Fn(&State, &str) -> bool) {
+    /// End the plugins that still run and are over.
+    fn stop(core: &mut Core, over: impl Fn(&State, &Running) -> bool) {
         for running in core.running.values() {
-            if over(&core.state, &running.secret) {
+            if over(&core.state, running) {
                 let _ = running.keeper.shutdown(Shutdown::Both);
+                let _ = running.client.shutdown(Shutdown::Both);
                 if let Some(process) = i32::try_from(running.process)
                     .ok()
                     .and_then(rustix::process::Pid::from_raw)
@@ -499,7 +503,8 @@ impl Service {
                     ..Reply::default()
                 });
             }
-            M::Reload => {
+            M::Reload { name } => {
+                Self::stop(&mut core, |_, r| r.plugin == name);
                 drop(core);
                 let found = self.plugins.all();
                 lines.extend(found.keys().cloned());
@@ -574,7 +579,7 @@ impl Service {
             }
             M::Remove { name } => {
                 self.change(&mut core, |s| s.remove(&name))?;
-                Self::stop(&mut core, |_, secret| secret == name);
+                Self::stop(&mut core, |_, r| r.secret == name);
                 format!("removed {name}")
             }
             M::Restore { name } => {
@@ -587,13 +592,13 @@ impl Service {
             }
             M::Deny { name } => {
                 self.change(&mut core, |s| s.deny(&name))?;
-                Self::stop(&mut core, |_, secret| secret == name);
+                Self::stop(&mut core, |_, r| r.secret == name);
                 format!("removed all use cases of {name}")
             }
             M::Level { area, level } => {
                 self.change(&mut core, |s| s.set_level(&area, level))?;
                 if core.state.level(&area) == Level::Ask {
-                    Self::stop(&mut core, |state, secret| within(state, secret, &area));
+                    Self::stop(&mut core, |state, r| within(state, &r.secret, &area));
                 }
                 format!("set {area} to {}", level.name())
             }
@@ -644,7 +649,7 @@ impl Service {
             }
             M::End { area } => {
                 self.change(&mut core, |s| s.end(&area))?;
-                Self::stop(&mut core, |state, secret| within(state, secret, &area));
+                Self::stop(&mut core, |state, r| within(state, &r.secret, &area));
                 format!("ended the time of area {area}")
             }
             M::Open { .. } => return Err("This call has its own way.".into()),
@@ -724,7 +729,7 @@ impl Service {
                 if let Some(answer) = core.state.answered(number) {
                     break answer;
                 }
-                if start.elapsed() > PATIENCE || gone(caller) {
+                if start.elapsed() > PATIENCE || gone(caller) || decide(&core).is_err() {
                     break false;
                 }
                 core = self
@@ -765,7 +770,7 @@ impl Service {
         };
         let failed = |e: io::Error| e.to_string();
         let network = self.describe().get(plugin).is_some_and(|d| d.network);
-        let watched = client.try_clone().map_err(failed)?;
+        let watched = Arc::new(client.try_clone().map_err(failed)?);
         let (mut child, mut keeper) = self
             .plugins
             .connect(plugin, network, &uses, token, client)?;
@@ -776,6 +781,8 @@ impl Service {
             if let Ok(keeper) = keeper.try_clone() {
                 let running = Running {
                     secret: secret.into(),
+                    plugin: plugin.into(),
+                    client: Arc::clone(&watched),
                     keeper,
                     process: child.id(),
                 };
@@ -813,10 +820,11 @@ fn within(state: &State, secret: &str, area: &str) -> bool {
     state.area_of(secret).is_none_or(|home| home == area)
 }
 
-/// True when the other side closed the connection. It takes nothing out of it.
+/// True when the other side closed the connection or will say no more. It takes nothing out of it.
 fn gone(stream: &UnixStream) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
-    let mut waiting = [PollFd::new(stream, PollFlags::empty())];
+    // macOS tells of a closed connection only when somebody asks for input too.
+    let mut waiting = [PollFd::new(stream, PollFlags::IN)];
     poll(&mut waiting, Some(&Timespec::default())).is_ok_and(|n| n > 0)
         && waiting[0]
             .revents()
