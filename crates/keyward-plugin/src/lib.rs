@@ -213,4 +213,38 @@ mod tests {
             (&[0; 4][..], text.len() + 16)
         );
     }
+
+    #[test]
+    fn a_message_has_a_longest_length() {
+        // Two characters are the quotes of the text.
+        let mut wire = Vec::new();
+        send(&mut wire, &"x".repeat(MAX_FRAME - 2)).unwrap();
+        assert_eq!(wire.len(), 4 + MAX_FRAME);
+        let back: String = receive(&mut &wire[..]).unwrap();
+        assert_eq!(back.len(), MAX_FRAME - 2);
+        for more in [1, 2] {
+            let mut wire = Vec::new();
+            assert!(send(&mut wire, &"x".repeat(MAX_FRAME - 2 + more)).is_err());
+            assert!(wire.is_empty());
+        }
+        let long = u32::try_from(MAX_FRAME + 1).unwrap().to_be_bytes();
+        let wire = [&long[..], &b"1".repeat(MAX_FRAME + 1)].concat();
+        let error = receive::<Value>(&mut &wire[..]).unwrap_err();
+        assert_eq!(error.to_string(), "the message is too long");
+    }
+
+    #[test]
+    fn a_refusal_names_no_use_case_and_a_value_never_shows() {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        let answer: Result<Value, String> = Err("noted".into());
+        send(&mut theirs, &answer).unwrap();
+        Keeper::new(ours).refuse("another server").unwrap();
+        let want: Want = receive(&mut theirs).unwrap();
+        assert_eq!((want.number, want.change), (None, false));
+        assert_eq!(want.text, "another server");
+        assert_eq!(
+            format!("{:?}", Value::new(b"invented".to_vec())),
+            "a secret"
+        );
+    }
 }

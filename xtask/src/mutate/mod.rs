@@ -76,7 +76,10 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         "--cargo-arg=--locked",
     ]);
     // The keeper is a program of its own, so the tests of slop say nothing about it.
-    if *package != "slop" && !package.starts_with("keyward") {
+    if *package == "keyward-plugin" {
+        // The program is what uses this library, so its tests show most errors.
+        run.arg("--cargo-arg=--package=keyward");
+    } else if *package != "slop" && !package.starts_with("keyward") {
         run.arg("--cargo-arg=--package=slop");
     }
     let status = run.arg("--output").arg(scratch.path()).status()?;
