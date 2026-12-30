@@ -123,7 +123,7 @@ impl Plugins {
     ) -> Result<(Child, UnixStream), String> {
         let failed = |e: io::Error| format!("The plugin {name} does not start: {e}");
         let (mut ours, theirs) = UnixStream::pair().map_err(failed)?;
-        let child = self
+        let mut child = self
             .command(name, network)?
             .stdin(OwnedFd::from(theirs))
             .stdout(OwnedFd::from(client))
@@ -134,7 +134,11 @@ impl Plugins {
             change: u.change,
         };
         let uses = uses.iter().map(allowed).collect();
-        send(&mut ours, &Job::Connect { uses, token }).map_err(failed)?;
+        if let Err(e) = send(&mut ours, &Job::Connect { uses, token }) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(failed(e));
+        }
         Ok((child, ours))
     }
 }

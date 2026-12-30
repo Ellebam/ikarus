@@ -73,5 +73,11 @@ fn shown(result: io::Result<()>) -> String {
 }
 
 fn main() -> io::Result<()> {
+    let mut words = std::env::args();
+    // Under this name it says that it runs and lets the service wait before it takes its job.
+    if words.next().is_some_and(|name| name.ends_with("slow")) && words.next().is_none() {
+        println!("started");
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
     run::<Echo>()
 }

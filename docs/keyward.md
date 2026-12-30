@@ -104,6 +104,8 @@ Learning ends after at most 14 days. Then every open password waits for your dec
 
 A plugin is one program. `sudo keyward plugin add FILE` shows its checksum before it adds it. The system closes the stored passwords, the key and the sockets to every plugin. A plugin still sees the password for each action, so add only plugins that you trust.
 
+If you write a plugin: the keeper passes the connection of the caller on to it. On macOS a caller that closes only its sending side counts as gone, and a question that still waits for you ends. A client must keep both sides open until it has its answer.
+
 `sudo keyward update FILE` accepts only a newer version with a valid signature. If the new version does not start, the previous one returns by itself. `sudo keyward update --back` returns later. A keeper without a public key for updates refuses them all.
 
 ## Known limits

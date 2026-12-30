@@ -268,6 +268,34 @@ fn less_access_ends_running_plugins() {
     }
 }
 
+#[test]
+fn a_plugin_that_changes_during_its_start_ends() {
+    let program = env!("CARGO_BIN_EXE_keyward");
+    let keeper = Keeper::start(
+        Path::new(program),
+        &[("echoslow", example(program, "echo"))],
+    );
+    keeper.add("robot", "work", VALUE);
+    good(keeper.root(&["level", "work", "free"]));
+    // On macOS the job is longer than what a socket holds, so the service waits until the plugin reads it.
+    let long = format!("to={}", "x".repeat(100_000));
+    good(keeper.root(&["allow", "robot", "echoslow", &long]));
+    let mut talk = keeper.talk("echoslow-robot.sock");
+    assert_eq!(talk.hear(), "started");
+    // What `plugin add` and `plugin remove` send. The commands themselves need the real root.
+    let mut admin = UnixStream::connect(keeper.socket("admin.sock")).unwrap();
+    let message = br#"{"Reload":{"name":"echoslow"}}"#;
+    admin
+        .write_all(&u32::try_from(message.len()).unwrap().to_be_bytes())
+        .unwrap();
+    admin.write_all(message).unwrap();
+    admin.read_exact(&mut [0; 4]).unwrap();
+    assert_eq!(talk.ask("read one"), "", "the old program still works");
+    let mut talk = keeper.talk("echoslow-robot.sock");
+    assert_eq!(talk.hear(), "started");
+    assert_eq!(talk.ask("read two"), format!("value {VALUE}"));
+}
+
 fn questions(keeper: &Keeper) -> usize {
     let status = good(keeper.agent(&["status"]));
     status

@@ -109,7 +109,7 @@ struct Running {
     /// The program that asked. Closing it ends a question that still waits.
     client: Arc<UnixStream>,
     /// Closing this way ends the plugin.
-    keeper: UnixStream,
+    keeper: Arc<UnixStream>,
     process: u32,
 }
 
@@ -119,6 +119,8 @@ struct Core {
     log: Log,
     running: HashMap<u64, Running>,
     last_running: u64,
+    /// How often a plugin was added, replaced or removed.
+    reloads: u64,
     sockets: BTreeMap<PathBuf, Arc<UnixListener>>,
 }
 
@@ -185,6 +187,7 @@ pub fn serve(setup: Setup) -> Result<(), String> {
             },
             running: HashMap::new(),
             last_running: 0,
+            reloads: 0,
             sockets: BTreeMap::new(),
         }),
         answered: Condvar::new(),
@@ -504,6 +507,7 @@ impl Service {
                 });
             }
             M::Reload { name } => {
+                core.reloads += 1;
                 Self::stop(&mut core, |_, r| r.plugin == name);
                 drop(core);
                 let found = self.plugins.all();
@@ -763,34 +767,42 @@ impl Service {
         token: Option<String>,
         client: UnixStream,
     ) -> Result<(), String> {
-        let uses = {
+        let (uses, reloads) = {
             let mut core = self.lock();
             self.expire(&mut core)?;
-            core.state.uses(secret, plugin)?
+            (core.state.uses(secret, plugin)?, core.reloads)
         };
         let failed = |e: io::Error| e.to_string();
         let network = self.describe().get(plugin).is_some_and(|d| d.network);
         let watched = Arc::new(client.try_clone().map_err(failed)?);
-        let (mut child, mut keeper) = self
+        let (mut child, keeper) = self
             .plugins
             .connect(plugin, network, &uses, token, client)?;
+        let keeper = Arc::new(keeper);
         let number = {
             let mut core = self.lock();
+            // It can have started just before `Reload` and would come into the list just after it.
+            if core.reloads != reloads {
+                drop(core);
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "The plugins changed while {plugin} started. Try again."
+                ));
+            }
             core.last_running += 1;
             let number = core.last_running;
-            if let Ok(keeper) = keeper.try_clone() {
-                let running = Running {
-                    secret: secret.into(),
-                    plugin: plugin.into(),
-                    client: Arc::clone(&watched),
-                    keeper,
-                    process: child.id(),
-                };
-                core.running.insert(number, running);
-            }
+            let running = Running {
+                secret: secret.into(),
+                plugin: plugin.into(),
+                client: Arc::clone(&watched),
+                keeper: Arc::clone(&keeper),
+                process: child.id(),
+            };
+            core.running.insert(number, running);
             number
         };
-        while let Ok(want) = receive::<Want>(&mut keeper) {
+        while let Ok(want) = receive::<Want>(&mut &*keeper) {
             let answer = match want.number.map(|number| uses.get(number)) {
                 Some(Some(used)) => {
                     self.permit(secret, Some(used), want.change, &want.text, &watched)
@@ -803,7 +815,7 @@ impl Service {
                     .log
                     .refuse(&format!("{plugin} for {secret}: {text}"));
             }
-            if send(&mut keeper, &answer).is_err() {
+            if send(&mut &*keeper, &answer).is_err() {
                 break;
             }
         }
