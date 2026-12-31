@@ -1,4 +1,4 @@
-use super::{home, occupants, remove, verify};
+use super::{home, inspect, occupants, remove, verify};
 use crate::{clients, launch::pin};
 use serde_json::{Value, json};
 use std::{
@@ -42,8 +42,16 @@ fn report() -> Result<String, String> {
     Ok(text)
 }
 
-pub(crate) fn calling(ws: &Path, handle: &str) -> Result<Value, String> {
-    let state = verify(ws)?;
+/// The checked state for ending a session. Only a removal accepts a replaced file.
+fn ending(ws: &Path, stop_only: bool) -> Result<Value, String> {
+    if stop_only {
+        verify(ws)
+    } else {
+        inspect(ws, false)
+    }
+}
+
+pub(crate) fn calling(ws: &Path, handle: &str, state: &Value) -> Result<Value, String> {
     let name = state["task"].as_str().ok_or("missing task")?;
     let root = PathBuf::from(env::var_os("HOME").ok_or("missing home")?);
     let mut live = occupants(ws)?;
@@ -115,14 +123,19 @@ fn detach(ws: &Path, stop_only: bool) -> Result<Value, String> {
     Ok(json!({"pending":true,"report":text,"log":log,"branches_kept":true}))
 }
 
-pub(super) fn disconnect(ws: &Path, handle: &str, caller: &Value) -> Result<(), String> {
+pub(super) fn disconnect(
+    ws: &Path,
+    handle: &str,
+    caller: &Value,
+    stop_only: bool,
+) -> Result<(), String> {
     let parent = env::var(PARENT)
         .ok()
         .and_then(|v| v.parse::<i32>().ok())
         .ok_or("missing cleanup parent")?;
     let attached =
         || rustix::process::getppid().is_some_and(|id| id.as_raw_nonzero().get() == parent);
-    if !attached() || caller != &calling(ws, handle)? {
+    if !attached() || caller != &calling(ws, handle, &ending(ws, stop_only)?)? {
         return Err("worker changed before detach".into());
     }
     rustix::process::setsid().map_err(|_| "cannot detach cleanup")?;
@@ -155,7 +168,7 @@ pub(crate) fn retire(ws: &Path, force: bool, stop_only: bool) -> Result<Value, S
         }
         let handle =
             env::var("ORCA_TERMINAL_HANDLE").map_err(|_| "missing calling worker terminal")?;
-        let caller = calling(ws, &handle)?;
+        let caller = calling(ws, &handle, &ending(ws, stop_only)?)?;
         if !detached {
             return detach(ws, stop_only);
         }

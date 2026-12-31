@@ -49,7 +49,7 @@ fn note(t: &World, name: &str, text: &str) {
     put(file, text);
 }
 
-fn leave(t: &World, report: &str, more: &[&str]) -> Value {
+pub fn leave(t: &World, report: &str, more: &[&str]) -> Value {
     let args = [
         &["--json", "workspace", "remove", "--self"],
         more,
@@ -61,7 +61,7 @@ fn leave(t: &World, report: &str, more: &[&str]) -> Value {
 }
 
 /// Waits for the detached cleanup, 60 seconds, only against a hang.
-fn ends(reply: &Value, line: &str) {
+pub fn ends(reply: &Value, line: &str) {
     assert_eq!(reply["ok"], true, "{reply}");
     let log = reply["result"]["log"].as_str().unwrap();
     for _ in 0..1200 {
