@@ -2200,6 +2200,279 @@ fn workspace_check_and_redispatch_delete_tool_files_that_git_wrote() {
 }
 
 #[test]
+fn workspace_remove_accepts_only_the_committed_copy_of_a_replaced_file() {
+    let (mut t, trees) = tracked_pair("slopmeister-replaced-file");
+    let file = ".claude/settings.json";
+    let committed = "{\"project\":true}\n";
+    let remove = ["workspace", "remove", path(&t.ws)];
+    let repos = [t.repo.clone(), t.root.join("companion")];
+    let branch = t.ws.file_name().unwrap().to_str().unwrap().to_owned();
+    // The launch left this one out, and the workspace check would delete it.
+    let left_out = ".claude/hooks/project.sh";
+    for (tree, repo) in trees.iter().zip(&repos) {
+        put(repo.join(file), committed);
+        fs::create_dir_all(repo.join(".claude/hooks")).unwrap();
+        put(repo.join(left_out), "true\n");
+        t.git(repo, &["add", "-f", file, left_out]);
+        t.git(repo, &["commit", "-qm", "settings"]);
+        let main = t.git(repo, &["rev-parse", "HEAD"]);
+        t.git(tree, &["merge", "-q", "--ff-only", &main]);
+        let own = tree.join(file);
+        assert_eq!(text(&own), committed);
+        assert_eq!(t.git(tree, &["status", "--porcelain"]), "");
+        // The check of a worker that goes on stays strict and says what to do.
+        let error = format!(
+            "{file}. It was delivered. If a merge replaced it, launch a new workspace to go on, or remove this one when its work is done"
+        );
+        let verify = ["workspace", "check", "--verify-only", path(tree)];
+        t.error(&t.home, &verify, "workspace configuration changed");
+        t.error(&t.home, &["workspace", "check", path(tree)], &error);
+
+        let refuses = || {
+            t.error(
+                &t.home,
+                &remove,
+                &format!("workspace configuration changed: {file}. It equals neither"),
+            );
+        };
+        let edit = "{\"project\":false}\n";
+        fs::write(&own, edit).unwrap();
+        refuses();
+        for flag in ["assume-unchanged", "skip-worktree"] {
+            t.git(tree, &["update-index", &format!("--{flag}"), file]);
+            assert_eq!(t.git(tree, &["status", "--porcelain"]), "");
+            refuses();
+            t.git(tree, &["update-index", &format!("--no-{flag}"), file]);
+        }
+        // This filter shows Git the committed text for every content of the file.
+        let attributes = repo.join(".git/info/attributes");
+        put(&attributes, format!("{file} filter=blind\n"));
+        let clean = format!("printf '%s\\n' '{}'", committed.trim_end());
+        t.git(repo, &["config", "filter.blind.clean", &clean]);
+        t.git(tree, &["add", "-f", file]);
+        assert_eq!(t.git(tree, &["status", "--porcelain"]), "");
+        refuses();
+        fs::remove_file(attributes).unwrap();
+        // Staged, the edit equals the index but not the commit. Git looks again at a new write.
+        fs::write(&own, edit).unwrap();
+        t.git(tree, &["add", "-f", file]);
+        assert_eq!(t.git(tree, &["diff", "--cached", "--name-only"]), file);
+        refuses();
+        assert_eq!(text(&own), edit);
+        t.git(tree, &["reset", "-q", "--", file]);
+
+        fs::write(&own, committed).unwrap();
+        t.git(repo, &["config", "core.fileMode", "false"]);
+        fs::set_permissions(&own, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(t.git(tree, &["status", "--porcelain"]), "");
+        refuses();
+        fs::set_permissions(&own, fs::Permissions::from_mode(0o644)).unwrap();
+        t.git(repo, &["config", "core.fileMode", "true"]);
+        // A link to the same text is another kind of file.
+        fs::rename(&own, t.root.join("aside")).unwrap();
+        symlink(t.root.join("aside"), &own).unwrap();
+        t.git(tree, &["update-index", "--assume-unchanged", file]);
+        t.error(&t.home, &remove, "unsafe configuration path");
+        t.git(tree, &["update-index", "--no-assume-unchanged", file]);
+        fs::remove_file(&own).unwrap();
+        fs::rename(t.root.join("aside"), &own).unwrap();
+        // Ignored and no longer tracked, only an older commit still has it.
+        t.git(tree, &["rm", "-q", "--cached", file]);
+        t.git(tree, &["commit", "-qm", "untrack"]);
+        assert_eq!(t.git(tree, &["status", "--porcelain"]), "");
+        refuses();
+        t.git(tree, &["reset", "-q", "HEAD~1"]);
+        // What Git cannot read, nobody can compare.
+        let index = t.config(tree).parent().unwrap().join("index");
+        let saved = fs::read(&index).unwrap();
+        fs::write(&index, "broken").unwrap();
+        t.error(&t.home, &remove, "workspace configuration changed");
+        fs::write(&index, saved).unwrap();
+        // A commit whose content Git lost keeps nothing.
+        let id = t.git(tree, &["rev-parse", &format!("HEAD:{file}")]);
+        let blob = repo.join(".git/objects").join(&id[..2]).join(&id[2..]);
+        fs::rename(&blob, t.root.join("aside")).unwrap();
+        refuses();
+        fs::rename(t.root.join("aside"), &blob).unwrap();
+        // Without a branch nothing keeps the commit.
+        t.git(tree, &["switch", "-q", "--detach"]);
+        t.error(&t.home, &remove, "workspace HEAD is detached");
+        t.git(tree, &["switch", "-q", &branch]);
+        // No remote has this commit, only the branch.
+        t.git(tree, &["commit", "-q", "--allow-empty", "-m", "own work"]);
+        assert_eq!(text(&own), committed);
+        assert_eq!(t.git(tree, &["status", "--porcelain"]), "");
+    }
+    // The worker of a finished task removes its own workspace. Only stopping it stays strict.
+    put(t.state.join("live"), "");
+    t.env.insert("ORCA_TERMINAL_HANDLE", "term_fixture".into());
+    let stopped = super::notes::leave(&t, "Not done.", &["--stop-only"]);
+    let error = stopped["error"].as_str().unwrap();
+    assert!(error.contains("workspace configuration changed"), "{error}");
+    assert!(t.state.join("live").exists());
+    super::notes::ends(&super::notes::leave(&t, "Done.", &[]), "workspace removed");
+    assert!(!t.ws.exists());
+    for repo in &repos {
+        assert_eq!(
+            t.git(repo, &["log", "-1", "--format=%s", &branch]),
+            "own work"
+        );
+        let kept = t.git(repo, &["show", &format!("{branch}:{file}")]);
+        assert_eq!(kept, committed.trim_end());
+    }
+}
+
+/// A worker can write until it stopped, which is after the first look at the files.
+#[test]
+fn workspace_remove_keeps_a_hidden_edit_from_after_its_first_look() {
+    let (t, trees) = tracked_pair("slopmeister-late-edit");
+    let lsof = t.tools.join("lsof");
+    fs::rename(&lsof, t.tools.join("lsof.real")).unwrap();
+    for tree in &trees {
+        let file = tree.join("AGENTS.md");
+        let delivered = text(&file);
+        t.git(tree, &["update-index", "--assume-unchanged", "AGENTS.md"]);
+        executable(
+            lsof.clone(),
+            format!(
+                "#!/bin/sh\necho late > '{}'\nexec lsof.real \"$@\"\n",
+                path(&file)
+            ),
+        );
+        t.error(
+            &t.home,
+            &["workspace", "remove", path(&t.ws)],
+            "workspace configuration changed: AGENTS.md",
+        );
+        assert_eq!(text(&file), "late\n");
+        assert!(trees.iter().all(|tree| tree.exists()));
+        fs::write(&file, delivered).unwrap();
+        fs::remove_file(&lsof).unwrap();
+    }
+    // The companion goes first, and that takes a while.
+    let file = trees[0].join("AGENTS.md");
+    let delivered = text(&file);
+    executable(
+        lsof.clone(),
+        format!(
+            "#!/bin/sh\ntest -d '{}' || echo late > '{}'\nexec lsof.real \"$@\"\n",
+            path(&trees[1]),
+            path(&file)
+        ),
+    );
+    t.error(
+        &t.home,
+        &["workspace", "remove", path(&t.ws)],
+        "workspace configuration changed: AGENTS.md",
+    );
+    assert_eq!(text(&file), "late\n");
+    assert!(!trees[1].exists());
+    fs::write(&file, delivered).unwrap();
+    fs::remove_file(&lsof).unwrap();
+}
+
+#[test]
+fn workspace_remove_keeps_a_draft_from_during_its_last_look() {
+    let (t, trees) = tracked_pair("slopmeister-late-draft");
+    let draft = trees[0].join("draft.txt");
+    let real = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("git"))
+        .find(|file| file.is_file())
+        .unwrap();
+    // Only the comparison of the delivered files calls diff-index. The companion is gone by then.
+    let git = t.tools.join("git");
+    executable(
+        git.clone(),
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *diff-index*) test -d '{}' || echo draft > '{}';; esac\nexec '{}' \"$@\"\n",
+            path(&trees[1]),
+            path(&draft),
+            path(&real)
+        ),
+    );
+    t.error(
+        &t.home,
+        &["workspace", "remove", path(&t.ws)],
+        "workspace contains unsaved work",
+    );
+    assert_eq!(text(&draft), "draft\n");
+    assert!(!trees[1].exists());
+    // A repeat finishes once the draft is gone.
+    fs::remove_file(&git).unwrap();
+    fs::remove_file(&draft).unwrap();
+    t.ok(&t.home, &["workspace", "remove", path(&t.ws)]);
+    assert!(!t.ws.exists());
+}
+
+#[test]
+fn workspace_remove_compares_a_companion_without_a_task_with_its_primary() {
+    // In the second round the primary has the record of a newer version, and its worker docks.
+    for docks in [false, true] {
+        let (mut t, trees) = tracked_pair("slopmeister-old-companion");
+        let name = t.ws.file_name().unwrap().to_str().unwrap().to_owned();
+        // An older version saved these records.
+        for tree in &trees[usize::from(docks)..] {
+            let dir = t.config(tree);
+            let mut state = read(dir.join("state.json"));
+            let row = state.as_object_mut().unwrap();
+            row.remove("task");
+            row.remove("release");
+            row.insert("helper_sha256".into(), sha256("inert").into());
+            row.insert("snapshot_sha256".into(), sha256("{}").into());
+            put(dir.join("config-install.py"), "inert");
+            put(dir.join("snapshot/manifest.json"), "{}");
+            put(dir.join("state.json"), state.to_string());
+        }
+        let remove = ["workspace", "remove", path(&t.ws)];
+        let companion = &trees[1];
+        // The saved list has to name the branch of the primary, and no other value counts as no task.
+        for (tree, pointer, value, error) in [
+            (
+                &trees[0],
+                "/repositories/0/branch",
+                Value::Null,
+                "primary repository changed",
+            ),
+            (companion, "/task", json!(7), "missing task"),
+        ] {
+            let file = t.config(tree).join("state.json");
+            let saved = text(&file);
+            let mut state = read(&file);
+            match state.pointer_mut(pointer) {
+                Some(old) => *old = value,
+                None => state["task"] = value,
+            }
+            put(&file, state.to_string());
+            t.error(&t.home, &remove, error);
+            put(&file, saved);
+        }
+        t.git(companion, &["switch", "-q", "--detach"]);
+        t.error(&t.home, &remove, "workspace HEAD is detached");
+        // The second name is the one of the folder.
+        for other in ["other", "companion"] {
+            t.git(companion, &["switch", "-q", "-c", other]);
+            let error = format!("workspace is on branch {other}; expected branch {name}.");
+            t.error(&t.home, &remove, &error);
+            assert!(companion.exists());
+        }
+        t.git(companion, &["switch", "-q", &name]);
+        if docks {
+            put(t.state.join("live"), "");
+            t.env.insert("ORCA_TERMINAL_HANDLE", "term_fixture".into());
+            super::notes::ends(&super::notes::leave(&t, "Done.", &[]), "workspace removed");
+        } else {
+            t.ok(&t.home, &remove);
+        }
+        assert!(!t.ws.exists());
+        let branch = format!("refs/heads/{name}");
+        t.git(
+            &t.root.join("companion"),
+            &["show-ref", "--verify", &branch],
+        );
+    }
+}
+
+#[test]
 fn lost_release_folder_still_allows_upgrade_and_removal() {
     let mut t = World::new("slopmeister-lost-release");
     t.env.insert("TEST_TOOL", "codex".into());

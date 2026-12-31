@@ -197,9 +197,15 @@ pub(crate) fn pinned(release: &Digest) -> Result<PathBuf, String> {
     Ok(exe)
 }
 
-/// Tracked files that Git wrote under the delivered roots, although the launch left them out.
+/// Tracked files that Git wrote under the delivered roots, although the launch left them out. For a
+/// removal also the ones that took the place of a delivered file.
 /// Only an exact copy of the commit counts, so an edit, staged work and a foreign link stay.
-fn surplus(ws: &Path, s: &Value, roots: &[&str]) -> Result<BTreeSet<String>, String> {
+fn surplus(
+    ws: &Path,
+    s: &Value,
+    roots: &[&str],
+    replaced: bool,
+) -> Result<BTreeSet<String>, String> {
     let list = |args: &[&str]| {
         git(
             ws,
@@ -218,7 +224,9 @@ fn surplus(ws: &Path, s: &Value, roots: &[&str]) -> Result<BTreeSet<String>, Str
         if parent.canonicalize().ok().as_deref() != Some(parent)
             || staged.contains(name)
             || RUNTIME.contains(&name)
-            || saved.keys().any(|key| Path::new(key).starts_with(name))
+            || saved
+                .keys()
+                .any(|key| Path::new(key).starts_with(name) && !(replaced && key == name))
         {
             continue;
         }
@@ -250,8 +258,17 @@ fn surplus(ws: &Path, s: &Value, roots: &[&str]) -> Result<BTreeSet<String>, Str
             continue;
         };
         let bytes = bytes.map_err(|_| "cannot read configuration file")?;
-        let hash = feed(ws, &["hash-object", "--stdin"], &bytes)?;
-        if format!("{hash} 0") == oid {
+        // The index can name content that Git lost, so only the content itself counts.
+        let Some(oid) = oid.strip_suffix(" 0") else {
+            continue;
+        };
+        let mut cmd = child(ws, "git")?;
+        cmd.args(["cat-file", "blob", oid])
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .env("GIT_NO_REPLACE_OBJECTS", "1");
+        let limit = bytes.len().max(65536);
+        let kept = crate::remote::input(&mut cmd, &[], Duration::from_secs(30), limit);
+        if kept.is_ok_and(|out| out.code == 0 && out.stdout == bytes) {
             found.insert(name.to_owned());
         }
     }
@@ -271,10 +288,10 @@ fn feed(ws: &Path, args: &[&str], bytes: &[u8]) -> Result<String, String> {
 /// Deletes what `surplus` finds in a workspace and its companions. Every member passes the whole
 /// check first, and Git then hides the missing files as it does after a launch.
 pub(crate) fn clean(ws: &Path) -> Result<(), String> {
-    let first = check(ws, false, true)?;
+    let first = check(ws, Purpose::Restart)?;
     let mut members = vec![];
     for path in crate::repository::worktrees(ws, &first.0)? {
-        members.push((check(&path, false, true)?, path));
+        members.push((check(&path, Purpose::Restart)?, path));
     }
     for ((_, names), path) in &members {
         let list = names.iter().flat_map(|n| [n.as_bytes(), b"\0"]);
@@ -316,22 +333,34 @@ pub(crate) fn profile(dir: &Path, s: &Value) -> Result<String, String> {
         .ok_or_else(|| "invalid task or profile digest".into())
 }
 
-pub(crate) fn verify(ws: &Path) -> Result<Value, String> {
-    check(ws, false, false).map(|v| v.0)
+/// What the caller does with the workspace after the check.
+#[derive(Clone, Copy, PartialEq)]
+enum Purpose {
+    Use,
+    Restart,
+    Removal { finish: bool },
 }
 
-/// `finish` accepts missing files, because a removal that stopped halfway already deleted some.
+pub(crate) fn verify(ws: &Path) -> Result<Value, String> {
+    check(ws, Purpose::Use).map(|v| v.0)
+}
+
+/// The check before a removal. It accepts a file that equals the commit in place of a delivered one,
+/// because the branch stays and holds it. `finish` accepts missing files, because a removal that
+/// stopped halfway already deleted some.
 pub(crate) fn inspect(ws: &Path, finish: bool) -> Result<Value, String> {
-    check(ws, finish, false).map(|v| v.0)
+    check(ws, Purpose::Removal { finish }).map(|v| v.0)
 }
 
 /// Accepts files of the previous release, because an upgrade that stopped halfway left some, and
 /// files that `clean` deletes after the worker stopped.
 pub(crate) fn restartable(ws: &Path) -> Result<Value, String> {
-    check(ws, false, true).map(|v| v.0)
+    check(ws, Purpose::Restart).map(|v| v.0)
 }
 
-fn check(ws: &Path, finish: bool, restart: bool) -> Result<(Value, BTreeSet<String>), String> {
+fn check(ws: &Path, purpose: Purpose) -> Result<(Value, BTreeSet<String>), String> {
+    let restart = purpose == Purpose::Restart;
+    let finish = purpose == Purpose::Removal { finish: true };
     let dir = location(ws)?;
     private(&dir)?;
     let s: Value =
@@ -356,10 +385,13 @@ fn check(ws: &Path, finish: bool, restart: bool) -> Result<(Value, BTreeSet<Stri
         .filter(|v| **v != s["allocation"])
         .map(|v| v.as_str().ok_or("invalid root"))
         .collect::<Result<Vec<_>, _>>()?;
-    let extra = if restart && s["directory"] == false {
-        surplus(ws, &s, &roots)?
-    } else {
-        BTreeSet::new()
+    let extra = match purpose {
+        Purpose::Restart if s["directory"] == false => surplus(ws, &s, &roots, false)?,
+        // What Git cannot compare counts as changed.
+        Purpose::Removal { .. } if s["directory"] == false => {
+            surplus(ws, &s, &roots, true).unwrap_or_default()
+        }
+        _ => BTreeSet::new(),
     };
     let found = scan(ws, &roots, &extra)?;
     let saved = s["files"].as_object().ok_or("missing saved files")?;
@@ -372,14 +404,21 @@ fn check(ws: &Path, finish: bool, restart: bool) -> Result<(Value, BTreeSet<Stri
         let previous = !row.is_null() && *row == s["previous"]["files"][name.as_str()];
         // The folder of a file that `clean` deletes. Every other file in it has its own row.
         let holds = old.is_null() && extra.iter().any(|f| Path::new(f).starts_with(name));
-        row != old && !emptied && !holds && !(finish && removing) && !(restart && previous)
+        row != old
+            && !extra.contains(name.as_str())
+            && !emptied
+            && !holds
+            && !(finish && removing)
+            && !(restart && previous)
     };
     let names = found.as_object().unwrap().keys();
     if let Some(name) = names.chain(saved.keys()).find(changed) {
         let hint = if s["files"][name].is_null() {
             "ikarus workspace check removes it if it is committed and unchanged"
+        } else if matches!(purpose, Purpose::Removal { .. }) {
+            "It equals neither the delivered file nor the checked-out commit. Look at it first"
         } else {
-            "It was delivered. If a merge replaced it, launch a new workspace"
+            "It was delivered. If a merge replaced it, launch a new workspace to go on, or remove this one when its work is done"
         };
         let name = crate::repository::sanitize(name);
         return Err(format!("workspace configuration changed: {name}. {hint}"));

@@ -250,8 +250,9 @@ fn recover_pending_delivery(ws: &Path, saved: &Value, r: &mut Value) -> Result<(
     let handle = std::env::var("ORCA_TERMINAL_HANDLE").map_err(
         |_| "unverified occupant: no calling terminal, run this in the worker's own terminal",
     )?;
-    let worker =
-        crate::workspace::calling(ws, &handle).map_err(|e| format!("unverified occupant: {e}"))?;
+    let worker = crate::workspace::verify(ws)
+        .and_then(|state| crate::workspace::calling(ws, &handle, &state))
+        .map_err(|e| format!("unverified occupant: {e}"))?;
     let identity = crate::meter::identity::Identity::read(ws)
         .map_err(|e| format!("unverified occupant: {e}"))?;
     if identity.tool != "agy" || saved["tool"] != "agy" {
