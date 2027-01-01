@@ -1,4 +1,4 @@
-use super::{Action, SOURCE, parse};
+use super::Action;
 use crate::api::Decision;
 use rustix::fs::OFlags;
 use serde::Deserialize;
@@ -115,7 +115,8 @@ pub(crate) fn wrapped(args: &[&str], workspace: Option<(&Path, &str)>) -> Option
             }
         }
     }
-    let policy = parse(SOURCE).ok()?;
+    let home = std::env::var_os("HOME").unwrap_or_default();
+    let policy = super::here(Path::new(&home)).ok()?;
     let mut decision = Decision::Allow;
     for (p, r) in policy.entries() {
         for line in [&original, &command] {

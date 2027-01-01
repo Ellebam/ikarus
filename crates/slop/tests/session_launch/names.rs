@@ -170,3 +170,74 @@ fn a_new_name_cannot_be_the_key_of_a_shipped_planet() {
     }
     t.ok(&t.home, &["plots", "list"]);
 }
+
+/// Only a terminal of Ikarus gets the names that the commands of the app have there.
+#[test]
+fn a_worker_knows_the_commands_of_the_app_that_it_starts_in() {
+    let orca = "Bash(/usr/bin/orca-ide orchestration check *)";
+    let [_, ikarus] = slop_core::api::app::all() else {
+        panic!("two apps")
+    };
+    let bin = Path::new(ikarus.program()).parent().unwrap();
+    let data = ikarus.data(Path::new("/home/test"));
+    let cases = [
+        ("slopmeister-plain", "ORCA_CLI_BIN_DIR", None, false),
+        (
+            "slopmeister-orca",
+            "ORCA_CLI_BIN_DIR",
+            Some(Path::new("/usr/bin")),
+            false,
+        ),
+        ("slopmeister-ikarus", "ORCA_CLI_BIN_DIR", Some(bin), true),
+        (
+            "slopmeister-server",
+            "ORCA_USER_DATA_PATH",
+            Some(&*data),
+            true,
+        ),
+    ];
+    let check = |(name, variable, dir, new): (&str, &'static str, Option<&Path>, bool)| {
+        let mut t = World::new(name);
+        if let Some(dir) = dir {
+            t.env.insert(variable, path(dir).into());
+        }
+        if variable == "ORCA_USER_DATA_PATH" {
+            t.env.insert("XDG_CONFIG_HOME", "/home/test/.config".into());
+            t.env.insert("ORCA_CLI_BIN_DIR", "/srv/server/bin".into());
+        }
+        let reply = start(&mut t, name, &[]);
+        assert_eq!(reply["ok"], true, "{name} {reply}");
+        let access = read(t.ws.join(".claude/access-settings.json"));
+        let allowed = access["permissions"]["allow"].as_array().unwrap();
+        assert!(allowed.contains(&json!(orca)), "{name}");
+        let codex = text(t.ws.join(".codex/rules/permissions.rules"));
+        let judge = access["autoMode"]["soft_deny"].to_string();
+        for command in [
+            "ikarus orchestration check",
+            "ikarus app orchestration check",
+            "ikarus mail check",
+        ] {
+            let rule = json!(format!("Bash({command} *)"));
+            assert_eq!(allowed.contains(&rule), new, "{name} {command}");
+            let words = json!(command.split(' ').collect::<Vec<_>>());
+            let rule = format!("pattern={words}, decision=\"allow\"")
+                .replace(',', ", ")
+                .replace(",  ", ", ");
+            assert_eq!(codex.contains(&rule), new, "{name} {rule}");
+        }
+        assert_eq!(judge.contains("ikarus terminal send"), new, "{name}");
+        assert_eq!(codex.contains("ikarus\", \"app\""), new, "{name}");
+        // A guarded command is known by the path of the pinned program too.
+        let names = judge.split(", ");
+        let pinned =
+            names.filter(|n| n.contains("/releases/") && n.ends_with("slop terminal send"));
+        assert_eq!(pinned.count() == 1, new, "{name}");
+        fs::remove_file(t.state.join("live")).unwrap();
+    };
+    std::thread::scope(|scope| {
+        let check = &check;
+        for case in cases {
+            scope.spawn(move || check(case));
+        }
+    });
+}

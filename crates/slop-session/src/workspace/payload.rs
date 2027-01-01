@@ -1,6 +1,7 @@
 use super::roles::*;
 use crate::clients::quote;
 use serde_json::{Value, json};
+use slop_core::api::app;
 use slop_policy::hooks::Delivered;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -232,15 +233,20 @@ pub(super) fn agreements(
     Ok(files)
 }
 
-pub(crate) fn rules(dist: &Path) -> Result<String, String> {
+/// The rules of this delivery, in Ikarus also under the names that the commands of the app have there.
+pub(crate) fn rules(dist: &Path, binary: &Path, home: &Path) -> Result<String, String> {
+    let invalid = |_| "invalid workspace permissions";
     let file = dist.join("permissions.toml");
-    if file
+    let source = if file
         .symlink_metadata()
         .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
     {
-        return Ok(slop_policy::rules::SOURCE.into());
-    }
-    String::from_utf8(super::read(&file)?).map_err(|_| "invalid workspace permissions".into())
+        slop_policy::rules::SOURCE.into()
+    } else {
+        String::from_utf8(super::read(&file)?).map_err(|_| "invalid workspace permissions")?
+    };
+    let programs = slop_policy::rules::programs(home, Some(binary)).map_err(invalid)?;
+    Ok(slop_policy::rules::named(&source, app::current(), &programs).map_err(invalid)?)
 }
 
 fn turn_end(command: &str) -> Value {
@@ -338,8 +344,16 @@ pub fn build(
             .map_err(|_| String::from("invalid rendered text"))
     };
     let mut files = agreements(dist, s, plot, home)?;
-    let mut settings: Value = serde_json::from_str(&read("claude/settings.json")?)
-        .map_err(|_| "invalid Claude settings")?;
+    let source = rules(dist, binary, home)?;
+    let delivered = if std::ptr::eq(app::current(), app::orca()) {
+        read("claude/settings.json")?.into_bytes()
+    } else {
+        // The delivered file knows only the names that Orca has.
+        slop_policy::api::render(slop_policy::api::Tool::Claude, &source)
+            .map_err(|_| "invalid workspace permissions")?
+    };
+    let mut settings: Value =
+        serde_json::from_slice(&delivered).map_err(|_| "invalid Claude settings")?;
     let command = quote(binary.to_str().ok_or("invalid release path")?);
     let ws_arg = quote(ws.to_str().ok_or("invalid workspace path")?);
     let hooks = claude_hooks(settings["hooks"].take(), &command, &ws_arg)?;
@@ -350,7 +364,6 @@ pub fn build(
         .ok_or("missing settings")?
         .remove("permissions")
         .ok_or("missing permission rules")?;
-    let source = rules(dist)?;
     super::permissions::apply(&mut files, &mut perms, ws, binary, home, s, &source)?;
     let mut writable = s["grants"].as_array().ok_or("missing grants")?.clone();
     writable.push(json!(ws.join(".slopmeister-tmp")));
@@ -453,7 +466,7 @@ pub(crate) fn agy_repin(
     s: &Value,
     home: &Path,
 ) -> Result<Files, String> {
-    let source = rules(dist)?;
+    let source = rules(dist, binary, home)?;
     let mut files = Files::new();
     let served = super::service::usable(s, home);
     super::actions::apply_agy(&mut files, &served, binary, home, &source)?;
