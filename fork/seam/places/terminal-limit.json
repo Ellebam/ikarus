@@ -1,0 +1,7 @@
+{
+  "file": "src/main/daemon/admission/host-terminal-policy.ts",
+  "line": "return join(home, '.orca', 'host-settings', key, 'terminals.json')",
+  "text": "return join(home, '%user%', 'host-settings', key, 'terminals.json')",
+  "reason": "Settings, sign-ins, shortcuts and bots of Ikarus stand in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

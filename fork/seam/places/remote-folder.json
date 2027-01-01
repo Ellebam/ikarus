@@ -1,0 +1,7 @@
+{
+  "file": "src/main/managed-server/install/remote-install-root.ts",
+  "line": "export const RELAY_REMOTE_DIR = '.orca-remote'",
+  "text": "export const RELAY_REMOTE_DIR = '.%link%-remote'",
+  "reason": "On another computer, too, each app has a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

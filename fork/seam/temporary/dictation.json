@@ -1,0 +1,7 @@
+{
+  "file": "src/main/speech/dictation-cleanup-service.ts",
+  "line": "const cleanupFolder = (): string => join(tmpdir(), 'orca-dictation-cleanup')",
+  "text": "const cleanupFolder = (): string => join(tmpdir(), '%link%-dictation-cleanup')",
+  "reason": "Both apps use the temporary folder of the computer, so a fixed name must be ours.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "resources/linux/bin/orca-ide",
+  "line": "AOT_CANDIDATES+=(\"${XDG_CONFIG_HOME:-$HOME/.config}/orca\" \"${XDG_CONFIG_HOME:-$HOME/.config}/Orca\")",
+  "text": "AOT_CANDIDATES+=(\"${XDG_CONFIG_HOME:-$HOME/.config}/%data%\")",
+  "reason": "The command looks for its program in our folder only.",
+  "test": "fork/test/identity.test.mjs"
+}

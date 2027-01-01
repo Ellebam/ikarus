@@ -1,0 +1,7 @@
+{
+  "file": "src/main/settings-file/settings-file-path.ts",
+  "line": "return join(process.env.XDG_CONFIG_HOME || join(home, '.config'), 'orca')",
+  "text": "return join(process.env.XDG_CONFIG_HOME || join(home, '.config'), '%data%')",
+  "reason": "Settings, sign-ins, shortcuts and bots of Ikarus stand in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

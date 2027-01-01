@@ -1,0 +1,7 @@
+{
+  "file": "resources/darwin/bin/orca",
+  "line": "SESSION_CLI=\"${ORCA_CLI_COMMAND:-}\"",
+  "text": "SESSION_CLI=\"\"",
+  "reason": "Called in a terminal of Orca, the command would hand over to the one of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

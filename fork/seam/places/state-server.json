@@ -1,0 +1,7 @@
+{
+  "file": "src/main/bots/core/profile-state-root.ts",
+  "line": "join(paths.home, '.orca'),",
+  "text": "join(paths.home, '%user%'),",
+  "reason": "Settings, sign-ins, shortcuts and bots of Ikarus stand in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "resources/darwin/bin/orca",
+  "line": "AOT_CANDIDATES+=(\"$HOME/Library/Application Support/Orca\" \"$HOME/Library/Application Support/orca\")",
+  "text": "AOT_CANDIDATES+=(\"$HOME/Library/Application Support/%data%\")",
+  "reason": "The command looks for its program in our folder only.",
+  "test": "fork/test/identity.test.mjs"
+}

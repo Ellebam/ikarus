@@ -1,0 +1,7 @@
+{
+  "file": "src/main/plugins/installation/plugin-git-temp-sweep.ts",
+  "line": "export const PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX = 'orca-plugin-ls-remote-'",
+  "text": "export const PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX = '%link%-plugin-ls-remote-'",
+  "reason": "Ikarus sweeps old folders by their name and must not sweep those of Orca.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts",
+  "line": "export const SHORT_DAEMON_SOCKET_DIR_PREFIX = '/tmp/.orca-daemon-'",
+  "text": "export const SHORT_DAEMON_SOCKET_DIR_PREFIX = '/tmp/.%link%-daemon-'",
+  "reason": "The terminal helpers of both apps never meet.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

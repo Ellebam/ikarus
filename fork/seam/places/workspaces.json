@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/orca-profiles/constants.ts",
+  "line": "return [trimmedHomeDir, 'orca', 'workspaces'].join(separator)",
+  "text": "return [trimmedHomeDir, '%home%', 'workspaces'].join(separator)",
+  "reason": "New workspaces of both apps never meet.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

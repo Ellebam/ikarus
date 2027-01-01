@@ -1,0 +1,7 @@
+{
+  "file": "config/scripts/native-build/macos/build-menu-bar-macos.mjs",
+  "line": "bundleId = 'com.stablyai.orca.menu-bar',",
+  "text": "bundleId = '%id%.menu-bar',",
+  "reason": "Ikarus is an app of its own for the system, so its rights, signature and notices are not those of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

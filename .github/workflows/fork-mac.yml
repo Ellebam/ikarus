@@ -1,0 +1,43 @@
+# Builds Ikarus from Orca's public release and our changes, starts it on a throwaway Mac and names what holds its terminal.
+# Nobody gets the build: no artifact, no cache. The log holds our own lines and no text of Orca's files.
+name: fork-mac
+on:
+  pull_request:
+    paths: ["fork/**", ".github/workflows/fork-mac.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fork-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terminal:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Our own tests
+        run: node --disable-warning=ExperimentalWarning --test "fork/test/*.test.mjs"
+      - name: Fetch the release and compare its commit
+        run: |
+          read -r url tag commit < <(node -p 'const b=require("./fork/brand.json").base; [b.repository,b.tag,b.commit].join(" ")')
+          git init -q "$RUNNER_TEMP/orca"
+          git -C "$RUNNER_TEMP/orca" fetch -q --depth 1 "$url" "refs/tags/$tag"
+          test "$(git -C "$RUNNER_TEMP/orca" rev-parse 'FETCH_HEAD^{commit}')" = "$commit"
+          git -C "$RUNNER_TEMP/orca" checkout -q --detach FETCH_HEAD
+          echo "$tag is $commit"
+      - name: Put our changes in
+        run: node fork/apply.mjs "$RUNNER_TEMP/orca"
+      - name: Build and pack
+        run: |
+          corepack enable
+          fork/mac/build.sh "$RUNNER_TEMP/orca"
+      - name: Open a terminal with the outside blocked
+        timeout-minutes: 8
+        run: fork/mac/terminal.sh "$(echo "$RUNNER_TEMP"/orca/dist/mac*/Ikarus.app)"

@@ -1,0 +1,12 @@
+{
+  "file": "src/main/persistence/loading-store/user-data-path.ts",
+  "line": "const targetUserDataDir = getCanonicalUserDataPath()",
+  "text": [
+    "const targetUserDataDir = getCanonicalUserDataPath()",
+    "if (resolve(targetUserDataDir).endsWith('%data%')) {",
+    "  return",
+    "}"
+  ],
+  "reason": "The keys of the paired phones of Orca are not copied.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

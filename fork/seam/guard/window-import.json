@@ -1,0 +1,10 @@
+{
+  "file": "config/build-plugins/main-cjs-entry-shim.ts",
+  "line": "import type { Plugin } from 'vite'",
+  "text": [
+    "import type { Plugin } from 'vite'",
+    "import { ownFoldersBanner } from './ikarus/own-folders-banner'"
+  ],
+  "reason": "A link into a folder of Orca stops the start before the first write.",
+  "test": "fork/test/rehearsal.mjs link"
+}

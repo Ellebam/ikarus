@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/runtime/profile/metadata.ts",
+  "line": "return join(homeDir, 'Library', 'Application Support', 'orca')",
+  "text": "return join(homeDir, 'Library', 'Application Support', '%data%')",
+  "reason": "The command talks to Ikarus and not to Orca.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

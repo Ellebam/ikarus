@@ -1,0 +1,7 @@
+{
+  "file": "config/electron-builder.config.cjs",
+  "line": "productName: 'Orca',",
+  "text": "productName: '%name%',",
+  "reason": "Name of the app, its program and the entry that keeps its key in the keychain.",
+  "test": "fork/test/identity.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "resources/darwin/bin/orca",
+  "line": "ELECTRON=\"$CONTENTS/MacOS/Orca\"",
+  "text": "ELECTRON=\"$CONTENTS/MacOS/%name%\"",
+  "reason": "The program in the app has our name.",
+  "test": "fork/test/identity.test.mjs"
+}

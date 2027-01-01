@@ -1,0 +1,7 @@
+{
+  "file": "config/electron-builder.config.cjs",
+  "line": "...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),",
+  "text": "extraMetadata: { ...extraMetadata, name: '%data%', desktopName: '%data%.desktop' },",
+  "reason": "The inner name decides the data folder that Electron opens before our code runs.",
+  "test": "fork/test/identity.test.mjs"
+}

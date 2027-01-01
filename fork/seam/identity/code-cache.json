@@ -1,0 +1,7 @@
+{
+  "file": "config/build-plugins/main-cjs-entry-shim.ts",
+  "line": "const MACOS_COMPILE_CACHE_APP_ID = 'com.stablyai.orca'",
+  "text": "const MACOS_COMPILE_CACHE_APP_ID = '%id%'",
+  "reason": "The cache of the program stands in a folder named after the id.",
+  "test": "fork/test/identity.test.mjs"
+}
