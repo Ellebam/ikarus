@@ -216,8 +216,24 @@ fn resolved(path: &Path) -> io::Result<PathBuf> {
     let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     Ok(resolved(parent)?.join(path.file_name().ok_or(io::ErrorKind::InvalidInput)?))
 }
+/// The real folder of the notes, or where to set it.
+pub(crate) fn existing(root: &Path, paths: &Paths) -> Result<PathBuf> {
+    let real = resolved(root)?;
+    if real.try_exists()? {
+        return Ok(real);
+    }
+    Err(fail(&format!(
+        "no vault at {}, set paths.cellar in {}/config.toml",
+        root.display(),
+        paths.config_shown()
+    )))
+}
 pub(crate) fn dispatch(cmd: &str, args: &[&str]) -> Result<String> {
     let paths = Paths::new(Path::new(&env::var_os("HOME").ok_or_else(usage)?))?;
+    // Before anything walks or names other notes.
+    if cmd == "search" {
+        return crate::search::run(&paths, args);
+    }
     let mut r = Repo::load(&paths)?;
     let saved = r.root.clone();
     let settings = paths.config_shown();
@@ -245,11 +261,8 @@ pub(crate) fn dispatch(cmd: &str, args: &[&str]) -> Result<String> {
         return Err(fail("Git directory must be separate"));
     }
     // These two create the folder themselves.
-    if cmd != "init" && cmd != "drive-sync" && !root.try_exists()? {
-        return Err(fail(&format!(
-            "no vault at {}, set paths.cellar in {settings}/config.toml",
-            r.root.display()
-        )));
+    if cmd != "init" && cmd != "drive-sync" {
+        existing(&r.root, &paths)?;
     }
     crate::lint::tell_copies(&r.root);
     match (cmd, args) {

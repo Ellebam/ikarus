@@ -165,6 +165,39 @@ fn mainframe_and_cellar_share_help_and_literal_arguments() {
 }
 
 #[test]
+fn mainframe_search_answers_with_note_line_and_date() {
+    let t = Setup::new();
+    let help = t.ok(&["mainframe", "search", "--help"]);
+    for part in ["--field", "<path>:<line>  <date>  <text>"] {
+        assert!(help.contains(part), "{help}");
+    }
+    let note = "---\nupdated: 2026-05-04\n---\n\nA green --json ladder.\n";
+    put(t.home.join(".slop/cellar/knowledge/shed.md"), note);
+    let found = "knowledge/shed.md:5  2026-05-04  A green --json ladder.\n";
+    for group in ["cellar", "mainframe"] {
+        for args in [&["ladder"][..], &["--", "--json"]] {
+            let out = t.ok(&[&[group, "search"], args].concat());
+            assert!(out.starts_with(found), "{out}");
+        }
+        let out = t.ok(&[group, "search", "ladder", "--json"]);
+        let out: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert!(out["result"].as_str().unwrap().starts_with(found));
+        t.check(
+            &[group, "search", "--field", "pond", "ladder"],
+            "not open here",
+        );
+    }
+    put(
+        t.home.join(".config/ikarus/config.toml"),
+        "[features]\nmainframe = false\n",
+    );
+    mode(t.home.join(".config/ikarus/config.toml"), 0o600);
+    t.ok(&["config", "check"]);
+    let off = t.ok(&["mainframe", "search", "ladder"]);
+    assert_eq!(off, "the mainframe is off, go on without notes\n");
+}
+
+#[test]
 fn another_program_with_the_second_name_stays() {
     let t = releases("old");
     let link = t.home.join(LINK);

@@ -852,6 +852,7 @@ dependencies = [
  "slop-core",
  "slop-testkit",
  "tempfile",
+ "time",
 ]
 
 [[package]]
