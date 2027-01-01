@@ -284,8 +284,10 @@ fn says(text: &str) -> Value {
 
 /// The result of one home as it is printed.
 fn result(home: &Path, computer: &str) -> Value {
+    // The reader refuses links, and the macOS temp folder lies behind one.
+    let home = home.canonicalize().unwrap();
     let lists = lists();
-    let part = count(home, &lists, &span());
+    let part = count(&home, &lists, &span());
     report(
         ["2026-01-01", "2026-01-31"],
         &BTreeMap::from([(computer, part)]),
@@ -717,7 +719,7 @@ fn two_computers_add_up_and_a_changed_file_is_refused() {
     };
     let (computer, part) = add(&json!({"v":1,"ok":true,"result":linux})).ok().unwrap();
     assert_eq!(computer, "linux");
-    let here = count(home.path(), &lists, &span());
+    let here = count(&home.path().canonicalize().unwrap(), &lists, &span());
     let parts = BTreeMap::from([(computer, part), ("mac", here)]);
     let both = report(["2026-01-01", "2026-01-31"], &parts, &lists);
     let doctor = &both["used"]["ikarus"]["doctor"];
