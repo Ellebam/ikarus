@@ -46,6 +46,8 @@ fn installed(home: &Path, line: &str) {
 mod live;
 #[path = "session_launch/names.rs"]
 mod names;
+#[path = "session_launch/no_notes.rs"]
+mod no_notes;
 #[path = "session_launch/notes.rs"]
 mod notes;
 #[path = "session_launch/older.rs"]
@@ -54,6 +56,8 @@ mod older;
 mod owned;
 #[path = "session_launch/recovery.rs"]
 mod recovery;
+#[path = "session_launch/same_folder.rs"]
+mod same_folder;
 #[path = "session_launch/service.rs"]
 mod service;
 #[path = "session_launch/sheet.rs"]

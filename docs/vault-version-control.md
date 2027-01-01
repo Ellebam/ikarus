@@ -34,16 +34,27 @@ With `cellar.sync = "drive"`, run `ikarus mainframe adopt -- note.md` on a chang
 
 Use `SLOP_CELLAR` for a temporary choice or configure permanent paths as described below.
 
-### Search and off switch
+### Search and place
 
 `ikarus mainframe search` reads the notes at each question, four files at a time, and keeps no copy of them. A folder `~/.local/state/slop/search/` from an earlier build is no longer used and can be deleted by hand. [Context and ownership](context-layer.md#search-the-notes) says which notes an agent can find.
 
-To work without notes, turn them off in `~/.config/ikarus/config.toml`. It then says so in one line and reads nothing. The other commands keep working.
+`ikarus mainframe place` prints the folder that agents use, or that there is none. Agents take `SLOPMEISTER_VAULT`, else `~/.slopmeister/vault`. The commands for the notes take `paths.cellar`. `ikarus doctor` names both folders when they differ.
+
+## Work without notes
+
+To work without notes on a computer, turn them off in `~/.config/ikarus/config.toml` and run `ikarus onboard` again.
 
 ```toml
 [features]
 mainframe = false
 ```
+
+- A new agent gets no folder for notes and no rule that sends it there. An agent that already runs keeps the rights it started with until it ends.
+- `commit`, `adopt`, `init`, `todos --apply` and `questions --out` save nothing and end with exit 1. The first two name the files whose text was not saved. Every other command for the notes says in one line that they are off and ends with exit 0.
+- The timers of the notes go away. A timer that you changed or stopped yourself stays as it is. On a Mac the jobs stay and do nothing.
+- Your notes and their history stay as they are. Remove the line and run `ikarus onboard` again, and everything is as before.
+
+`ikarus mainframe` answers a worker without notes the same way. A single planet goes without notes with `mainframe = false` under `[target]` in its `plot.toml`, see [planet fields](plot-shape.md). Update Ikarus on every computer before you add that line, because an older version refuses the file.
 
 ## Scheduled history
 

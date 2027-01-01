@@ -185,8 +185,23 @@ fn housekeeping_and_deny_shipping_match_rust_guards() {
         });
         build(&dist, &binary, &ws, &state, &plot, &ws).unwrap()
     };
+    let none = {
+        let state = json!({
+            "plot": "slopmeister", "worktree": ws, "task": "slopmeister-unit", "directory": false,
+            "commit": "allow", "shipping": "deny", "grants": [], "service_actions": [],
+            "mainframe": false
+        });
+        build(&dist, &binary, &ws, &state, &plot, &ws).unwrap()
+    };
 
     let vault_commit = "Commit vault notes with ikarus mainframe commit";
+    for doc in ["AGENTS.md", "CLAUDE.md"] {
+        let text = std::str::from_utf8(&none[doc].0).unwrap();
+        assert!(
+            !text.contains(vault_commit) && text.contains("This session has no vault."),
+            "{doc}"
+        );
+    }
     let allow_deny = render("allow", "deny", true);
     for doc in ["AGENTS.md", "CLAUDE.md"] {
         let text = std::str::from_utf8(&allow_deny[doc].0).unwrap();
