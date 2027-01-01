@@ -1,0 +1,10 @@
+{
+  "file": "src/main/imessage/messages-snapshot.ts",
+  "line": "import { requireIMessageHost } from './imessage-switch'",
+  "text": [
+    "import { withoutTrace } from '../ikarus/read-without-trace'",
+    "import { requireIMessageHost } from './imessage-switch'"
+  ],
+  "reason": "A read leaves no files beside a database of others.",
+  "test": "fork/test/read-without-trace.test.mjs"
+}

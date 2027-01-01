@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-cli-update/agent-cli-updater-process.ts",
+  "line": "const { valid, onStart, ...run } = spec",
+  "text": [
+    "leaveToAgents(`the program ${spec.program}`)",
+    "const { valid, onStart, ...run } = spec"
+  ],
+  "reason": "Ikarus does not update an agent program that Orca and its agents run too.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

@@ -1,0 +1,10 @@
+{
+  "file": "src/main/antigravity/credentials/native-macos-credentials.ts",
+  "line": "const encoded = encodeAntigravityKeychainValue(contents)",
+  "text": [
+    "if (!target.keychainPath) leaveToAgents('the sign-in of Antigravity')",
+    "const encoded = encodeAntigravityKeychainValue(contents)"
+  ],
+  "reason": "Ikarus does not replace the sign-in of Antigravity. A key store of its own stays free.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

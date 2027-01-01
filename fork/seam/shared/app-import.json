@@ -1,0 +1,10 @@
+{
+  "file": "electron.vite.config.ts",
+  "line": "import { reactPluginOptions } from './config/build-plugins/react-compiler'",
+  "text": [
+    "import { reactPluginOptions } from './config/build-plugins/react-compiler'",
+    "import { sharedFilesPlugin } from './config/build-plugins/ikarus/shared-files-banner.cjs'"
+  ],
+  "reason": "Every program of the app and the server starts with the guard, so no writer, also none of a later release, changes a file that Orca uses too.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

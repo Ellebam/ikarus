@@ -1,0 +1,10 @@
+{
+  "file": "src/main/claude-accounts/runtime-auth/keychain-mutations.ts",
+  "line": "import { homedir } from 'node:os'",
+  "text": [
+    "import { homedir } from 'node:os'",
+    "import { leaveSignInOf } from '../../ikarus/leave-to-agents'"
+  ],
+  "reason": "The sign-in of Claude in the key store belongs to both apps.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

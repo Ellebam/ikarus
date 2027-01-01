@@ -3,7 +3,7 @@ import test from 'node:test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { owner, places, readWatch } from './watch.mjs'
+import { names, owner, places, readWatch } from './watch.mjs'
 
 const cases = [
   ['openat(AT_FDCWD</h>, "a.json", O_WRONLY|O_CREAT, 0600) = 3</h/a.json>', ['/h/a.json']],
@@ -53,4 +53,18 @@ test('a relative name belongs to the folder its process stood in', () => {
   assert.deepEqual([...seen.links], [['/h/one/link', '/h/.orca']])
   assert.deepEqual([...seen.programs], ['/bin/a'])
   assert.equal(seen.lost, 0)
+})
+
+test('a write through a file handle or with a second name of the file is seen', () => {
+  for (const line of ['utimensat(20</home/a/.claude/x>, NULL, [UTIME_NOW, UTIME_NOW], 0) = 0', 'fchmod(20</home/a/.claude/x>, 0600) = 0', 'fallocate(20</home/a/.claude/x>, 0, 0, 10) = 0', 'fremovexattr(20</home/a/.claude/x>, "user.a") = 0', 'removexattr("/home/a/.claude/x", "user.a") = 0', 'utime("/home/a/.claude/x", NULL) = 0']) {
+    assert.deepEqual(places(line), ['/home/a/.claude/x'], line)
+  }
+  assert.deepEqual(places('link("/home/a/.claude/x", "/home/a/.ikarus/y") = 0'), ['/home/a/.claude/x', '/home/a/.ikarus/y'])
+})
+
+test('a place has every name on its way through two links, also when they are gone', () => {
+  // No computer has this folder. On a Mac /home is a link itself and adds names of its own.
+  const links = new Map([['/made-up-home/a/.ikarus/two', '/made-up-home/a/.ikarus/one'], ['/made-up-home/a/.ikarus/one', '/made-up-home/a/.claude']])
+  assert.deepEqual(names('/made-up-home/a/.ikarus/two/x', links), ['/made-up-home/a/.ikarus/two/x', '/made-up-home/a/.ikarus/one/x', '/made-up-home/a/.claude/x'])
+  assert.equal(names('/a/b', new Map([['/a', '/c'], ['/c', '/a']])).length, 2, 'links in a circle end')
 })

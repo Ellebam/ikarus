@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts",
+  "line": "host.transports.release()",
+  "text": [
+    "await stopListeningLater(host)",
+    "host.transports.release()"
+  ],
+  "reason": "A start that fails leaves no new try behind.",
+  "test": "fork/test/own-listener.test.mjs"
+}
