@@ -48,15 +48,26 @@ export function NeedsYouPage({ board, links, shown, show, onClose, waiting }: Ne
   // The question stays on the screen while its answer is typed, also when a newer list no longer has it.
   const [open, setOpen] = useState<BoardQuestion | null>(null)
   const latest = useRef(0)
+  const wanted = useRef(shown)
+  // A number that a list did not hold, and that list was asked for after the number came.
+  const [gone, setGone] = useState<number | null>(null)
   const load = useCallback(async () => {
     if (!board) return
     const turn = ++latest.current
+    const number = wanted.current
     const next = await board.questions().catch((): BoardList => ({ state: 'unreachable', questions: [] }))
     // A slow reply must not put an older list over a newer one.
-    if (turn === latest.current) setList(next)
+    if (turn !== latest.current) return
+    setList(next)
+    if (next.state === 'ready') setGone(next.questions.some((one) => one.number === number) ? null : number)
   }, [board])
+  // A link can name a question that is newer than the list.
   useEffect(() => {
+    wanted.current = shown
+    setGone(null)
     void load()
+  }, [shown, load])
+  useEffect(() => {
     const timer = setInterval(() => void load(), EVERY_MS)
     return () => clearInterval(timer)
   }, [load])
@@ -66,13 +77,9 @@ export function NeedsYouPage({ board, links, shown, show, onClose, waiting }: Ne
   }, [shown, list, open])
 
   if (!board) return <p className="p-6 text-sm">Questions are answered in the app on your own computer.</p>
-  const back = (): void => {
-    show(null)
-    void load()
-  }
-  if (open && open.number === shown) return <AnswerScreen key={open.number} question={open} send={board.answer} links={links} onClose={back} onSaved={() => void load()} />
+  if (open && open.number === shown) return <AnswerScreen key={open.number} question={open} send={board.answer} links={links} onClose={() => show(null)} onSaved={() => void load()} />
   const { questions, suggestions } = sortQuestions(list?.questions ?? [])
-  const missing = shown !== null && list?.state === 'ready'
+  const missing = shown !== null && gone === shown && list?.state === 'ready'
   return (
     <div className="h-full min-h-0 overflow-y-auto">
       <main aria-labelledby="ikarus-needs-you" className="mx-auto grid w-full max-w-2xl gap-5 px-4 py-6">

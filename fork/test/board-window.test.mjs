@@ -78,27 +78,30 @@ test('a page sees these six calls and nothing else', async () => {
 })
 
 test('a link hands over one number once, and no other form of it counts', async () => {
-  const { takeQuestionLink } = await import(at('src/main/ikarus/question-link.ts'))
+  const { isQuestionLink, takeQuestionLinks } = await import(at('src/main/ikarus/question-link.ts'))
   const { registerAppWindow } = await import(at('src/main/window/app-window-registry.ts'))
   const sender = { id: 900, mainFrame: {}, isDestroyed: () => false, getType: () => 'window', getURL: () => 'file:///app/index.html', once: () => {}, on: () => {} }
   registerAppWindow({ webContents: sender, isDestroyed: () => false, once: () => {}, on: () => {} }, { kind: 'main', restore: 'none' })
   const take = () => electron.handlers['ikarus:question:take']({ sender, senderFrame: sender.mainFrame })
-  let shown = 0
   const told = []
-  const link = (text) => takeQuestionLink(text, () => (shown += 1), (...words) => told.push(words))
+  // Linux and Windows hand the link over among the words that start the program.
+  const start = (text) => ['/opt/ikarus', '--no-sandbox', text]
+  const link = (text) => takeQuestionLinks(start(text), (...words) => told.push(words))
   for (const bad of ['', 'ikarus://question/', 'ikarus://question/0', 'ikarus://question/07', 'ikarus://question/7/', 'ikarus://question/7?choice=1', 'ikarus://question/7#a', 'ikarus://question/7/answer', 'ikarus://question/1234567890', 'ikarus://question/-7', 'ikarus://question/7%20', 'ikarus://question/٧', 'ikarus://answer/7', 'IKARUS://question/7 ', 'https://question/7', 'orca://question/7', 'ikarus://question/7\n']) {
-    assert.equal(link(bad), false, JSON.stringify(bad))
+    link(bad)
+    assert.equal(isQuestionLink(bad), false, JSON.stringify(bad))
+    assert.equal(take(), null, JSON.stringify(bad))
   }
-  assert.equal(shown, 0)
-  assert.equal(take(), null)
-  assert.equal(link('ikarus://question/7'), true)
-  assert.equal(link('ikarus://question/8'), true)
-  assert.equal(shown, 2)
+  assert.deepEqual(told, [])
+  assert.equal(isQuestionLink('ikarus://question/7'), true)
+  link('ikarus://question/7')
+  link('ikarus://question/8')
+  takeQuestionLinks(['/opt/ikarus'], (...words) => told.push(words))
   assert.deepEqual(told, [['ikarus:question:arrived'], ['ikarus:question:arrived']], 'the sign carries no number')
   assert.equal(take(), 8, 'the newest counts')
   assert.equal(take(), null, 'and only once')
-  const text = read('src/main/index.ts')
-  assert.ok(text.indexOf('takeQuestionLink(url') < text.indexOf('state.deepLinks.accepts(url)'), 'the app asks for our link first')
+  takeQuestionLinks(start('ikarus://question/9'))
+  assert.equal(take(), 9, 'the link that starts the app waits for its window')
 })
 
 test('the start of the app registers the calls, and no other part knows them', () => {
@@ -115,4 +118,17 @@ test('the start of the app registers the calls, and no other part knows them', (
   for (const folder of ['src', 'mobile', 'packages'].filter((one) => existsSync(path.join(tree, one)))) look(folder)
   // The server for paired computers and phones, the command and the relay are not among them.
   assert.deepEqual(users.filter((file) => !file.startsWith('src/renderer/src/')).sort(), ['src/main/ikarus/board-calls.ts', 'src/main/ikarus/board-picture.ts', 'src/main/ikarus/board.ts', 'src/main/startup/main-process-ipc-bootstrap.ts', 'src/preload/api/ikarus/bridge.ts'])
+})
+
+test('each system brings its link to the same place, and nothing activates the app twice', () => {
+  const text = read('src/main/index.ts')
+  const between = (start, end) => text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)))
+  // macOS, a running app on Linux and Windows, and the first start there.
+  const mac = between("app.on('open-url'", "app.on('open-file'")
+  assert.match(mac, /if \(!state\.deepLinks\.accepts\(url\) && !isRoutedOrcaDeepLink\(url\) && !isQuestionLink\(url\)\) \{\n\s+return/)
+  assert.equal(mac.split('requestDesktopActivation(').length, 2)
+  const running = between('function requestDesktopActivation(', '\n}\n')
+  const taken = running.indexOf('takeQuestionLinks(argv, sendToMainWindow)')
+  assert.ok(taken > 0 && taken < running.indexOf("launchKind === 'background'"), 'before the first way out that depends on the start')
+  assert.match(text, /^  state\.deepLinks\.capture\(process\.argv\)\n  takeQuestionLinks\(process\.argv\)$/m)
 })

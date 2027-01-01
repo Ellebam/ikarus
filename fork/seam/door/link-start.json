@@ -1,0 +1,10 @@
+{
+  "file": "src/main/index.ts",
+  "line": "state.deepLinks.capture(process.argv)",
+  "text": [
+    "state.deepLinks.capture(process.argv)",
+    "takeQuestionLinks(process.argv)"
+  ],
+  "reason": "On Linux and Windows the link that starts the app stands among its words.",
+  "test": "fork/test/board-window.test.mjs"
+}

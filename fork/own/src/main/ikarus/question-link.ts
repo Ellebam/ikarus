@@ -5,14 +5,14 @@ import { onlyOurWindow } from './only-our-window'
 
 let waiting: number | null = null
 
-/** Says whether the link was one of ours. `show` brings the window to the front and `tell` reaches it. */
-export function takeQuestionLink(link: string, show: () => void, tell: (channel: string) => void): boolean {
-  const number = questionOf(link)
-  if (number === null) return false
+export const isQuestionLink = (link: string): boolean => questionOf(link) !== null
+
+/** Takes the number of a link among the words that start or wake the app. `tell` reaches a window that is there already. */
+export function takeQuestionLinks(words: readonly string[], tell?: (channel: string) => void): void {
+  const number = words.map(questionOf).find((one) => one !== null)
+  if (number === undefined) return
   waiting = number
-  show()
-  tell('ikarus:question:arrived')
-  return true
+  tell?.('ikarus:question:arrived')
 }
 
 export function registerQuestionLink(): void {

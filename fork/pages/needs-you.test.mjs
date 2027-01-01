@@ -72,6 +72,30 @@ test('the list', { timeout: 600_000 }, async (t) => {
     })
   })
 
+  await t.test('a link to a brand new question waits for a new list before it says anything', async () => {
+    let waiting = null
+    let fresh
+    const lists = [MANY, new Promise((resolve) => (fresh = resolve))]
+    let asked = 0
+    const bridge = {
+      questions: async () => ({ state: 'ready', questions: await lists[Math.min(asked++, 1)] }),
+      take: () => [waiting, (waiting = null)][0]
+    }
+    await show({ id: DOOR, bridge }, async (page) => {
+      await enter(page)
+      await row(page, 'Which day').waitFor()
+      waiting = 20
+      await page.evaluate(() => window.ring())
+      for (const end = Date.now() + 5000; asked < 2; ) {
+        assert.ok(Date.now() < end, 'the list is loaded again at once')
+        await page.waitForTimeout(20)
+      }
+      assert.equal(await page.getByRole('alert').count(), 0, 'nothing is said from the old list')
+      fresh([...MANY, question(20, 'Is this one new?')])
+      await page.getByRole('heading', { name: 'Is this one new?' }).waitFor()
+    })
+  })
+
   await t.test('agents, a worker at a permission, bots and people stand there, and a silent computer is named', () =>
     show({ id: WAITING, bridge: { questions: () => ({ state: 'ready', questions: MANY }) } }, async (page) => {
       await enter(page)
