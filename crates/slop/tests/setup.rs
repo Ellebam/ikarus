@@ -164,6 +164,12 @@ fn snapshot(root: &Path) -> std::collections::BTreeMap<PathBuf, (u32, Vec<u8>)> 
         let data = if meta.is_dir() {
             files.extend(snapshot(&path));
             vec![]
+        } else if path.is_dir() {
+            // A link to a folder.
+            fs::read_link(&path)
+                .unwrap()
+                .into_os_string()
+                .into_encoded_bytes()
         } else {
             fs::read(&path).unwrap()
         };
@@ -178,6 +184,8 @@ mod adopt;
 mod hooks;
 #[path = "setup/names.rs"]
 mod names;
+#[path = "setup/onboard.rs"]
+mod onboard;
 #[path = "setup/overlay.rs"]
 mod overlay;
 #[path = "setup/quality.rs"]

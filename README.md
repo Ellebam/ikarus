@@ -45,7 +45,7 @@ curl -fsSL --proto '=https' --tlsv1.2 https://github.com/Ellebam/ikarus/releases
     cat install.sh
 ```
 
-If you trust the script, run `sh install.sh`. Run the one line again to update. For a fixed version, replace `latest/download` with `download/v2.0.0`. Add `~/.local/bin` to your PATH, then run `ikarus --version`. See [Releases](docs/releases.md#install-or-update-from-a-release) for signature checks and older versions.
+If you trust the script, run `sh install.sh`. Run the one line again to update. For a fixed version, replace `latest/download` with `download/v2.0.0`. Add `~/.local/bin` to your PATH, then run `ikarus --version`. Next, `ikarus onboard` [sets up the computer](docs/home-install.md#one-command-for-everything) and ends with a list of what only you can do. See [Releases](docs/releases.md#install-or-update-from-a-release) for signature checks and older versions.
 
 ### Build from source
 

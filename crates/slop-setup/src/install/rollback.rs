@@ -226,10 +226,12 @@ impl Install {
         allowed(&self.home, &path)?;
         let dir = path.parent().unwrap();
         parents(dir, true)?;
-        let tmp = tempfile::Builder::new()
+        sweep(dir, false)?;
+        let tmp = temporary()
+            .prefix(&temporary_name())
             .permissions(fs::Permissions::from_mode(0o700))
             .tempdir_in(dir)?;
-        let staged = tmp.path().join("payload");
+        let staged = tmp.path().join(PAYLOAD);
         match &after {
             Entry::Missing => (),
             Entry::File(_, mode) => {
@@ -303,10 +305,13 @@ impl Install {
                 }
             }
             if let Some(record) = intent.undo {
-                self.state.undo.insert(path, record);
+                self.state.undo.insert(path.clone(), record);
             }
         } else if committed {
             return Err(io::Error::other("installed entry changed"));
+        }
+        if !committed && !self.preview {
+            sweep(path.parent().unwrap(), false)?;
         }
         if !self.preview {
             self.save()?;
