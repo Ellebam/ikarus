@@ -119,6 +119,9 @@ test('a folder that the user chose for us wins over one handed down, also in the
   assert.deepEqual(h.run(chosen).env, chosen)
   assert.deepEqual(h.run({ ORCA_USER_DATA_PATH: h.at('theirs') }, [`--user-data-dir=${h.at('elsewhere')}`]).env, chosen)
   assert.equal(h.run({ IKARUS_USER_DATA_PATH: h.at('.config/orca') }).refused, true)
+  const server = { ...chosen, ORCA_USER_DATA: h.at('elsewhere') }
+  assert.deepEqual(h.run(server).env, server, 'the command hands the chosen folder to its server by this name')
+  assert.deepEqual(h.run({ ...chosen, ORCA_USER_DATA: h.at('theirs') }).env, chosen)
 })
 
 test('a link below a folder that the start names is refused', () => {

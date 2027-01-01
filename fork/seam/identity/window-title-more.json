@@ -1,7 +1,7 @@
 {
   "file": "src/main/window/window-title-status.ts",
   "line": ": translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })",
-  "text": ": translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle }).replace('Orca', '%name%')",
+  "text": ": translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: '{{title}}' }).replace('Orca', '%name%').replace('{{title}}', () => ownedTitle)",
   "reason": "Both windows stand side by side, and their titles tell them apart.",
   "test": "fork/test/rehearsal.mjs watch"
 }

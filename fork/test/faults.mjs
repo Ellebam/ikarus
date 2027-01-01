@@ -1,4 +1,4 @@
-// Plants one fault at a time in a copy of the built programs and runs the rehearsal on it: node fork/test/faults.mjs
+// Plants one fault at a time in a copy of the built programs and runs the rehearsal on it: node fork/test/faults.mjs [the one fault]
 // Needs the built source in IKARUS_TREE, because a changed server must carry the version made from its files.
 // A fault counts only when exactly its own checks turn red, each at the place it was planted.
 import { execFileSync, spawn } from 'node:child_process'
@@ -89,14 +89,51 @@ const faults = {
       }
       if (hits !== 4) throw new Error(`${hits} files took the fault`)
     },
-    red: [['watch, server: no folder of Orca touched', '/theirs/'], ['watch, server: the files of Orca have the same checksum', '/theirs/']]
+    red: [
+      ['watch, server: workspaces in our own folder', '/orca/workspaces/'],
+      ['watch, server: no folder of Orca touched', '/theirs/'],
+      ['watch, server: a pairing key of our own', 'no key'],
+      ['watch, server: the files of Orca have the same checksum', '/theirs/']
+    ],
+    exact: true
   },
   'the window has the name of Orca': {
     run: ['watch', 'window'],
     plant: (copy) => {
       if (!replace(path.join(copy.app, 'resources/app.asar'), /(\?|,)`Ikarus`(:|\]\])/g, '$1`Orca`  $2', true)) throw new Error('no title')
     },
-    red: [['watch, window: has our name', '"Orca"']],
+    red: [['watch, window: has our name', 'Orca']],
+    exact: true
+  },
+  'the window cleans up by the name of Orca': {
+    run: ['watch', 'window'],
+    plant: (copy) => {
+      if (!replace(path.join(copy.app, 'resources/app.asar'), /(=\s*)([`'"])ikarus-clipboard-file-\2/g, '$1$2orca-clipboard-file-$2  ', true)) throw new Error('no place for the fault')
+    },
+    red: [
+      ['watch, window: old files of Orca are still there', '/tmp/orca-clipboard-file-'],
+      ['watch, window: no unknown place touched', '/tmp/orca-clipboard-file-']
+    ],
+    exact: true
+  },
+  'the window does not take the chosen folder': {
+    run: ['watch', 'chosen'],
+    plant: (copy) => {
+      if (!replace(path.join(copy.app, 'resources/app.asar'), "if (process.env.IKARUS_USER_DATA_PATH) require('electron')", "if (process.env.IKARUS_USER_DATA_NONE) require('electron')", true)) throw new Error('no place for the fault')
+    },
+    red: [
+      ['watch, chosen, window: answers from there', 'no answer'],
+      ['watch, chosen, window: its files are there', 'no file'],
+      ['watch, chosen, window: the usual folder is not used', '.config/ikarus-desktop']
+    ],
+    exact: true
+  },
+  'a second window changes the title of the user': {
+    run: ['watch', 'chosen'],
+    plant: (copy) => {
+      if (!replace(path.join(copy.app, 'resources/app.asar'), /(menu\.windowTitleFormat`.{0,80}?)(\.replace\(`Orca`,`Ikarus`\))/g, (_, text, cut) => text + ' '.repeat(cut.length), true)) throw new Error('no place for the fault')
+    },
+    red: [['watch, chosen, window: a second window keeps the title and has our name', 'Orca Notes']],
     exact: true
   },
   'the server touches four places when it stops': {
@@ -115,13 +152,17 @@ const faults = {
 
 fs.rmSync(base, { recursive: true, force: true })
 let bad = 0
-await Promise.all(Object.entries(faults).map(async ([name, fault], i) => {
+// All are planted before the first one runs, so a fault that finds no place leaves no run behind.
+const ready = Object.entries(faults).filter(([name]) => !process.argv[2] || name === process.argv[2]).map(([name, fault], i) => {
   const copy = { app: `${base}/${i}/app`, server: `${base}/${i}/server` }
   fs.mkdirSync(`${base}/${i}`, { recursive: true })
   execFileSync('cp', ['-al', '/opt/Ikarus', copy.app])
   execFileSync('cp', ['-al', `/srv/ikarus/${serverName}`, copy.server])
   fault.plant(copy)
   seal(copy)
+  return { name, fault, copy, i }
+})
+await Promise.all(ready.map(async ({ name, fault, copy, i }) => {
   const env = { ...process.env, IKARUS_APP: copy.app, IKARUS_SERVER: copy.server, REHEARSAL_RUN: String(i + 1) }
   const child = spawn(process.execPath, [new URL('rehearsal.mjs', import.meta.url).pathname, ...fault.run], { env, stdio: ['ignore', 'pipe', 'inherit'] })
   let out = ''
@@ -134,6 +175,7 @@ await Promise.all(Object.entries(faults).map(async ([name, fault], i) => {
   if (!ok) bad++
   console.log(`${ok ? 'ok ' : 'BAD'} ${name}: ${red.length} red${code === 3 ? `, ${out.split('\n').find((l) => l.startsWith('BROKEN'))}` : ''}`)
   for (const [check] of missing) console.log(`    stayed green: ${check}`)
+  if (!ok) for (const line of red) console.log(`    was red: ${line.slice(0, 300)}`)
   for (const line of extra) console.log(`    also red: ${line}`)
   if (ok) for (const line of red) console.log(`    ${line.slice(0, 220)}`)
 }))

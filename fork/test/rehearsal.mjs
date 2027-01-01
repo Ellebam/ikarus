@@ -1,7 +1,7 @@
 // Starts the built programs in a closed container, as root: node fork/test/rehearsal.mjs link|watch [the one case]
 // Expects Orca in /opt/Orca and /srv/orca, Ikarus in /opt/Ikarus and /srv/ikarus. Needs strace, Xvfb and no way out.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { owner, readWatch, traced } from './watch.mjs'
@@ -35,7 +35,7 @@ function account(kind) {
   if (spawnSync('id', [name]).status !== 0) execFileSync('useradd', ['-M', '-s', '/bin/bash', name])
   const home = `/home/${name}`
   const uid = Number(execFileSync('id', ['-u', name], { encoding: 'utf8' }))
-  for (const folder of [home, `/tmp/.ikarus-daemon-${uid}`, `/tmp/.orca-daemon-${uid}`]) fs.rmSync(folder, { recursive: true, force: true })
+  for (const folder of [home, `/tmp/.ikarus-daemon-${uid}`, `/tmp/.orca-daemon-${uid}`, `/tmp/ikarus-clipboard-files-${uid}`]) fs.rmSync(folder, { recursive: true, force: true })
   for (const folder of ['bin', 'seen', 'work/demo', '.claude', '.codex', '.config/opencode', '.gemini']) fs.mkdirSync(path.join(home, folder), { recursive: true })
   fs.writeFileSync(`${home}/.claude/settings.json`, '{}\n')
   for (const file of ['.bashrc', '.profile']) fs.writeFileSync(path.join(home, file), 'PATH=$HOME/bin:$PATH\n')
@@ -220,7 +220,7 @@ async function watch() {
       await cli(who, ORCA, 'repo', 'add', '--path', `${who.home}/work/demo`)
       await stop(who)
       // Its user also keeps a second Orca in a folder of his own, and Ikarus is started from a terminal of that one.
-      as(who, ['cp', '-a', '.config/orca', 'theirs'])
+      if (as(who, ['cp', '-a', '.config/orca', 'theirs']).status !== 0 || !fs.existsSync(`${who.home}/theirs/orca-e2ee-keypair.json`)) broken('no second folder of Orca')
       who.handed = { ORCA_USER_DATA_PATH: `${who.home}/theirs`, ORCA_USER_DATA: `${who.home}/theirs`, ORCA_TERMINAL_HANDLE: 'term_x', ORCA_PANE_KEY: 'x' }
       const before = snapshot(who)
       const trace = await work(who, 'server', [[command(IKARUS), 'serve', '--port', String(6871 + RUN * 10), '--bind', '127.0.0.1', '--json']])
@@ -235,13 +235,51 @@ async function watch() {
       const who = account('watch2')
       start(who, 'orca', [command(ORCA), 'serve', '--port', RUN ? String(6768 + RUN * 10) : '6768', '--bind', '127.0.0.1', '--json'])
       if (!(await ready(who, ORCA))) broken('Orca did not start')
+      // Both apps clean up by name in the folder for all programs. What Orca left there a month ago is not ours to delete.
+      const left = [`/tmp/orca-clipboard-file-1700000000000-${randomUUID()}`, `/tmp/orca-launch-${randomUUID().slice(0, 8)}.sh`]
+      as(who, ['sh', '-c', 'mkdir -m 700 "$0" && echo keep > "$0/a" && echo keep > "$1" && touch -d "30 days ago" "$0/a" "$0" "$1"', ...left])
       const trace = await work(who, 'window', [window(IKARUS), { DISPLAY: shown.display }])
       const titles = execFileSync('xwininfo', ['-root', '-tree', '-display', shown.display], { encoding: 'utf8' })
-      check('watch, window: has our name', /"Ikarus": \("ikarus-desktop"/.test(titles) && !titles.includes('"Orca"'), titles.match(/"[^"]*": \("ikarus-desktop"/)?.[0])
+      const ours = [...titles.matchAll(/"([^"]*)": \("ikarus-desktop"/g)].map((match) => match[1])
+      check('watch, window: has our name', ours.includes('Ikarus') && !ours.includes('Orca'), ours.join(', '))
+      // The app cleans up about 60 s after its start and writes this file when it is done.
+      const done = `/tmp/ikarus-clipboard-files-${who.uid}/.legacy-cleanup-complete`
+      for (let i = 0; i < 160 && !fs.existsSync(done); i++) await wait(500)
+      check('watch, window: cleaned up in our own folder', fs.existsSync(done))
+      check('watch, window: old files of Orca are still there', left.every((place) => fs.existsSync(place)), left.filter((place) => !fs.existsSync(place)).join(', '))
+      for (const place of left) fs.rmSync(place, { recursive: true, force: true })
       check('watch, window: Orca still answers beside it', (await cli(who, ORCA, 'status')).result?.runtime?.reachable === true)
       await stop(who)
       judge(who, 'window', trace)
       keys(who, 'window')
+    },
+    chosen: async () => {
+      // The user chooses another folder for Ikarus. Program and command must meet there, and the usual one stays away.
+      const who = account('watch3')
+      who.handed = { IKARUS_USER_DATA_PATH: `${who.home}/mine` }
+      const usual = () => ['.config/ikarus-desktop', '.ikarus/orca-runtime.json', '.ikarus/profiles'].filter((place) => fs.existsSync(path.join(who.home, place)))
+      const starts = {
+        server: [[command(IKARUS), 'serve', '--port', String(6872 + RUN * 10), '--bind', '127.0.0.1', '--json'], {}],
+        window: [window(IKARUS), { DISPLAY: shown.display }]
+      }
+      for (const [kind, [line, more]] of Object.entries(starts)) {
+        start(who, `chosen-${kind}`, line, { ...who.handed, ...more })
+        const answers = await ready(who, IKARUS, 30)
+        check(`watch, chosen, ${kind}: answers from there`, answers, 'no answer')
+        check(`watch, chosen, ${kind}: its files are there`, fs.existsSync(`${who.home}/mine/orca-runtime.json`), 'no file')
+        check(`watch, chosen, ${kind}: the usual folder is not used`, usual().length === 0, usual().join(', '))
+        if (kind === 'window' && answers) {
+          // A title of the user may hold the name of Orca and stays as it is.
+          await cli(who, IKARUS, 'repo', 'add', '--path', `${who.home}/work/demo`)
+          await cli(who, IKARUS, 'terminal', 'create', '--worktree', `path:${who.home}/work/demo`, '--title', 'Orca Notes')
+          const tab = (await cli(who, IKARUS, 'terminal', 'list')).result?.terminals?.find((one) => one.title === 'Orca Notes')?.tabId
+          const moved = await cli(who, IKARUS, 'tab', 'move', '--tab', String(tab), '--new-window')
+          const names = () => as(who, ['xwininfo', '-root', '-tree', '-display', shown.display]).stdout.split('\n').filter((l) => l.includes('Notes'))
+          for (let i = 0; i < 20 && !names().length; i++) await wait(250)
+          check('watch, chosen, window: a second window keeps the title and has our name', names().some((l) => /"Orca Notes \S+ Ikarus"/.test(l)), names().join(', ') || JSON.stringify(moved).slice(0, 300))
+        }
+        await stop(who)
+      }
     }
   }
   await Promise.all(Object.entries(cases).filter(([kind]) => !ONE || kind === ONE).map(([, run]) => run()))

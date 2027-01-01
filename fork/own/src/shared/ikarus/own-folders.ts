@@ -89,9 +89,10 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
   // A terminal of Orca hands the folder of Orca down, wherever its user has put it. So only our own folders
   // count, and one that the user chose for us by the name below or at the start of the app.
   const chosen = named[0] ?? env.IKARUS_USER_DATA_PATH
+  const mine = chosen ? [...ours, path.resolve(chosen)] : ours
   for (const name of ['ORCA_USER_DATA_PATH', 'ORCA_USER_DATA', 'ORCA_DEV_USER_DATA_PATH']) {
     const value = env[name]
-    if (value && !ours.some((folder) => fold(path.resolve(value)).startsWith(fold(folder)))) {
+    if (value && !mine.some((folder) => fold(path.resolve(value)).startsWith(fold(folder)))) {
       delete env[name]
     }
   }

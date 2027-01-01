@@ -3,6 +3,7 @@
     "src/main/antigravity/profiles/agy-isolation-capability.ts",
     "src/main/provider-process/provider-owner-channels.ts",
     "src/main/text-generation/prompts/source-control-prompt-files.ts",
+    "src/main/window/file-drop/checked-drag-temp-source.ts",
     "src/main/workspaces/chat-move/move-git.ts"
   ],
   "Runs only on Windows or for a Linux inside Windows, where Ikarus is not built": [
@@ -14,8 +15,10 @@
     "src/main/codex-accounts/managed-homes/codex-managed-home-path.ts",
     "src/main/codex/configuration/settings/codex-config-sync-wsl-pass.ts",
     "src/main/daemon/admission/host-terminal-ledger.ts",
+    "src/main/lib/hidden-probe-cwd.ts",
     "src/main/observability/logs-directory.ts",
     "src/main/providers/shell-launch/windows/windows-interactive-login-spawn.ts",
+    "src/main/runtime/terminal/input/windows-antigravity-prompt-file-tracker.ts",
     "src/main/wsl/discovery/wsl-distro-holder-command.ts",
     "src/main/wsl/execution/wsl-pinned-runtime.ts",
     "src/main/wsl/execution/wsl-ssh-upgrade-hold.ts",
@@ -63,5 +66,8 @@
     "src/main/copilot/copilot-remote-hook-install.ts",
     "src/main/droid/hook-service.ts",
     "src/main/grok/grok-hook-remote-install.ts"
+  ],
+  "A file in a folder that is made for one program and one data folder": [
+    "src/main/acp/launch/acp-kept-temp-folders.ts"
   ]
 }

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/window/clipboard/clipboard-remote-file-staging.ts",
+  "line": "const REMOTE_CLIPBOARD_LEGACY_PREFIX = 'orca-clipboard-file-'",
+  "text": "const REMOTE_CLIPBOARD_LEGACY_PREFIX = '%link%-clipboard-file-'",
+  "reason": "Both apps clean up old files by this name in the folder for all programs, so each would delete those of the other.",
+  "test": "fork/test/identity.test.mjs"
+}

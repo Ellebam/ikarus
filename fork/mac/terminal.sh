@@ -187,8 +187,11 @@ if [ -n "$holder" ]; then
 fi
 
 say "places"
-for folder in "$home/Library/Application Support/orca" "$home/Library/Application Support/Orca" "$home/orca"; do
-  [ ! -e "$folder" ] || bad "a folder of Orca appeared: ${folder#"$home"/}"
+# The shell has the real home of the account, so nothing of Orca may appear there either.
+for base in "$home" "$HOME"; do
+  for folder in "Library/Application Support/orca" "Library/Application Support/Orca" orca .orca; do
+    [ ! -e "$base/$folder" ] || bad "a folder of Orca appeared: $folder"
+  done
 done
 [ -d "$home/Library/Application Support/$inner" ] || bad "our own folder is missing"
 # Names only, for the next part that closes every writer outside our folders.
