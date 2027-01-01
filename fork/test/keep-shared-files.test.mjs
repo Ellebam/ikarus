@@ -275,6 +275,38 @@ test('a folder above a shared one is neither removed nor moved', async () => {
   fs.rmSync(mine(), { recursive: true })
 })
 
+test('a copy of a whole folder is judged by every place that it would write', async () => {
+  const forms = { sync: async (...words) => fs.cpSync(...words), callback: promisify(fs.cp), promise: fs.promises.cp }
+  const from = (...steps) => mine('from', ...steps)
+  for (const name of ['above/.claude/settings.json', 'above/a.txt', 'new/.claude/new/deep', 'link/in/settings.json', 'file/one.json', 'config/later/settings', 'moved/codex/config.toml', 'whole/settings.json']) write(from(name), 'x')
+  real.mkdirSync(from('far'))
+  real.symlinkSync(from('whole'), from('far/in'))
+  for (const name of ['project', 'single', '.config/ikarus']) real.mkdirSync(at(name), { recursive: true })
+  real.symlinkSync(at('.claude'), at('project/in'))
+  real.symlinkSync(T, at('single/one.json'))
+  env.CODEX_HOME = path.join(base, 'not-there/codex')
+  const before = seen()
+  for (const [form, cp] of Object.entries(forms)) {
+    for (const [source, target, more] of [['above', home], ['new', home], ['link', at('project')], ['file', at('single')], ['far', at('project'), { dereference: true }], ['config', at('.config')], ['moved', path.join(base, 'not-there')]]) {
+      await assert.rejects(cp(from(source), target, { recursive: true, ...more }), { code: 'EROFS' }, `${form} ${source}`)
+      assert.deepEqual(seen(), before, `${form} ${source}`)
+      assert.equal(real.existsSync(path.join(base, 'not-there')), false, `${form} ${source}`)
+    }
+  }
+  // A copy that touches nothing of others goes through, also beside them and with a folder that is there already.
+  write(from('fine/work/.claude/settings.json'), 'mine')
+  write(from('fine/.config/ikarus/one'), 'mine')
+  real.mkdirSync(from('fine/.claude'))
+  for (const [form, cp] of Object.entries(forms)) {
+    await cp(from('fine'), home, { recursive: true })
+    for (const name of ['work/.claude/settings.json', '.config/ikarus/one']) {
+      assert.equal(real.readFileSync(at(name), 'utf8'), 'mine', form)
+      real.rmSync(at(name))
+    }
+    assert.equal(real.readFileSync(T, 'utf8'), 'theirs')
+  }
+})
+
 test('the guard says when it cannot hold a function', () => {
   const frozen = { ...real, promises: { ...real.promises } }
   for (const symbol of Object.getOwnPropertySymbols(frozen)) delete frozen[symbol]

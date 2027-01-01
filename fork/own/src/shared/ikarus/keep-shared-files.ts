@@ -33,7 +33,7 @@ export function keepSharedFiles(brand: SharedFilesBrand, host: SharedFilesHost):
   const mac = proc.platform === 'darwin'
   type Any = (...words: unknown[]) => unknown
   const first = host.sets[0]
-  const { readlinkSync, lstatSync, statSync, fstatSync, existsSync, constants } = first
+  const { readlinkSync, lstatSync, statSync, fstatSync, existsSync, readdirSync, constants } = first
   const told = new Set<string>()
   /** Shared files that were opened to read. Rights and times can be changed through such a file. */
   const openToRead = new Set<string>()
@@ -262,6 +262,44 @@ export function keepSharedFiles(brand: SharedFilesBrand, host: SharedFilesHost):
   type Look = (call: string, words: unknown[]) => Error | undefined
   const at = (which: number, follow: boolean, makes: boolean): Look => (call, words) => refusal(call, words[which], follow, makes)
   const both = (one: Look, two: Look): Look => (call, words) => one(call, words) ?? two(call, words)
+  /**
+   * Node copies a whole folder inside itself and may not come back to the functions held here.
+   * So every place that the copy would write is judged before it starts. Names that a filter would leave out count too.
+   */
+  const copies: Look = (call, words) => {
+    const [from, to] = [asText(words[0]), asText(words[1])]
+    const options = (typeof words[2] === 'object' ? words[2] : undefined) as Fs.CopySyncOptions | undefined
+    const isFolder = (place: string): boolean => {
+      try {
+        return (options?.dereference ? statSync : lstatSync)(place).isDirectory()
+      } catch {
+        return false
+      }
+    }
+    const inFolder = (source: string, target: string): Error | undefined => {
+      const passed = way(target)
+      const end = passed.at(-1) ?? target
+      // In a new folder of the user there is no link and no file of others.
+      if (!thing(end) && !passed.some(shared) && !below(end)) {
+        return undefined
+      }
+      let found: string[] = []
+      try {
+        found = readdirSync(source)
+      } catch {}
+      for (const name of found) {
+        const [one, place] = [path.join(source, name), path.join(target, name)]
+        const error = isFolder(one)
+          ? (refusal('mkdir', place, true, true) ?? inFolder(one, place))
+          : refusal(call, place, true, true)
+        if (error) {
+          return error
+        }
+      }
+      return undefined
+    }
+    return options?.recursive && from !== undefined && to !== undefined && isFolder(from) ? inFolder(from, to) : undefined
+  }
   // The number of a removed file goes to a new one, so the time of its birth belongs to it.
   const identity = (one: Fs.Stats): string => `${one.dev}:${one.ino}:${one.birthtimeMs}`
   const onOpenFile: Look = (call, words) => {
@@ -314,7 +352,7 @@ export function keepSharedFiles(brand: SharedFilesBrand, host: SharedFilesHost):
     link: both(at(0, true, false), at(1, false, true)),
     rename: both(at(0, false, false), at(1, false, true)),
     copyFile: at(1, true, true),
-    cp: at(1, true, true)
+    cp: both(at(1, true, true), copies)
   }
 
   // The methods of an open file are found at the first one that is opened to read.
