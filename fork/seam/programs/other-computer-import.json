@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-hooks/installation/remote/hook-sftp-operations.ts",
+  "line": "import type { SFTPWrapper, FileEntryWithStats, Stats } from 'ssh2'",
+  "text": [
+    "import type { SFTPWrapper, FileEntryWithStats, Stats } from 'ssh2'",
+    "import { onlyReads } from '../../../ikarus/leave-to-agents'"
+  ],
+  "reason": "All writers of hooks on another computer go through this file.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

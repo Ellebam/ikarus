@@ -1,0 +1,7 @@
+{
+  "file": "src/main/imessage/messages-snapshot.ts",
+  "line": "const db = new DatabaseSync(path, { readOnly: true })",
+  "text": "const db = new DatabaseSync(withoutTrace(path, true), { readOnly: true })",
+  "reason": "A read leaves no files beside a database of others.",
+  "test": "fork/test/read-without-trace.test.mjs"
+}
