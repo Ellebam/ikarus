@@ -17,7 +17,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
     os::unix::{ffi::OsStrExt, fs::PermissionsExt},
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
     time::Duration,
 };
 
@@ -72,8 +72,12 @@ fn git(dir: &Path, args: &[&str]) -> io::Result<String> {
         let line = text.lines().last().unwrap_or_default().escape_debug();
         return Err(bad(format!("git {} failed: {line}", args[0])));
     }
-    let text = String::from_utf8(out.stdout).map_err(|_| bad("file name is not UTF-8"))?;
-    Ok(text.trim_end_matches('\n').to_owned())
+    let text = String::from_utf8(out.stdout).map_err(|_| bad("Git answered without UTF-8"))?;
+    // The content of a file or link stays as it is.
+    Ok(match args[0] {
+        "cat-file" => text,
+        _ => text.trim_end_matches('\n').to_owned(),
+    })
 }
 
 /// Asks the source for the tag as it is now. Without `files` only the names of commit and tree come over.
@@ -132,13 +136,17 @@ fn entries(dir: &Path, tree: &str) -> io::Result<BTreeMap<String, Entry>> {
 
 /// Refuses names and kinds of files that could leave the folder or get lost on another computer.
 fn safe(dir: &Path, files: &BTreeMap<String, Entry>) -> io::Result<()> {
-    let mut seen = BTreeSet::new();
+    let mut seen = BTreeMap::new();
     for (name, entry) in files {
         let shown = name.escape_debug();
         if name.chars().any(char::is_control) {
             return Err(bad(format!("unsafe file name in the release: {shown}")));
         }
-        if !seen.insert(name.to_lowercase()) {
+        let same = |part: &Path| {
+            let part = part.to_string_lossy().into_owned();
+            *seen.entry(part.to_lowercase()).or_insert(part.clone()) == part
+        };
+        if !Path::new(name).ancestors().all(same) {
             let why = "two names in the release differ only in upper and lower case";
             return Err(bad(format!("{why}: {shown}")));
         }
@@ -146,17 +154,15 @@ fn safe(dir: &Path, files: &BTreeMap<String, Entry>) -> io::Result<()> {
             "100644" | "100755" => {}
             "120000" => {
                 let target = git(dir, &["cat-file", "blob", &entry.blob])?;
-                let mut depth = Path::new(name).components().count() as i64 - 1;
-                for part in Path::new(&target).components() {
-                    depth += match part {
-                        Component::Normal(_) => 1,
-                        Component::CurDir => 0,
-                        Component::ParentDir => -1,
-                        _ => i64::MIN / 2,
-                    };
-                    if depth < 0 {
-                        return Err(bad(format!("link leaves the release: {shown}")));
-                    }
+                // A way up is fine only at the start. Behind a name it could start at another link.
+                let up = target.split('/').take_while(|part| *part == "..").count();
+                let rest: Vec<_> = target.split('/').skip(up).collect();
+                if up >= Path::new(name).components().count()
+                    || rest.contains(&"..")
+                    || target.starts_with('/')
+                    || target.chars().any(char::is_control)
+                {
+                    return Err(bad(format!("link leaves the release: {shown}")));
                 }
             }
             _ => {
@@ -173,7 +179,7 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
     if !git(root, &["status", "--porcelain"])?.is_empty() {
         return Err(bad("commit or remove your changes first"));
     }
-    if root.join(LOCK).try_exists()? {
+    if root.join(LOCK).symlink_metadata().is_ok() {
         let old = load(root)?;
         let (_, new) = fetch(source, release, false)?;
         if old.release == new.release && (&old.tag, &old.commit) != (&new.tag, &new.commit) {
@@ -217,15 +223,17 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
     let staged = git(root, &["read-tree", &prefix, "-u", &lock.tree]).and_then(|_| {
         let text = toml::to_string(&lock).map_err(|e| bad(e.to_string()))?;
         fs::write(root.join(LOCK), text)?;
-        git(root, &["add", "--", LOCK])
+        git(root, &["add", "-f", "--", LOCK])
     });
     if let Err(e) = staged {
-        // The next try starts from the beginning.
+        // The checkout was clean, so the next try starts from the beginning.
+        let _ = fs::remove_file(root.join(LOCK));
+        let _ = git(root, &["read-tree", "--reset", "-u", "HEAD"]);
         git(root, &["update-ref", "-d", &branch, &lock.import])?;
         return Err(e);
     }
     Ok(format!(
-        "{release} is on the branch {BRANCH} and staged as {FOLDER}/, {} files\ncommit {}\ntree {}\nNothing is pushed. Commit, then run `ikarus fork verify`.",
+        "{release} is on the branch {BRANCH} and staged as {FOLDER}/, {} files\ncommit {}\ntree {}\nNothing is pushed. Commit, then run `ikarus fork verify`, with the same --from if you gave one.",
         files.len(),
         lock.commit,
         lock.tree
@@ -233,7 +241,14 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
 }
 
 fn load(root: &Path) -> io::Result<Lock> {
-    let text = fs::read_to_string(root.join(LOCK)).map_err(|e| bad(format!("{LOCK}: {e}")))?;
+    if !git(root, &["status", "--porcelain", "--", LOCK])?.is_empty() {
+        return Err(bad(format!("{LOCK} has changes without a commit")));
+    }
+    let text = git(root, &["cat-file", "blob", &format!("HEAD:{LOCK}")]).map_err(|_| {
+        bad(format!(
+            "no {LOCK} in the last commit, import a release first"
+        ))
+    })?;
     toml::from_str(&text).map_err(|e| bad(format!("{LOCK}: {}", e.message())))
 }
 
@@ -345,7 +360,12 @@ fn verify(root: &Path, source: &str) -> io::Result<String> {
     }
     let branch = git(root, &["rev-parse", &format!("{tip}^{{tree}}")])?;
     let index = git(root, &["write-tree", &format!("--prefix={FOLDER}/")])?;
-    for (place, tree) in [(BRANCH, &branch), (FOLDER, &index)] {
+    let commit = git(root, &["rev-parse", &format!("HEAD:{FOLDER}")])?;
+    for (place, tree) in [
+        (BRANCH, &branch),
+        ("the commit", &commit),
+        ("the index", &index),
+    ] {
         if *tree == now.tree {
             continue;
         }
@@ -406,7 +426,11 @@ pub(crate) fn run(matches: &clap::ArgMatches, bring: bool) -> io::Result<String>
     }
     // A relative folder would otherwise be searched from the temporary repository.
     let source = match one("from").map(String::as_str).unwrap_or(SOURCE) {
-        text if text.starts_with("https://") => text.to_owned(),
+        // Git would repeat a login in its errors.
+        text if text.starts_with("https://") && !text.contains(['@', '?', '#']) => text.to_owned(),
+        text if text.contains("://") => {
+            return Err(bad("give a folder or an https address without a login"));
+        }
         text => fs::canonicalize(text)?.to_string_lossy().into_owned(),
     };
     let words: Vec<_> = matches

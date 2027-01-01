@@ -126,8 +126,21 @@ fn each_change_of_the_release_is_named() {
     t.git(&["update-index", "--no-skip-worktree", "orca/kept.log"]);
     t.git(&["rm", "-q", "orca/kept.log"]);
     t.git(&["commit", "-qm", "Lose a file"]);
-    t.check(&verify, "missing in orca: kept.log");
+    t.check(&verify, "missing in the commit: kept.log");
     t.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    t.ok(&verify);
+
+    // The commit counts, also when the index and the disk hold the right files.
+    fs::write(&lines, "other").unwrap();
+    t.git(&["commit", "-qam", "Change a file"]);
+    t.git(&["checkout", "-q", "HEAD~1", "--", "orca"]);
+    t.check(&verify, "other content in the commit: lines.txt");
+    t.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    let lock = t.cwd.join("orca.lock");
+    let kept = text(&lock);
+    fs::write(&lock, kept.replace("v1.0.0", "v3.0.0")).unwrap();
+    t.check(&verify, "orca.lock has changes without a commit");
+    fs::write(&lock, kept).unwrap();
     t.ok(&verify);
 
     // The branch must hold the release, also when the folder does.
@@ -163,11 +176,19 @@ fn an_unsafe_release_leaves_nothing_behind() {
     let commit = t.git(&["-C", source, "rev-parse", "HEAD"]);
     put(from.join("target"), "../../outside");
     let link = t.git(&["-C", source, "hash-object", "-w", "target"]);
+    // `bin/readme` could be a link to another folder, so a way up behind it can end anywhere.
+    put(from.join("target"), "bin/readme/../README.md");
+    let through = t.git(&["-C", source, "hash-object", "-w", "target"]);
+    put(from.join("target"), "start\n");
+    let line = t.git(&["-C", source, "hash-object", "-w", "target"]);
     for (entry, why) in [
         (format!("160000,{commit},part"), "neither file nor link"),
         (format!("120000,{link},bin/out"), "link leaves the release"),
         (format!("100644,{blob},line\nend"), "unsafe file name"),
         (format!("100644,{blob},readme.MD"), "upper and lower case"),
+        (format!("100644,{blob},BIN/other"), "upper and lower case"),
+        (format!("120000,{through},over"), "link leaves the release"),
+        (format!("120000,{line},bin/line"), "link leaves the release"),
     ] {
         t.git(&["-C", source, "update-index", "--add", "--cacheinfo", &entry]);
         t.git(&["-C", source, "commit", "-qm", "Unsafe"]);
@@ -181,5 +202,32 @@ fn an_unsafe_release_leaves_nothing_behind() {
         &["fork", "import", "main", "--from", source],
         "such as v1.2.3",
     );
+    for address in [
+        "https://user:SYNTHETIC_99@example.invalid/a",
+        "https://example.invalid/a?token=SYNTHETIC_99",
+    ] {
+        // `check` also refuses an answer that repeats the invented value.
+        t.check(
+            &["fork", "import", "v1.0.0", "--from", address],
+            "without a login",
+        );
+    }
+
+    // The last step fails here, after all files are on the disk.
+    let rules = t.cwd.join(".git/info/attributes");
+    put(&rules, "orca.lock filter=broken\n");
+    for (key, value) in [("clean", "false"), ("required", "true")] {
+        t.git(&["config", &format!("filter.broken.{key}"), value]);
+    }
+    t.check(
+        &["fork", "import", "v1.0.0", "--from", source],
+        "git add failed",
+    );
+    fs::remove_file(rules).unwrap();
+    assert_eq!(t.git(&["status", "--porcelain"]), "");
+    assert_eq!(t.git(&["branch", "--list", "orca-releases"]), "");
+    assert!(!t.cwd.join("orca").exists());
+    put(t.cwd.join(".git/info/exclude"), "orca.lock\n");
     t.ok(&["fork", "import", "v1.0.0", "--from", source]);
+    assert!(t.git(&["status", "--porcelain"]).contains("A  orca.lock"));
 }

@@ -27,13 +27,13 @@ git commit -m "Bring Orca v1.4.329 in"
 ikarus fork verify
 ```
 
-The import pushes nothing. Push the branch `orca-releases` together with your commit, because `verify` needs both. `--from <address or folder>` reads another source than the public Orca repository.
+The import pushes nothing. Push the branch `orca-releases` together with your commit, because `verify` needs both. `--from <folder or https address>` reads another source than the public Orca repository. Give it to `verify` too.
 
-The import stops before it changes anything when the release holds a part of another repository, a link that leaves the release, a control character in a name, or two names that differ only in upper and lower case. It also stops when `orca/` is there already. A newer release over an older one is not built yet.
+The import stops before it changes anything when the release holds a part of another repository, a link that could leave the release, a control character in a name, or two names of files or folders that differ only in upper and lower case. It also stops when `orca/` is there already. A newer release over an older one is not built yet.
 
 ## Verify
 
-`ikarus fork verify` asks the source again and compares the tag, the branch, the folder in Git and each file on the disk. It reads bytes, rights and links itself, because Git hides a changed line end when a rule of the release allows it. It names up to 20 differences.
+`ikarus fork verify` asks the source again and compares the tag, the branch, the folder in the last commit and each file on the disk. It reads bytes, rights and links itself, because Git hides a changed line end when a rule of the release allows it. It names up to 20 differences. Files in `orca/` that Git does not track, such as a build result, are not looked at.
 
 A worker's checkout lacks the instruction files of other tools, such as `.claude`, because the launcher delivers its own. `verify` counts them and compares them in Git only. Any other missing file is an error.
 
