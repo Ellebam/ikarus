@@ -321,7 +321,15 @@ pub(crate) fn script(
     let slop = quote(&slop);
     let notice = quote(super::NOTICE);
     let refused = super::inbox::REFUSED;
+    let notice = format!("notice={notice}");
+    // A dispatcher has no sheet, so nothing can be compared.
+    let (ask, broken) = if s["sheet"].is_null() {
+        ("", notice.as_str())
+    } else {
+        let text = "echo 'the check could not run. Ikarus starts no worker then' >&2; exit 1";
+        ("PLOT_SESSION_SHEET=1 ", text)
+    };
     Ok(format!(
-        "{enter}{vault}\nnotice=''\ntext=$(cat {file}) || exit 1\nprintf '%s' \"$text\" | PLOT_SESSION_SHEET=1 PLOT_SESSION_STATE_DIR={records} {slop} __inbox\ncase $? in\n0) ;;\n1|2) notice={notice} ;;\n{refused}) exit 1 ;;\n*) echo 'the check could not run. Ikarus starts no worker then' >&2; exit 1 ;;\nesac\n{op}exec env SLOPMEISTER_SESSION_WORKSPACE={ws} TMPDIR={scratch} CLAUDE_CODE_TMPDIR={scratch} {command} {prompt} \"$text$notice\"\n"
+        "{enter}{vault}\nnotice=''\ntext=$(cat {file}) || exit 1\nprintf '%s' \"$text\" | {ask}PLOT_SESSION_STATE_DIR={records} {slop} __inbox\ncase $? in\n0) ;;\n1|2) {notice} ;;\n{refused}) exit 1 ;;\n*) {broken} ;;\nesac\n{op}exec env SLOPMEISTER_SESSION_WORKSPACE={ws} TMPDIR={scratch} CLAUDE_CODE_TMPDIR={scratch} {command} {prompt} \"$text$notice\"\n"
     ))
 }

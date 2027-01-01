@@ -413,14 +413,8 @@ fn a_refused_start_gives_its_issue_back() {
     assert_eq!(read(first)["phase"], "claimed");
 }
 
-/// A refusal on the other computer names a command that goes on there, and gives the issue back.
-#[test]
-fn a_remote_start_refuses_a_changed_rule_too() {
-    let t = world("slopmeister-far");
-    fs::remove_file(t.tools.join("gh")).unwrap();
-    executable(t.tools.join("gh"), super::claims::GH);
-    let origin = "https://github.com/example/demo.git";
-    t.git(&t.repo, &["remote", "add", "origin", origin]);
+/// Gives the home of another computer that sends its starts to this one.
+fn remote(t: &mut World) -> PathBuf {
     let sender = t.root.join("sender");
     put(sender.join(".ssh/slopmeister-remote.conf"), "Host sample\n");
     let config = t.home.join(".config/slop");
@@ -437,6 +431,19 @@ fn a_remote_start_refuses_a_changed_rule_too() {
         t.home.join(".local/bin/ssh"),
         "#!/bin/sh\nexport HOME=\"$TEST_REMOTE_HOME\"\nexec \"$TEST_SLOP\" remote-stdio\n",
     );
+    t.env.insert("TEST_REMOTE_HOME", path(&t.home).into());
+    sender
+}
+
+/// A refusal on the other computer names a command that goes on there, and gives the issue back.
+#[test]
+fn a_remote_start_refuses_a_changed_rule_too() {
+    let mut t = world("slopmeister-far");
+    fs::remove_file(t.tools.join("gh")).unwrap();
+    executable(t.tools.join("gh"), super::claims::GH);
+    let origin = "https://github.com/example/demo.git";
+    t.git(&t.repo, &["remote", "add", "origin", origin]);
+    let sender = remote(&mut t);
     during(
         &t,
         "terminal create",
@@ -446,7 +453,6 @@ fn a_remote_start_refuses_a_changed_rule_too() {
     let mut command = t.cmd(&t.home, SLOP);
     command
         .env("HOME", &sender)
-        .env("TEST_REMOTE_HOME", &t.home)
         .args(["launch", path(&t.repo), "slopmeister", "slopmeister-far"])
         .args(["--host", "sample", "--issue-id", "17"])
         .args(["--confirm-timeout", "3"])
@@ -603,4 +609,144 @@ fn an_update_during_a_start_refuses_nothing() {
     assert_ne!(state(&t)["release"], json!(next));
     restart(&t, &["--upgrade"]);
     assert_eq!(state(&t)["release"], json!(next));
+}
+
+/// A worker that started and ended.
+fn first(t: &World, tool: &[&str]) {
+    let first = t.launch(tool);
+    assert_eq!(first["ok"], true, "{first}");
+    fs::remove_file(t.state.join("live")).unwrap();
+}
+
+/// The tab of each kind of worker runs its real start command, and the tool gets the kickoff.
+#[test]
+fn every_kind_of_worker_passes_the_look_in_its_pane() {
+    let kinds = [
+        "worker", "restart", "resume", "folder", "slot", "proof", "remote",
+    ];
+    for kind in kinds {
+        let name = "slopmeister-kind";
+        let mut t = world(name);
+        let repo = path(&t.repo).to_owned();
+        let mut args = vec!["launch", &repo, "slopmeister", name];
+        let mut home = t.home.clone();
+        let mut tool = TOOL;
+        let session;
+        match kind {
+            "folder" => {
+                args = vec!["launch", "slopmeister", name, "--directory"];
+                t.ws = t.root.join("sessions").join(name);
+                t.env.insert("TEST_WS", path(&t.ws).into());
+            }
+            "slot" => {
+                args.splice(..1, ["slot", "up"]);
+                let slots = path(&t.home.join("slots")).to_owned();
+                t.env.insert("SLOT_STATE_DIR", slots);
+                let ports = format!("max = 2\n[slots.ports]\nAPP_PORT = {}", free_ports());
+                let plot = ".config/slop/overlay/plots/slopmeister/plot.toml";
+                put(t.home.join(plot), PLOT.replace("none = true", &ports));
+            }
+            "restart" => {
+                first(&t, &TOOL);
+                args.push("--redispatch");
+            }
+            "resume" => {
+                // Only Claude goes on with a session, after the hook of an account switch stopped it.
+                tool[1] = "claude";
+                t.env.insert("TEST_TOOL", "claude".into());
+                private_dir(&t.root.join("claude/projects"));
+                let agent = "#!/bin/sh\n[ \"$1\" = agents ] && echo '[]' && exit\necho \"$*\" >>\"$HOME/agent\"\n";
+                executable(t.tools.join("claude"), agent);
+                first(&t, &tool);
+                let ws = sha256(t.ws.as_os_str().as_encoded_bytes());
+                let file = t.home.join(format!(".local/state/slop/launch/{ws}.json"));
+                session = read(&file)["session_id"].as_str().unwrap().to_owned();
+                let stop = json!({"version":1,"workspace":t.ws,"session_id":session,"task":name});
+                put(file.with_extension("stopped"), stop.to_string());
+                args.extend(["--redispatch", "--resume", &session]);
+            }
+            "proof" => {
+                first(&t, &TOOL);
+                t.env.insert("TEST_OWNER", path(&t.ws).into());
+                args[3] = "slopmeister-kind-proof";
+                args.extend(["--proof-for", name]);
+                t.ws = t.repo.join(".worktrees").join(args[3]);
+                t.env.insert("TEST_WS", path(&t.ws).into());
+            }
+            "remote" => {
+                home = remote(&mut t);
+                args.extend(["--host", "sample"]);
+            }
+            _ => (),
+        }
+        let _ = fs::remove_file(t.home.join("agent"));
+        during(&t, "none", ":", true);
+        args.extend(["--confirm-timeout", "3"]);
+        let mut cmd = t.cmd(&t.home, SLOP);
+        cmd.env("HOME", home).args(&args).args(tool);
+        let out = run_with_input(&mut cmd, t.kickoff);
+        let error = String::from_utf8(out.stderr).unwrap();
+        // The stand-in leaves no transcript.
+        assert!(error.contains("delivery unconfirmed"), "{kind} {error}");
+        let pane = text(t.home.join("pane"));
+        assert!(pane.ends_with("0\n"), "{kind} {pane}");
+        let agent = text(t.home.join("agent"));
+        let order = if kind == "resume" {
+            "Resume the interrupted session"
+        } else {
+            "Check it."
+        };
+        assert!(agent.contains(order), "{kind} {agent}");
+        let file = t.ws.file_name().unwrap().to_str().unwrap();
+        let command = text(t.state.join(format!("{file}.command")));
+        assert!(command.contains("PLOT_SESSION_SHEET=1 "), "{kind}");
+    }
+}
+
+/// Somebody runs the saved start command of a confirmed worker by hand.
+#[test]
+fn a_saved_start_command_runs_again_until_something_changed() {
+    let t = world("slopmeister-rerun");
+    let reply = t.launch(&TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let command = t.state.join("slopmeister-rerun.command");
+    let run = || {
+        let _ = fs::remove_file(t.home.join("agent"));
+        let mut cmd = t.cmd(&t.ws, path(&command));
+        let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_other").output();
+        let error = String::from_utf8(out.unwrap().stderr).unwrap();
+        (t.home.join("agent").exists(), error)
+    };
+    let (started, error) = run();
+    assert!(started, "{error}");
+
+    // A restart that stopped early can leave another manager in the state.
+    let file = t.config(&t.ws).join("state.json");
+    let before = text(&file);
+    let mut row = read(&file);
+    row["manager_run"] = json!("bot:other");
+    put(&file, row.to_string());
+    let (started, error) = run();
+    assert!(!started && error.contains("the manager changed"), "{error}");
+    put(&file, before);
+
+    // A reload gives the worker other rules, and only a restart writes a command for them.
+    let plot = t
+        .home
+        .join(".config/slop/overlay/plots/slopmeister/plot.md");
+    put(plot, "Another rule.\n");
+    let repo = path(&t.repo);
+    let reload = [
+        "launch",
+        repo,
+        "slopmeister",
+        "slopmeister-rerun",
+        "--reload",
+    ];
+    t.ok(&t.home, &reload);
+    let (started, error) = run();
+    assert!(!started && error.contains("a rule changed"), "{error}");
+    restart(&t, &[]);
+    let (started, error) = run();
+    assert!(started, "{error}");
 }
