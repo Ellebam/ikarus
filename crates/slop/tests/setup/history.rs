@@ -326,6 +326,8 @@ fn doctor_checks_the_history_copy_that_the_job_writes() {
         history(),
         "mainframe-history: problem, missing or stale mainframe bundle"
     );
+    configure("bundle='~/synced/one.bundle'\n[features]\nmainframe=false\n");
+    assert!(!history().contains("problem"), "{}", history());
 
     // Only macOS places the copy in the synced folder by itself in Drive mode.
     configure("documents='~/documents'\n[cellar]\nsync='drive'\nalias='sample'\n");

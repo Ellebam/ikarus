@@ -52,6 +52,8 @@ mod notes;
 mod older;
 #[path = "session_launch/recovery.rs"]
 mod recovery;
+#[path = "session_launch/same_folder.rs"]
+mod same_folder;
 #[path = "session_launch/service.rs"]
 mod service;
 #[path = "session_launch/shipping.rs"]

@@ -28,13 +28,16 @@ pub(crate) fn off(paths: &Paths, cmd: &str, args: &[&str]) -> Result<Option<Stri
         return Ok(None);
     }
     let names = args.iter().skip_while(|a| **a != "--").skip(1).copied();
+    let names = names.collect::<Vec<_>>().join(", ");
+    let kept = if names.is_empty() {
+        "Name your text in your report and go on".into()
+    } else {
+        format!("Your text stays in {names}. Name it in your report and go on")
+    };
     match cmd {
         "commit" | "adopt" => Err(Error(
             1,
-            format!(
-                "the mainframe is off, nothing was saved. Your text stays in {}. Name it in your report and go on",
-                names.collect::<Vec<_>>().join(", ")
-            ),
+            format!("the mainframe is off, nothing was saved. {kept}"),
         )),
         "init" => Err(fail("the mainframe is off, nothing was made")),
         _ => Ok(Some(OFF.into())),

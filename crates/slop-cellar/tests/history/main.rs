@@ -485,6 +485,13 @@ fn switched_off_saves_nothing_and_says_where_the_note_stays() {
         assert_eq!(text.contains("two.md"), args[0] != "init", "{text}");
         checked(out);
     }
+    let out = a.call(&["commit", "Save note"], 1).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        text.contains("nothing was saved") && !text.contains("stays in"),
+        "{text}"
+    );
+    checked(out);
     for args in [
         &["status"][..],
         &["log"],
