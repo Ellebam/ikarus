@@ -376,16 +376,17 @@ impl<'a> Service<'a> {
         Ok(count)
     }
 
+    /// A service that fails at each start is not active, and systemd still tries again.
+    fn runs(&self) -> io::Result<bool> {
+        let state = self.property(UNIT, "ActiveState")?;
+        Ok(!matches!(state.as_str(), "inactive" | "failed"))
+    }
+
     /// Takes the service and its program away. The data of the app and what a person wrote stay.
     pub(crate) fn take_away(&self) -> io::Result<String> {
         self.ready()?;
         let unit = self.units.join(UNIT).symlink_metadata().is_ok();
-        // A service that fails at each start is not active, and systemd still tries again.
-        let active = !matches!(
-            self.property(UNIT, "ActiveState")?.as_str(),
-            "inactive" | "failed"
-        );
-        if !self.known() && !unit && !active {
+        if !self.known() && !unit && !self.runs()? {
             return Ok("no service is set up, nothing changed".into());
         }
         self.untouched()?;
@@ -415,8 +416,8 @@ impl<'a> Service<'a> {
                 )));
             }
         }
-        // Without its file the service can still run, a stop of its group does not reach it then, and the link that starts it at sign-in stays.
-        if !unit && active {
+        // Without its file, or with settings that systemd may not read, the service can still run. A stop of its group does not reach it then, and the link that starts it at sign-in stays.
+        if self.runs()? {
             self.systemctl(&["stop", UNIT])?;
         }
         let link = self.units.join("default.target.wants").join(UNIT);

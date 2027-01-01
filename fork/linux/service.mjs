@@ -335,14 +335,21 @@ const cases = {
     const [hidden, running] = [onboard(who, 'service'), main(who)]
     check('own lines that systemd refuses are named while the server still runs', !hidden.ok && hidden.text.startsWith(`systemd refuses your lines in ${unit}.d`) && running !== '0', hidden.text)
     fs.writeFileSync(own, good)
-    const deleted = { 'the file': `rm ${unit}`, 'the file, and systemd looked again': `rm ${unit}; systemctl --user daemon-reload`, 'the file and the program': `rm -r ${unit} ${OURS}; systemctl --user daemon-reload` }
-    for (const [name, way] of Object.entries(deleted)) {
+    const ends = {
+      'a person deleted the file': `rm ${unit}`,
+      'a person deleted the file, and systemd looked again': `rm ${unit}; systemctl --user daemon-reload`,
+      'a person deleted the file and the program': `rm -r ${unit} ${OURS}; systemctl --user daemon-reload`,
+      'systemd may not read the own settings': `chmod 000 ${own}; systemctl --user daemon-reload`,
+      'systemd may not read the folder of the own settings': `chmod 000 ${unit}.d; systemctl --user daemon-reload`
+    }
+    for (const [name, way] of Object.entries(ends)) {
       await setUp(who)
       as(who, ['sh', '-c', way])
       const last = onboard(who, 'service-off')
       const links = as(who, ['sh', '-c', `find .config/systemd -name '${UNIT.ikarus}'`]).stdout.trim()
       const left = groups(who).filter((one) => one.line.includes(`/${OURS}/`))
-      check(`a person deleted ${name}: taken away, nothing of the service is left or runs`, last.ok && last.text.startsWith('service and program taken away') && main(who) === '0' && left.length === 0 && links === '' && !fs.existsSync(`${who.home}/${OURS}`), `${last.text} ${links} ${some(left)}`)
+      check(`${name}: taken away, nothing of the service is left or runs`, last.ok && last.text.startsWith('service and program taken away') && main(who) === '0' && left.length === 0 && links === '' && !fs.existsSync(`${who.home}/${OURS}`) && fs.readFileSync(own, 'utf8') === good, `${last.text} ${links} ${some(left)}`)
+      as(who, ['sh', '-c', `chmod 755 ${unit}.d; chmod 644 ${own}`])
     }
     for (const [name, way] of Object.entries({ 'the file': `rm ${unit}`, 'the file and the program': `rm -r ${unit} ${OURS}` })) {
       await setUp(who)
