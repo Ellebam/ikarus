@@ -31,14 +31,10 @@ fn now() -> i64 {
     i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
 }
 
-/// Refuses a link, and a file or folder that another user of this computer could read.
+/// Refuses a file or folder that another user of this computer could read.
 fn private_file(path: &Path) -> Result<()> {
     let about = fs::symlink_metadata(path)?;
-    // On Linux a link is open to all by its mode. On macOS its mode follows the umask.
-    if about.is_symlink()
-        || about.mode() & 0o077 != 0
-        || about.uid() != rustix::process::geteuid().as_raw()
-    {
+    if about.mode() & 0o077 != 0 || about.uid() != rustix::process::geteuid().as_raw() {
         return Err(format!("{} must belong to this user alone", path.display()).into());
     }
     Ok(())

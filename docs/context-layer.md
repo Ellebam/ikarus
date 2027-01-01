@@ -107,7 +107,7 @@ The [launcher procedure](../assets/skills/launch-agent/SKILL.md) covers the firs
 
 Set `SLOPMEISTER_PRIVATE_PATTERNS` to select the file. Without that variable the checker uses `~/.config/slopmeister/private-patterns`. A missing, unreadable, unsafe or invalid file fails the quality check.
 
-Write one regular expression per line. Matching is case-insensitive. Blank lines and lines beginning with `#` are ignored. Supply at least one valid pattern. [The import guide](orca-import.md#check-before-it-goes-public) describes `private-reviewed.toml`, which lies beside this list. Keep actual names and patterns out of repository files, tests and shared logs.
+Write one regular expression per line. Matching is case-insensitive. Blank lines and lines beginning with `#` are ignored. Supply at least one valid pattern. Keep actual names and patterns out of repository files, tests and shared logs.
 
 The checker scans file names, tracked and non-ignored untracked content, the Git index and outgoing history from the merge base with `origin/HEAD`. Use a complete clone and scan pull request text with `ikarus quality --pr-text <file>`. The identifier scan is separate from build checks. Stop if the private file cannot be verified.
 

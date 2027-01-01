@@ -1,3 +1,0 @@
-# Files of the release in `orca/` that a person has looked at and that may go public as they are.
-# A file passes by its path and its checksum together, and only for the rules that its entry names.
-# docs/orca-import.md says how an entry looks. Each entry needs a yes before it is written here.

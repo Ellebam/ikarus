@@ -135,8 +135,6 @@ fn one_mail(host: &str, manager: &str, address: &str) {
     assert_eq!(mails(), Vec::<String>::new());
 
     // The short form names no repository, so it is neither read nor mailed.
-    // A check drops the mark before it asks GitHub and reads the manager after that, so let it end first.
-    timer.stop();
     managed_by(manager);
     notes("merge of Shop PR 7");
     checks();

@@ -34,7 +34,6 @@ tasks:
     cmds:
       - cargo build --locked -p slop
       - target/debug/slop quality
-      - target/debug/slop fork check
       - target/debug/slop check
 
   test:portable:

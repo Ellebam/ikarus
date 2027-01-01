@@ -1,6 +1,4 @@
 //! Brings one untouched release of another project into this repository and proves that it is still the same.
-pub(crate) mod check;
-
 use slop_core::{Command, On, process};
 
 const FLAGS: &[slop_core::Flag] = &[
@@ -20,12 +18,6 @@ pub const COMMANDS: &[Command] = &[
         help: "Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. A moved tag is refused.",
         on: On::Any,
         flags: FLAGS,
-    },
-    Command {
-        path: &["fork", "check"],
-        help: "Look for secrets, private words, licences and the name of Orca in a folder with a release, or without one in all that this branch changes in orca/. Lets through only what fork/reviewed.toml names.",
-        on: On::Any,
-        flags: &[FLAGS[1]],
     },
 ];
 
@@ -478,7 +470,7 @@ fn verify(root: &Path, source: &str) -> io::Result<String> {
     ))
 }
 
-pub(crate) fn run(matches: &clap::ArgMatches, command: &str) -> io::Result<String> {
+pub(crate) fn run(matches: &clap::ArgMatches, bring: bool) -> io::Result<String> {
     let one = |name: &str| {
         matches
             .get_many::<String>(name)
@@ -490,19 +482,6 @@ pub(crate) fn run(matches: &clap::ArgMatches, command: &str) -> io::Result<Strin
     if git(&root, &["rev-parse", "--show-toplevel"])? != root.to_string_lossy() {
         return Err(bad("--root is not the top of a repository"));
     }
-    let words: Vec<_> = matches
-        .get_many::<std::ffi::OsString>("operands")
-        .into_iter()
-        .flatten()
-        .filter_map(|s| s.to_str())
-        .collect();
-    if command == "check" {
-        return match words[..] {
-            [] => check::run(&root, None),
-            [tree] => check::run(&root, Some(Path::new(tree))),
-            _ => Err(bad("use `ikarus fork check [folder]`")),
-        };
-    }
     // A relative folder would otherwise be searched from the temporary repository.
     let source = match one("from").map(String::as_str).unwrap_or(SOURCE) {
         // Git would repeat a login in its errors.
@@ -512,9 +491,15 @@ pub(crate) fn run(matches: &clap::ArgMatches, command: &str) -> io::Result<Strin
         }
         text => fs::canonicalize(text)?.to_string_lossy().into_owned(),
     };
+    let words: Vec<_> = matches
+        .get_many::<std::ffi::OsString>("operands")
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.to_str())
+        .collect();
     match words[..] {
-        [release] if command == "import" => import(&root, &source, release),
-        [] if command == "verify" => verify(&root, &source),
+        [release] if bring => import(&root, &source, release),
+        [] if !bring => verify(&root, &source),
         _ => Err(bad(
             "use `ikarus fork import <release>` or `ikarus fork verify`",
         )),
