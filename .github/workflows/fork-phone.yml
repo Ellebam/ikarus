@@ -34,8 +34,10 @@ jobs:
         run: node fork/apply.mjs "$RUNNER_TEMP/orca"
       - name: Packages of the phone app, without their own programs
         run: |
+          # Started in this folder, corepack takes the version of pnpm that the release names.
+          cd "$RUNNER_TEMP/orca/mobile"
           corepack enable
-          pnpm -C "$RUNNER_TEMP/orca/mobile" install --frozen-lockfile --ignore-scripts > "$RUNNER_TEMP/install.log" 2>&1 || { grep -oE 'ERR_[A-Z_]+' "$RUNNER_TEMP/install.log" | sort | uniq -c; exit 1; }
+          pnpm install --frozen-lockfile --ignore-scripts > "$RUNNER_TEMP/install.log" 2>&1 || { grep -oE 'ERR_[A-Z_]+' "$RUNNER_TEMP/install.log" | sort | uniq -c; exit 1; }
       - name: Our tests
         run: IKARUS_TREE="$RUNNER_TEMP/orca" node --disable-warning=ExperimentalWarning --test "fork/phone/test/*.test.mjs"
       - name: Each planted fault is seen
