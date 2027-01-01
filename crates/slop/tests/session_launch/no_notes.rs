@@ -73,3 +73,26 @@ fn a_planet_without_notes_gives_its_workers_none() {
     assert_eq!(reply["ok"], true, "{reply}");
     assert_eq!(notes(&t), (json!([t.repo]), json!(false)));
 }
+
+#[test]
+fn the_weekly_jobs_start_without_notes() {
+    for role in ["--weekly-update", "--weekly-housekeeping"] {
+        let mut t = World::new("slopmeister-weekly-off");
+        t.env.insert("TEST_TOOL", "claude".into());
+        private_dir(&t.root.join("claude/projects"));
+        switch(&t, false);
+        let reply = t.launch(&["--tool", "claude", "--model", "fixture-model", role]);
+        assert_eq!(reply["ok"], true, "{role}: {reply}");
+        let state = read(t.config(&t.ws).join("state.json"));
+        assert_eq!(state["grants"], json!([t.repo]), "{role}");
+        assert_eq!(state["mainframe"], false, "{role}");
+        let vault = t.root.join("vault");
+        for file in ["CLAUDE.md", ".claude/access-settings.json"] {
+            assert!(
+                !text(t.ws.join(file)).contains(path(&vault)),
+                "{role}: {file}"
+            );
+        }
+        assert!(text(t.ws.join("CLAUDE.md")).contains("This session has no vault."));
+    }
+}
