@@ -50,11 +50,11 @@ mainframe = false
 ```
 
 - A new agent gets no folder for notes and no rule that sends it there. An agent that already runs keeps the rights it started with until it ends.
-- `commit`, `adopt` and `init` save nothing, end with exit 1 and name the files whose text was not saved. Every other command for the notes says in one line that they are off and ends with exit 0.
+- `commit`, `adopt`, `init`, `todos --apply` and `questions --out` save nothing and end with exit 1. The first two name the files whose text was not saved. Every other command for the notes says in one line that they are off and ends with exit 0.
 - The timers of the notes go away. A timer that you changed or stopped yourself stays as it is. On a Mac the jobs stay and do nothing.
 - Your notes and their history stay as they are. Remove the line and run `ikarus onboard` again, and everything is as before.
 
-`ikarus mainframe` answers a worker without notes the same way, in its own folder. A single planet goes without notes with `mainframe = false` under `[target]` in its `plot.toml`, see [planet fields](plot-shape.md). Update Ikarus on every computer before you add that line, because an older version refuses the file.
+`ikarus mainframe` answers a worker without notes the same way. A single planet goes without notes with `mainframe = false` under `[target]` in its `plot.toml`, see [planet fields](plot-shape.md). Update Ikarus on every computer before you add that line, because an older version refuses the file.
 
 ## Scheduled history
 

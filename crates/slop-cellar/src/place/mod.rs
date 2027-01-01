@@ -18,7 +18,10 @@ pub(crate) const OFF: &str = "the mainframe is off, go on without notes\n";
 
 /// Whether the notes are switched off for this computer or for the worker of this folder.
 pub(crate) fn is_off(paths: &Paths) -> Result<bool> {
-    let worker = env::current_dir().is_ok_and(|cwd| crate::search::without_notes(&cwd));
+    // The variable only closes here. It opens nothing, because anybody can set it.
+    let own = env::var_os("SLOPMEISTER_SESSION_WORKSPACE").map(PathBuf::from);
+    let mut folders = env::current_dir().ok().into_iter().chain(own);
+    let worker = folders.any(|folder| crate::search::without_notes(&folder));
     Ok(worker || !Config::load(paths, None::<(&str, &str)>)?.mainframe())
 }
 
@@ -34,8 +37,14 @@ pub(crate) fn off(paths: &Paths, cmd: &str, args: &[&str]) -> Result<Option<Stri
     } else {
         format!("Your text stays in {names}. Name it in your report and go on")
     };
+    let writes = match cmd {
+        "commit" | "adopt" => true,
+        "todos" => args.contains(&"--apply"),
+        "questions" => args.contains(&"--out"),
+        _ => false,
+    };
     match cmd {
-        "commit" | "adopt" => Err(Error(
+        _ if writes => Err(Error(
             1,
             format!("the mainframe is off, nothing was saved. {kept}"),
         )),

@@ -485,13 +485,20 @@ fn switched_off_saves_nothing_and_says_where_the_note_stays() {
         assert_eq!(text.contains("two.md"), args[0] != "init", "{text}");
         checked(out);
     }
-    let out = a.call(&["commit", "Save note"], 1).output().unwrap();
-    let text = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(
-        text.contains("nothing was saved") && !text.contains("stays in"),
-        "{text}"
-    );
-    checked(out);
+    // Without a name of a file they ask for the text itself.
+    for args in [
+        &["commit", "Save note"][..],
+        &["todos", "--add", "shop: buy milk", "--apply"],
+        &["questions", "--set", "one", "--out", "answers.md"],
+    ] {
+        let out = a.call(args, 1).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(
+            text.contains("nothing was saved") && !text.contains("stays in"),
+            "{args:?}: {text}"
+        );
+        checked(out);
+    }
     for args in [
         &["status"][..],
         &["log"],
@@ -564,6 +571,13 @@ fn a_worker_without_notes_hears_off_also_when_the_computer_has_them() {
     };
     let off = r#","mainframe":false"#;
     assert!(ask(off, &["place"], 0).contains("the mainframe is off"));
+    // Also when it works in another folder for a moment.
+    let out = a
+        .call(&["place"], 0)
+        .current_dir(a.path())
+        .env("SLOPMEISTER_SESSION_WORKSPACE", &ws)
+        .output();
+    assert!(checked(out.unwrap()).contains("the mainframe is off"));
     assert!(ask(off, &["search", "one"], 0).contains("the mainframe is off"));
     assert!(ask(off, &["commit", "Save note", "--", "one.md"], 1).contains("one.md"));
     assert!(ask("", &["place"], 0).contains(vault.to_str().unwrap()));
