@@ -359,6 +359,62 @@ fn a_worker_stays_when_only_github_fails_after_the_delivery() {
     assert_eq!(calls(&t, "terminal close"), 0);
 }
 
+/// A worker has its kickoff for a while, and the label of another one comes during a later `--confirm`. Only the call that
+/// started a worker ends it, so this one goes on, and both named ways out work once the label is gone.
+#[test]
+fn a_later_confirm_never_ends_a_worker_that_lost_its_issue() {
+    for way in ["--confirm", "--abandon"] {
+        let t = world("slopmeister-later");
+        github(&t);
+        let gh = t.tools.join("gh");
+        during(
+            &t,
+            "terminal create",
+            "mv \"$(dirname \"$0\")/gh\" \"$HOME/gh\"; ln -s /usr/bin/false \"$(dirname \"$0\")/gh\"",
+            false,
+        );
+        let issue = [&TOOL[..], &["--issue-id", "17"]].concat();
+        let refused = t.launch(&issue);
+        let first = refused["error"].as_str().unwrap_or_default();
+        assert!(first.contains("--confirm"), "{refused}");
+        // The first look at the issue finds no label, and every later one finds it.
+        fs::remove_file(&gh).unwrap();
+        let look = "\"$HOME/gh\" \"$@\" || exit\ncase \"$*\" in *issues/17*) echo claimed >\"$PLOT_SESSION_STATE_DIR/claimed\" ;; esac\n";
+        executable(&gh, format!("#!/bin/sh\n{look}"));
+        plain(&t);
+        let again = [&issue[..], &["--confirm"]].concat();
+        let refused = t.launch(&again);
+        let error = refused["error"].as_str().unwrap_or_default();
+        for part in [
+            "claim belongs to another worker. This worker goes on",
+            "--abandon",
+            "--confirm",
+        ] {
+            assert!(error.contains(part), "{refused}");
+        }
+        fs::rename(t.home.join("gh"), &gh).unwrap();
+        // While the other label is there, both refuse and end nothing.
+        for refused in [t.launch(&again), abandon(&t)] {
+            assert_eq!(refused["ok"], false, "{refused}");
+        }
+        assert!(t.state.join("live").exists());
+        assert_eq!(calls(&t, "terminal close"), 0);
+        let receipt = t.config(&t.ws).join("issue.json");
+        assert_eq!(read(&receipt)["phase"], "pending");
+        assert!(t.state.join("claimed").exists());
+
+        fs::remove_file(t.state.join("claimed")).unwrap();
+        let (reply, phase, closed) = if way == "--confirm" {
+            (t.launch(&again), "claimed", 0)
+        } else {
+            (abandon(&t), "released", 1)
+        };
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(read(&receipt)["phase"], phase);
+        assert_eq!(calls(&t, "terminal close"), closed);
+    }
+}
+
 fn abandon(t: &World) -> Value {
     put(t.ws.join("handoff.md"), "Done.");
     let handoff = path(&t.ws.join("handoff.md")).to_owned();

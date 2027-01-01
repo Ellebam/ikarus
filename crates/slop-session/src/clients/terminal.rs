@@ -533,6 +533,9 @@ pub(crate) fn format_post_write(
     format!("{cause}; exists: {exists}; retry: {retry}")
 }
 
+/// A later look found that another worker has the issue.
+const KEPT: &str = ". This worker goes on. Look who has the issue. When its label is gone, confirm again or use --abandon with a handoff";
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct StartMode {
     pub(crate) remote: bool,
@@ -1093,8 +1096,10 @@ pub(crate) fn start(
     }
     if let Some(claim) = claim {
         claim.confirm(ws, &proof).map_err(|e| {
-            if e != LOST {
-                return wrap(e, &confirmed_note, RetryPhase::Confirm);
+            // Only the call that started the worker may end it. A later one can meet a worker amid its work.
+            if e != LOST || o.has("confirm") {
+                let way = if e == LOST { KEPT } else { "" };
+                return wrap(e + way, &confirmed_note, RetryPhase::Confirm);
             }
             let ended = stop(ws, &home, &o.name, None).and_then(|()| claim.lose(ws));
             let (end, note) = match ended {
