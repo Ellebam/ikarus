@@ -23,8 +23,8 @@ function run(line) {
 }
 // An rpm finds no books of its own on Debian, so only there its needs do not count. The plugin that gives its scripts a room of their own needs a right that no container has.
 const tools = {
-  deb: { add: (file) => ['dpkg', '-i', file], remove: (name) => ['dpkg', '--purge', name], name: (file) => ['dpkg-deb', '-f', file, 'Package'], list: (name) => ['dpkg-query', '-L', name], whole: (name) => ['dpkg', '--verify', name] },
-  rpm: { add: (file) => ['rpm', '-U', '--nodeps', '--noplugins', file], remove: (name) => ['rpm', '-e', '--nodeps', '--noplugins', name], name: (file) => ['rpm', '-qp', '--qf', '%{NAME}', file], list: (name) => ['rpm', '-ql', name], whole: (name) => ['rpm', '-V', '--nodeps', name] }
+  deb: { add: (file) => ['dpkg', '-i', file], again: (file) => ['dpkg', '-i', file], remove: (name) => ['dpkg', '--purge', name], name: (file) => ['dpkg-deb', '-f', file, 'Package'], list: (name) => ['dpkg-query', '-L', name], whole: (name) => ['dpkg', '--verify', name] },
+  rpm: { add: (file) => ['rpm', '-U', '--nodeps', '--noplugins', file], again: (file) => ['rpm', '-U', '--replacepkgs', '--nodeps', '--noplugins', file], remove: (name) => ['rpm', '-e', '--nodeps', '--noplugins', name], name: (file) => ['rpm', '-qp', '--qf', '%{NAME}', file], list: (name) => ['rpm', '-ql', name], whole: (name) => ['rpm', '-V', '--nodeps', name] }
 }[kind]
 const name = { ikarus: run(tools.name(ikarus)).out.trim(), orca: run(tools.name(orca)).out.trim() }
 
@@ -80,6 +80,13 @@ check('Ikarus brought no file that its package does not name', extra.length === 
 check('each of the two runs', works('/opt/Orca', 'orca') && works('/opt/Ikarus', 'ikarus'), `${works('/opt/Orca', 'orca')} ${works('/opt/Ikarus', 'ikarus')}`)
 check('orca:// belongs to Orca alone', handlers('orca').join() === 'orca-ide.desktop', handlers('orca').join())
 check('ikarus:// belongs to Ikarus alone', handlers('ikarus').length === 1 && handlers('ikarus')[0] !== 'orca-ide.desktop', handlers('ikarus').join())
+
+// The same package once more runs the scripts of an update. Somebody opened a folder of the app for all before.
+if (fs.existsSync('/opt/Ikarus/resources')) fs.chmodSync('/opt/Ikarus/resources', 0o777)
+done = run(tools.again(ikarus))
+changed = differ(beside, system()).filter((place) => !made(place))
+check('an update of Ikarus changes nothing else', done.ok && changed.length === 0 && works('/opt/Ikarus', 'ikarus'), `${done.said} ${changed.join(', ')}`)
+check('an update closes what was open to all', (fs.existsSync('/opt/Ikarus/resources') ? fs.statSync('/opt/Ikarus/resources').mode & 0o022 : 1) === 0)
 
 done = run(tools.remove(name.ikarus))
 changed = differ(alone, system()).filter((place) => !made(place))

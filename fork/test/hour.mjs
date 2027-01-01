@@ -1,6 +1,7 @@
 // Plays the first hour of Ikarus beside Orca on two closed computers and the way back: node fork/test/hour.mjs <first container> <second container> [hours]
 // The first one runs the windows of both apps, the second one their servers. It stands outside the two, because it also starts a whole computer again.
 // HOUR_ONE_WAY=1 connects only the first computer to the second one, never the other way, so each task starts on the first.
+// HOUR_LOAD=4 keeps four cores of each computer busy beside the hour.
 // HOUR_RUN gives a run its own person and address, HOUR_FAULTS plants faults, HOUR_RESTART=programs ends all programs instead of the computer.
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -8,6 +9,7 @@ import path from 'node:path'
 
 const [first, second, hours = '0'] = process.argv.slice(2)
 const RUN = Number(process.env.HOUR_RUN ?? 0)
+const LOAD = Number(process.env.HOUR_LOAD ?? 0)
 const ONE_WAY = process.env.HOUR_ONE_WAY === '1'
 const FAULTS = new Set((process.env.HOUR_FAULTS ?? '').split(',').filter(Boolean))
 const fork = path.resolve(import.meta.dirname, '..')
@@ -164,6 +166,13 @@ for (const near of both) {
 }
 const addresses = () => RUN && each(both, (near) => spawnSync('docker', ['exec', '--privileged', near.container, 'ip', 'addr', 'add', `${near.address}/24`, 'dev', 'eth0']))
 await addresses()
+/** Programs that only keep the computer busy. They end with it, so a restart needs them again. */
+const busy = (near) => { for (let n = 0; n < LOAD; n++) docker('exec', '-d', near.container, 'sh', '-c', 'while :; do :; done', 'hour-load') }
+const rest = (near) => spawnSync('docker', ['exec', near.container, 'pkill', '-f', 'hour-load'])
+if (LOAD) {
+  both.forEach((near) => { rest(near); busy(near) })
+  process.on('exit', () => both.forEach(rest))
+}
 const plant = async (name, near = one) => {
   if (!FAULTS.has(name)) return
   const done = await near.step('plant', { name })
@@ -193,15 +202,14 @@ await phase('pairing', async () => {
   const keys = new Set()
   await each(apps, async (app) => {
     const offers = await each(both, (near) => near.ask(app, 'pair', '--address', near.address))
+    for (const offer of offers) keys.add(JSON.parse(Buffer.from((offer.result?.pairingUrl ?? '').split('code=')[1] ?? 'bnVsbA', 'base64url'))?.publicKeyB64)
     await each(both, async (near, n) => {
       if (ONE_WAY && near === two) return check(`pairing: ${app} on two has no way to one`, (await two.ask(app, 'status', '--environment', 'one')).ok === false)
-      const url = offers[1 - n].result?.pairingUrl ?? ''
-      keys.add(JSON.parse(Buffer.from(url.split('code=')[1] ?? 'bnVsbA', 'base64url'))?.publicKeyB64)
-      const added = await near.ask(app, 'environment', 'add', '--name', near.other, '--pairing-code', url)
+      const added = await near.ask(app, 'environment', 'add', '--name', near.other, '--pairing-code', offers[1 - n].result?.pairingUrl ?? '')
       check(`pairing: ${app} on ${near.name} takes the code of ${near.other}`, added.ok, added.error)
     })
   })
-  check(`pairing: ${ONE_WAY ? 'two' : 'four'} computers with ${ONE_WAY ? 'two' : 'four'} keys`, keys.size === askers.length && !keys.has(undefined), `${keys.size} keys`)
+  check('pairing: each app has a key of its own on each computer', keys.size === 4 && !keys.has(undefined), `${keys.size} keys`)
   await plant('wide-address')
   await each(both, async (near) => {
     const open = (await near.step('listening')).filter((place) => place.endsWith(':6868'))
@@ -232,9 +240,10 @@ await phase('a note', async () => {
   await plant('a-call')
 })
 
+// As the page says: the status of the agents is switched on in Ikarus too. Without it nobody wakes a worker that waits when the app starts again.
 await phase('the writers of the app at shared places', async () => {
   await each(both, async (near) => {
-    for (const word of FAULTS.has('no-writers') ? [] : ['on', 'off']) await near.ask('ikarus', 'agent', 'hooks', word)
+    for (const word of FAULTS.has('no-writers') ? [] : ['on', 'off', 'on']) await near.ask('ikarus', 'agent', 'hooks', word)
     await wait(2000)
     const now = await near.step('state')
     check(`shared places: writers on ${near.name} came and were held`, ['.claude', '.codex', '.gemini'].every((name) => now.held.some((place) => place.startsWith(name))), now.held.join(', ') || 'none came')
@@ -296,6 +305,7 @@ async function restart(near) {
   const from = Date.now()
   if (process.env.HOUR_RESTART === 'programs') docker('exec', near.container, 'sh', '-c', `pkill -KILL -u hourr${RUN}; true`)
   else docker('restart', '-t', '1', near.container)
+  if (process.env.HOUR_RESTART !== 'programs') busy(near)
   await addresses()
   await near.step('names')
   await plant('a-rest', near)

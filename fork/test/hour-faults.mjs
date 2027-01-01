@@ -9,9 +9,10 @@ const on = (word, what) => [new RegExp(`^${word}\\d+ in ikarus from one to two: 
 const runs = {
   1: {},
   2: {
-    'one-key': [[/^pairing: four computers with four keys/, 1]],
+    'one-key': [[/^pairing: each app has a key of its own/, 1]],
     'another-note': [[/^note: the app shows it/, 1]],
-    'no-writers': [[/^shared places: writers on (one|two) came and were held/, 2]],
+    // It also leaves the status of the agents off, and then nobody wakes the worker that waited while its app was off.
+    'no-writers': [[/^shared places: writers on (one|two) came and were held/, 2], [/^off, ikarus on two: the open task Open\d+ ends/, 1], [/^Open\d+ in ikarus from one to two: one of its (answers|results):/, 2]],
     'a-call': [[/^calls: nothing on one outside the list: planted\.example/, 1]],
     'a-rest': [[/^restart of (one|two): no program ran on/, 2], [/^way back: no program of Ikarus runs on (one|two)/, 2]],
     'slow-back': [[/^off, (orca|ikarus) on (one|two): back within a minute/, 4]],
