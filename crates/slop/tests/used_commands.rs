@@ -146,7 +146,7 @@ fn a_command_of_orca_is_refused_and_never_handed_on() {
     side_by_side(&cases, |((name, (exit, first)), place)| {
         let words: Vec<_> = name.split(' ').collect();
         let home = tools.home(home::Kind::Empty);
-        let seen = home.run(home.command(home::IKARUS, *place).args(words), "");
+        let seen = home.run(home.command(&tools.ikarus, *place).args(words), "");
         let lines = first.lines().count();
         let start: Vec<_> = seen.err.lines().take(lines).collect();
         let (start, calls) = (start.join("\n"), seen.calls.join("\n"));

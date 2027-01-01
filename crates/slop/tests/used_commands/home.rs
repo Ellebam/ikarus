@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const IKARUS: &str = env!("CARGO_BIN_EXE_ikarus");
+const IKARUS: &str = env!("CARGO_BIN_EXE_ikarus");
 pub const SLOP: &str = env!("CARGO_BIN_EXE_slop");
 const APPS: &str = include_str!("../../../../host/ikarus/apps.json");
 /// A command that takes longer waits for something or started a server.
@@ -112,6 +112,8 @@ pub struct Seen {
 /// What all homes of one test share.
 pub struct Tools {
     dir: TestHome,
+    /// The program under test.
+    pub ikarus: PathBuf,
     /// The settings that a start saves in its workspace.
     lock: String,
     /// The release that the session belongs to. It hands over to the program under test.
@@ -134,19 +136,34 @@ fn without_nulls(value: Value) -> Value {
     }
 }
 
+/// Debug data can make the program larger than the 128 MiB that it takes for a release, so a copy goes without it.
+fn ikarus(dir: &Path) -> PathBuf {
+    let built = PathBuf::from(IKARUS);
+    if built.metadata().unwrap().len() <= 128 * 1024 * 1024 {
+        return built;
+    }
+    let copy = dir.join("ikarus");
+    let mut strip = Command::new("strip");
+    let done = strip.args(["-S", "-o"]).arg(&copy).arg(built).status();
+    assert!(done.unwrap().success());
+    copy
+}
+
 impl Tools {
     pub fn new() -> Self {
         let dir = TestHome::new().unwrap();
         write_program(&dir.path().join("stand-in"), STAND_IN, 0o700);
-        let release = format!("#!/bin/sh\nexec '{IKARUS}' \"$@\"\n");
+        let ikarus = ikarus(dir.path());
+        let release = format!("#!/bin/sh\nexec '{}' \"$@\"\n", ikarus.display());
         write_program(&dir.path().join("release"), &release, 0o700);
         let mut tools = Self {
             dir,
+            ikarus,
             lock: String::new(),
             release: sha256(release.as_bytes()),
         };
         let home = tools.home(Kind::Planet);
-        let mut resolve = home.command(IKARUS, Place::Plain);
+        let mut resolve = home.command(&tools.ikarus, Place::Plain);
         resolve.args(["spine", "resolve", "--plot", "demo", "--json"]);
         let seen = home.run(&mut resolve, "");
         let mut answer: Value = serde_json::from_str(&seen.out)
@@ -183,7 +200,7 @@ impl Tools {
             Kind::Vault => home.put_all(&NOTES),
             Kind::Notes => {
                 home.put_all(&NOTES);
-                let mut init = home.command(IKARUS, Place::Plain);
+                let mut init = home.command(&self.ikarus, Place::Plain);
                 home.done(init.args(["mainframe", "init"]));
             }
             Kind::Empty | Kind::Planet => (),
@@ -314,7 +331,9 @@ impl Home<'_> {
     }
 
     fn session(&self) {
-        let Tools { dir, lock, release } = self.tools;
+        let Tools {
+            dir, lock, release, ..
+        } = self.tools;
         let program = format!(".local/share/slop/releases/{release}/slop");
         let program = self.path().join(program);
         self.folder(program.parent().unwrap());

@@ -2,7 +2,7 @@
 
 use crate::{
     answer::{fixed, same},
-    home::{IKARUS, Kind, Place, SLOP, Tools},
+    home::{Kind, Place, SLOP, Tools},
 };
 use std::{collections::BTreeMap, fmt::Write, os::unix::fs::symlink};
 use toml::{Table, Value};
@@ -162,11 +162,11 @@ impl Row {
             home.put(&format!("answers/{call}"), text);
         }
         let program = match self.program.as_deref() {
-            None => IKARUS.into(),
+            None => tools.ikarus.clone(),
             Some("slop") => SLOP.into(),
             Some(other) => {
                 let link = home.path().join(other);
-                symlink(IKARUS, &link).unwrap();
+                symlink(&tools.ikarus, &link).unwrap();
                 link
             }
         };
