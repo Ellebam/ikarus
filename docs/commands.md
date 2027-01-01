@@ -855,6 +855,10 @@ Show open tasks of the notes and file new ones.
 - `--apply` Write the change instead of only showing it
 - `--root VALUE` Folder of the notes, which must be the configured one
 
+### `ikarus mainframe place`
+
+Print the folder of the notes, or that there is none.
+
 ### `ikarus mainframe questions`
 
 Check a set of test questions about the notes, or run it with an agent.
@@ -1007,6 +1011,12 @@ Bring one release such as v1.2.3 in: untouched on the branch orca-releases and s
 Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. A moved tag is refused.
 
 - `--from VALUE` Repository that has the release
+- `--root VALUE` Checkout that gets or has it
+
+### `ikarus fork check`
+
+Look for secrets, private words, licences and the name of Orca in a folder with a release, or without one in all that this branch changes in orca/. Lets through only what fork/reviewed.toml names.
+
 - `--root VALUE` Checkout that gets or has it
 
 ### `ikarus serve board`

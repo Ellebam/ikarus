@@ -516,15 +516,20 @@ fn only_one_documents_sync_runs_at_a_time() {
 
 #[test]
 fn a_first_documents_sync_forgets_older_listings() {
-    let world = World::synced(false);
-    world.edit();
-    assert!(world.cut("bisync:Do queued copies to:KILL"));
-    fs::rename(world.path("docs"), world.path("aside")).unwrap();
-    let drive = tree(&world.path("drive"));
-    world.sync(&["documents", "--resync"], "bisync:100:KILL");
-    // rclone itself protects an empty folder, so some files must have arrived.
-    let arrived = tree(&world.path("docs")).len();
-    assert!(arrived > 0 && arrived < NOTES, "{arrived}");
+    // rclone itself protects an empty folder, so some files must have arrived. On a busy computer
+    // all of them can arrive before the kill comes, and then the first sync was not cut off.
+    let cut_off = (0..5).find_map(|_| {
+        let world = World::synced(false);
+        world.edit();
+        assert!(world.cut("bisync:Do queued copies to:KILL"));
+        fs::rename(world.path("docs"), world.path("aside")).unwrap();
+        let drive = tree(&world.path("drive"));
+        world.sync(&["documents", "--resync"], "bisync:100:KILL");
+        let arrived = tree(&world.path("docs")).len();
+        assert!(arrived > 0);
+        (arrived < NOTES).then_some((world, drive))
+    });
+    let (world, drive) = cut_off.expect("every file had arrived before each of five kills");
     let lock = world
         .state()
         .into_keys()

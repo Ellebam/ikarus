@@ -91,8 +91,12 @@ impl Former {
         if !manager.mac && inspect::present(&self.base.join(&self.target)) {
             success(manager.ctl(&["disable", &self.target], call)?)?;
         }
+        self.remove(self.files(manager.mac), manager, call)
+    }
+
+    fn remove(&self, files: Vec<PathBuf>, manager: Manager, call: Call) -> io::Result<()> {
         let mut removed = false;
-        for path in self.files(manager.mac) {
+        for path in files {
             install::parents(path.parent().unwrap(), false)?;
             match std::fs::remove_file(path) {
                 Ok(()) => removed = true,
@@ -104,6 +108,63 @@ impl Former {
             success(manager.ctl(&["daemon-reload"], call)?)?;
             // systemd lists a service that failed before until this. It refuses when it knows none.
             manager.ctl(&["reset-failed", &format!("{}.service", self.name)], call)?;
+        }
+        Ok(())
+    }
+}
+
+/// Jobs of the notes that are still there although their switch is off.
+#[derive(Default)]
+pub(super) struct Idle {
+    pub jobs: Vec<Former>,
+    /// Files that a person changed. They stay, and the command that they start does nothing.
+    pub edited: Vec<String>,
+}
+
+impl Idle {
+    pub fn find(home: &Path, units: &[&Unit]) -> io::Result<Self> {
+        let base = home.join(inspect::USER);
+        let mut idle = Self::default();
+        for unit in units {
+            let edited = edited(home, unit)?;
+            if !edited.is_empty() {
+                idle.edited.extend(edited);
+                continue;
+            }
+            for name in [unit.name.to_owned(), former_name(unit.name)] {
+                let target = format!("{name}.timer");
+                let link = base.join("timers.target.wants").join(&target);
+                let job = Former {
+                    name,
+                    base: base.clone(),
+                    target,
+                };
+                // A file without its link means that a person switched it off.
+                if inspect::present(&link)
+                    || !inspect::present(&base.join(&job.target))
+                        && job.files(false).iter().any(|f| inspect::present(f))
+                {
+                    idle.jobs.push(job);
+                }
+            }
+        }
+        Ok(idle)
+    }
+
+    /// The link goes last, so a run that stops leaves nothing that looks like the choice of a person.
+    pub fn withdraw(
+        &self,
+        mut call: impl FnMut(&str, &[&str]) -> io::Result<i32>,
+    ) -> io::Result<()> {
+        let manager = Manager {
+            mac: false,
+            user: true,
+        };
+        for job in &self.jobs {
+            job.stop(manager, &mut call)?;
+            let mut files = job.files(false);
+            files.reverse();
+            job.remove(files, manager, &mut call)?;
         }
         Ok(())
     }

@@ -57,7 +57,7 @@ Upper case, umlauts and parts of a word make no difference, so `rechnung` also f
 
 This keeps a worker's search inside its task. It is no wall, because an agent that changes into the workspace of another planet or the home of another bot asks as that one, and a program of the same login can read the files anyway.
 
-The [vault settings](vault-version-control.md#search-and-off-switch) name the way to turn the notes off.
+The [vault settings](vault-version-control.md#work-without-notes) name the way to turn the notes off.
 
 ## Write the context note
 
@@ -107,7 +107,7 @@ The [launcher procedure](../assets/skills/launch-agent/SKILL.md) covers the firs
 
 Set `SLOPMEISTER_PRIVATE_PATTERNS` to select the file. Without that variable the checker uses `~/.config/slopmeister/private-patterns`. A missing, unreadable, unsafe or invalid file fails the quality check.
 
-Write one regular expression per line. Matching is case-insensitive. Blank lines and lines beginning with `#` are ignored. Supply at least one valid pattern. Keep actual names and patterns out of repository files, tests and shared logs.
+Write one regular expression per line. Matching is case-insensitive. Blank lines and lines beginning with `#` are ignored. Supply at least one valid pattern. [The import guide](orca-import.md#check-before-it-goes-public) describes `private-reviewed.toml`, which lies beside this list. Keep actual names and patterns out of repository files, tests and shared logs.
 
 The checker scans file names, tracked and non-ignored untracked content, the Git index and outgoing history from the merge base with `origin/HEAD`. Use a complete clone and scan pull request text with `ikarus quality --pr-text <file>`. The identifier scan is separate from build checks. Stop if the private file cannot be verified.
 

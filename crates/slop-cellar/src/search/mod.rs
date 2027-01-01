@@ -10,6 +10,7 @@ pub const COMMANDS: &[Command] = &[Command {
 
 mod notes;
 mod planet;
+pub(crate) use planet::without_notes;
 mod rank;
 
 use crate::repo::{Error, Result, fail, usage};
@@ -82,9 +83,8 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     let root = config.get("paths.cellar").and_then(|v| v.as_str());
     let root = PathBuf::from(root.ok_or_else(usage)?);
     let unset = config.source("paths.cellar") == Some(Source::Default);
-    let off = config.get("features.mainframe").and_then(|v| v.as_bool()) == Some(false);
-    if off || unset && !root.try_exists()? {
-        return Ok("the mainframe is off, go on without notes\n".into());
+    if unset && !root.try_exists()? {
+        return Ok(crate::place::OFF.into());
     }
     let configured = Config::load(paths, None::<(&str, &str)>)?;
     let configured = configured.get("paths.cellar").and_then(|v| v.as_str());

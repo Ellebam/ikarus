@@ -2,14 +2,19 @@ pub use crate::COMMANDS;
 use crate::repo::{self, Error};
 use slop_core::api::{Unavailable, doctor::Check, units::Unit};
 use slop_core::{
+    config::Config,
     doctor::Status,
     hosts::Part,
+    paths::Paths,
     units::{Account, Schedule},
 };
 use std::{ffi::OsString, path::Path, process::ExitCode};
 pub const CHECKS: &[Check] = &[Check {
     name: "mainframe-history",
     run: |paths| {
+        if Config::load(paths, None::<(&str, &str)>).is_ok_and(|config| !config.mainframe()) {
+            return Status::Disabled;
+        }
         let Ok(r) = repo::Repo::load(paths) else {
             return Status::Problem("invalid mainframe settings");
         };
@@ -75,6 +80,13 @@ pub fn acquire(root: &Path) -> Result<Lease, Unavailable> {
         .map_err(|_| Unavailable)
 }
 
+/// This command needs no settings, so a fault in them does not stop it.
+fn switched_off() -> bool {
+    std::env::var_os("HOME")
+        .and_then(|home| Paths::new(Path::new(&home)).ok())
+        .is_some_and(|paths| crate::place::is_off(&paths).unwrap_or(false))
+}
+
 // Preserve the literal -- boundary and provider flags before clap consumes them.
 pub fn run(argv: &[OsString]) -> Option<ExitCode> {
     let mut args = argv
@@ -109,7 +121,7 @@ pub fn run(argv: &[OsString]) -> Option<ExitCode> {
     {
         return None;
     }
-    if args[0] == "obsidian" {
+    if args[0] == "obsidian" && !switched_off() {
         return Some(ExitCode::from(crate::obsidian::run(&args[1..])));
     }
     let result = if argv.iter().any(|a| a.to_str().is_none()) {

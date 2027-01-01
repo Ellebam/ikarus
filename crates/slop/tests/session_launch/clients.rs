@@ -730,7 +730,7 @@ fn tools_require_the_rendered_guards() {
             // The same holds when it comes only after the launcher has read the session.
             fs::remove_file(&second).unwrap();
             t.env.insert("TEST_SECOND", "1000".into());
-            let changed = t.launch(&["--confirm"]);
+            let changed = t.launch_patiently(&["--confirm"]);
             assert!(
                 changed["error"]
                     .as_str()
@@ -741,7 +741,7 @@ fn tools_require_the_rendered_guards() {
             fs::remove_file(&second).unwrap();
             t.env.insert("TEST_SECOND", "0".into());
             t.env.insert("TEST_NO_KEY", "1".into());
-            let refused = t.launch(&["--confirm"]);
+            let refused = t.launch_patiently(&["--confirm"]);
             assert!(
                 refused["error"].as_str().is_some_and(
                     |e| e.contains("provider.auth, status 401") && !e.contains("secret-output")
@@ -755,6 +755,8 @@ fn tools_require_the_rendered_guards() {
             // and when the kickoff arrives only after its first look.
             put(&second, "\n");
             t.env.insert("TEST_LATE", "1".into());
+            // One look may take as long as the whole time to settle. Only a second one can tell.
+            t.env.insert("TEST_SLOW_LOOK", "2".into());
             // Several looks take more than the usual three seconds on a busy computer.
             // The second process is there for one look, because the check gives up after two seconds.
             let late = t.reply(
@@ -762,11 +764,12 @@ fn tools_require_the_rendered_guards() {
                 &[&short.concat()[..], &["--confirm-timeout", "60"]].concat(),
             );
             t.env.remove("TEST_LATE");
+            t.env.remove("TEST_SLOW_LOOK");
             t.env.remove("TEST_NO_KEY");
             t.env.remove("TEST_SECOND");
             late
         } else {
-            t.launch(&args)
+            t.launch_patiently(&args)
         };
         let session = match tool {
             "opencode" => text(t.home.join("imported")),
@@ -783,7 +786,7 @@ fn tools_require_the_rendered_guards() {
         // The tool checks that an order for this session takes only the delivery denies away.
         t.env.insert("TEST_SHIPS", "1".into());
         for order in [&["--redispatch", "--allow-shipping"][..], &["--redispatch"]] {
-            let reply = t.launch(order);
+            let reply = t.launch_patiently(order);
             assert_eq!(reply["ok"], true, "{tool}: {reply}");
         }
         t.ok(
@@ -801,7 +804,7 @@ fn tools_require_the_rendered_guards() {
                 "{refused}"
             );
             assert!(t.state.join("live").exists());
-            let reloaded = t.launch(&["--reload"]);
+            let reloaded = t.launch_patiently(&["--reload"]);
             assert_eq!(reloaded["ok"], true, "{reloaded}");
             t.env.remove("TEST_OLD_CLIENT");
             ends_without_the_key(&mut t);
@@ -964,7 +967,7 @@ fn ends_without_the_key(t: &mut World) {
                     && !e.contains("secret-output")),
             "{state}: {refused}"
         );
-        let confirmed = t.launch(&["--confirm"]);
+        let confirmed = t.launch_patiently(&["--confirm"]);
         assert_eq!(confirmed["ok"], true, "{state}: {confirmed}");
         assert!(t.state.join("live").exists(), "{state}");
         let ended = t.launch(&["--abandon", "--handoff", path(&handoff)]);
@@ -972,7 +975,7 @@ fn ends_without_the_key(t: &mut World) {
         assert!(!ended.to_string().contains("secret-output"), "{ended}");
         assert!(!t.state.join("live").exists(), "{state}");
         t.env.insert(KEY, "made-up".into());
-        let again = t.launch(&["--redispatch"]);
+        let again = t.launch_patiently(&["--redispatch"]);
         assert_eq!(again["ok"], true, "{state}: {again}");
         t.env.remove(KEY);
     }
