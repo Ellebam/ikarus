@@ -211,6 +211,9 @@ fn minimal() -> Setup {
 
 #[path = "setup/bots.rs"]
 mod bots;
+#[cfg(target_os = "linux")]
+#[path = "setup/drive.rs"]
+mod drive;
 #[path = "setup/fork.rs"]
 mod fork;
 #[path = "setup/history.rs"]

@@ -1,0 +1,11 @@
+{
+  "file": "src/main/plugins/installation/plugin-git-repository.ts",
+  "line": "const { stdout } = await gitExecFileAsync(args, {",
+  "text": [
+    "const isOff: unknown = Reflect.get(globalThis, Symbol.for('ikarus.callIsOff'))",
+    "if (typeof isOff !== 'function' || args.some((word) => isOff(word))) throw new Error('Ikarus does not call this address')",
+    "const { stdout } = await gitExecFileAsync(args, {"
+  ],
+  "reason": "The program git fetches the plugin catalogue of the makers, so the gate does not see it.",
+  "test": "fork/test/calls.mjs"
+}

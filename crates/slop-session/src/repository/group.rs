@@ -175,16 +175,18 @@ pub(crate) fn worktrees(ws: &Path, s: &Value) -> Result<Vec<PathBuf>, String> {
         .collect()
 }
 
-/// Mail from a companion checkout goes to the manager in its own state.
-pub(crate) fn share_manager(ws: &Path, s: &Value) -> Result<(), String> {
+/// Mail from a companion checkout goes to the manager in its own state. The number is the same too.
+pub(crate) fn share(ws: &Path, s: &Value) -> Result<(), String> {
     if s["repositories"].is_null() {
         return Ok(());
     }
     for path in paths(ws, s)?.iter().skip(1) {
         let file = workspace::location(path)?.join("state.json");
         let mut child: Value = state::load(&file).map_err(|_| "invalid companion state")?;
-        if child["manager_run"] != s["manager_run"] {
+        let sheet = crate::launch::sheet::companion(s);
+        if child["manager_run"] != s["manager_run"] || child["sheet"] != sheet {
             child["manager_run"] = s["manager_run"].clone();
+            child["sheet"] = sheet;
             state::save(&file, &child).map_err(|_| "cannot save companion manager")?;
         }
     }
@@ -380,6 +382,7 @@ impl Delivery<'_> {
         child["session"] = json!(ws);
         child["worktree"] = json!(path);
         child["repository_add"] = false.into();
+        child["sheet"] = crate::launch::sheet::companion(s);
         child["allocation"] = Value::Null;
         let payload = workspace::payload::build(
             self.dist,
@@ -393,7 +396,7 @@ impl Delivery<'_> {
         workspace::take_back(&member.repo, path, &task)?;
         let mut add = || -> Result<Value, String> {
             super::checkout_worktree(&member.repo, path, &task, &member.roots)?;
-            self.pin.record(path, &[])?;
+            self.pin.record(path, &[], &Value::Null)?;
             let dir = workspace::location(path)?;
             pin::ensure(&dir)?;
             bind(path, &dir, &mut child, &member.roots, &member.push)?;

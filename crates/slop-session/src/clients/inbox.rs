@@ -42,13 +42,33 @@ pub(super) fn saved(path: &Path) -> Result<Option<String>, String> {
     Ok(Some(id.into()))
 }
 
+/// The exit code of a start that the pane refuses. Older releases never end with it. They end with 1
+/// or 2 without an inbox, and then the worker starts with a notice.
+pub(super) const REFUSED: u8 = 76;
+
 // This runs in the new pane. Only that process inherits the new terminal handle.
-pub fn bootstrap() -> Result<(), String> {
-    let ws = std::env::current_dir().map_err(|_| "missing workspace")?;
-    let state = workspace::verify(&ws)?;
+pub fn bootstrap() -> Result<(), (u8, String)> {
+    let here = || -> Result<_, String> {
+        let ws = std::env::current_dir().map_err(|_| "missing workspace")?;
+        let home = std::env::var_os("HOME").ok_or("missing home")?;
+        Ok((ws, records(Path::new(&home))))
+    };
+    let (ws, records) = here().map_err(|e| (REFUSED, e))?;
+    // The start command of an older release does not ask for the look and pipes no kickoff.
+    let kickoff = std::env::var_os("PLOT_SESSION_SHEET")
+        .map(|_| std::io::read_to_string(std::io::stdin()).unwrap_or_default());
+    let inbox = inbox(&ws, &records);
+    // The look comes last, because the inbox can take seconds.
+    if let Some(kickoff) = kickoff {
+        crate::launch::sheet::pane(&ws, &kickoff).map_err(|e| (REFUSED, e))?;
+    }
+    inbox.map_err(|e| (1, format!("task inbox unavailable: {e}")))
+}
+
+fn inbox(ws: &Path, records: &Path) -> Result<(), String> {
+    let state = workspace::verify(ws)?;
     let task = state["task"].as_str().ok_or("missing task")?;
-    let home = std::env::var_os("HOME").ok_or("missing home")?;
-    let path = records(Path::new(&home)).join(format!("{task}.run"));
+    let path = records.join(format!("{task}.run"));
     let previous = saved(&path)?;
     let handle = std::env::var("ORCA_TERMINAL_HANDLE").map_err(|_| "missing terminal")?;
     if !valid(&handle, "term_") {
@@ -84,7 +104,7 @@ pub fn bootstrap() -> Result<(), String> {
         retries += 1;
         std::thread::sleep(RETRY_PAUSE);
         // Never switch tasks or turn a lost saved Run into a fresh creation.
-        if workspace::verify(&ws)? != state || saved(&path)? != previous {
+        if workspace::verify(ws)? != state || saved(&path)? != previous {
             return Err("workspace or saved inbox changed".into());
         }
     };
