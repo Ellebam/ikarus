@@ -9,7 +9,7 @@ import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 
 /** Says yes to each form, for the packages of Orca that are not installed here. */
-const ANY_FORM = `data:text/javascript,${encodeURIComponent('export const z = new Proxy(() => z, { get: (_, name) => (name === Symbol.toPrimitive ? () => "" : z), apply: () => z }); export const EpochMsSchema = z, OpaqueIdSchema = z, SequenceSchema = z')}`
+const ANY_FORM = `data:text/javascript,${encodeURIComponent(`export const z = new Proxy(() => z, { get: (_, name) => (name === Symbol.toPrimitive ? () => "" : z), apply: () => z }); export { ${'EpochMsSchema OpaqueIdSchema SequenceSchema string number boolean object strictObject looseObject array record union discriminatedUnion literal enum unknown custom tuple lazy preprocess any never null'.split(' ').map((one) => `z as ${one}`).join()} }`)}`
 
 /** What the binding takes from the app: the program gh and the data folder. */
 const PARTS_OF_THE_APP = `data:text/javascript,${encodeURIComponent('export const ghExecFileAsync = (...all) => globalThis.madeUpGh(...all); export const getDataFile = () => globalThis.madeUpFolder + "/orca-data.json"')}`
@@ -92,7 +92,14 @@ function gitHub() {
   return world
 }
 
-const rule = (event, more = {}) => ({ id: `r-${event}`, source: 'github', event, in: ['github:900:77'], ...more })
+/** Orca makes the id of a rule from what it says, so a changed rule has a new one. With the release here its own code does it. */
+const spec = process.env.IKARUS_TREE && (await import(pathToFileURL(path.join(process.env.IKARUS_TREE, 'src/cli/automations/automation-event-trigger-spec.ts')).href))
+const idOf = (one) =>
+  spec ? spec.parseAutomationEventTrigger(spec.formatAutomationEventTrigger(one)).id : `on-${createHash('sha256').update(JSON.stringify(one)).digest('hex').slice(0, 16)}`
+const rule = (event, { id, ...more } = {}) => {
+  const one = { source: 'github', event, in: ['github:900:77'], ...more }
+  return { id: id ?? idOf(one), ...one }
+}
 const automation = (on, more = {}) => ({ id: `a-${on[0].event}`, name: 'One', enabled: true, bot: { botId: 'b' }, on, missedRunGraceMinutes: 720, createdAt: START - MINUTE, updatedAt: START - MINUTE, ...more })
 
 function look(automations, world = gitHub()) {
@@ -137,7 +144,7 @@ for (const [kind, happen] of Object.entries(KINDS)) {
     assert.equal(seen.starts().length, 1)
     const [row] = seen.starts()
     assert.equal(row.automationId, `a-${kind}`)
-    assert.equal(row.ruleId, `r-${kind}`)
+    assert.equal(row.ruleId, rule(kind).id)
     assert.equal(row.url, one.html_url)
     assert.equal(row.at - row.occurredAt, 40_000, 'the delay can be read from the list')
     // Changed, and then the same answer again.
@@ -208,12 +215,12 @@ test('a word, a thread and a person narrow a rule as in Orca', async () => {
 
 test('two rules of one bot for the same news start it once, also when only the second one takes the person', async () => {
   const seen = look([
-    automation([{ ...rule('comment', { from: ['8'] }), id: 'of another' }, { ...rule('comment'), id: 'of all' }, { ...rule('comment', { textContains: 'look' }), id: 'with a word' }])
+    automation([rule('comment', { from: ['8'] }), rule('comment'), rule('comment', { textContains: 'look' })])
   ])
   await seen.look()
   seen.world.comment(seen.now + 1000)
   await seen.look()
-  assert.deepEqual(seen.rows.map((row) => `${row.ruleId} ${row.outcome}`), ['of all would start'])
+  assert.deepEqual(seen.rows.map((row) => `${row.ruleId} ${row.outcome}`), [`${rule('comment').id} would start`])
 })
 
 test('the owner and other programs start nothing, except a merge and a pull request that the rule wants', async () => {
@@ -315,7 +322,7 @@ test('what is older than the rule allows is marked as missed', async () => {
 })
 
 test('a kind or a place that Ikarus does not hear is named once and not silent', async () => {
-  const seen = look([automation([rule('issue_closed')]), automation([rule('comment', { in: undefined })]), automation([rule('issue_opened', { in: ['github:900'] })]), automation([rule('pr_opened', { label: 'x' })]), automation([rule('pr_merged', { in: ['acme/..'] })])])
+  const seen = look([automation([rule('issue_closed')]), automation([rule('comment', { in: undefined })]), automation([rule('issue_opened', { in: ['github:900'] })]), automation([rule('pr_opened', { id: 'Orca takes no such rule', label: 'x' })]), automation([rule('pr_merged', { in: ['acme/..'] })])])
   await seen.look()
   seen.restart()
   await seen.look()
@@ -353,19 +360,29 @@ test('a project with a new name is still the same one', async () => {
   assert.equal(seen.starts()[0].subject, 'acme/renamed#5')
 })
 
+/** A person changes a rule. Only a rewrite by the app keeps its id. */
+function edit(one, more, now, keepsId = false, nth = 0) {
+  const { id, source: _, event, ...rest } = one.on[nth]
+  const on = [...one.on]
+  on[nth] = rule(more.event ?? event, { ...rest, ...more, ...(keepsId ? { id } : {}) })
+  Object.assign(one, { on, updatedAt: now + 1000 })
+}
+
 /** The project moved on and is still there under its number. Its old name now belongs to number 666, which is busy. */
 function takeOver(seen) {
   const { answer } = seen.world
   seen.world.name = 'acme/moved'
   seen.world.answer = (path) => {
-    if (path === 'repos/acme/tool') return { id: 666, full_name: 'acme/tool' }
+    if (path.toLowerCase() === 'repos/acme/tool') return { id: 666, full_name: 'acme/tool' }
     if (!path.startsWith('repositories/666/')) return answer(path)
     const at = iso(seen.now - 1000)
-    return [{ id: seen.now, body: 'Please look', user: GUEST, created_at: at, updated_at: at, html_url: 'https://github.com/acme/tool/issues/5#stranger', issue_url: 'https://api.github.com/repos/acme/tool/issues/5' }]
+    const list = path.includes('issues?') ? 'pull' : 'issues'
+    return [{ id: seen.now, number: 5, title: 'Please look', body: 'Please look', user: GUEST, created_at: at, updated_at: at, html_url: `https://github.com/acme/tool/${list}/5#stranger`, issue_url: 'https://api.github.com/repos/acme/tool/issues/5' }]
   }
 }
 const strangers = (seen) => seen.rows.filter((row) => row.url?.endsWith('#stranger'))
-const TAKEN = 'look not heard: this name belongs to another project now, so the rule waits until a person changes it'
+const TAKEN = 'look not heard: this name belongs to another project now, so nothing of it is heard. To hear the new one, take the place out of all rules of this automation, save, wait two minutes and put it in again'
+const unread = (seen) => !seen.world.calls.some((words) => words[4].startsWith('repositories/666'))
 
 for (const place of [{ in: ['acme/tool'] }, { in: undefined, subject: 'acme/tool#5' }]) {
   test(`a rule keeps to the project it was made for when the name goes to another one: ${place.subject ?? place.in}`, async () => {
@@ -379,36 +396,79 @@ for (const place of [{ in: ['acme/tool'] }, { in: undefined, subject: 'acme/tool
       // Each run moves this time too, so it is no sign of a person.
       one.updatedAt = seen.now
     }
+    // No change for another reason lets the other one in.
+    edit(one, { textContains: 'please' }, seen.now)
+    await seen.look(61 * MINUTE)
     assert.deepEqual(says(seen), [TAKEN], 'said once, also over a new start')
-    assert.equal(seen.rows[0].ruleId, 'r-comment')
-    assert.ok(!seen.world.calls.some((words) => words[4].startsWith('repositories/666')), 'nobody reads the other one')
-    // A person who was told and changes the rule means the project of today.
-    Object.assign(one, { on: [rule('comment', { ...place, textContains: 'please' })], updatedAt: seen.now + 1000 })
+    assert.equal(seen.rows[0].automationId, one.id)
+    assert.ok(unread(seen), 'nobody reads the other one')
+    // As the line says: out, a look, and in again.
+    const was = one.on
+    Object.assign(one, { on: [rule('comment')], updatedAt: seen.now + 1000 })
+    await seen.look()
+    Object.assign(one, { on: was, updatedAt: seen.now + 1000 })
     await seen.look()
     await seen.look()
-    assert.equal(seen.starts().length, strangers(seen).filter((row) => row.outcome === 'would start').length)
-    assert.ok(seen.starts().length > 0)
+    assert.ok(strangers(seen).some((row) => row.outcome === 'would start'))
   })
 }
 
-test('a rule that is changed before it was told keeps its project too', async () => {
-  const one = automation([rule('comment', { in: ['acme/tool'] })])
+const EDITS = {
+  'has a new word and a new id': (one, seen) => edit(one, { textContains: 'please' }, seen.now),
+  'has a new word and the same id': (one, seen) => edit(one, { textContains: 'please' }, seen.now, true),
+  'is of another kind': (one, seen) => edit(one, { event: 'issue_opened' }, seen.now),
+  'watches one thread': (one, seen) => edit(one, { in: undefined, subject: 'acme/tool#5' }, seen.now),
+  'writes the name in capitals': (one, seen) => edit(one, { in: ['ACME/Tool'] }, seen.now, true),
+  'is one of two that are changed': (one, seen) => edit(one, { textContains: 'please' }, seen.now, false, 1),
+  'was out between two looks': (one, seen) => {
+    const was = one.on
+    one.on = [rule('comment')]
+    Object.assign(one, { on: was, updatedAt: seen.now + 1000 })
+  }
+}
+for (const [what, change] of Object.entries(EDITS)) {
+  test(`a rule that is changed before it was told keeps its project too, when it ${what}`, async () => {
+    const two = what.includes('of two') ? [rule('comment', { in: ['acme/tool'], textContains: 'absent' })] : []
+    const one = automation([rule('comment', { in: ['acme/tool'] }), ...two])
+    const seen = look([one])
+    await seen.look()
+    takeOver(seen)
+    change(one, seen)
+    await seen.look()
+    change(one, seen)
+    for (let i = 0; i < 3; i += 1) await seen.look(61 * MINUTE)
+    assert.deepEqual(says(seen), [TAKEN])
+    assert.ok(unread(seen))
+  })
+}
+
+test('a rule with two places goes on at the one that did not change hands', async () => {
+  const one = automation([rule('comment', { in: ['acme/other', 'acme/tool'] })])
   const seen = look([one])
+  const { answer } = seen.world
+  const others = []
+  seen.world.answer = (path) => (path === 'repos/acme/other' ? { id: 88, full_name: 'acme/other' } : path.startsWith('repositories/88/') ? others : answer(path))
   await seen.look()
   takeOver(seen)
-  Object.assign(one, { on: [rule('comment', { in: ['acme/tool'], textContains: 'please' })], updatedAt: seen.now + 1000 })
-  for (let i = 0; i < 3; i += 1) await seen.look(61 * MINUTE)
-  assert.deepEqual(says(seen), [TAKEN])
+  await seen.look(61 * MINUTE)
+  for (const words of ['please', 'look']) {
+    edit(one, { textContains: words }, seen.now)
+    await seen.look()
+    others.unshift({ id: seen.now, body: 'Please look', user: GUEST, created_at: iso(seen.now + 1000), updated_at: iso(seen.now + 1000), html_url: `other ${words}`, issue_url: 'https://api.github.com/repos/acme/other/issues/1' })
+    await seen.look()
+  }
+  assert.deepEqual(says(seen), [TAKEN, 'comment would start', 'comment would start'])
+  assert.ok(unread(seen))
 })
 
-test('the same name in two rules, made before and after it changed hands, means two projects', async () => {
+test('the same name in two automations, made before and after it changed hands, means two projects', async () => {
   const seen = look([automation([rule('comment', { in: ['acme/tool'] })], { id: 'before' })])
   await seen.look()
   takeOver(seen)
   await seen.look()
   seen.automations.push(automation([rule('comment', { in: ['acme/tool'] })], { id: 'after', updatedAt: seen.now + 1000 }))
   for (let i = 0; i < 3; i += 1) await seen.look()
-  assert.deepEqual(seen.rows.filter((row) => row.automationId === 'before').map((row) => row.reason), [TAKEN.slice('look not heard: '.length)])
+  assert.deepEqual(seen.rows.filter((row) => row.automationId === 'before').map((row) => `look not heard: ${row.reason}`), [TAKEN])
   assert.ok(strangers(seen).length > 0)
   assert.ok(strangers(seen).every((row) => row.automationId === 'after'))
 })
@@ -426,9 +486,20 @@ test('a project that only got a new name is heard on, also by a rule with its ol
 })
 
 const CHANGES = {
-  'is changed': (one, now) => Object.assign(one, { on: [rule('comment', { textContains: 'please' })], updatedAt: now }),
+  'is changed': (one, seen) => edit(one, { textContains: 'please' }, seen.now),
+  'is changed twice': async (one, seen) => {
+    edit(one, { textContains: 'please' }, seen.now)
+    await seen.look()
+    edit(one, { textContains: 'look' }, seen.now)
+  },
+  'is one of two and changed': (one, seen) => {
+    one.on = [...one.on, rule('comment', { ...one.on[0], id: undefined, textContains: 'absent' })]
+    edit(one, { textContains: 'please' }, seen.now)
+  },
+  'was out between two looks': (one, seen) => Object.assign(one, { updatedAt: seen.now + 1000, on: [...one.on] }),
+  'is rewritten by the app': (one, seen) => edit(one, { textContains: 'please' }, seen.now, true),
   'is paused': (one) => Object.assign(one, { enabled: false }),
-  'is paused and goes on': async (one, now, seen) => {
+  'is paused and goes on': async (one, seen) => {
     one.enabled = false
     await seen.look()
     Object.assign(one, { enabled: true, updatedAt: seen.now + 1000 })
@@ -443,11 +514,79 @@ for (const [what, change] of Object.entries(CHANGES)) {
     const { answer } = seen.world
     seen.world.answer = (path) => (path.includes('comments') ? null : answer(path))
     for (let i = 0; i < 3; i += 1) await seen.look()
-    await change(one, seen.now + 1000, seen)
+    await change(one, seen)
     await seen.look()
     seen.world.answer = answer
     for (let i = 0; i < 20; i += 1) await seen.look()
     assert.equal(seen.rows.filter((row) => row.url === missed.html_url).length, 1, says(seen).join('\n'))
+  })
+
+  test(`a project that cannot be read brings nothing twice from another one when the rule ${what}`, async () => {
+    const one = automation([rule('comment', { in: ['acme/tool', 'acme/gone'] })])
+    const seen = look([one])
+    const all = []
+    for (let i = 0; i < 30; i += 1) {
+      await seen.look(10 * MINUTE)
+      all.push(seen.world.comment(seen.now + 1000).html_url)
+    }
+    await seen.look()
+    await change(one, seen)
+    for (let i = 0; i < 5; i += 1) await seen.look()
+    assert.deepEqual(seen.rows.flatMap((row) => row.url ?? []).sort(), all.sort())
+  })
+}
+
+for (const keepsId of [false, true]) {
+  test(`a rule that named no real project brings up nothing old when it is put right, with ${keepsId ? 'the same' : 'a new'} id`, async () => {
+    const one = automation([rule('comment', { in: ['acme/wrong'] })])
+    const seen = look([one])
+    await seen.look()
+    for (let i = 0; i < 30; i += 1) {
+      seen.world.comment(seen.now + 1000)
+      await seen.look(60 * MINUTE)
+    }
+    edit(one, { in: ['acme/tool'] }, seen.now, keepsId)
+    const asked = seen.world.calls.length
+    await seen.look()
+    assert.deepEqual(seen.rows.filter((row) => row.url), [])
+    assert.ok(seen.world.calls.length - asked < 6)
+  })
+}
+
+test('a rule of another kind brings up nothing that is older than it, and misses nothing after it', async () => {
+  const one = automation([rule('comment')])
+  const seen = look([one])
+  await seen.look()
+  // The list of the first kind cannot be read all the time.
+  const { answer } = seen.world
+  seen.world.answer = (path) => (path.includes('comments') ? null : answer(path))
+  for (let i = 0; i < 20; i += 1) {
+    seen.world.issue(seen.now + 1000)
+    await seen.look(60 * MINUTE)
+  }
+  edit(one, { event: 'issue_opened' }, seen.now)
+  const fresh = seen.world.issue(seen.now + 30_000)
+  await seen.look()
+  await seen.look()
+  assert.deepEqual(seen.rows.filter((row) => row.url).map((row) => `${row.outcome} ${row.url}`), [`would start ${fresh.html_url}`])
+})
+
+for (const changed of [false, true]) {
+  test(`a clock that was a year ahead for one look makes nobody deaf and brings nothing twice${changed ? ', also when the rule is changed then' : ''}`, async () => {
+    const one = automation([rule('comment')])
+    const seen = look([one])
+    await seen.look()
+    const first = seen.world.comment(seen.now + 1000)
+    await seen.look()
+    const YEAR = 365 * 24 * 60 * MINUTE
+    await seen.look(YEAR)
+    seen.now -= YEAR
+    if (changed) edit(one, { textContains: 'please' }, seen.now)
+    await seen.look()
+    const second = seen.world.comment(seen.now + 1000)
+    for (let i = 0; i < 10; i += 1) await seen.look(10 * MINUTE)
+    assert.deepEqual(seen.starts().map((row) => row.url), [first.html_url, second.html_url])
+    assert.equal(seen.rows.length, 2)
   })
 }
 

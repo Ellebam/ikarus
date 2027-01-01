@@ -22,28 +22,35 @@ type Automation = {
   missedRunGraceMinutes: number
   updatedAt: number
 }
-/** Since when a rule listens. What came in the quiet time before is named on the list and starts nothing. */
+/** Since when a rule listens. What came between `from` and then is named on the list and starts nothing. */
 type Listening = {
   of: string
   since: number
-  /** How far each list was read for it. A rule whose project could not be named for a while reads on from there. */
-  upTo: Record<string, number>
+  /** For each of its places. */
+  from: Record<string, number>
+  quiet: string
   paused?: true
-  quiet?: { from: number; why: string }
-  /** The last look that read everything for it. What came after that is still to be named. */
-  reached?: number
-  /** The number behind each place since it was first found. A name that leads to another number is no longer heard. */
-  numbers?: Record<string, string>
-  lost?: string[]
+}
+/** What a bot automation knows about a place, however its rules are changed. It goes when no rule names the place. */
+type Known = {
+  since: number
+  /** The number of the project since it was first found. */
+  number?: string
+  /** The name leads to another project now. */
+  lost?: true
+  /** The last look that read it, for each kind of news. */
+  read: Record<string, number>
 }
 export type LookState = {
   looked?: number
   rules: Record<string, Listening>
+  /** By automation and place. */
+  places: Record<string, Record<string, Known>>
   projects: Record<string, { id: string; name: string; at: number }>
   /** For each list what was decided, by automation and news. */
   heard: Record<string, Record<string, number>>
 }
-export const EMPTY_STATE: LookState = { rules: {}, projects: {}, heard: {} }
+export const EMPTY_STATE: LookState = { rules: {}, places: {}, projects: {}, heard: {} }
 
 export type HeardRow = {
   at: number
@@ -95,8 +102,10 @@ function placeOf(text: string): Place | null {
 }
 
 
-type Ear = { automation: Automation; rule: Rule; listening: Listening }
-type Project = { id: string; name: string; place: string; ears: Ear[] }
+type Ear = { automation: Automation; rule: Rule; listening: Listening; places: Record<string, Known> }
+/** A rule at one of its places. */
+type EarAt = Ear & { place: string }
+type Project = { id: string; name: string; place: string; ears: EarAt[] }
 
 /** Why the person who did it starts nothing. The bot works as its owner at GitHub, so news of the owner would start it on
  *  its own work. A merge counts whoever made it. */
@@ -136,8 +145,12 @@ function whyUnheard(rule: Rule): string | undefined {
   return rule.in?.length || rule.subject ? undefined : 'the rule names no project'
 }
 
-/** From where on news for a rule may not have been read yet. */
-const reachedBy = ({ reached, quiet, since }: Listening): number => reached ?? quiet?.from ?? since
+/** The places of a rule as GitHub is asked for them, each with how the rule writes it. */
+const placesOf = ({ subject, in: inside = [] }: Rule): Map<string, string> =>
+  new Map([...inside, ...(subject ? [subject] : [])].flatMap((text) => {
+    const place = placeOf(text)
+    return place ? [[place.question.toLowerCase(), text] as const] : []
+  }))
 
 export class HearGitHub {
   private looking = false
@@ -172,36 +185,34 @@ export class HearGitHub {
     const now = this.deps.now()
     const { looked } = state
     const ears: Ear[] = []
-    const kept: LookState['rules'] = {}
+    const rules: LookState['rules'] = {}
+    const places: LookState['places'] = {}
     for (const automation of this.deps.automations()) {
+      // Between two looks only the automation itself knows when it was changed.
+      const changed = Math.min(Math.max(automation.updatedAt, looked ?? now), now)
+      const before = state.places?.[automation.id] ?? {}
+      const known: Record<string, Known> = (places[automation.id] = {})
       for (const one of automation.bot ? (automation.on ?? []) : []) {
         if (one.source !== 'github') {
           continue
         }
         const rule: Rule & { names?: unknown } = { ...one }
         delete rule.names
+        const reason = whyUnheard(rule)
+        const from: Listening['from'] = {}
+        for (const place of placesOf(rule).keys()) {
+          known[place] ??= { ...(before[place] ?? { since: now }), read: {} }
+          if (!reason) {
+            // Never beyond now, so a clock that was ahead hides nothing.
+            from[place] = known[place].read[rule.event] ??= Math.min(before[place]?.read[rule.event] ?? looked ?? now, now)
+          }
+        }
         const id = `${automation.id} ${rule.id}`
         const of = JSON.stringify(rule)
         const last = state.rules[id]
-        const same = last?.of === of
-        // Between two looks only the rule itself knows when it was changed.
-        const changed = Math.min(Math.max(automation.updatedAt, looked ?? now), now)
         let listening: Listening
-        if (!last || !same) {
-          listening = {
-            of,
-            since: changed,
-            upTo: {},
-            ...(looked === undefined
-              ? {}
-              : { quiet: { from: last ? reachedBy(last) : looked, why: 'older than the rule' } })
-          }
-          // Changed before it was told that a name changed hands, it still means the same project.
-          const numbers = Object.entries(last?.numbers ?? {}).filter(([place]) => !last?.lost?.includes(place))
-          if (numbers.length > 0) {
-            listening.numbers = Object.fromEntries(numbers)
-          }
-          const reason = whyUnheard(rule)
+        if (last?.of !== of) {
+          listening = { of, since: changed, from, quiet: 'older than the rule' }
           if (reason) {
             // A rule that stays silent for good says so once.
             this.note({ kind: rule.event, outcome: 'not heard', reason, automationId: automation.id, ruleId: rule.id })
@@ -213,14 +224,14 @@ export class HearGitHub {
           listening = last
         }
         if (!automation.enabled && !listening.paused) {
-          const from = reachedBy(listening)
-          listening = { ...listening, paused: true, quiet: { from, why: 'the rule was paused' } }
+          listening = { ...listening, paused: true, quiet: 'the rule was paused' }
         }
-        kept[id] = listening
-        ears.push({ automation, rule, listening })
+        rules[id] = listening
+        ears.push({ automation, rule, listening, places: known })
       }
     }
-    state.rules = kept
+    state.rules = rules
+    state.places = places
     state.looked = now
     return ears.filter(({ rule }) => whyUnheard(rule) === undefined)
   }
@@ -232,35 +243,36 @@ export class HearGitHub {
     }
     // A project may stand in several rules, by number and by name.
     const projects = new Map<string, Project>()
-    const behind = new Set<Ear>()
     for (const ear of ears) {
-      const { automation, rule, listening } = ear
       const { in: inside = [], subject } = ear.rule
       const named = new Map<string, Omit<Project, 'ears'>>()
-      for (const place of subject ? [subject, ...inside] : inside) {
-        if (listening.lost?.includes(place)) {
+      for (const [place, text] of placesOf(ear.rule)) {
+        const known = ear.places[place]
+        if (known.lost) {
           continue
         }
-        const numbers = (listening.numbers ??= {})
-        // A new rule means the project of today, not the one that an older rule found under this name.
-        const project = await this.project(state, place, numbers[place] ? 0 : listening.since)
+        // A new place means the project of today, not the one that an older rule found under this name.
+        const project = await this.project(state, text, known.number ? 0 : known.since)
         if (!project) {
-          behind.add(ear)
-        } else if ((numbers[place] ??= project.id) === project.id) {
-          named.set(place, { id: project.id, name: project.name, place })
-        } else {
-          listening.lost = [...(listening.lost ?? []), place]
-          const reason = 'this name belongs to another project now, so the rule waits until a person changes it'
-          this.note({ kind: 'look', outcome: 'not heard', reason, place, automationId: automation.id, ruleId: rule.id })
+          continue
         }
+        if ((known.number ??= project.id) === project.id) {
+          named.set(place, { id: project.id, name: project.name, place: text })
+          continue
+        }
+        known.lost = true
+        const reason =
+          'this name belongs to another project now, so nothing of it is heard. To hear the new one, take the place out of all rules of this automation, save, wait two minutes and put it in again'
+        this.note({ kind: 'look', outcome: 'not heard', reason, place: text, automationId: ear.automation.id })
       }
-      const thread = subject ? named.get(subject)?.id : undefined
-      const inIds = new Set(inside.map((place) => named.get(place)?.id))
-      for (const project of new Map([...named.values()].map((one) => [one.id, one])).values()) {
+      const idOf = (text: string): string | undefined => named.get(placeOf(text)?.question.toLowerCase() ?? '')?.id
+      const thread = subject ? idOf(subject) : undefined
+      const inIds = new Set(inside.map(idOf))
+      for (const [place, project] of named) {
         if (!subject || (project.id === thread && (inside.length === 0 || inIds.has(thread)))) {
-          const known = projects.get(project.id) ?? { ...project, ears: [] }
-          known.ears.push(ear)
-          projects.set(project.id, known)
+          const all = projects.get(project.id) ?? { ...project, ears: [] }
+          all.ears.push({ ...ear, place })
+          projects.set(project.id, all)
         }
       }
     }
@@ -268,19 +280,10 @@ export class HearGitHub {
       for (const list of LISTS) {
         const ears = project.ears.filter(({ rule }) => list.kinds.includes(rule.event))
         if (ears.length > 0) {
-          const read = await this.tried(`${project.place} ${list.path.split('?')[0]}`, async () => {
-            await this.read(state, { ...project, ears }, list, owner)
-            return true
-          })
-          if (!read) {
-            ears.forEach((ear) => behind.add(ear))
-          }
+          await this.tried(`${project.place} ${list.path.split('?')[0]}`, () =>
+            this.read(state, { ...project, ears }, list, owner)
+          )
         }
-      }
-    }
-    for (const ear of ears) {
-      if (!behind.has(ear)) {
-        ear.listening.reached = state.looked
       }
     }
   }
@@ -295,7 +298,8 @@ export class HearGitHub {
     if (!place) {
       return undefined
     }
-    const saved: { id: string; name: string; at: number } | undefined = state.projects[text]
+    const key = place.question.toLowerCase()
+    const saved: { id: string; name: string; at: number } | undefined = state.projects[key]
     const known = saved && saved.at >= since ? saved : undefined
     if (known && this.deps.now() - known.at < NAME_HOLDS) {
       return known
@@ -306,15 +310,15 @@ export class HearGitHub {
       if (typeof id !== 'number' || typeof name !== 'string') {
         throw new Error('GitHub named no project')
       }
-      return (state.projects[text] = { id: String(id), name, at: this.deps.now() })
+      return (state.projects[key] = { id: String(id), name, at: this.deps.now() })
     })
     return fresh ?? known
   }
 
   private async read(state: LookState, project: Project, list: NewsList, owner: string): Promise<void> {
     const key = `${project.id} ${list.path.split('?')[0]}`
-    const startOf = ({ listening }: Ear): number =>
-      Math.max(listening.upTo[key] ?? 0, listening.quiet?.from ?? listening.since)
+    const now = this.deps.now()
+    const startOf = ({ rule, places, place }: EarAt): number => places[place].read[rule.event]
     const from = Math.min(...project.ears.map(startOf))
     const again = from - OVERLAP
     const items: Record<string, unknown>[] = []
@@ -347,13 +351,14 @@ export class HearGitHub {
         place: project.place
       })
     }
-    // Never beyond now, so a wrong time in one entry hides no later news.
-    const upTo = Math.min(Math.max(from, ...items.map(list.movedAt)), this.deps.now()) || from
-    for (const { listening } of project.ears) {
-      listening.upTo[key] = Math.max(listening.upTo[key] ?? 0, upTo)
+    // GitHub gives its times in whole seconds.
+    const looked = Math.floor((state.looked ?? now) / 1000) * 1000
+    for (const { rule, places, place } of project.ears) {
+      places[place].read[rule.event] = looked
     }
+    const newest = Math.max(...items.map(list.movedAt).filter((at) => at <= now))
     for (const [what, at] of Object.entries(heard)) {
-      if (at < upTo - OVERLAP) {
+      if (at < Math.min(looked, newest) - OVERLAP) {
         delete heard[what]
       }
     }
@@ -363,16 +368,16 @@ export class HearGitHub {
   private async match(
     news: News,
     project: string,
-    ears: readonly Ear[],
+    ears: readonly EarAt[],
     owner: string,
     heard: Record<string, number>
   ): Promise<void> {
     const text = news.text.slice(0, TEXT_READ).toLowerCase()
-    const fitting = ears.filter(({ automation, rule, listening }) => {
+    const fitting = ears.filter(({ automation, rule, listening, place }) => {
       const thread = rule.subject && placeOf(rule.subject)?.number
       return (
         rule.event === news.kind &&
-        news.occurredAt >= (listening.quiet?.from ?? listening.since) &&
+        news.occurredAt >= listening.from[place] &&
         (!thread || thread === news.number) &&
         (!rule.textContains || text.includes(rule.textContains.toLowerCase())) &&
         heard[`${automation.id} ${news.key}`] === undefined
@@ -390,7 +395,7 @@ export class HearGitHub {
     for (const { automation, rule, listening } of fitting) {
       const why =
         news.occurredAt < listening.since || listening.paused
-          ? (listening.quiet?.why ?? 'older than the rule')
+          ? listening.quiet
           : refusedSender(rule, news.kind, sender, owner)
       const late = this.deps.now() - news.occurredAt > automation.missedRunGraceMinutes * MINUTE + LATE
       const before = decided.get(automation.id)
