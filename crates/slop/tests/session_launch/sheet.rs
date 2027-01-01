@@ -384,7 +384,7 @@ fn a_refused_start_gives_its_issue_back() {
     let origin = "https://github.com/example/demo.git";
     t.git(&t.repo, &["remote", "add", "origin", origin]);
     let args = [&TOOL[..], &["--issue-id", "17"]].concat();
-    let script = "cp \"$TEST_WS/AGENTS.md\" \"$HOME/kept\"; echo more >>\"$TEST_WS/AGENTS.md\"";
+    let script = "cp -p \"$TEST_WS/AGENTS.md\" \"$HOME/kept\"; echo more >>\"$TEST_WS/AGENTS.md\"";
     during(&t, "terminal create", script, true);
     let refused = t.launch(&args);
     let error = refused["error"].as_str().unwrap_or_default();
