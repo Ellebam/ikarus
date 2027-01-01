@@ -86,6 +86,15 @@
     },
     {
       "word": "allowed",
+      "what": "The decision board of the user, on this computer or at the address in ~/.ikarus/board.json",
+      "when": "a page asks for the open questions or sends an answer",
+      "program": "window",
+      "to": [
+        "127.0.0.1"
+      ]
+    },
+    {
+      "word": "allowed",
       "what": "A spelling dictionary for the browser engine",
       "when": "first start with a language that has none yet",
       "program": "window",
