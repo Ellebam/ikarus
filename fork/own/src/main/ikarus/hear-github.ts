@@ -30,6 +30,11 @@ type Listening = {
   upTo: Record<string, number>
   paused?: true
   quiet?: { from: number; why: string }
+  /** The last look that read everything for it. What came after that is still to be named. */
+  reached?: number
+  /** The number behind each place since it was first found. A name that leads to another number is no longer heard. */
+  numbers?: Record<string, string>
+  lost?: string[]
 }
 export type LookState = {
   looked?: number
@@ -131,6 +136,9 @@ function whyUnheard(rule: Rule): string | undefined {
   return rule.in?.length || rule.subject ? undefined : 'the rule names no project'
 }
 
+/** From where on news for a rule may not have been read yet. */
+const reachedBy = ({ reached, quiet, since }: Listening): number => reached ?? quiet?.from ?? since
+
 export class HearGitHub {
   private looking = false
   private readonly trouble = new Map<string, { until: number; failures: number }>()
@@ -184,7 +192,14 @@ export class HearGitHub {
             of,
             since: changed,
             upTo: {},
-            ...(looked === undefined ? {} : { quiet: { from: looked, why: 'older than the rule' } })
+            ...(looked === undefined
+              ? {}
+              : { quiet: { from: last ? reachedBy(last) : looked, why: 'older than the rule' } })
+          }
+          // Changed before it was told that a name changed hands, it still means the same project.
+          const numbers = Object.entries(last?.numbers ?? {}).filter(([place]) => !last?.lost?.includes(place))
+          if (numbers.length > 0) {
+            listening.numbers = Object.fromEntries(numbers)
           }
           const reason = whyUnheard(rule)
           if (reason) {
@@ -192,12 +207,14 @@ export class HearGitHub {
             this.note({ kind: rule.event, outcome: 'not heard', reason, automationId: automation.id, ruleId: rule.id })
           }
         } else if (last.paused && automation.enabled) {
-          listening = { of, since: changed, upTo: last.upTo, quiet: last.quiet }
+          const { paused: _, ...rest } = last
+          listening = { ...rest, since: changed }
         } else {
           listening = last
         }
         if (!automation.enabled && !listening.paused) {
-          listening = { ...listening, paused: true, quiet: { from: looked ?? now, why: 'the rule was paused' } }
+          const from = reachedBy(listening)
+          listening = { ...listening, paused: true, quiet: { from, why: 'the rule was paused' } }
         }
         kept[id] = listening
         ears.push({ automation, rule, listening })
@@ -215,13 +232,26 @@ export class HearGitHub {
     }
     // A project may stand in several rules, by number and by name.
     const projects = new Map<string, Project>()
+    const behind = new Set<Ear>()
     for (const ear of ears) {
+      const { automation, rule, listening } = ear
       const { in: inside = [], subject } = ear.rule
       const named = new Map<string, Omit<Project, 'ears'>>()
       for (const place of subject ? [subject, ...inside] : inside) {
-        const project = await this.project(state, place)
-        if (project) {
+        if (listening.lost?.includes(place)) {
+          continue
+        }
+        const numbers = (listening.numbers ??= {})
+        // A new rule means the project of today, not the one that an older rule found under this name.
+        const project = await this.project(state, place, numbers[place] ? 0 : listening.since)
+        if (!project) {
+          behind.add(ear)
+        } else if ((numbers[place] ??= project.id) === project.id) {
           named.set(place, { id: project.id, name: project.name, place })
+        } else {
+          listening.lost = [...(listening.lost ?? []), place]
+          const reason = 'this name belongs to another project now, so the rule waits until a person changes it'
+          this.note({ kind: 'look', outcome: 'not heard', reason, place, automationId: automation.id, ruleId: rule.id })
         }
       }
       const thread = subject ? named.get(subject)?.id : undefined
@@ -238,21 +268,35 @@ export class HearGitHub {
       for (const list of LISTS) {
         const ears = project.ears.filter(({ rule }) => list.kinds.includes(rule.event))
         if (ears.length > 0) {
-          await this.tried(`${project.place} ${list.path.split('?')[0]}`, () =>
-            this.read(state, { ...project, ears }, list, owner)
-          )
+          const read = await this.tried(`${project.place} ${list.path.split('?')[0]}`, async () => {
+            await this.read(state, { ...project, ears }, list, owner)
+            return true
+          })
+          if (!read) {
+            ears.forEach((ear) => behind.add(ear))
+          }
         }
+      }
+    }
+    for (const ear of ears) {
+      if (!behind.has(ear)) {
+        ear.listening.reached = state.looked
       }
     }
   }
 
-  /** The number and today's name of a project. Its number stays when it is renamed. */
-  private async project(state: LookState, text: string): Promise<{ id: string; name: string } | undefined> {
+  /** The number and today's name of a project, found out after `since`. Its number stays when it is renamed. */
+  private async project(
+    state: LookState,
+    text: string,
+    since: number
+  ): Promise<{ id: string; name: string } | undefined> {
     const place = placeOf(text)
     if (!place) {
       return undefined
     }
-    const known: { id: string; name: string; at: number } | undefined = state.projects[text]
+    const saved: { id: string; name: string; at: number } | undefined = state.projects[text]
+    const known = saved && saved.at >= since ? saved : undefined
     if (known && this.deps.now() - known.at < NAME_HOLDS) {
       return known
     }

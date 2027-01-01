@@ -353,6 +353,104 @@ test('a project with a new name is still the same one', async () => {
   assert.equal(seen.starts()[0].subject, 'acme/renamed#5')
 })
 
+/** The project moved on and is still there under its number. Its old name now belongs to number 666, which is busy. */
+function takeOver(seen) {
+  const { answer } = seen.world
+  seen.world.name = 'acme/moved'
+  seen.world.answer = (path) => {
+    if (path === 'repos/acme/tool') return { id: 666, full_name: 'acme/tool' }
+    if (!path.startsWith('repositories/666/')) return answer(path)
+    const at = iso(seen.now - 1000)
+    return [{ id: seen.now, body: 'Please look', user: GUEST, created_at: at, updated_at: at, html_url: 'https://github.com/acme/tool/issues/5#stranger', issue_url: 'https://api.github.com/repos/acme/tool/issues/5' }]
+  }
+}
+const strangers = (seen) => seen.rows.filter((row) => row.url?.endsWith('#stranger'))
+const TAKEN = 'look not heard: this name belongs to another project now, so the rule waits until a person changes it'
+
+for (const place of [{ in: ['acme/tool'] }, { in: undefined, subject: 'acme/tool#5' }]) {
+  test(`a rule keeps to the project it was made for when the name goes to another one: ${place.subject ?? place.in}`, async () => {
+    const one = automation([rule('comment', place)])
+    const seen = look([one])
+    await seen.look()
+    takeOver(seen)
+    for (let i = 0; i < 3; i += 1) {
+      await seen.look(61 * MINUTE)
+      seen.restart()
+      // Each run moves this time too, so it is no sign of a person.
+      one.updatedAt = seen.now
+    }
+    assert.deepEqual(says(seen), [TAKEN], 'said once, also over a new start')
+    assert.equal(seen.rows[0].ruleId, 'r-comment')
+    assert.ok(!seen.world.calls.some((words) => words[4].startsWith('repositories/666')), 'nobody reads the other one')
+    // A person who was told and changes the rule means the project of today.
+    Object.assign(one, { on: [rule('comment', { ...place, textContains: 'please' })], updatedAt: seen.now + 1000 })
+    await seen.look()
+    await seen.look()
+    assert.equal(seen.starts().length, strangers(seen).filter((row) => row.outcome === 'would start').length)
+    assert.ok(seen.starts().length > 0)
+  })
+}
+
+test('a rule that is changed before it was told keeps its project too', async () => {
+  const one = automation([rule('comment', { in: ['acme/tool'] })])
+  const seen = look([one])
+  await seen.look()
+  takeOver(seen)
+  Object.assign(one, { on: [rule('comment', { in: ['acme/tool'], textContains: 'please' })], updatedAt: seen.now + 1000 })
+  for (let i = 0; i < 3; i += 1) await seen.look(61 * MINUTE)
+  assert.deepEqual(says(seen), [TAKEN])
+})
+
+test('the same name in two rules, made before and after it changed hands, means two projects', async () => {
+  const seen = look([automation([rule('comment', { in: ['acme/tool'] })], { id: 'before' })])
+  await seen.look()
+  takeOver(seen)
+  await seen.look()
+  seen.automations.push(automation([rule('comment', { in: ['acme/tool'] })], { id: 'after', updatedAt: seen.now + 1000 }))
+  for (let i = 0; i < 3; i += 1) await seen.look()
+  assert.deepEqual(seen.rows.filter((row) => row.automationId === 'before').map((row) => row.reason), [TAKEN.slice('look not heard: '.length)])
+  assert.ok(strangers(seen).length > 0)
+  assert.ok(strangers(seen).every((row) => row.automationId === 'after'))
+})
+
+test('a project that only got a new name is heard on, also by a rule with its old name', async () => {
+  const seen = look([automation([rule('comment', { in: ['acme/tool'] })])])
+  await seen.look()
+  seen.world.name = 'acme/renamed'
+  await seen.look(61 * MINUTE)
+  seen.restart()
+  seen.world.comment(seen.now + 1000)
+  await seen.look()
+  assert.deepEqual(says(seen), ['comment would start'])
+  assert.equal(seen.starts()[0].subject, 'acme/renamed#5')
+})
+
+const CHANGES = {
+  'is changed': (one, now) => Object.assign(one, { on: [rule('comment', { textContains: 'please' })], updatedAt: now }),
+  'is paused': (one) => Object.assign(one, { enabled: false }),
+  'is paused and goes on': async (one, now, seen) => {
+    one.enabled = false
+    await seen.look()
+    Object.assign(one, { enabled: true, updatedAt: seen.now + 1000 })
+  }
+}
+for (const [what, change] of Object.entries(CHANGES)) {
+  test(`what came before a failed look stands on the list, also when the rule ${what} before the next good one`, async () => {
+    const one = automation([rule('comment')])
+    const seen = look([one])
+    await seen.look()
+    const missed = seen.world.comment(seen.now + 1000)
+    const { answer } = seen.world
+    seen.world.answer = (path) => (path.includes('comments') ? null : answer(path))
+    for (let i = 0; i < 3; i += 1) await seen.look()
+    await change(one, seen.now + 1000, seen)
+    await seen.look()
+    seen.world.answer = answer
+    for (let i = 0; i < 20; i += 1) await seen.look()
+    assert.equal(seen.rows.filter((row) => row.url === missed.html_url).length, 1, says(seen).join('\n'))
+  })
+}
+
 test('an entry with a time in the future does not hide the news after it', async () => {
   const seen = look([automation([rule('issue_opened')])])
   await seen.look()
