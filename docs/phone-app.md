@@ -1,0 +1,41 @@
+# Phone app
+
+Build our own iPhone app from a release of Orca and try it in the simulator. Nothing is in TestFlight or the App Store yet.
+
+[Overview](../README.md) · [All documentation](README.md) · [Orca import](orca-import.md)
+
+Our phone app is the one of Orca with our changes. This repository holds no file of Orca. `node fork/apply.mjs <release>` puts our changes into a fresh copy of the release, and the phone part of them lies in `fork/own/mobile/ikarus/`, `fork/seam/phone/` and `fork/phone/`.
+
+## Three builds
+
+| Build | Name | Id | Link word | For |
+|---|---|---|---|---|
+| `dev` | Ikarus Dev | `ae.ikarus.mobile.dev` | `ikarus-dev` | trying a change, the only one that pairs with a test server or a server on the same computer |
+| `staging` | Ikarus Staging | `ae.ikarus.mobile.staging` | `ikarus-staging` | testers in TestFlight |
+| `prod` | Ikarus | `ae.ikarus.mobile` | `ikarus` | the App Store |
+
+All three fit on one phone beside the app of Orca. Their facts stand in `fork/own/mobile/ikarus/builds.json`. A build without a name stops, so nobody ships the wrong one by accident.
+
+## Build for the simulator
+
+```
+fork/phone/build.sh <release with our changes> staging
+```
+
+The command needs a Mac with Xcode and CocoaPods, but no key and no account. At the end `fork/phone/look.mjs` looks into the finished app and stops when its id, name, icon, link word or a question for a right is not ours. The build also stops when the disk is nearly full.
+
+The search for the name of Orca in all other texts of the app comes with a later change. Until then the app still shows it in places.
+
+## Change the picture
+
+Replace `fork/icon/icon.svg` and run `fork/phone/icon.sh`. Keep the background on one line with `id="background"`. The phone leaves it out, because each build has a colour of its own in its `icon.json`.
+
+## Tests
+
+```
+pnpm -C <release>/mobile install --frozen-lockfile
+IKARUS_TREE=<release> node --test "fork/phone/test/*.test.mjs"
+node fork/phone/test/faults.mjs <release>
+```
+
+The last command plants one fault after the other and fails when a test does not see it. On a pull request the job `fork-phone` runs all three.

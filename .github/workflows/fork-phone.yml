@@ -1,0 +1,42 @@
+# Puts our changes into Orca's public release and runs the tests of our phone app. It builds no app and needs no key.
+# The log holds our own lines and no text of Orca's files.
+name: fork-phone
+on:
+  pull_request:
+    paths: ["fork/apply.mjs", "fork/brand.json", "fork/icon/**", "fork/phone/**", "fork/own/mobile/**", "fork/seam/phone/**", ".github/workflows/fork-phone.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fork-phone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Fetch the release and compare its commit
+        run: |
+          read -r url tag commit < <(node -p 'const b=require("./fork/brand.json").base; [b.repository,b.tag,b.commit].join(" ")')
+          git init -q "$RUNNER_TEMP/orca"
+          git -C "$RUNNER_TEMP/orca" fetch -q --depth 1 "$url" "refs/tags/$tag"
+          test "$(git -C "$RUNNER_TEMP/orca" rev-parse 'FETCH_HEAD^{commit}')" = "$commit"
+          git -C "$RUNNER_TEMP/orca" checkout -q --detach FETCH_HEAD
+          echo "$tag is $commit"
+      - name: Put our changes in
+        run: node fork/apply.mjs "$RUNNER_TEMP/orca"
+      - name: Packages of the phone app, without their own programs
+        run: |
+          corepack enable
+          pnpm -C "$RUNNER_TEMP/orca/mobile" install --frozen-lockfile --ignore-scripts > "$RUNNER_TEMP/install.log" 2>&1 || { grep -oE 'ERR_[A-Z_]+' "$RUNNER_TEMP/install.log" | sort | uniq -c; exit 1; }
+      - name: Our tests
+        run: IKARUS_TREE="$RUNNER_TEMP/orca" node --disable-warning=ExperimentalWarning --test "fork/phone/test/*.test.mjs"
+      - name: Each planted fault is seen
+        run: node fork/phone/test/faults.mjs "$RUNNER_TEMP/orca"
