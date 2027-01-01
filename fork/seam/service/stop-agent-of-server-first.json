@@ -1,0 +1,7 @@
+{
+  "file": "src/main/provider-process/provider-process-spawn.ts",
+  "line": "return spec",
+  "text": "return stopAgentFirst(spec)",
+  "reason": "An agent without a terminal lies in the group of the server and would weigh the same.",
+  "test": "fork/linux/service.mjs memory"
+}

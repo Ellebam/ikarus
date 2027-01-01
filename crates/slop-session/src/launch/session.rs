@@ -280,19 +280,26 @@ fn steps(
     }
     let mut grants = Vec::new();
     // The files with the rights of a worker stay as they were at its start, so its mark counts and not the switch.
+    let wanted = target.get("mainframe").and_then(|v| v.as_bool()) != Some(false);
+    let switch = (prior.is_none() && wanted)
+        .then(|| Config::load(&paths, []).map(|config| config.mainframe()))
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let notes = match &prior {
         Some(saved) => saved["mainframe"] != false,
-        None => {
-            target.get("mainframe").and_then(|v| v.as_bool()) != Some(false)
-                && Config::load(&paths, [])
-                    .map_err(|e| e.to_string())?
-                    .mainframe()
-        }
+        None => switch == Some(true),
     };
-    let vault = notes
+    let named = std::env::var_os("SLOPMEISTER_VAULT").map(PathBuf::from);
+    // A worker from before the notes has no right to them, and no restart adds one.
+    let before = prior.as_ref().is_some_and(|saved| {
+        let own = usize::from(repo.is_some() && o.plot == "slopmeister");
+        saved["grants"].as_array().is_some_and(|a| a.len() <= own)
+    });
+    let vault = (notes && (named.is_some() || !before))
         .then(|| {
-            std::env::var_os("SLOPMEISTER_VAULT")
-                .map_or_else(|| home.join(".slopmeister/vault"), PathBuf::from)
+            named
+                .clone()
+                .unwrap_or_else(|| home.join(".slopmeister/vault"))
         })
         .and_then(|p| p.canonicalize().ok())
         .filter(|p| p.is_dir());
@@ -459,10 +466,10 @@ fn steps(
     if let Some(mut saved) = prior {
         if saved["grants"] != state["grants"] {
             let previous = saved["grants"].as_array().ok_or("invalid saved grants")?;
-            let reason = if previous.len() < grants.len()
-                && std::env::var_os("SLOPMEISTER_VAULT").is_some()
-            {
+            let reason = if previous.len() < grants.len() && named.is_some() {
                 "SLOPMEISTER_VAULT adds a vault grant absent at launch. Retry with SLOPMEISTER_VAULT unset."
+            } else if named.is_none() && vault.is_some() {
+                "the notes of this computer moved after this worker started, and its rights name the old folder. Save its notes, end it and start a new worker with the same task."
             } else {
                 "Saved grants differ from this launch. Restore the original HOME and SLOPMEISTER_VAULT settings."
             };
@@ -968,6 +975,7 @@ fn steps(
             clients::StartMode {
                 remote: remote_mode,
                 probe: probe.is_some(),
+                notes: switch,
             },
         ),
     )

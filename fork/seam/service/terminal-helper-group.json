@@ -1,0 +1,10 @@
+{
+  "file": "src/main/daemon/process-scopes/daemon-cgroup-scope.ts",
+  "line": "`--unit=${unit}`,",
+  "text": [
+    "`--unit=${unit}`,",
+    "'--slice=%link%.slice',"
+  ],
+  "reason": "The helper lives beside the service, so the limit would miss it.",
+  "test": "fork/linux/service.mjs groups"
+}
