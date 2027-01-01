@@ -62,7 +62,11 @@ git commit -m "Bring Orca v1.4.329 in"
 ikarus fork verify
 ```
 
-The import pushes nothing. Push the branch `orca-releases` together with your commit, because `verify` needs both. Never open a pull request from that branch, and look into `.github/workflows` of the release first. GitHub would start its workflows from there, those for pull requests and those for a push to any branch. Inside the folder `orca/` it starts none. `--from <folder or https address>` reads another source than the public Orca repository. Give it to `verify` too.
+The import pushes nothing. `ikarus deliver` sends the branch `orca-releases` together with your branch, both or none, because `verify` needs both. It does so only when your branch brings a new or changed `orca.lock`, and only from this repository. `ikarus deliver --check` shows the commit as `orca_releases` and sends nothing.
+
+Delivery stops when `orca/`, `orca.lock` and the commit are not the same release, or when the commit is not exactly one new commit over the branch on the server. It never replaces or deletes anything there and sends no tag. This push may take 15 minutes, every other one 90 seconds. When the time runs out, the message says what the server has and how to look again before you repeat it.
+
+Never open a pull request from that branch, and look into `.github/workflows` of the release first. GitHub would start its workflows from there, those for pull requests and those for a push to any branch. Inside the folder `orca/` it starts none. `--from <folder or https address>` reads another source than the public Orca repository. Give it to `verify` too.
 
 The import stops before it changes anything when the release holds a part of another repository, a link that could leave the release, a control character in a name, or two names of files or folders that differ only in upper and lower case. It also stops when `orca/` is there already. A newer release over an older one is not built yet.
 
