@@ -385,6 +385,25 @@ fn missing(path: &Path) -> bool {
         .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
 }
 
+/// The agents and the commands of the notes find their folder in two ways. Names both when they differ.
+fn two_places(home: &Path, cellar: &Path) -> Option<String> {
+    let agents = std::env::var_os("SLOPMEISTER_VAULT")
+        .map_or_else(|| home.join(".slopmeister/vault"), PathBuf::from);
+    let real = agents.canonicalize().ok().filter(|path| path.is_dir())?;
+    if cellar.canonicalize().is_ok_and(|path| path == real) {
+        return None;
+    }
+    let shown = |path: &Path| match path.strip_prefix(home) {
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => path.display().to_string(),
+    };
+    Some(format!(
+        "mainframe: problem, agents use {} and the commands use {}, set paths.cellar to the right one",
+        shown(&agents),
+        shown(cellar)
+    ))
+}
+
 fn has_context(cellar: &Path) -> bool {
     if cellar.read_dir().is_err() {
         return false;
@@ -440,7 +459,7 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
         Err(_) => "legacy: unknown, check old install paths".into(),
     });
     let serve = config.get("features.serve").and_then(|v| v.as_bool()) == Some(true);
-    rows.extend(services::rows(&home, serve));
+    rows.extend(services::rows(&home, serve, config.mainframe()));
     rows.extend(planets::rows(&home));
     rows.extend(git_rows(&root, &home).unwrap_or_else(|_| {
         [
@@ -453,8 +472,17 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
         .map(String::as_str)
         .or_else(|| config.get("paths.cellar")?.as_str())
         .unwrap_or_default();
+    let two = args
+        .get_one::<String>("cellar")
+        .is_none()
+        .then(|| two_places(&home, Path::new(cellar)))
+        .flatten();
     rows.push(
-        if has_context(Path::new(cellar)) {
+        if !config.mainframe() {
+            "mainframe: ok, switched off"
+        } else if let Some(text) = &two {
+            text
+        } else if has_context(Path::new(cellar)) {
             "mainframe: ok"
         } else if args.get_one::<String>("cellar").is_none()
             && config.source("paths.cellar") == Some(slop_core::config::Source::Default)

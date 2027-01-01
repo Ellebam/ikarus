@@ -145,9 +145,10 @@ fn gate_prepares_slot_and_workspace_dependencies() {
         ),
     );
     let profile = config.join("spine.toml");
+    // `npm ci` runs within this limit, also on a computer that is full of other work.
     put(
         &profile,
-        "[plot.slopmeister.gate]\nsetup=['node','prepare.cjs']\ncommand=['node','check.cjs']\ntimeout_s=8\n",
+        "[plot.slopmeister.gate]\nsetup=['node','prepare.cjs']\ncommand=['node','check.cjs']\ntimeout_s=30\n",
     );
     t.origin(&t.repo);
     for kickoff in [
@@ -216,7 +217,7 @@ switch (process.env.CASE) {
                    git('config','filter.late.clean',
                        "sh -c '[ -z \"$GIT_INDEX_FILE\" ] || echo SLOT=9 > .slot.env; cat'");
                    fs.writeFileSync('.git/info/attributes','check.cjs filter=late'); break;
-    case 'timeout': setTimeout(() => {}, 15000); break;
+    case 'timeout': setTimeout(() => {}, 120000); break;
     case 'verbose': process.stdout.write('x'.repeat(1024 * 1024 + 1)); break;
     case 'broken': console.error('dependency unavailable'); process.exit(7);
     default:

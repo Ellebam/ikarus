@@ -47,23 +47,40 @@ struct Setup {
     slop: PathBuf,
 }
 
+/// The programs of others that a test can call, each with its answer.
+const STAND_INS: [(&str, &str); 7] = [
+    ("glab", "Logged in to example.test"),
+    ("gh", "ok"),
+    ("az", "{}"),
+    ("claude", r#"{"loggedIn":true}"#),
+    ("agy", "ok"),
+    ("rclone", "drive:"),
+    ("tailscale", r#"{"BackendState":"Running"}"#),
+];
+
 impl Setup {
     fn new() -> Self {
         let sandbox = Sandbox::new(Path::new("/usr/bin/false")).unwrap();
         let root = sandbox.home().canonicalize().unwrap();
         let tools = root.join("tools");
         fs::create_dir(&tools).unwrap();
-        for (name, result) in [
-            ("glab", "Logged in to example.test"),
-            ("gh", "ok"),
-            ("az", "{}"),
-            ("claude", r#"{"loggedIn":true}"#),
-            ("agy", "ok"),
-            ("rclone", "drive:"),
-            ("tailscale", r#"{"BackendState":"Running"}"#),
-        ] {
+        for (name, result) in STAND_INS {
             let path = tools.join(name);
             write_program(&path, format!("#!/bin/sh\necho '{result}'\n"), 0o700);
+        }
+        // macOS looks at each new program before its first start. On a busy Mac that takes longer than
+        // the doctor waits for an answer, so each one starts once before a test counts on it.
+        let started: Vec<_> = STAND_INS
+            .iter()
+            .map(|(name, _)| {
+                Command::new(tools.join(name))
+                    .stdout(Stdio::null())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        for mut child in started {
+            assert!(child.wait().unwrap().success());
         }
         let home = root.join("home");
         fs::create_dir(&home).unwrap();
