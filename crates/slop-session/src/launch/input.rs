@@ -30,7 +30,9 @@ pub(super) fn source(
                 .args(["issue", "view", id, "--json", "body", "-q", ".body"]),
         )?
     } else if let Some(name) = o.get("note") {
-        let root = vault.ok_or("missing vault")?;
+        let root = vault.ok_or(
+            "missing vault, its folder is not there or the mainframe is off for this worker",
+        )?;
         let path = root.join(name).canonicalize().map_err(|_| "missing note")?;
         if !path.starts_with(root)
             || !path.is_file()

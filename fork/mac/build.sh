@@ -1,27 +1,13 @@
 #!/bin/bash
 # Builds and packs the Mac app for this computer: fork/mac/build.sh <release with our changes>
-# The full output stays in a file. The log only gets step names, times and, after a fault, the places in the files.
 set -euo pipefail
 tree=$(cd "$1" && pwd)
-logs=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/build-logs.XXXXXX")
+fork=$(cd "$(dirname "$0")/.." && pwd)
 export CI=1 DO_NOT_TRACK=1 CSC_FOR_PULL_REQUEST=true CSC_IDENTITY_AUTO_DISCOVERY=false
 unset CSC_LINK CSC_NAME GH_TOKEN GITHUB_TOKEN
 cd "$tree"
 
-places() {
-  grep -oE '(config|src|native|mobile|node_modules)/[A-Za-z0-9@._/+-]+:[0-9]+(:[0-9]+)?|error TS[0-9]+|error\[E[0-9]+\]|\bE[A-Z]{4,}\b|exit(ed)?( with)?( code)? [0-9]+' "$1" | sort | uniq -c | sort -rn | head -n 15
-}
-
-step() {
-  local name=$1 started=$SECONDS code=0
-  shift
-  "$@" >"$logs/$name.log" 2>&1 || code=$?
-  echo "$name: exit $code after $((SECONDS - started)) s"
-  if [ "$code" != 0 ]; then
-    places "$logs/$name.log" || true
-  fi
-  return "$code"
-}
+. "$fork/steps.sh"
 
 together() {
   local failed=0 pid
@@ -33,6 +19,8 @@ together() {
 
 step dependencies bash .github/scripts/install-desktop-dependencies.sh
 step phone-dependencies pnpm -C mobile install --frozen-lockfile
+# Our name in every text that a person reads. It needs the parser of the release, and everything below builds from the result.
+step names node "$fork/names.mjs" "$tree"
 step packages pnpm run build:packages
 # The programs below build side by side and all need this one, so it is there before they start.
 step rust bash -c 'cd native && rustup toolchain install'

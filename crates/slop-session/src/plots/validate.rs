@@ -274,6 +274,7 @@ pub(super) fn validate(data: &Table) -> Result<(), String> {
             "cheap_tier",
             "night_mode",
             "unattended",
+            "mainframe",
         ],
     )?;
     tools(t)?;
@@ -347,6 +348,14 @@ pub(super) fn validate(data: &Table) -> Result<(), String> {
     {
         return Err("target.unattended: must be boolean true when set".into());
     }
+    if let Some(value) = t.get("mainframe") {
+        if value.as_bool() != Some(false) {
+            return Err("target.mainframe: must be boolean false when set".into());
+        }
+        if t.get("tasks").and_then(Value::as_str) == Some("vault") {
+            return Err("target.mainframe: a planet with tasks in the vault needs it".into());
+        }
+    }
     if plot.contains_key("open-points") {
         return Err("plot.open-points: a launchable planet must leave no points open".into());
     }
@@ -386,6 +395,26 @@ pub(super) fn validate(data: &Table) -> Result<(), String> {
         return Err("target.repository.default: expected safe absolute or ~/ path".into());
     }
     slots(data)
+}
+
+#[test]
+fn a_planet_goes_without_notes_only_when_it_keeps_no_tasks_there() {
+    let check = |tail: &str| {
+        let text = format!("[plot]\nbase = \"freeform\"\n[target]\n{tail}");
+        validate(&text.parse::<Table>().unwrap())
+    };
+    check("tasks = \"manual\"\nmainframe = false").unwrap();
+    for (tail, why) in [
+        ("tasks = \"manual\"\nmainframe = true", "boolean false"),
+        ("tasks = \"manual\"\nmainframe = \"off\"", "boolean false"),
+        ("tasks = \"vault\"\nmainframe = false", "needs it"),
+    ] {
+        let e = check(tail).unwrap_err();
+        assert!(
+            e.starts_with("target.mainframe: ") && e.contains(why),
+            "{e}"
+        );
+    }
 }
 
 #[test]

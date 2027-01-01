@@ -148,6 +148,10 @@ impl Config {
         }
         Some(value)
     }
+    /// Whether this computer uses the notes. Without the setting it does.
+    pub fn mainframe(&self) -> bool {
+        self.get("features.mainframe").and_then(Value::as_bool) != Some(false)
+    }
     pub fn source(&self, key: &str) -> Option<Source> {
         self.sources
             .get(&key.split('.').map(str::to_owned).collect::<Vec<_>>())

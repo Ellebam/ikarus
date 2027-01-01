@@ -1,8 +1,11 @@
-use super::{location, remove::saved};
+use super::{home, location, remove::saved};
 use crate::{claims::github::Repo, clients::sanitize_text};
 use regex::Regex;
 use serde_json::Value;
-use slop_core::api::{state, validate::is_git_sha};
+use slop_core::{
+    api::{state, validate::is_git_sha},
+    config::Config,
+};
 use slop_spine::ship::git;
 use std::{
     collections::BTreeSet,
@@ -128,6 +131,11 @@ impl Trace {
 
 fn forgotten(ws: &Path, config: &Path, report: &str) -> Result<Vec<String>, String> {
     let saved = saved(ws)?;
+    // Nobody is sent to a folder that the worker never had or that is switched off now.
+    let off = Config::load(&home()?, []).is_ok_and(|config| !config.mainframe());
+    if off || saved["mainframe"] == false {
+        return Ok(Vec::new());
+    }
     let text = |key: &str| saved[key].as_str().ok_or("invalid session state");
     let pushed = saved["ship_target"]["push"].as_str();
     let trace = Trace::of(ws, config, pushed.map_or_else(|| text("task"), Ok)?)?;

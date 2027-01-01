@@ -59,11 +59,17 @@ fn a_stopped_notes_sync_loses_nothing_and_brings_nothing_back() {
 #[test]
 fn a_killed_notes_sync_stands_still() {
     for place in ["Path2 checking", "Do queued copies to", "Updating listings"] {
-        let world = World::synced(true);
-        world.edit();
-        assert!(world.cut(&format!("bisync:{place}:KILL")), "{place}");
-        let lock = world.state().into_keys().find(|n| n.ends_with(".lck"));
-        let lock = format!("state/{}", lock.unwrap());
+        // The kill follows a line in the log. On a busy computer rclone can be done before it comes,
+        // and then no run was killed. So the lock of the killed run has to be there.
+        let killed = (0..5).find_map(|_| {
+            let world = World::synced(true);
+            world.edit();
+            assert!(world.cut(&format!("bisync:{place}:KILL")), "{place}");
+            let lock = world.state().into_keys().find(|n| n.ends_with(".lck"))?;
+            Some((world, format!("state/{lock}")))
+        });
+        let (world, lock) =
+            killed.unwrap_or_else(|| panic!("{place}: rclone was done before each of five kills"));
         let sides = || [tree(&world.path("docs")), tree(&world.path("drive"))];
         let before = sides();
         // First the lock of the dead run is still young, then it has expired.
