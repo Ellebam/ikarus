@@ -1,3 +1,1881 @@
 # Files of the release in `orca/` that a person has looked at and that may go public as they are.
 # A file passes by its path and its checksum together, and only for the rules that its entry names.
 # docs/orca-import.md says how an entry looks. Each entry needs a yes before it is written here.
+
+[[file]]
+path = ".github/workflows/azure-signing-smoke.yml"
+sha256 = "1a04334b96ea2bd8204c0611c08ff63146b56513fdb0a99879f10375e2fc560e"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = ".github/workflows/cloud-verify.yml"
+sha256 = "a544388e4d9135172a01153a07e73fe46aeaf1cdd1ce38dd1567211d660a80a7"
+rules = ["secret"]
+reason = "The login of a test database on the own computer, 127.0.0.1."
+
+[[file]]
+path = ".github/workflows/finish-hourly-mac-daemon-jit-runtime.yml"
+sha256 = "9b1a168a8be73542f55d34253b3cce111d344b92739d4a6c66e4bb3cf16a0b53"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = ".github/workflows/publish-mac-daemon-jit-runtime.yml"
+sha256 = "12edea3d249e61a42caad3e2f536312872daa360ea9dd5bb691a2da48ad6574b"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = ".github/workflows/release-windows-azure-twin.yml"
+sha256 = "a990cd2a5d1aa0262ff92f5a3a50e593a858ca3e85767c7024efa7641f61f9b0"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = ".github/workflows/windows-signing-rehearsal.yml"
+sha256 = "35a3ae5b423ac8a4e2573be30a391c4990ec19f658d24e53b681072e0f681740"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "Casks/orca.rb"
+sha256 = "45b05606ca2860b7d528000dc5360baa7a4fd9c762bad29e2d73e0cb13868aac"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "Casks/orca@rc.rb"
+sha256 = "8a4311ff99c20c66c069408743a0460561d7ee1fd037fedc18760210e1605476"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "cloud/apps/push-edge/src/saved-alert.ts"
+sha256 = "152a3b5ef8a36b01dcf9360e7841929ee7d068af9774f2458811057bcb92c3bb"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "cloud/apps/push-edge/test/shard-rules.test.ts"
+sha256 = "4ed4fecbdc9b6f8f868da5499a81914ae2355775a62c570227bee29f583ee0ca"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "cloud/apps/push-edge/wrangler.jsonc"
+sha256 = "d30570153d906f93524af2fc027de7e74806892706c5a8c855b4f05e22f5079a"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "cloud/apps/push/src/delivery/alert-text-memory.test.ts"
+sha256 = "09dbaa6397e32646e275a26feee623c1da5c7bb434ce95b5c67be49fb093ebfe"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "cloud/apps/push/src/delivery/alert-text-memory.ts"
+sha256 = "d7dda1a1ebc7d904ca0bd025a119c8c5b7411cfb4a0251b5238fad2d22620e41"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "cloud/apps/push/src/http/push-server-harness.test-fixture.ts"
+sha256 = "8ec50b1120003554541b70020e3e5c38cd6b42ada63275ec448ba4a23c743117"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "cloud/apps/relay-edge/test/mvp.ts"
+sha256 = "805340b6afa7407f50722bf89fa0b2a6b6bac55f1fda9fd72d9de9d79c2b1233"
+rules = ["secret"]
+reason = "The login of a test database on the own computer, 127.0.0.1."
+
+[[file]]
+path = "cloud/apps/relay-edge/wrangler.jsonc"
+sha256 = "d1e0d242d036d4851b948784ef40de73753fd7a100e491437ef5856a7bf8527b"
+rules = ["secret"]
+reason = "The login of a test database on the own computer, 127.0.0.1."
+
+[[file]]
+path = "cloud/packages/push-contract/src/push-limits.ts"
+sha256 = "7ea9a7e767cf12dfc70400c97e9489af0a573da114318d77a8fed992fc0c516a"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/build-plugins/main-cjs-entry-shim.ts"
+sha256 = "657d7bece5e3c96e2026cf47c0ce0735159d6db225393c93e9dc299f05b73f36"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "config/electron-builder.config.cjs"
+sha256 = "43d85f3e5570ba215f8b20e91951c4e71204054e839dec79b81d7cb266289ba4"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/patches/@radix-ui__react-menu@2.1.24.patch"
+sha256 = "a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/@vscode__tree-sitter-wasm@0.3.1.patch"
+sha256 = "5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/@vscode__windows-process-tree@0.8.0.patch"
+sha256 = "67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/electron-updater@6.8.12.patch"
+sha256 = "10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/lint-staged@16.4.0.patch"
+sha256 = "b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/marked@17.0.6.patch"
+sha256 = "67c8066a4e380faead9875a08a7023b97fc4a3942fae5dc515bebc78f0bb9309"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/micromark-core-commonmark@2.0.4.patch"
+sha256 = "279bc0999aabf7368201a81155cbedbf2b99b4c04bb35b694f27af00896daeb2"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/micromark-extension-gfm-autolink-literal@2.1.0.patch"
+sha256 = "84426ed726b4445362ae8be1780108f51f1a7a7edc70cbff18190f9ffb6ebce7"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/micromark-extension-gfm-footnote@2.1.0.patch"
+sha256 = "6d4602b1ff29adff70f7060b32187e28d9a2c91204b5eae00e228931c68ae26a"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/micromark@4.0.2.patch"
+sha256 = "7d52a98e76509bd8cad4dd9878d42fa9cc3a4bc382e6bfbf703b7325b1a0b527"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/monaco-editor@0.55.1.patch"
+sha256 = "682720a01031206c4326e65c20355b6205ea02f3abd5617dd76c8e4b9c759b65"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/node-pty@1.1.0.patch"
+sha256 = "86688355f5e058805a3112cc820a3e000a2498c6e3adda4e688e77689e474fe5"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/pdfjs-dist@6.3.289.patch"
+sha256 = "424fde648e16c965ce45c55bdda49ecb3a4aa992c856900714c841c3f13f8415"
+rules = ["licence"]
+reason = "A change to a package under Apache-2.0, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/serve-sim@0.1.50.patch"
+sha256 = "9a364f1fb9cb0ab28053784f3cef26e4b0bc3ca59571db7cc21fd5eb74802157"
+rules = ["licence"]
+reason = "A change to a package under Apache-2.0, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/patches/ssh2@1.17.0.patch"
+sha256 = "c228f8d499c72f58993b3b58842cf40f5fd9e42de081023041fefce716fcaf81"
+rules = ["licence"]
+reason = "A change to a package: MIT in its own licence text, the package has no licence field. Looked up in the public package list."
+
+[[file]]
+path = "config/patches/vitest@5.1.2.patch"
+sha256 = "8032e22ce10fe4786c07cc000615829dab912fb2240c5e63f74d9800efc80247"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "config/scripts/acp/generate-protocol.mjs"
+sha256 = "d3e74c0d7bebea6cba14e0cf89ffba0eed370d075a82832026e3725ff377f86c"
+rules = ["licence"]
+reason = "No licence, only the checksum of a licence text."
+
+[[file]]
+path = "config/scripts/assets/feature-wall/vendor-feature-wall-assets.mjs"
+sha256 = "4dc92ecca3f9d393d3dfd746082a8c0499515faab175deec6902816f3e293bac"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs"
+sha256 = "058c330de6c0d728b82181148c8b0216bafed47b785fb42f9ef5876f29f72b6b"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs"
+sha256 = "7066adc74b8c35e11122965f552a6b79762b7187bfcfd9923d3da9ece3591ce6"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/desktop-build/mac-bun-compiler.mjs"
+sha256 = "33ba78fe70b3152ed8fc45371e9f7dcce137d98ba21596c2e5804adbbfa12f66"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs"
+sha256 = "47ae83e1b8f893ecc1e8080de9339407948eefe887f21ab6639ffaca179dcf3e"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/desktop-distribution/windows/verify-windows-azure-twin.test.mjs"
+sha256 = "309b5ad9ab581d270d7df8780bc4913d3c1aeead5b1c800f403d5eef502a0160"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "config/scripts/development/electron-bundle-cache/dev-electron-bundle-identity.mjs"
+sha256 = "15c5ffeaffe739257756df7987427f208bebb85cc86de6a72e939c69d33b4883"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/diagnostics/macos-launch/macos-launch-diagnostics.sh"
+sha256 = "b5000404c4ebd33fcb918cb61f99bfe9b2007603613a5388f87566be36c37fcc"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/diagnostics/terminal-transcripts/pty-transcript-secret-scan.test.mjs"
+sha256 = "aed6f8ab7d0d5f2e24f118d4980508e041f86a54ab5a1c8f7bfaec0e98753aca"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "config/scripts/macos/terminal-host-bundle/macos-daemon-jit-host-bundle.cjs"
+sha256 = "60c1ca516b7b117fd487208e29cdbfe6492d780d00a4a4b8aad3759c5997aee4"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs"
+sha256 = "60210a9263db1d4dc4c58bb65b62a17b156e74871ad169ce2d2619475b83c341"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/native-build/macos/build-computer-macos.mjs"
+sha256 = "b98b7d32bc471dd5d97d6908b0487e815d4e8b716f95851fddbbefeb05650f6e"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/native-build/macos/build-menu-bar-macos.mjs"
+sha256 = "eaa3cb9a3cdf296c6811643ddda20eb88db4979815506e6574c79af5aff8deb3"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/native-build/macos/build-notification-status-macos.mjs"
+sha256 = "7aeadf9cd45807dbcad1bd43cca0b090e13b81c0577e7136244d501ec0e1e1e1"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "config/scripts/orcad-distribution/install-orca-server.test.mjs"
+sha256 = "2d8ef927022deba96cfb3767fbd5a9ac63935d422b76c61083db4c9fbb570b35"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "config/scripts/release/publication/freeze-windows-legacy-manifests.mjs"
+sha256 = "ff8b1dbad8d043d83fda5f565722c8e21081c5c4b5870475b8e46d415cd921f0"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/release/publication/freeze-windows-legacy-manifests.test.mjs"
+sha256 = "53f814c210a0ce03597473a6baec8dde1f183931573751ce837a4a254ffc17f0"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "config/scripts/release/publication/publish-linux-repos-r2.test.mjs"
+sha256 = "69d6cc0f8ecb2f3561c55c2504470a208063baf7e9bdff3fbfd62f1540f29bf4"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "config/scripts/runtime-verification/macos-launchd-daemon/launchd-daemon-proof.ts"
+sha256 = "0ff550c007bd5f5531fa47ec5a6df129122f0d548fb81a2e876aa0f3ad4d7310"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "config/scripts/runtime-verification/macos-launchd-daemon/launchd-proof-app.ts"
+sha256 = "e203167f6f75a8a9e349d6b86c4b61af3467d063ebd4c93e6a0deabbf91a58cb"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "config/scripts/runtime-verification/macos-launchd-daemon/macos-privacy-probe.swift"
+sha256 = "0b547b5f31bcb06d0b21c917afb642075bc096f72bc712ddff56933db0779dd1"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/runtime-verification/macos-launchd-daemon/macos-privacy-states.mjs"
+sha256 = "0aede35125d8e1741dea452684635f2a12a19f40f9619cdfc107f109c4828b56"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs"
+sha256 = "e70062ec31a015680404ce860ace54c5203b41e32087de5831b4910f012b624e"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "docs/agents-md-refs/macos-daemon-tcc-attribution.md"
+sha256 = "63840711b4e3c397e902a35c7b21f0bd0d8ac3acafd5e64a39cfd657b0fc6a07"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/assets/readme-features/orca-cli.poster.jpg"
+sha256 = "2ae197b9833927e40fc15fa269c3c498564d757be07ff93c9358a18cd8dd7034"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/assets/readme-features/orca-cli.webp"
+sha256 = "88571998bb8e41ff338e679a56e895c2fae7f645fd0625dbd39f1912493e5556"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/bug-reproductions/mobile-terminal-scroll/traces.html"
+sha256 = "7e64a5039efa4a8869cb95e3a1f050d00e5781b96680942fe176f09fb606aaa9"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/reference/plugin-catalog.md"
+sha256 = "7f9f1bd9760590c6f0b88839a44163a54589521291f7c3397b8dd1a721a0a8a5"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/schemas/plugins/orca-catalog.v2.schema.json"
+sha256 = "eee785bb3975309e26db8ea7c96e7889f702cd8807877e87eca83d31013569e5"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/schemas/plugins/orca-plugin.v2.schema.json"
+sha256 = "bbd2a2e08f90d137e7f9af82e2fdce2774e7f58a5f10429877491617b5ea604b"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/site/THIRD_PARTY_NOTICES.md"
+sha256 = "d9642a2a42c655382f42db48b87c216272eacf27d268f06550c6d43c8a4b4322"
+rules = ["licence"]
+reason = "The licence text or note for heic-to, a part under LGPL-3.0 that turns photos into JPEG. The part itself is not in the release. These texts go with our app when the part does."
+
+[[file]]
+path = "docs/site/content/docs/cli/meta.json"
+sha256 = "7a3ce846aa31a0344bebc59783091ce46c5600b111ef85228351c5274ec96554"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/site/content/docs/managed-configuration.mdx"
+sha256 = "428fc41fa052b17545387d9509d7421d63ed0b4cfbefafb5bdac77d07eedd4e8"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/site/content/docs/telemetry.mdx"
+sha256 = "2f006d6beae6d2b55f4b056ec4e5412bb1c1a0cd37b33323229caeb389a19ee9"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/site/public/docs/bots/open-in-orca.webp"
+sha256 = "e6ae4dda90b34472d3283629b6de09a90508440b8704ccc4ce5f11e7722e107e"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/site/public/docs/favicon.ico"
+sha256 = "84a56f28d653047cc740a2bd7dec6db8a8c7072b7bac24fc0b6d1f91134d4d0b"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/site/public/docs/logo.svg"
+sha256 = "6545255de6cca93679d3419629d0fadae68432475549068e8779811c4aa21f89"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/site/src/app/layout.tsx"
+sha256 = "fa064da8f04537e693a152313e0ec2e7d2494e1000908ea55c4422902f25baab"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/site/src/components/layout/site-chrome.json"
+sha256 = "23b918d92ec35ae6185ef5dc46c284d9c21dbf2e2ae00aa4d9f927a192004337"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "docs/site/src/lib/docs-jsonld.ts"
+sha256 = "460116a36e00452274e83261d255a2defdd8a5054c2fa0e238904e23b8113c60"
+rules = ["licence", "name"]
+reason = "No licence, only the address of the licence text of Orca. Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "mobile/README.md"
+sha256 = "f36b66a298662556039b0be1a21a4e08a9116230b5fedca1f22e9d764e215cf3"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "mobile/app.json"
+sha256 = "95f738dd34da109a0309352a3d8246cb81b891cea562f664811cb875bf96bdf4"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/assets/adaptive-icon.png"
+sha256 = "4732e3c7f027362fc7e3e1f6b1354471db175a1bc71a3be8f19375eeb25ff84d"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "mobile/assets/favicon.png"
+sha256 = "dec4a91731905b9e8ed450a6c46931258528fc034fcfc64d95b0b23264f8e9d4"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "mobile/assets/icon.png"
+sha256 = "b2664a06edb61e7959ab67ff8b0b963112c70b4b1899e14b7c0d1b3ade49b42f"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "mobile/assets/notification-icon.png"
+sha256 = "69d95450a1098c5056542255e3216579f0f1c1f11eccb066a038bdfa9402def3"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "mobile/assets/splash-icon.png"
+sha256 = "247961c4314685b66ef9d2c0af2edabf7a7589fc8862b42e265566d7e723eae8"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "mobile/fastlane/Appfile"
+sha256 = "96c4b2999a0ee85d010ca699de6c9507dde53e4abb27ab9413e9636e0d26a4b5"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/fastlane/Fastfile"
+sha256 = "1b3800c63141f18f4735c808c9f49b5881828bdc46299d69fa9e4c2c303f1b94"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/google-services.json"
+sha256 = "33d9b30db4a069af7c90c68dc8a4eff57b3ddd3da2809cd3274eef55bcac4527"
+rules = ["secret", "name"]
+reason = "Three Google client keys of the makers for their Android app. They go into each copy of that app and stand in the public source of Orca. Our app must not use them. The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/patches/@xterm__addon-webgl@0.20.0-beta.333.patch"
+sha256 = "faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "mobile/patches/@xterm__xterm@6.1.0-beta.340.patch"
+sha256 = "d1087c907f53a00d14cb107f98d6822da38b90b293e34f0a953e462f3aa2acda"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "mobile/patches/expo-router@58.1.0.patch"
+sha256 = "fab44bb6bffb3c44f12f9d19c485cf36c740adffce5d8bcba0f265af042b2f82"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "mobile/patches/expo-task-manager@58.0.15.patch"
+sha256 = "717da45de38804c934adaf666d31b1271834210fea32bf052ed9408787422f84"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "mobile/patches/react-native-gesture-handler@3.4.0.patch"
+sha256 = "95cdc761c414c82017e83503b4529c11b96fd01560572189de12fc5bb5b41154"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "mobile/patches/react-native-libsodium@1.7.0.patch"
+sha256 = "e46ed1b8a9457ecdf094ecaaac179ecd2c1acb82d068e15687c1ba26902d8d3b"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "mobile/patches/react-native-web@0.21.4.patch"
+sha256 = "0c10882bdf6d41f4bac779b208cf228d6d6f52c8699dcb4a5fb14d8c9c6a4a31"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "mobile/patches/react-native-webview@14.0.1.patch"
+sha256 = "d6807755ae92e65868534baef3aa3a33a644cc95c7e913e2ea35139551c44e9f"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "mobile/patches/react-native@0.88.2.patch"
+sha256 = "b5f23286405965084e4dfcca0314fa1d2c734addba69c40d92090a5e65200d6e"
+rules = ["licence"]
+reason = "A change to a package under MIT, looked up in the public package list. The patch itself names no licence."
+
+[[file]]
+path = "mobile/plugins/android-retired-app-name.js"
+sha256 = "877a272ccd54ae232b18469d718f1db9321ebfae7dc176959cd8137e84251343"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/app-move/AppMoveScreen.tsx"
+sha256 = "dafcdf80f230bc66b43f58e5b8a51e1354d75ff28a3e8f0cf674f83ade991592"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/app-update/app-store-update-source.ts"
+sha256 = "34ac1f472b23ba29d93b4a7e9e9efef8e6834e40b29e79c813efa70c3695a92d"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/app-update/app-update-runtime.ts"
+sha256 = "a9fde45f7a953c522e1d7305ff9bde4ffba891c93879bc950076652973ebddf1"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/app-update/fixtures/itunes-lookup-com.stably.orca.mobile.json"
+sha256 = "9e8220b62d14b6bc8447103c1b1eda0dc773c84ffbc5cb0b0da17a5b939ed8c6"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "mobile/src/app-update/github-release-update-source.ts"
+sha256 = "e0fa84cb584dc70d0969c3a72d16f6028a0fb1f913ba6bcc6278c34f1169695a"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/bots/connectors/bot-slack-operations.test.ts"
+sha256 = "bd68f43c121833c330fd5e74a106be01a15a73958b61012db9bc1948bf4515d3"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "mobile/src/bots/connectors/connector-link.test.ts"
+sha256 = "a323f05a10f060d7193c21f0fd54203ad099d226b46af983dee63d74b206f2e2"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "mobile/src/bots/connectors/mobile-connector-account-copy.ts"
+sha256 = "d1879e0e14516f2d1328a8f82da3b16acf2dbaa2d6790e8cbf62661e4b2a9615"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/bots/connectors/phone-connector-needs.ts"
+sha256 = "353b0ce0d92abc583dae26643d09b79d4a6a6bce5c46d9920ccf75499e51e2f1"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/bots/connectors/who-can-ask-connectors.ts"
+sha256 = "a527b6bb859b536ae581be4efb4d2cb57abd0347e578e42e4db1931719e86e9b"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/bots/send-to-bot/send-task-to-bot.test.ts"
+sha256 = "3de49edb39066d154d1801013be7d45c1e3071365ae4eb804c04cd2071878d79"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "mobile/src/diagnostics/crash/mobile-crash-store.test.ts"
+sha256 = "bca5fb3c03811c288446858e87312e8eeffff6a418d5765fd94d53cead11dc88"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "mobile/src/home/AppUpdateCard.tsx"
+sha256 = "acda588a7f80846830488f95716df019740c184464b868c73d263d155f72a10d"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/home/MobileHomeAppMoveBanner.tsx"
+sha256 = "7e8192d50a8fd2baa1d980eba62b83eb213e9b48a50838100efb8ec47347fce7"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/de.json"
+sha256 = "e4fd9d9d4c209f58e8f7ddb4cf2133a672e876c684a83a1ab4c4d3a7fc40482a"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/en.json"
+sha256 = "0b63e0a4e90e5b3b02bfa6145f6abb86c91655bc7c2d083cfa20e432893c8ac2"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/es.json"
+sha256 = "78de2497f0d7929382b713b1d1c54e31866803102459cf1719d38d18d0ae7283"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/fr.json"
+sha256 = "878bdf9b01fcf5d7716cd1951e5b34f8170f14e6736f70a5820fa43ad9c89ca5"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/ja.json"
+sha256 = "12360600998290b50d3db96c02bdd501f226fa478f0dd0e20a0fd6544751a38c"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/ko.json"
+sha256 = "31a75cf16c29710c38b77fe36331e72d1fe0037f3bd0adbcbf133bb6589cae06"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/pt.json"
+sha256 = "55eef42a38b79463cc96f1770ab8608d98ae713010acd649a07c4cabfb9e982c"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/ru.json"
+sha256 = "ed23a9bf983cee926194d0c2e6e580320619fed07e25dadeed6b95dbfd103197"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/tr.json"
+sha256 = "fdde79685c6b5067cc827f51526901de1323e380567beaddd90dbfd17abcec67"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/zh-Hant.json"
+sha256 = "f50af950d73d8bc9b2100cfcf1698d10720ae161b0cc5f7701213bee5764694f"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/i18n/locales/zh.json"
+sha256 = "7089e0a20b0f1d7df47258a6373dc7683076b142939fd96d233ff2dd91e001de"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "mobile/src/tasks/project-board/github-project-reference.test.ts"
+sha256 = "6a95a26f189d31ee6ed9d669c24f6c4470483921504175ae18996895cbba7e68"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift"
+sha256 = "614e251eee77755a45c6cdfffece844804232ca45ea9fc1bcc5b621856bf1ea2"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/AuthenticatedConnectionHangupMonitor.swift"
+sha256 = "1f1c221eaed16166816091abca6d03a05f471a42edc0699a5e254bb281ad963a"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/PermissionStatusSnapshot.swift"
+sha256 = "e734280c8900abf44a5607ad75cc8ab6170aa35bb1b634831328e60ee9ba7f89"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift"
+sha256 = "ce9726bc729f140267451e9367fb3573ddb269bded29e8a7d9f49a408d37473c"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "native/windows-agent-hook/build.rs"
+sha256 = "dafe7743dcac8820c813f23b9b17c6542e9b64d0818a6a2a333bf7c4b3783391"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "native/windows-cli-launcher/build.rs"
+sha256 = "4a8c961c1afa2230d91ff10960e410461f6926bc9eb2d2b7d07c38a183c81a94"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "package.json"
+sha256 = "8ee39810eeb0fcc5bc997b3613759b75ef90da9a096244bea5d436e772bf35e1"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "resources/app-icons/orca-blue.png"
+sha256 = "7e9d10147477115ee06812a5f358e5551bba2df8f09f45fe7227d084ede3626a"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/app-icons/orca-watercolor-mac.png"
+sha256 = "2fa6eecaeef0c9657195821d78a11c1f4b2ef24104a1b4ba1d1129f4b73d120f"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/app-icons/orca-watercolor.png"
+sha256 = "43af0935a18c32e372bd0b22406a4f61b7b2e809c3c6d2062bec87b7e6b474ed"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/build/Assets.car"
+sha256 = "46423e5e512e77c9eeea78e2a55bb4539fc81d1b02dc34b52799c7968445ad61"
+rules = ["secret"]
+reason = "The packed app icon of Orca, listed with the tool of Apple. It holds the icon in seven sizes, colours and one drawing. Ours takes its place before a release."
+
+[[file]]
+path = "resources/build/icon.icns"
+sha256 = "28539efb901bac42b497fcfe25759d4928ec836ed2c0bb56014601d27c0e3b16"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/build/icon.ico"
+sha256 = "efb92be160d51e6f66cc172f98f4e53068e5fbeb5aef8d7f148c8fda7b6fd397"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/build/icon.png"
+sha256 = "33aafb29dafe2b7bee3ca71d002f1821bbe920ae45a5643c27fb9dded37c12e6"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/icon-dev-mac.png"
+sha256 = "3d2cd9f319487f27ee8bd145fe582eceb1de7ca76bb1c9d6c9e2ff3be850ae0f"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/icon-dev.png"
+sha256 = "194c225152bf7ed76549b571900d5592ca9398c5169e44c13e9ae0b934988d02"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/icon-source/icon.icon/Assets/logo.svg"
+sha256 = "6545255de6cca93679d3419629d0fadae68432475549068e8779811c4aa21f89"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/icon.png"
+sha256 = "6fe3a556d695b5a27b70b0f8cda0ca4767390f013895c41d365a32fa4704c4cf"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/licenses/heic-to/GPL-3.0.txt"
+sha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+rules = ["licence"]
+reason = "The licence text or note for heic-to, a part under LGPL-3.0 that turns photos into JPEG. The part itself is not in the release. These texts go with our app when the part does."
+
+[[file]]
+path = "resources/licenses/heic-to/LICENSE"
+sha256 = "dbd7222d8026e5d6ca6991d1e6a205de927f300840433c2e90a60644a9980c75"
+rules = ["licence"]
+reason = "The licence text or note for heic-to, a part under LGPL-3.0 that turns photos into JPEG. The part itself is not in the release. These texts go with our app when the part does."
+
+[[file]]
+path = "resources/licenses/heic-to/README.md"
+sha256 = "b195a8134c68bd90f17d8a61769809c27ac23fd7eac6bae392c456e786a41d51"
+rules = ["licence"]
+reason = "The licence text or note for heic-to, a part under LGPL-3.0 that turns photos into JPEG. The part itself is not in the release. These texts go with our app when the part does."
+
+[[file]]
+path = "resources/licenses/ripgrep/LLVM-LIBUNWIND-LICENSE.TXT"
+sha256 = "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d"
+rules = ["licence"]
+reason = "Licence texts that come with the search program ripgrep. They name stricter licences as a choice or an exception, and the free one is taken."
+
+[[file]]
+path = "resources/licenses/ripgrep/PCRE2-LICENCE.md"
+sha256 = "197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811"
+rules = ["licence"]
+reason = "Licence texts that come with the search program ripgrep. They name stricter licences as a choice or an exception, and the free one is taken."
+
+[[file]]
+path = "resources/licenses/ripgrep/RUST-CRATE-NOTICES.txt"
+sha256 = "a1b651e6966ccbf71377aa496117d2a5f3a8e4b5c04155f98a49f3d80def6aac"
+rules = ["licence"]
+reason = "Licence texts that come with the search program ripgrep. They name stricter licences as a choice or an exception, and the free one is taken."
+
+[[file]]
+path = "resources/linux/packaging/orca-archive-keyring.gpg"
+sha256 = "ff812bf1bd0e077e6b4d992dfdcc02a7d1726ba54b3d59d185d1855deb92d10a"
+rules = ["secret"]
+reason = "The public key for the Linux packages of the makers. Public by purpose. Our packages must not use it."
+
+[[file]]
+path = "resources/logo.svg"
+sha256 = "6545255de6cca93679d3419629d0fadae68432475549068e8779811c4aa21f89"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/minimax-icon.svg"
+sha256 = "01881710356721fe9967e78337e7fb232e7357f2dd52471a094547eb6bca3aa5"
+rules = ["name"]
+reason = "The logo of another company, found by its file name only."
+
+[[file]]
+path = "resources/notification-sounds/beep.mp3"
+sha256 = "0491cf0b46713ca6bdd09e9e66ed5e86587fe7acc0e9800d8d9771b52c14d7a3"
+rules = ["licence"]
+reason = "A sound of the makers under the licence of the whole release. Nobody wrote down where it comes from. Our app uses own sounds or waits for an answer of the makers."
+
+[[file]]
+path = "resources/notification-sounds/blip.mp3"
+sha256 = "0e886b7607fe0a9d45e0a70a32e7c4332fb3ec3586629e4f9de869a754cf1216"
+rules = ["licence"]
+reason = "A sound of the makers under the licence of the whole release. Nobody wrote down where it comes from. Our app uses own sounds or waits for an answer of the makers."
+
+[[file]]
+path = "resources/notification-sounds/blop.mp3"
+sha256 = "e79cc326e8d4ce9a2cab885a3256981739963868bd832763a3a115b696b9b821"
+rules = ["licence"]
+reason = "A sound of the makers under the licence of the whole release. Nobody wrote down where it comes from. Our app uses own sounds or waits for an answer of the makers."
+
+[[file]]
+path = "resources/notification-sounds/bong.mp3"
+sha256 = "222a9be51917c1302d592bfc0d37180754ad5b4d0c748c03429f9a11527a153e"
+rules = ["licence"]
+reason = "A sound of the makers under the licence of the whole release. Nobody wrote down where it comes from. Our app uses own sounds or waits for an answer of the makers."
+
+[[file]]
+path = "resources/notification-sounds/clack.mp3"
+sha256 = "410a1854f16c63f1bfa449857a2cb20e72a81d0a8114767b740b3b0a5cfe8a79"
+rules = ["licence"]
+reason = "A sound of the makers under the licence of the whole release. Nobody wrote down where it comes from. Our app uses own sounds or waits for an answer of the makers."
+
+[[file]]
+path = "resources/notification-sounds/ding.mp3"
+sha256 = "57e50798a09bc707660ec6badbcfd8dda729a1650d45041f493f3e59d06994ce"
+rules = ["licence"]
+reason = "A sound of the makers under the licence of the whole release. Nobody wrote down where it comes from. Our app uses own sounds or waits for an answer of the makers."
+
+[[file]]
+path = "resources/notification-sounds/sonar.mp3"
+sha256 = "2dec15c294b494f5f2a81ad15c230b81450bf009d4042ce8761e2ca4496e918a"
+rules = ["licence"]
+reason = "A sound of the makers under the licence of the whole release. Nobody wrote down where it comes from. Our app uses own sounds or waits for an answer of the makers."
+
+[[file]]
+path = "resources/notification-sounds/thump.mp3"
+sha256 = "dc25ecedabff1710d2d163e4a7ab91ec89266f6e17da9fd103209e2b71d3b269"
+rules = ["licence"]
+reason = "A sound of the makers under the licence of the whole release. Nobody wrote down where it comes from. Our app uses own sounds or waits for an answer of the makers."
+
+[[file]]
+path = "resources/notification-sounds/two-tone.mp3"
+sha256 = "a99e7c1d4add728d67133cb2504de026c541a9a9bcb31e2a3b2a6a2963ed0c29"
+rules = ["licence"]
+reason = "A sound of the makers under the licence of the whole release. Nobody wrote down where it comes from. Our app uses own sounds or waits for an answer of the makers."
+
+[[file]]
+path = "resources/plugins/launch/stablyai.orca-github-vscode-theme/orca-plugin.json"
+sha256 = "2ffa5da9b7c171b05790b146d48678cf6386dd83160ced0369d00c4e596d948e"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "resources/plugins/launch/stablyai.orca-multipass-recipes/orca-plugin.json"
+sha256 = "c6afc10f38ab5079beea91e1765200ebe24ba8a633232a964904c891476c8716"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "resources/plugins/launch/stablyai.orca-vscode-default-themes/orca-plugin.json"
+sha256 = "439b0b48594f4eb77807b8253f4e1efd7fc016784d83fd4d76fe23a7e1f24708"
+rules = ["name"]
+reason = "Building, packaging, documents or the servers of the makers. Ours must not use these files for a release."
+
+[[file]]
+path = "resources/tray/orca-menu-barTemplate.png"
+sha256 = "4a1ac757c8b273b68029aa5e6183956aa3d955cb3b45e5abf06ac57591bb35fb"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "resources/tray/orca-menu-barTemplate@2x.png"
+sha256 = "99081237d3bf0a4ac288aa50aa77d085bdcc65791a5c4078db1d5ddc0a99baa9"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "src/cli/bot-automation-eval/bot-automation-eval-gh.ts"
+sha256 = "12c6183fac4bd0493ce1b4c797f61de7779a636768ae9e29689df299c3f93fc0"
+rules = ["secret"]
+reason = "An invented value in a trial program, made of few letters."
+
+[[file]]
+path = "src/cli/linear/linear-views.test.ts"
+sha256 = "dac5c6280ea08c9c09ab2576e266d916a1fe789346f87f6a344804954cbe337e"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/acp/fixtures/s1-full-notifications.jsonl"
+sha256 = "fd4e4d642cd476e5c0873d1fdaa359ce837563a5a1f2aa65b0cb01ddcbdc290a"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/acp/generated/acp-protocol.generated.ts"
+sha256 = "0a1d07491dbde9377ec1221ad92f24343023d66526c1ca3817a3cbb74115b2a6"
+rules = ["licence"]
+reason = "Made from a protocol under Apache-2.0, whose full text stands inside the file."
+
+[[file]]
+path = "src/main/antigravity/profiles/antigravity-profile-login.test.ts"
+sha256 = "1f88b3207b6694403e73e55f47684e83510992cb671d50fbfe884d508967f627"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/bots/sharing/bot-package-archive.test.ts"
+sha256 = "517c26e4013a78292b690c2ee3c54168a2e86bd7b40b66a1dfe768b678640b62"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/bots/soul-memory/bot-memory-history.test.ts"
+sha256 = "b63916ca43f91ae8ebe1079de54ef9864b06795609ef031686c9c7c60f53da7a"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/bots/tools/bot-tools-file.test.ts"
+sha256 = "e077059270850c68ff24f84ee005f2dbc169cfcd67e5f788fecc1b4bbc3261b3"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/browser-passwords/browser-password-csv-import.test.ts"
+sha256 = "79e92186bc09f6789a76114e7020fdfa4a8276bcdbbc52fe610583e87c0fb1ed"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/browser-passwords/browser-password-origin.test.ts"
+sha256 = "6c7184a856b431d7a1376624f821b7bca50ffdb1da364129e53f5ce7e992b460"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/browser/extensions/tabs-and-windows/browser-extension-tab-query.test.ts"
+sha256 = "6580cd26b684cbf923a96836b22d7c3aa834faa0bd27e8829d069d22f4d71da7"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/claude-accounts/profiles/setup/claude-profile-settings.test.ts"
+sha256 = "e08a28e37018ab3732349f18ce8d6365abdfb30f3e81f7d1f2b825cb1375ad2b"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/codex/app-server/codex-app-server-handshake.ts"
+sha256 = "9f94cb2ca29041529edd686ed494a7435de7a2e969f2d6aa8c16ccdbeb9e8926"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/codex/app-server/codex-app-server-session.ts"
+sha256 = "dc0770129b47b9c9d89a7960ead879368e186d93f983f94b7abfb762b0bfad7c"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/computer/macos-permissions/macos-computer-use-permissions.ts"
+sha256 = "06231b7325ef715ed3f0b122128b2612d58eba070f581088ff7f01f7ee52cb0f"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/main/connector-cloud/bots-cloud-client.test.ts"
+sha256 = "a19c24a9474b76b2d9c01362e7046e8082421904219abd237928b42ec7007ef0"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/daemon/executable-host/macos/macos-daemon-job-label.ts"
+sha256 = "2186e4fd71d75bd49a3eed9ca4666dadd04bb8dd6cf721a2849e44ab619f48fd"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/main/daemon/executable-host/macos/macos-retired-daemon-recovery.test.ts"
+sha256 = "bc29781f48f1026093b58078c1a4f3ea0683f5e3933a3eb67d6652fdac1cd3ae"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/droid/droid-session-compaction.test.ts"
+sha256 = "378d16ae9e69b94aea4f8e2e4fa23dcc7dce62959ccb04d5cf0b8dd2715ef8e6"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/foreign-sqlite-readers/readers/browser-history.test.ts"
+sha256 = "8fabc6a8445cb18a4aafb2505cc4e5c125de4c8e209f452d95caaaf72325178b"
+rules = ["secret", "name"]
+reason = "An invented value in a test, with an example address or an obvious made-up body. A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/git/repositories/cloning/saved-clone-target.test.ts"
+sha256 = "dba1126348906b227a01df99d4a566b47b91fd19bdc3d7e650dca511177c85dd"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/ipc/notifications/notification-permission-probe.ts"
+sha256 = "88bc9210b624980d719f1a6edc5c291fac07ee16e2901ae764587cfa2e922788"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/ipc/notifications/startup-notification-registration.ts"
+sha256 = "c0cf6e836461ceb40f68e737f8c2cc59be02378c95dd67ddc7d2f3bd526f81dc"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/lark/lark-endpoint-overrides.test.ts"
+sha256 = "5a01bf00af3759a08e4e095316e37a32c3031fba0a357d5691892a13e2c80c19"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/macos-permissions/macos-tcc-prompt-watch.ts"
+sha256 = "85989c6cded7c3b8bbe53201f516e8709fcdb365342e6451555bf2b6fc65dfbe"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/mcp-servers/terminal/terminal-mcp-launch.test.ts"
+sha256 = "c75a927f77172cfbc345d0e36f0624bd4bd19cd1c59f45485087731c56127bf9"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/native-chat/conversation-files/native-chat-visual-image-read.test.ts"
+sha256 = "30cd91d4c8026da54686cfa27427544e9f999764bde3cf0ea7c7abd2c3c2b2ff"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/network/node-env-proxy-fetch.performance.test.ts"
+sha256 = "2488f4c44d5160fdbe55d0ed2b763ebc1a1b76ee92815c69c1c01bf16f72262e"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/network/node-env-proxy-fetch.test.ts"
+sha256 = "5bb0a8f17f0ead6fe790019e296434b9fc94903bcc74afefb0b5e3730d2bae26"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/notifications/macos-notification-bundle-id.ts"
+sha256 = "425f680d6f3539cd5588d10bbcc0b93ff60ac04c1da2836042b7f262fa8ba035"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/main/notifications/notification-options.ts"
+sha256 = "79e1594ee09196bd7cc20d2878593cb3cf78b05ea965d9107f04f2a34bf15c93"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/observability/secret-key-shapes-readers.test.ts"
+sha256 = "5a69d8b0dde1334ef943f57e87ddad0b86b24ffcff87ddfb27c3fd1a704180b9"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/orca-profiles/cloud-auth/profile-cloud-dev-auth.ts"
+sha256 = "ee77e707a1bbf8440eb77f2173413319e823f59f045e579dc1fd93a714e43280"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/orca-profiles/cloud-console/cloud-console-link.test.ts"
+sha256 = "9b273aa9308a6697deab403d26b362b68114f0dd78b7eeee16db31ccc92456de"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/orca-profiles/managed-policy/managed-policy-paths.ts"
+sha256 = "f274d74660fa8786babb1e0486e6867652878a4e7e30f758caf26064c872acc6"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/main/orca-profiles/managed-policy/managed-policy-reader.test.ts"
+sha256 = "42f4c08187114c8d61176c684e669f855d6f0a09462be10b5d73f9f5ff73deef"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/persistence/profile-state/startup/profile-state-startup-recovery-dialog.ts"
+sha256 = "87aaf017ef72f447ce3dc2c76c02be72a1b82a7828a921ae9e758edead69a973"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/plugins/cli/plugin-cli-install-candidates.test.ts"
+sha256 = "a28ebac56f1899cd03fb78a64b92a3ead3930dc08dec0f84e659e394c7c15650"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/plugins/workers/parent-process/plugin-worker-env.test.ts"
+sha256 = "9b0d55e498e31fabce688ab4467923b71633faf21115c0cf56ee0946e3e9ea1f"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/provider-process/provider-exec-tree-teardown.integration.test.ts"
+sha256 = "b29315c3451d857e16a6d0ec761019f5739224041f4e479ec7cac265afcc9b44"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/providers/__fixtures__/real-agent-rows.json.gz"
+sha256 = "6f353e9175473e18de2f6c573e1117da23f168f6c3e7ff9053d8c9f4c5779869"
+rules = ["secret"]
+reason = "A packed list of running programs for a test, read in full, 5 KB. Neutral names, no person, home folder, address or key."
+
+[[file]]
+path = "src/main/pty/shell-startup/omp-shell-wrapper.test.ts"
+sha256 = "34b8cd69e8ce6992f087bf29104457aea45ec46b9a18489be23d1dd46ee05921"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/rate-limits/providers/mistral-vibe/mistral-vibe-credentials.performance.test.ts"
+sha256 = "2cab0fb0061c9079dfb9dbd878288967ce1ede574fe131399302d58ac40a534d"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/runtime/agent-session/lifecycle/structured-agent-session-mobile-attention.ts"
+sha256 = "0602836cdc9a330a1728600430725b32b7f93a4b6b6d366df85d49f40979dada"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/runtime/push/mobile-push-delivery-policy.ts"
+sha256 = "249b0f878a75665b4bc22448a7d1ffa768c28b630d41fa86f00db31e922d9bd9"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/runtime/push/push-dispatcher.test.ts"
+sha256 = "f1a44c166b8c81adc0f969f238466eded494c16077280d8fb56dec2fcbb4f4ed"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/runtime/push/push-dispatcher.ts"
+sha256 = "c7d29d366a85cb5ca13cfe3ee38b60d7212fd38de56737281f96609e49f822b6"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/runtime/rpc/methods/orchestration/worker/start/launch/worker-saved-arguments.test.ts"
+sha256 = "e4ddf463a481af3205b253d7b8747eedd2f4f297bf8b04c326bc4256b1d3e6a3"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/runtime/rpc/server/pairing/network/windows-mobile-firewall.ts"
+sha256 = "955cf685d086097e291fbcb529b025cc33ad65af285be875b42163bd2503df56"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/runtime/rpc/server/runtime-rpc-startup-failure-dialog.ts"
+sha256 = "6715f4a18735bd75df83d573dc08742462427911c44db81534da4826e5577872"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/speech/model-catalog.ts"
+sha256 = "6b4d8a53b602770377963d8b8f745d1f4ca6f5bf6984a542c1d3e48e58488b35"
+rules = ["licence"]
+reason = "A list of speech models that are downloaded later and are not in the release. Each has its own licence, and six have none in the list. Our app names makers and licence where it offers them."
+
+[[file]]
+path = "src/main/ssh/authentication/ssh-security-key-identity.ts"
+sha256 = "d9f375e3a139f961fb03e719fd2ec0166170a5b07e780475e25a0f44e40e546b"
+rules = ["secret"]
+reason = "The program looks for such shapes itself. No value."
+
+[[file]]
+path = "src/main/ssh/authentication/testing/ssh-security-key-identity.test-fixture.ts"
+sha256 = "ea69efe9a85ba2f83025007688b7d18455813eb379945d864edf4a4aba45ae48"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/startup/main-compile-cache.test.ts"
+sha256 = "608fd0d4b56594bcd9a90fdfc6f15586a1ec15484073873a80a5e8f87fe09fa4"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/startup/main-process-preflight-failure.ts"
+sha256 = "532e7023d63577de470098f6fd86c75f2254758b4ca1b0be6c2e8cc76a05849c"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/startup/open-routing/orca-protocol-registration.ts"
+sha256 = "ade131db02d9c63deb17321fe87d8cb730a81b4a34bc3d67e04112e74906af73"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/startup/profile-startup/dev-instance-identity.ts"
+sha256 = "a6921382f993bf31c1de80ccf46e4486b5a1cf062ec7d1adb50a90a808816cc5"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/main/startup/profile-startup/profile-state-recovery-preflight.ts"
+sha256 = "c09a151399fa9fae1fcaa787987eec7f0355679e063a353c3bf4dd5ad83d679a"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/startup/quit/installed-bundle-dialog.ts"
+sha256 = "addc7d7ebdbf406d76b03d7dfa6118a6c7851bd4a1ffa5323b25e3c3af4fbaa9"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/telemetry/account-sign-in-telemetry.test.ts"
+sha256 = "3ba161d1bbe21bb3d2b9951b4af8bfcd3790a3fa961966f57020430c56be821a"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/text-generation/failures/agent-failure-output.test.ts"
+sha256 = "ca8763d03f8857fc2c2a08d2c4c4812b96a73f8a60d20530afd4a9b8855bcf7b"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/text-generation/models/codex-model-list-discovery.ts"
+sha256 = "68535493c0db4d44b47dd72020825b9eed98d975644cecc7c96e54c696c4bb44"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/uninstall/orca-install-identity.ts"
+sha256 = "f6113c7bf3e658948e4a06d816371f3901072b7ae37ae33cecf18f71bb3244a5"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/main/updater/lifecycle/update-auto-downloads.test.ts"
+sha256 = "6b5a6f2ba1ec03ec76bf0248ee7ce9e49a5266f2a56df2b616dcf3e355c5912a"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/updater/mac-install/update-reopen-guard.test.ts"
+sha256 = "becbd60d76810bcab6b9e05306e9c9473cd61bd495085f36f3c67d6bd23c71f1"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/main/updater/releases/updater-release-readiness.test.ts"
+sha256 = "80874340cb66d4918026ab1e9487867377e5b73d9537a6190da72da1cfab9d93"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/main/window/desktop-integration/macos-press-and-hold-default.ts"
+sha256 = "69eba005df3f5334ad837c0f36f4a051563a0f2ef71fdaee4b215c45c600674b"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/main/window/main-window/main-window-close-lifecycle.ts"
+sha256 = "5e25e536f32b74a49b084ce97d1481f19ebbab1a5804b7c178d659258cd558b0"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/window/pet/pet-window.ts"
+sha256 = "62f37036a3940b7e46aabd7e7ddb9e2848947a5ea94dce85b1392eeb00ddf8bc"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/window/renderer-recovery/renderer-recovery-prompt.ts"
+sha256 = "294907aa49f4a6c0179d1f51b7b50a11357cd063aa66c38cae43da2f26065ff4"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/main/window/security/privileged-window-navigation.test.ts"
+sha256 = "8355e4929282932d50527412c843beec48ee84b5bf3d08b176cab42826a5b028"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/preload/browser/extensions/api/browser-extension-event-filters.test.ts"
+sha256 = "ae4337de6648ff2cf91c900639dc897a013eb6dfcc3efccb4d38f7c25ae078d8"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/renderer/fixtures.html"
+sha256 = "0930a0695a3697b83ab371265b771cdb281b9e4e399428005b803d2ed909af75"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/index.html"
+sha256 = "d4e8e4e339e0fe38031f5836d0e5faef31274df4ea9df55b1f6de95f76fea06c"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/pet-window.html"
+sha256 = "e129877a1c7a70515016ebdb8c61ac22854b970e3099de7bb0403e4f62b7f669"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/popout.html"
+sha256 = "9c4793382010b7431bc6e1850e378a354d4f827748762671338335162815023f"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/space.html"
+sha256 = "bd4756cd1f6ba828ae246751fb52d922405ab63c128d8d55ebbbe8a28ff37871"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/assets/app-icons/orca-blue-preview.webp"
+sha256 = "b5b47b6ca91097acd92478cb955aacdf998c64976cbdc5e4c9a6d063a1bbfe35"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "src/renderer/src/assets/app-icons/orca-watercolor-preview.webp"
+sha256 = "b77f233995f862919e30115c08c4042c7f92fb0cff82e8dbce2010d8a558f3d8"
+rules = ["name"]
+reason = "A picture of Orca that the app or its packages show. Ours has to take its place before the first release."
+
+[[file]]
+path = "src/renderer/src/assets/fonts/Geist-Variable.woff2"
+sha256 = "206f01ed08e05c98a51daa7472331c3c71bbb8c1f9d55ea8c70074f3c528a706"
+rules = ["licence"]
+reason = "The font Geist, version 1.802, under OFL-1.1, which stands in the font itself and at its makers. Our app brings the licence text along."
+
+[[file]]
+path = "src/renderer/src/components/activity/development/dev-activity-fixture.ts"
+sha256 = "5c41a639fc1a8393e684f148bd2be857b41edd81915556a1eeb11fbd97abd3fd"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/bots/access/bot-access-confirm.tsx"
+sha256 = "15e3a8895fa93c58f4ad12b3fef4caac64a3e352ab50e9ff900b0b72ec97dc83"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/bots/send-to-bot/send-task-to-bot.test.ts"
+sha256 = "ae4f2e27713f3e8b8fb91e85020337a36853675ef49840c62ab0c5bcd547810f"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/renderer/src/components/bots/slack/paired-slack-setup.fixture.tsx"
+sha256 = "706b06be3841a0731482a716ff51909d2dba1ead089d9121284dfade89709cd6"
+rules = ["secret"]
+reason = "An invented value for a preview of the app."
+
+[[file]]
+path = "src/renderer/src/components/browser-pane/assemble-chrome/address-bar/browser-address-display.test.ts"
+sha256 = "b3ac9f857af7239f8c4e47912ee44f87990d4bbf8e455609094b45c0c4fdce57"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/renderer/src/components/feature-tips/BotsTeammateTipDialog.tsx"
+sha256 = "29dcd729880c7597fac6b7daea33c187f5186f6c5c49c8d2c9ff41907032bc37"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/macos-update-requirement/MacosUpdateRequirementDialog.tsx"
+sha256 = "3cccc12ad4f6e2e3d50f3111bb5d07508db6deaae08df6dfeef79c7b6da8ab03"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/maintenance/update-card/RequiredUpdateRestartContent.tsx"
+sha256 = "e3274b757386aa486a1eece0273005d71e78422e23f5791f00dbc2bf5d1e7cc1"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/new-workspace/SmartWorkspaceNameField.fixture.tsx"
+sha256 = "cffca32b30b36d25925a1ba21353991e6024342e0799ea316b26e3791160f70b"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/plugins/review/PluginUpdateReview.fixture.tsx"
+sha256 = "a4d1878487896afb194cec44c09cb94e5f82f66c9281495d02b486d16f125622"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/plugins/review/PluginUpdateToastHover.fixture.tsx"
+sha256 = "8fbcbadfcf3e68df32feaeb09e53da3be57b140a448780cfcbc496196f53098f"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/repo/CreateFromPicker.fixture.tsx"
+sha256 = "c07251a75ba787011620b4273487c3ad1f0b379c0b34f474fad999cdf11bde63"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/repo/project-peek/project-remote-display.test.ts"
+sha256 = "7bcbf68ea161424c3df3e2594c0d85f493b64014353873754ae35c78c847d786"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/renderer/src/components/settings/accounts/orca/OrcaAccountSettingsPane.fixture.tsx"
+sha256 = "79b75d752442604b094cc69e09045dbf0011f83a0e09c3b4873a37fa9466d863"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/settings/accounts/orca/orca-account-settings-search.ts"
+sha256 = "baad749981827aec47eced2c2e3bf53772e6ceedb23d26936bd7de69eb9a3a71"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/settings/advanced/account-deletion/DeleteAccountDialog.fixture.tsx"
+sha256 = "c996556ccc5af1e765c5b1476099f99610d74c85f3299520bec1974997b6d450"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/settings/advanced/uninstall/OrcaUninstallSection.fixture.tsx"
+sha256 = "cfabc7da6f8bc93c2f662a34acdec68b18b6c9d3ae43cdfc238f4c008e4d956e"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/settings/browser/passwords/BrowserPasswordsSection.tsx"
+sha256 = "5fe3553dcbfd17b9dd3e5e7501096858438aa58c3ce08251eac59b111ddde77b"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/settings/general/general-search.ts"
+sha256 = "bcce3b616b6e84ba752f62fe31bd3fffe3c85bfb84fc715960f943069ab16290"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/settings/navigation/settings-navigation-capability-sections.ts"
+sha256 = "0eccaeead21b78470cf4529d82726ad1ae4d36f66b4a97ccb2b755d28be7834c"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/settings/navigation/settings-pages.ts"
+sha256 = "92b365dd5460a2bf9b2c9221c808a4b03b4243b167f65234cb177c434eeb256d"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/settings/page/settings-setup-workflow-section-renderers.tsx"
+sha256 = "78426afd65c6b492b19b5d40f32074ab8384e1f46acf08487d34fc89cbf639db"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/settings/repository/project/ProjectSettingsOverviewPane.fixture.tsx"
+sha256 = "5eae00e303b1e5b002b0718e8b857859f0d4ea498acde395cd9e7c8f4cc96337"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/settings/runtime-environments/catalog/runtime-environments-search.ts"
+sha256 = "838cf3ba224bc972b93598db3e0e1a63faf2c336ab479cf6c3eb1d43318052e4"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/components/sidebar/worktree-list/grouping/worktree-list-groups-test-fixtures.ts"
+sha256 = "55dd4140e6d2fbb490057674e7987b5d5526c9fe18a1903302068c602204847f"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "src/renderer/src/components/terminal-pane/provider-notices/codex-server-isolation/codex-terminal-server-isolation-notice.ts"
+sha256 = "0f1c210b8f1d9af41e654cf9ab9ff023bd8230965fc079dfe75b8b3f54ecd674"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/de.json"
+sha256 = "0a62c2aa7bb71bbd5c89faf8e351d20937b23e2ede8d960c5f7514870cef9655"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/en.json"
+sha256 = "3e6bd64625fbdfdc9449032ed19de87494430f5467a3ac19bc80c514286581f0"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/es.json"
+sha256 = "9d7b5ee67d36760ba726691ac9d972808de0d88ef8038ee3158dd1aeb65f07ea"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/fr.json"
+sha256 = "93c145f7da8a21481626bcb406520f96fdca3fbc2a0e648d7a270aa008bb81d8"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/ja.json"
+sha256 = "91c0920abedb54c569112722f2c7b172026c2314a58f6208e39e42637d392f35"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/ko.json"
+sha256 = "97592ab864af0058d16d4585ede6d0692f435ce5aad26d0d131e6457f8572950"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/pt.json"
+sha256 = "28f75e482084a0743f33061ccf96828076d050230f9edc625a5d5f0eec32ae26"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/ru.json"
+sha256 = "c7ffc6b7c0d3065ae323c33fd80926f50b8cd7cab4d240ccc115184826868fde"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/tr.json"
+sha256 = "a408530010c9f6a276e3537450fc49a70142a4066ef94eda0fa482889bfbd5eb"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/zh-Hant.json"
+sha256 = "85483f94f59cbc41c1b7565133207065802079eff966e304b47e66254fdf4c9b"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/i18n/locales/zh.json"
+sha256 = "0fb5bd130dfa948e099265020665ceeed0de30ae53e2071aad8ec257bb78b1f0"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/lib/editor/monaco/json-schema-validation.test.ts"
+sha256 = "49b928248c851bc86ce786253a8c3a29ad2b21fee7d39ef304867e16aa903b13"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/renderer/src/popout.tsx"
+sha256 = "ef0f1924b6ed607aa45daed0ec51b65820485794387852bf153c8cd330a5a76c"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/src/startup/startup-web-pairing-refused.ts"
+sha256 = "299db40f67ddcec6a882f190f95919fb984209102bbc3813b28af3cdeff53de8"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/renderer/web-index.html"
+sha256 = "0a585492e28f9cf1763655705d4d34145c0df3e85e24e846199efec85fe30411"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/shared/bot-tool-paste.test.ts"
+sha256 = "494e79a750f3af9fa50fa56021c46243b3cc5402c26701ecee26ce21e5e8d5c2"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/bots/bot-task-handoff.test.ts"
+sha256 = "9c2bcb12f5de2269e1f5371362cd1afbb42d1d5ae6bcb212f55499af34d98abc"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/bots/sharing/bot-text-scan.test.ts"
+sha256 = "0cdc4ee552019fb231487df7ffb917b139cc142db9af557d4d27db5ca100931d"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/bots/sharing/bot-text-scan.ts"
+sha256 = "b8662f79e5e0edca9426950c09d7381ffcda75e412c534182ad1dc79216540df"
+rules = ["secret"]
+reason = "The program looks for such shapes itself. No value."
+
+[[file]]
+path = "src/shared/browser/navigation/browser-url-internal-hosts.test.ts"
+sha256 = "3e0bde3de65918eb235984cae6df504185ab0e568dac76e5ea80e6bb02a19056"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/connectors/connector-post-redaction.test.ts"
+sha256 = "c12dbe28f2dd0d1df44671f71f63ddb3069b87a2ed43b756116ad6a316f7857f"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/crash-reporting/crash-report-redaction.test.ts"
+sha256 = "a52ec2b0fbffa9cad21fa37ea53f8aa8ac01cb915153268dbdcd87b4f4ae8ed5"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/crash-reporting/secret-patterns.ts"
+sha256 = "d4944dab95ba872998ddea25894ebfdd4861a6b9c93d71f13e40baae52699594"
+rules = ["secret"]
+reason = "The program looks for such shapes itself. No value."
+
+[[file]]
+path = "src/shared/feature-education/explore/feature-wall-tiles.ts"
+sha256 = "f446c839f9125ce4b16ba37758e6f69c884cbcb8c7317d414e97d75c89293c93"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/shared/git/remotes/git-clone-failure-message.test.ts"
+sha256 = "21979e5dc467cabe2060c33cce9c106a76f06309db94b54131eba987113dfde0"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/git/remotes/git-push-target-validation.test.ts"
+sha256 = "12bae3356e64f2a6d88242e16e2a275e8c63f6c94eb3fd7f709bff2fac151190"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/git/remotes/git-remote-error.test.ts"
+sha256 = "299fff9077b7d9f284dbd8577ed647ea134ecaa305669e90f43699767c5056f8"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/mcp-servers/mcp-env-pairs.test.ts"
+sha256 = "09dccca707ad9e51730d646bcfd6d74b52c6045a9eb3809d537abe0d8228498d"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/mcp/configuration/mcp-server-inspection.test.ts"
+sha256 = "780f8f4a45c6908a98194b1c966f5939405916293790349affa4d421681ad381"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/network/network-proxy.test.ts"
+sha256 = "fe3f64cc5a4dead015b382ed4c7f7a7fda5e0d834c5e7167e2f056af5e9f000a"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/network/websocket/env-proxy-websocket-agent.test.ts"
+sha256 = "bf1a23037089c1744ee334822ae8fcb694c6b10f5e389494f2e8296be19cf84a"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/observability/redactor.test.ts"
+sha256 = "483f827b7c6bcb96e4dc66be5f952316a0b55f1bb93dd37484744fe048a72e78"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/observability/redactor.ts"
+sha256 = "c058160620496a2503cccc8a38d52823d2722f9d81a3ee1e8fc35d2f8be1b82c"
+rules = ["secret"]
+reason = "The program looks for such shapes itself. No value."
+
+[[file]]
+path = "src/shared/plugins/installation/plugin-git-url.test.ts"
+sha256 = "59ae217de4540633705d06b7367e8d128ae34dffd5ae7f2f421523cd4fda845b"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "src/shared/plugins/installation/plugin-publisher-derivation.ts"
+sha256 = "e28ab8c8eab0d2b26d7231631e0dc2e943d2ace7f335052a023afc2b28a844aa"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/shared/plugins/manifest/plugin-schema-policy-notes.ts"
+sha256 = "e1a885199d2480b6e3b51ea87ea05b883326af6546ebd3266050fdc9a8087205"
+rules = ["name"]
+reason = "The app still says Orca here, or uses a name of its makers. It is true for the source of Orca, but has to change before our first release."
+
+[[file]]
+path = "src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json"
+sha256 = "2334249aaa0e7af7323bba13b2441f5c3e39114a5a4a2898b838169c7ff16cac"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.ts"
+sha256 = "3f78c904cc9e80dfcb4b4bef316db90b289456bf825e1fbfda7c38b48deddf01"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/shared/remote-runtime/serve-supervisor/serve-bundle-coordination.ts"
+sha256 = "f2a92bc02d540d28a102549092d657dc5656ad9a95e3b575e31b8cfb06f7c983"
+rules = ["name"]
+reason = "Our change from #687 replaces it when the app is built."
+
+[[file]]
+path = "src/shared/speech/dictation/dictation-english-words.ts"
+sha256 = "5d6f7ac17c7980494bab6e706872017e1853eb77c0b4f2117d6b1e21ff8b593a"
+rules = ["licence"]
+reason = "A word list. Its free licence texts stand at the top of the file."
+
+[[file]]
+path = "src/shared/workspace-setup/environment-doctor/environment-setup-agent-prompt.test.ts"
+sha256 = "118ab83b77804f2801524ce9a735be296dbe1186ea702c37401d5762338931a7"
+rules = ["secret"]
+reason = "An invented value in a test, with an example address or an obvious made-up body."
+
+[[file]]
+path = "tests/e2e/desktop/computer-use/windows-semantic-controls-fixture.ts"
+sha256 = "3fcbc1f86c353f3907a02a0b48c4de9713c93f606c370470dcb4dcbea130ea9d"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."
+
+[[file]]
+path = "tests/e2e/fixtures/short-video.webm"
+sha256 = "e248dafcf62e3a5d45a37ba1214c388f5c7253b12a61d9a0da40a5558113abd5"
+rules = ["secret"]
+reason = "A test video of 20 seconds without sound. Each picture of it is one blue area."
+
+[[file]]
+path = "tests/tools/win-update-e2e/installer-steps.mjs"
+sha256 = "36880c7a78a44b275f1714636caf3a030c881cef86dcad4aeb1eb2886b98998f"
+rules = ["name"]
+reason = "A test or a preview. It is no part of the app."

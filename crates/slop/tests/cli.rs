@@ -462,6 +462,55 @@ fn the_first_help_and_a_wrong_command_name_the_commands_of_a_group() {
     assert!(!error.contains("Commands:"), "{error}");
 }
 
+/// The rules and the way to the app ask this table, which cannot see the commands themselves.
+#[test]
+fn the_table_of_words_names_every_first_word_of_ours() {
+    use slop_core::api::app::words::{OURS, SHARED, SHORT};
+    use std::collections::BTreeSet;
+    let out = Command::new(env!("CARGO_BIN_EXE_slop"))
+        .env_clear()
+        .args(["commands", "--json"])
+        .output()
+        .unwrap();
+    let list: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let mut ours: BTreeSet<&str> = ["help", "remote-stdio"].into();
+    let mut second = std::collections::BTreeMap::<&str, BTreeSet<&str>>::new();
+    for row in list["result"]["commands"].as_array().unwrap() {
+        let words: Vec<_> = row["words"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|w| w.as_str())
+            .collect();
+        ours.insert(words[0]);
+        second.entry(words[0]).or_default().extend(words.get(1));
+    }
+    // In Ikarus the old word for `login` belongs to the app.
+    let old = slop_core::api::OLD
+        .iter()
+        .filter(|row| row.0.is_empty() && row.1 != "browser");
+    ours.extend(old.map(|row| row.1));
+    let shared = SHARED.iter().map(|row| row.0);
+    assert_eq!(
+        OURS.iter().copied().chain(shared).collect::<BTreeSet<_>>(),
+        ours
+    );
+    assert_eq!(
+        OURS.len() + SHARED.len(),
+        ours.len(),
+        "a word stands there twice"
+    );
+    for (word, words) in SHARED {
+        assert_eq!(second[word], words.iter().copied().collect(), "{word}");
+    }
+    for (word, _, words) in SHORT {
+        assert!(
+            words.iter().all(|name| !second[word].contains(name)),
+            "{word}"
+        );
+    }
+}
+
 #[test]
 fn the_guide_with_all_commands_is_what_the_program_prints() {
     let out = Command::new(env!("CARGO_BIN_EXE_slop"))
