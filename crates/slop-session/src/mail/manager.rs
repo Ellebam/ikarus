@@ -25,7 +25,10 @@ pub(crate) fn notify(
     let address = match data["manager_run"].as_str() {
         Some(s) if !s.is_empty() => s.to_owned(),
         None if !data["manager_run"].is_null() => return Err("invalid manager".into()),
-        _ if !super::bots() => return Err("no manager and no bots on this computer".into()),
+        _ if !super::bots() => {
+            crate::worker::card::mark(&i.workspace, &format!("{subject}\n{text}"))?;
+            return Ok(json!({"sent":true,"to":"card"}));
+        }
         _ => {
             let bots = hosts::read(&config.join("hosts.json"), hosts::Part::Bots)
                 .map_err(|_| "unknown bots host")?;

@@ -252,6 +252,11 @@ printf '{"ok":true,"result":{"workspace":"%s/demo","confirmed":true}}\n' "$HOME"
         private_dir(&ws);
         identity(&ws, "codex", SESSION);
         prepare(&w, &ws, SAVES);
+        // One of them starts where the person wants no bot.
+        let bots = kickoff != unnamed;
+        let settings = w.home.join(".config/ikarus/config.toml");
+        private_dir(settings.parent().unwrap());
+        write_file(&settings, format!("[features]\nbots = {bots}\n"), 0o600);
         let saved = w.home.join("installed/tmp/plot-session/demo.md");
         let bytes = if kickoff.is_empty() {
             &b"\xff"[..]
@@ -289,6 +294,9 @@ printf '{"ok":true,"result":{"workspace":"%s/demo","confirmed":true}}\n' "$HOME"
         let sent = fs::read_to_string(w.home.join("kickoff")).unwrap_or_default();
         assert_eq!(sent.is_empty(), start.is_empty(), "{kickoff}: {sent}");
         assert!(sent.starts_with(start), "{kickoff}: {sent}");
+        if !start.is_empty() {
+            assert_eq!(sent.contains("bot:"), bots, "{kickoff}: {sent}");
+        }
     }
 }
 
@@ -515,8 +523,13 @@ fn a_lasting_refusal_mails_once_and_a_normal_wait_never() {
     write_file(&settings, "[features]\nbots = false\n", 0o600);
     age("bad-owner-line");
     let none = run(right, "done", "");
-    assert_eq!((&none["mail"], dispatcher()), (&json!("not-sent"), 1));
-    assert_eq!(none["mailError"], "no manager and no bots on this computer");
+    assert_eq!((&none["mail"], dispatcher()), (&json!("sent"), 1), "{none}");
+    let card = fs::read_to_string(w.home.join("calls.card")).unwrap();
+    assert!(
+        card.starts_with("Ikarus: Restart check refuses a worker"),
+        "{card}"
+    );
+    assert!(card.contains("Reason: bad-owner-line"), "{card}");
     // Missing notes and notes that nobody can read ask for nothing.
     fs::remove_file(&notes).unwrap();
     assert!(run(right, "done", "").is_null());

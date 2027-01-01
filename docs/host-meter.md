@@ -6,6 +6,20 @@ Use `host:local` as recovery owner only after you enable it. Otherwise keep a ve
 
 The same job starts the worker watch of a manager again when its timer has ended and workers are still on its list. A stopped watch and an empty list stay stopped. The next `ikarus worker watch` or `ikarus worker status` from the folder of that manager shows once why and when the old timer ended, as `ended` or `watchEnded`. After an update on Linux run `ikarus node units` once, or systemd ends the timer together with the job.
 
+## Without bots
+
+On a computer with [`bots = false`](home-install.md) nobody would read a mail about a worker. There the same job looks at each worker of this computer that has no manager, and you see the alarm on its card in the app. The card turns unread and gets one line that starts with `Ikarus:`.
+
+| What happened | When |
+|---|---|
+| The worker shows no progress. | No changed file, note, answer or busy command for 15 minutes while it works. |
+| No agent runs there any more. | It was at work or waited before, and its agent has been gone for 15 minutes, or 5 minutes if its chat ended itself. |
+| It still waits after the time it named. | The time in the `Waiting on:` line of its notes has passed. |
+| The Claude sign-in has ended. | The last answer of the worker is the sign-in error of the tool. |
+| Its automatic restart is refused or failed. | As described below, on the card instead of in a mail. |
+
+Each of them comes once. The card does not turn unread again after you opened it while nothing changed. Once the worker goes on, the line goes away and the next stall counts anew. A finished turn is no alarm, because the app shows it itself. Your own line on a card stays, then only the unread mark tells you. An alarm is no order to the worker, and nothing is restarted because of it. You see it only in the app that runs this worker, not on a second computer.
+
 ## Check recovery with ikarus
 
 Run `ikarus --json meter run --dry-run` to see which workers qualify without reserving or starting a session. The `checked` field counts workspaces with agents. A workspace can pass through this list without a count if it has no current recovery request. Check the task, workspace and native session in the action list. A worker needs at least three compactions, one live agent, an ended turn and an explicit empty wait. Proof workers and workers with another recovery owner stay out.

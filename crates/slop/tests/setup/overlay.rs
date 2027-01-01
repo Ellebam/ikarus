@@ -281,7 +281,7 @@ fn installed_settings_bring_their_notes_hook_without_bots() {
     assert_eq!(t.ok(&["install", "--diff"]).trim(), "no changes");
     // No step of the set-up needs a checkout.
     let steps = t.ok(&["onboard", "--step", "bots", "--headless"]);
-    let none = "Bots: none. To add one later, run ikarus onboard --bot NAME PLANETS\n  No bot was chosen without a question, nobody was asked\nno changes";
+    let none = "Bots: none. To add one later, run ikarus onboard --bot NAME PLANETS\n  Nobody was at the keyboard, so no bot was set up\nno changes";
     assert_eq!(steps.trim(), none);
 
     // Notes that came with a download are not the notes of this session.
