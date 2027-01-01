@@ -453,4 +453,10 @@ fn the_guide_with_all_commands_is_what_the_program_prints() {
         fs::read(guide).unwrap_or_default() == out.stdout,
         "docs/commands.md is old, run `cargo run --locked -p slop -- commands >docs/commands.md`"
     );
+    let word = Command::new(env!("CARGO_BIN_EXE_slop"))
+        .args(["commands", "mail"])
+        .output()
+        .unwrap();
+    assert_eq!(word.status.code(), Some(2), "{word:?}");
+    assert!(word.stdout.is_empty(), "{word:?}");
 }

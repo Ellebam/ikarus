@@ -273,6 +273,10 @@ fn main() -> ExitCode {
         return remote::dispatch();
     }
     if path == ["commands"] {
+        if matches.contains_id("operands") {
+            eprintln!("ikarus commands takes no other words, it prints the whole list");
+            return ExitCode::from(2);
+        }
         return list::run(&root, parsed.get_flag("json"));
     }
     let _ = slop_core::api::planets::SOURCE.set(slop_setup::api::planet_names);
