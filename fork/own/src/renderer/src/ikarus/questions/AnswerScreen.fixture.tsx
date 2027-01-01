@@ -44,6 +44,12 @@ export const approval = show({
     command: `gh pr merge ${n} --repo github.com/example/calendar --merge --match-head-commit ${LONG}`
   }))
 })
+export const marks = show({
+  title: 'Should `calendar.json` move?',
+  context: '## What happens\n\nFirst line\nsecond line with **weight** and `code`.\n\n- one\n- two\n\n[A page](https://example.com/page) and [another one](http://example.com/plain) and [a bad one](javascript:alert(1)).\n\n![A picture](https://example.com/picture.png)\n\nBefore <b>tags</b> after.\n\n<!-- a hidden remark -->\n\n[named]: https://example.com/hidden\n\n| Day | Who |\n| --- | --- |\n| Monday | **All** |',
+  recommendation: '**Yes**, see https://example.com/why.',
+  options: ['Move `calendar.json`', '1. Keep it, see [the page](https://example.com/keep)']
+})
 export const elsewhere = show({ context: '#!opendil/v1\n<Text>One</Text>' })
 
 function Live() {
@@ -54,5 +60,12 @@ function Live() {
   const question = questions.find((one) => one.number === number)
   return question ? <AnswerScreen key={number} question={question} send={board.answer} onClose={() => setNumber(0)} /> : <p>No question</p>
 }
+function Pair() {
+  const [first, setFirst] = useState(true)
+  const question = ask(first ? { number: 1, title: 'The first question?' } : { number: 2, title: 'The second question?' })
+  return <><button type="button" onClick={() => setFirst(!first)}>Other question</button><AnswerScreen question={question} send={async () => 'stored'} onClose={() => {}} /></>
+}
+/** Hands in a second question at the same place, without a key. */
+export const pair = defineFixture({ render: () => inWindow(<Pair />) })
 /** With the questions of a board that a test hands in as window.ikarus. */
 export const live = defineFixture({ render: () => inWindow(<Live />) })

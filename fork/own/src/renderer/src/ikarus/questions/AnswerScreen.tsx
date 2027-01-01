@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { AnswerChoices } from './AnswerChoices'
 import { dropDraft, keepDraft, readDraft } from './drafts'
+import { QuestionLine, QuestionText } from './QuestionText'
 
 // A click meant for the page before must not land on a button of this one.
 const SETTLE_MS = 600
@@ -33,11 +34,11 @@ function Table({ headers, rows }: { headers: string[]; rows: string[][] }) {
     <div className="overflow-x-auto rounded-md border border-border" tabIndex={0} role="region" aria-label="Table of this question">
       <table className="w-full text-left text-sm">
         <thead>
-          <tr>{headers.map((cell, index) => <th key={index} className="border-b border-border px-3 py-2 font-medium">{cell}</th>)}</tr>
+          <tr>{headers.map((cell, index) => <th key={index} className="border-b border-border px-3 py-2 font-medium"><QuestionLine>{cell}</QuestionLine></th>)}</tr>
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={index}>{row.map((cell, place) => <td key={place} className="px-3 py-2 align-top">{cell}</td>)}</tr>
+            <tr key={index}>{row.map((cell, place) => <td key={place} className="px-3 py-2 align-top"><QuestionLine>{cell}</QuestionLine></td>)}</tr>
           ))}
         </tbody>
       </table>
@@ -54,8 +55,13 @@ export type AnswerScreenProps = {
   onSaved?: () => void
 }
 
-/** One question of the board with its answer. "Saved" stands here only after the board said so. */
-export function AnswerScreen({ question, send, onClose, onSaved }: AnswerScreenProps) {
+/** One question of the board with its answer. Another question starts afresh, so no draft and no reply moves over to it. */
+export function AnswerScreen(props: AnswerScreenProps) {
+  return <OneQuestion key={`${props.question.number} ${props.question.title}`} {...props} />
+}
+
+/** "Saved" stands here only after the board said so. */
+function OneQuestion({ question, send, onClose, onSaved }: AnswerScreenProps) {
   const [draft, setDraft] = useState(() => readDraft(question))
   const [outcome, setOutcome] = useState<BoardOutcome | null>(null)
   const [busy, setBusy] = useState(false)
@@ -90,7 +96,9 @@ export function AnswerScreen({ question, send, onClose, onSaved }: AnswerScreenP
     }
   }
   const { action: _pressed, ...words } = draft
-  const ready = 'form' in answerForm(question, words, '')
+  const form = answerForm(question, words, '')
+  const ready = 'form' in form
+  const said = outcome ?? ('problem' in form && form.problem === 'too-long' ? 'too-long' : null)
   const actions = question.actions as Action[] | null
   const table = question.table as { headers: string[]; rows: string[][] } | null | undefined
   const note = draft.note ?? ''
@@ -100,18 +108,18 @@ export function AnswerScreen({ question, send, onClose, onSaved }: AnswerScreenP
     <article aria-labelledby="ikarus-question" className="mx-auto grid w-full max-w-2xl gap-5 px-4 py-6">
       <header className="grid gap-1">
         <p className="text-xs text-muted-foreground tabular-nums">Question {question.number}</p>
-        <h1 id="ikarus-question" className="text-lg leading-6 font-semibold wrap-anywhere">{question.title}</h1>
+        <h1 id="ikarus-question" className="text-lg leading-6 font-semibold wrap-anywhere"><QuestionLine>{question.title}</QuestionLine></h1>
       </header>
       {elsewhere ? (
         <p role="note" className="text-sm">This question has a document or pictures. Read and answer it on the board page.</p>
       ) : (
         <>
-          {question.context ? <p className="text-sm leading-6 whitespace-pre-wrap wrap-anywhere">{question.context}</p> : null}
+          {question.context ? <QuestionText>{question.context}</QuestionText> : null}
           {table ? <Table {...table} /> : null}
           {question.recommendation ? (
             <div className="border-l-2 border-border pl-3 text-sm leading-6 wrap-anywhere">
               <p className="text-xs text-muted-foreground">Recommendation</p>
-              {question.recommendation}
+              <QuestionText>{question.recommendation}</QuestionText>
             </div>
           ) : null}
           {actions ? (
@@ -149,7 +157,7 @@ export function AnswerScreen({ question, send, onClose, onSaved }: AnswerScreenP
           </label>
         </>
       )}
-      <p role="status" className="min-h-5 text-sm leading-5">{busy ? 'Sending' : outcome ? SAID[outcome] : ''}</p>
+      <p role="status" className="min-h-5 text-sm leading-5">{busy ? 'Sending' : said ? SAID[said] : ''}</p>
       <footer className="flex flex-wrap gap-2">
         {elsewhere || closed ? null : (
           <Button type="button" disabled={locked || !settled || !ready} onClick={() => void submit(words)}>

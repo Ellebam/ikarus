@@ -1,0 +1,13 @@
+{
+  "file": "src/main/index.ts",
+  "line": "if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {",
+  "text": [
+    "if (takeQuestionLink(url, () => requestDesktopActivation([], 'open'), sendToMainWindow)) {",
+    "  event.preventDefault()",
+    "  return",
+    "}",
+    "if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {"
+  ],
+  "reason": "A link opens one question by its number.",
+  "test": "fork/test/question-link.test.mjs"
+}

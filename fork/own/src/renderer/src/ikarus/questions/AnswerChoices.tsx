@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Slider } from '@/components/ui/slider'
+import { QuestionLine } from './QuestionText'
 
 export type ChoiceProps = { question: BoardQuestion; draft: BoardDraft; change: (part: BoardDraft) => void; disabled: boolean }
 
@@ -18,7 +19,7 @@ function Single({ question, draft, change, disabled }: ChoiceProps) {
         {question.options.map((option, index) => (
           <label key={index} htmlFor={`${id}-${index}`} className={ROW}>
             <RadioGroupItem id={`${id}-${index}`} value={String(index + 1)} className="mt-0.5" />
-            <span className="min-w-0">{option}</span>
+            <span className="min-w-0"><QuestionLine inButton>{option}</QuestionLine></span>
           </label>
         ))}
       </RadioGroup>
@@ -47,7 +48,7 @@ function Multiple({ question, draft, change, disabled }: ChoiceProps) {
               checked={picks.includes(place)}
               onCheckedChange={(on) => change({ picks: (on ? [...picks, place] : picks.filter((pick) => pick !== place)).sort((a, b) => a - b) })}
             />
-            <span className="min-w-0">{option}</span>
+            <span className="min-w-0"><QuestionLine inButton>{option}</QuestionLine></span>
           </label>
         )
       })}
@@ -81,7 +82,7 @@ function Rank({ question, draft, change, disabled }: ChoiceProps) {
           return (
             <li key={place} className="flex items-center gap-3 rounded-md border border-border px-3 py-2 text-sm leading-5">
               <span className="w-4 shrink-0 text-muted-foreground tabular-nums">{index + 1}</span>
-              <span className="min-w-0 flex-1 wrap-anywhere">{option}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere"><QuestionLine inButton>{option}</QuestionLine></span>
               <span className="flex shrink-0 gap-1">
                 <Button type="button" variant="outline" size="sm" aria-label={`Move up: ${option}`} disabled={disabled || index === 0} onClick={() => move(index, index - 1)}>
                   Up

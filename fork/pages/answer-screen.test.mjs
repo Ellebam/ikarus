@@ -137,9 +137,61 @@ test('the answer screen', { timeout: 600_000 }, async (t) => {
       assert.equal(sent.length, 1)
     }))
 
+  await t.test('the text of an agent is drawn, loads nothing and hides nothing', () =>
+    show({ id: `${SCREEN}:marks` }, async (page) => {
+      const asked = []
+      page.on('request', (request) => asked.push(request.url()))
+      const main = page.getByRole('article')
+      await main.getByText('What happens', { exact: true }).waitFor()
+      assert.equal(await main.locator('strong', { hasText: 'weight' }).count(), 1)
+      assert.equal(await page.getByRole('heading', { level: 1 }).locator('code').textContent(), 'calendar.json')
+      assert.equal(await main.getByRole('listitem').filter({ hasText: /^(one|two)$/ }).count(), 2)
+      assert.equal(await main.getByRole('cell', { name: 'All' }).locator('strong').count(), 1)
+      const links = await main.getByRole('link').evaluateAll((all) => all.map((one) => [one.textContent, one.getAttribute('href'), one.title, one.target]))
+      assert.deepEqual(links, [['A page', 'https://example.com/page'], ['https://example.com/why', 'https://example.com/why']].map(([text, to]) => [text, to, to, '_blank']))
+      const text = await main.innerText()
+      for (const written of ['[another one](http://example.com/plain)', '[a bad one](javascript:alert(1))', '![A picture](https://example.com/picture.png)', '<b>tags</b>', '<!-- a hidden remark -->', '[named]: https://example.com/hidden', '1. Keep it, see [the page](https://example.com/keep)']) {
+        assert.ok(text.includes(written), `${written} stands there`)
+      }
+      assert.match(text, /First line\n+second line/)
+      assert.equal(await main.locator('img').count(), 0)
+      assert.deepEqual(asked.filter((url) => url.includes('example.com')), [])
+    }))
+
+  await t.test('the draft of one question never moves to another one', () =>
+    show({ id: `${SCREEN}:pair` }, async (page) => {
+      const title = (name) => page.getByRole('heading', { name }).waitFor()
+      await title('The first question?')
+      await write(page, 'for the first')
+      await press(page, 'Other question')
+      await title('The second question?')
+      assert.equal(await page.getByLabel('Your own words').inputValue(), '')
+      await write(page, 'for the second')
+      await press(page, 'Other question')
+      await title('The first question?')
+      assert.equal(await page.getByLabel('Your own words').inputValue(), 'for the first')
+      await press(page, 'Send answer')
+      await status(page).getByText('Saved.', { exact: true }).waitFor()
+      await press(page, 'Other question')
+      await title('The second question?')
+      assert.equal(await status(page).textContent(), '', 'nor does the reply')
+      assert.equal(await page.getByLabel('Your own words').inputValue(), 'for the second')
+    }))
+
+  await t.test('a text that is too long says so before it is sent', () =>
+    own(() => 'stored', async (page, sent) => {
+      await write(page, 'a'.repeat(5000))
+      await status(page).getByText(/longer than the board takes/).waitFor()
+      await write(page, 'short')
+      await status(page).filter({ hasNotText: /\w/ }).waitFor({ state: 'attached' })
+      await press(page, 'Send answer')
+      await status(page).getByText('Saved.', { exact: true }).waitFor()
+      assert.equal(sent.length, 1)
+    }))
+
   await t.test('nothing is cut off at 390 and 1440, in light and dark', async () => {
     const source = readFileSync(path.join(tree, `src/renderer/src/${SCREEN}.fixture.tsx`), 'utf8')
-    const names = [...source.matchAll(/^export const (\w+)/gm)].map(([, name]) => name).filter((name) => name !== 'live')
+    const names = [...source.matchAll(/^export const (\w+)/gm)].map(([, name]) => name).filter((name) => !['live', 'pair'].includes(name))
     assert.ok(names.length >= 9)
     await inLanes(EACH.flatMap((size) => names.map((name) => ({ name, ...size }))), ({ name, theme, width }) =>
       show({ id: `${SCREEN}:${name}`, theme, width }, async (page) => {

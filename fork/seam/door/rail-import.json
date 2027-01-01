@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/components/app-rail/AppRail.tsx",
+  "line": "import { ActivityRailButton } from './ActivityRailButton'",
+  "text": [
+    "import { ActivityRailButton } from './ActivityRailButton'",
+    "import { NeedsYouRailButton } from '../../ikarus/door/NeedsYouRailButton'"
+  ],
+  "reason": "A button leads to our pages.",
+  "test": "fork/pages/needs-you.test.mjs"
+}

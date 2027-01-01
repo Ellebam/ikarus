@@ -20,6 +20,7 @@ registerHooks({
 const own = '../../fork/own/src/';
 const {answerForm} = await import(`${own}shared/ikarus/board-answer.ts`);
 const {APP_SENDER, boardAddress, openBoard} = await import(`${own}main/ikarus/board.ts`);
+const {boardPage} = await import(`${own}main/ikarus/board-page.ts`);
 
 const QUESTIONS = {
   one: {title: 'Which day?', options: ['Tuesday', 'Thursday']},
@@ -148,4 +149,22 @@ test('the address comes from the own file, and only a safe one counts', async t 
     assert.equal(boardAddress(home), null, bad);
   }
   assert.deepEqual(await openBoard(null).questions(), {state: 'no-address', questions: []});
+});
+
+test('the board names its page of today, and no other address counts', {timeout: 60000}, async t => {
+  const local = await startBoard(t);
+  assert.equal(await boardPage(local.origin), `${local.origin}/`, 'the board on this computer is the page itself');
+  const {remote} = await startBoard(t, true, {}, `${APP_SENDER} https://ikarus.example.test`);
+  const {origin} = await operatorProxy(t, remote);
+  assert.equal(await boardPage(origin), 'https://ikarus.example.test/');
+  let reply = ['text/plain', ''];
+  const server = http.createServer((_, res) => { res.writeHead(200, {'content-type': reply[0]}); res.end(reply[1]); }).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const at = `http://127.0.0.1:${server.address().port}`;
+  for (const text of ['', 'Answer in the Star Map.\n', 'At http://ikarus.example.test/\n', 'At https://ikarus.example.test/?choice=1\n', 'At https://name@ikarus.example.test/\n', 'At javascript:alert(1)\n']) {
+    reply = ['text/plain', text];
+    assert.equal(await boardPage(at), null, text);
+  }
+  assert.equal(await boardPage(null), null);
 });

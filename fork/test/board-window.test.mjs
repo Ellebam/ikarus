@@ -1,4 +1,5 @@
 // Who may reach the board through the app: IKARUS_TREE=<changed release> node --test fork/test/board-window.test.mjs
+// Also what a link may do: it hands over a number and nothing else.
 // host/ikarus/app-board.test.mjs holds the answers themselves against the real board program.
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -9,10 +10,10 @@ import { pathToFileURL } from 'node:url'
 
 const tree = process.env.IKARUS_TREE ?? '/src/ikarus'
 const at = (file) => pathToFileURL(path.join(tree, file)).href
-const electron = (globalThis.electron = { handlers: {}, shown: {}, sent: [] })
+const electron = (globalThis.electron = { handlers: {}, shown: {}, sent: [], heard: {} })
 const ELECTRON = `data:text/javascript,${encodeURIComponent(`
   export const ipcMain = { handle: (name, work) => { electron.handlers[name] = work } }
-  export const ipcRenderer = { invoke: (...words) => { electron.sent.push(words) } }
+  export const ipcRenderer = { invoke: (...words) => { electron.sent.push(words) }, on: (name, work) => { electron.heard[name] = work } }
   export const contextBridge = { exposeInMainWorld: (name, value) => { electron.shown[name] = value } }
   export const BrowserWindow = {}
 `)}`
@@ -27,7 +28,7 @@ registerHooks({
       ? { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) }
       : next(url, context)
 })
-const CHANNELS = ['ikarus:board:answer', 'ikarus:board:questions']
+const CHANNELS = ['ikarus:board:answer', 'ikarus:board:page', 'ikarus:board:questions', 'ikarus:question:take']
 const read = (file) => readFileSync(path.join(tree, file), 'utf8')
 
 test('only the main page of a window of the app reaches the board', async () => {
@@ -57,15 +58,46 @@ test('only the main page of a window of the app reaches the board', async () => 
   }
 })
 
-test('a page sees two calls and nothing else', async () => {
+test('a page sees these five calls and nothing else', async () => {
   await import(at('src/preload/api/ikarus/bridge.ts'))
   assert.deepEqual(Object.keys(electron.shown), ['ikarus'])
-  assert.deepEqual(Object.keys(electron.shown.ikarus), ['board'])
-  const { board } = electron.shown.ikarus
+  assert.deepEqual(Object.keys(electron.shown.ikarus), ['board', 'links'])
+  const { board, links } = electron.shown.ikarus
   assert.deepEqual(Object.keys(board).sort(), ['answer', 'questions'])
   board.questions()
   board.answer(7, { choice: 1 }, 'more')
-  assert.deepEqual(electron.sent, [['ikarus:board:questions'], ['ikarus:board:answer', 7, { choice: 1 }]])
+  assert.deepEqual(Object.keys(links).sort(), ['boardPage', 'onArrive', 'take'])
+  links.take('more')
+  links.boardPage('more')
+  let rings = 0
+  links.onArrive((...words) => { rings += 1; assert.deepEqual(words, [], 'the sign carries nothing') })
+  electron.heard['ikarus:question:arrived']({}, 7, 'more')
+  assert.equal(rings, 1)
+  assert.deepEqual(electron.sent, [['ikarus:board:questions'], ['ikarus:board:answer', 7, { choice: 1 }], ['ikarus:question:take'], ['ikarus:board:page']])
+})
+
+test('a link hands over one number once, and no other form of it counts', async () => {
+  const { takeQuestionLink } = await import(at('src/main/ikarus/question-link.ts'))
+  const { registerAppWindow } = await import(at('src/main/window/app-window-registry.ts'))
+  const sender = { id: 900, mainFrame: {}, isDestroyed: () => false, getType: () => 'window', getURL: () => 'file:///app/index.html', once: () => {}, on: () => {} }
+  registerAppWindow({ webContents: sender, isDestroyed: () => false, once: () => {}, on: () => {} }, { kind: 'main', restore: 'none' })
+  const take = () => electron.handlers['ikarus:question:take']({ sender, senderFrame: sender.mainFrame })
+  let shown = 0
+  const told = []
+  const link = (text) => takeQuestionLink(text, () => (shown += 1), (...words) => told.push(words))
+  for (const bad of ['', 'ikarus://question/', 'ikarus://question/0', 'ikarus://question/07', 'ikarus://question/7/', 'ikarus://question/7?choice=1', 'ikarus://question/7#a', 'ikarus://question/7/answer', 'ikarus://question/1234567890', 'ikarus://question/-7', 'ikarus://question/7%20', 'ikarus://question/٧', 'ikarus://answer/7', 'IKARUS://question/7 ', 'https://question/7', 'orca://question/7', 'ikarus://question/7\n']) {
+    assert.equal(link(bad), false, JSON.stringify(bad))
+  }
+  assert.equal(shown, 0)
+  assert.equal(take(), null)
+  assert.equal(link('ikarus://question/7'), true)
+  assert.equal(link('ikarus://question/8'), true)
+  assert.equal(shown, 2)
+  assert.deepEqual(told, [['ikarus:question:arrived'], ['ikarus:question:arrived']], 'the sign carries no number')
+  assert.equal(take(), 8, 'the newest counts')
+  assert.equal(take(), null, 'and only once')
+  const text = read('src/main/index.ts')
+  assert.ok(text.indexOf('takeQuestionLink(url') < text.indexOf('state.deepLinks.accepts(url)'), 'the app asks for our link first')
 })
 
 test('the start of the app registers the calls, and no other part knows them', () => {

@@ -1,18 +1,13 @@
-// The two calls of our own window to the board. No other way into the app leads to them, see fork/test/board-window.test.mjs.
+// The calls of our own window to the board. No other way into the app leads to them, see fork/test/board-window.test.mjs.
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain } from 'electron'
 import { BRAND } from '#shared/ikarus/brand'
 import type { BoardBridge, BoardDraft } from '#shared/ikarus/board-answer'
-import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { boardAddress, openBoard } from './board'
-
-/** Refuses a page inside the window, a guest page, a small side window and a window that the app did not register. */
-function onlyOurWindow({ sender, senderFrame }: IpcMainInvokeEvent): void {
-  if (!isFullTrustRendererSender(sender) || !senderFrame || senderFrame !== sender.mainFrame) {
-    throw new Error('Only the window of Ikarus may ask the board')
-  }
-}
+import { boardPage } from './board-page'
+import { onlyOurWindow } from './only-our-window'
+import { registerQuestionLink } from './question-link'
 
 export function registerBoardCalls(): void {
   const folder = join(homedir(), BRAND.folders.user.replace('~/', ''))
@@ -31,4 +26,9 @@ export function registerBoardCalls(): void {
     onlyOurWindow(event)
     return board.answer(number, draft)
   })
+  ipcMain.handle('ikarus:board:page', (event) => {
+    onlyOurWindow(event)
+    return boardPage(boardAddress(folder))
+  })
+  registerQuestionLink()
 }
