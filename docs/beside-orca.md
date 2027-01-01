@@ -25,17 +25,21 @@ The command line program `ikarus` is something else. Its settings lie in `~/.con
 ## Start it
 
 1. Start Ikarus. Orca may run already or start later, both orders work.
-2. Switch on "Agent status hooks" under Settings → Agents in Ikarus, on each computer. In a new Ikarus it is off, and without it a worker that waits for your answer while Ikarus starts again is not woken by the answer. Leave it on in Orca as well, because the scripts belong to Orca and Ikarus hears your agents through them. The switch changes no file of Orca and no settings of your agents.
-3. Add your project under its folder.
-4. Connect from the Mac, not the other way. Make the code in Ikarus on the Linux computer and paste it into Ikarus on the Mac. Ikarus has keys of its own and knows none of the computers that Orca knows. The code begins with `orca://` in both apps, so paste it into the app that it is for.
+2. Switch on "Agent status hooks" under Settings → Agents in Ikarus, on each computer. In a new Ikarus it is off, and without it a worker that waits for your answer while Ikarus starts again is not woken by the answer. Leave it on in Orca as well, because the scripts belong to Orca and Ikarus hears your agents through them. The switch changes no file of Orca and no settings of your agents. Ikarus still tries to write there, refuses itself and shows "Couldn't turn on live status" in red. That is expected and the status works all the same, so do not try again.
+3. Add your project under its folder, on each computer.
+4. Connect from the Mac, not the other way. The app does not stop you from connecting the other way. Ikarus has keys of its own and knows none of the computers that Orca knows.
+   - In Ikarus on the Linux computer open Settings → Remote hosts → Share, choose "Create link" and copy the access link, not the browser link.
+   - In Ikarus on the Mac open Settings → Remote hosts → Add server and paste it. Before you connect, look at the address under "Link destination". It must end with 6868.
 
-Ikarus waits for other computers and phones on one private address, by default the Tailscale address of the computer. It refuses public addresses.
+Both apps take a code of the other one without a warning, because it begins with `orca://` in both. An address that ends with 6768 belongs to Orca. If you connected it already, remove the entry in its menu with "Remove…". Then take the link back in the app that made it, under Settings → Remote hosts → Manage → Active links.
+
+Ikarus waits for other computers and phones on one private address, by default the Tailscale address of the computer. It refuses public addresses. The app names the command `orca serve` in some places. For Ikarus use the command from the table above.
 
 ## What works
 
 - Both window apps and both servers at the same time, on two paired computers.
-- Tasks for an agent on the other computer, with a question, your answer and the result, in both apps side by side.
-- Notes. An agent in Ikarus finds, writes and saves them with `ikarus mainframe`. To see a folder of notes in the app, add it as a plain folder. Its history lies somewhere else, so it is no Git project for the app.
+- Tasks for an agent on the other computer, with a question, your answer and the result, in both apps side by side. An agent or you start one in a terminal of the app with `orca-ide orchestration worker-start --on <computer>`.
+- Notes. An agent in Ikarus finds, writes and saves them with `ikarus mainframe`. To see a folder of notes in the app, add it as a plain folder. When its folder is hidden, type the path. Its history lies somewhere else, so it is no Git project for the app.
 - Chats with bots, and automations that start at a time.
 - GitHub through your own `gh`, Linear with your own key and Google with your own client.
 - Bots in Telegram and Feishu or Lark. They talk to these services without a server in between. For Telegram choose "Use a BotFather token instead". Messages in a group there can also start an automation.
@@ -79,10 +83,10 @@ The full list of calls is in [`fork/calls.json`](../fork/calls.json).
 
 ## Go back
 
-First save your work. Commit or copy what you want to keep from `~/ikarus/workspaces`, because the way back removes that folder. The branches stay in your projects.
+First save your work. Commit or copy what you want to keep from `~/ikarus/workspaces` and `~/.ikarus/threads`, because the way back removes both. A terminal that you open on the home screen can work in a folder of its own under the second one, also when a project is chosen. The branches stay in your projects.
 
-1. Switch off "Agent status hooks" under Settings → Agents in Ikarus, on each computer. Leave it on in Orca.
-2. Quit Ikarus, and stop its server if you started one. If you set the server up as a service, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` first.
+1. Switch off "Agent status hooks" under Settings → Agents in Ikarus, on each computer. Leave it on in Orca. Ikarus shows "Couldn't remove CLI hooks" in red, because they belong to Orca. That is expected.
+2. Quit Ikarus, also when it says that work is still running, and stop its server if you started one. If you set the server up as a service, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` first.
 3. Look at what still runs. The terminals of Ikarus live on after the app.
 
    ```bash
@@ -96,7 +100,7 @@ First save your work. Commit or copy what you want to keep from `~/ikarus/worksp
    ```
 
 5. Remove the package if you installed one, as `sudo apt remove ikarus-desktop` or `sudo dnf remove ikarus-desktop`.
-6. Remove the folders of Ikarus. Keep the names as they stand here. The command line program `ikarus` keeps files with similar names in `/tmp`.
+6. Remove the folders of Ikarus. Keep the names as they stand here. The command line program `ikarus` keeps files with similar names in `/tmp`. When several people use the computer, `/tmp/ikarus-jcode` can belong to another one. Then "Permission denied" is right and you leave it.
 
    ```bash
    rm -rf ~/.config/ikarus-desktop ~/.cache/ikarus-desktop ~/.local/share/ikarus-desktop ~/.ikarus ~/ikarus
