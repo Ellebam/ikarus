@@ -165,9 +165,11 @@ const cases = {
     check('no process of Orca lies there', inside.length === 0, some(inside))
     const titles = ['orca', 'ikarus'].map((app) => show(who, UNIT[app], 'Description'))
     check('a list of services tells both servers apart', titles[1] === `${brand.name} server` && titles[0] !== titles[1], titles.join(' and '))
+    const [owner] = fs.readFileSync(`${who.home}/.config/systemd/user/${UNIT.ikarus}`, 'utf8').split('\n')
+    check('the file of the service names its owner', owner.startsWith(`# Managed by ${brand.name} (${UNIT.ikarus}) `), owner)
     const shell = all.find((one) => one.pid === ours.pid)
     check('the terminal has a group of its own, not the one of the service', /^ikarus\.slice\/ikarus-ptys_\w+\.slice\/orca_pty_\w+\.scope$/.test(shell.group), shell.group)
-    check('a terminal is stopped before the server', shell.worth >= 500 && all.filter((one) => one.line.includes('/programs/ikarus/')).every((one) => one.worth < 500 || family(all, ours.pid).includes(one)), String(shell.worth))
+    check('a terminal is stopped before the server', shell.worth >= 900 && all.filter((one) => one.line.includes('/programs/ikarus/')).every((one) => one.worth < 900 || family(all, ours.pid).includes(one)), String(shell.worth))
   },
 
   /** At the limit the greedy ones end. The server, Orca and every other program of the account go on. */
@@ -201,8 +203,8 @@ const cases = {
     await eat('free', 1, 3000)
     check('without a limit the same program takes what it wants', full('free') === 1 && stopped() === 0, `${full('free')} full, ${stopped()} stopped`)
     const used = Number(fs.readFileSync(`${folder}/memory.current`, 'utf8'))
-    // A quarter of a small computer with 8 GB. The server weighs more there than any single one of the many.
-    const gigabytes = plant.limit ?? 2
+    // A quarter of a small computer with 4 GB, and the server takes half of it. Each one of the many is far smaller.
+    const gigabytes = plant.limit ?? 1
     limit(`${gigabytes}G`)
     if (show(who, SLICE, 'MemoryMax') !== String(gigabytes * 1024 ** 3)) broken('the limit did not arrive')
     check('a new limit holds at once and no terminal ends', ours.type('echo here > here').ok && Boolean(await until(() => fs.existsSync(`${who.home}/work/demo/here`), 10)))

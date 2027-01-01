@@ -12,20 +12,22 @@ const HELPER = 'orcad/daemon-entry.js'
 const COMMAND = 'orcad/out/cli/index.js'
 const BELOW = 'every process of Ikarus lies below its group'
 const both = (from, to) => [[SERVER, from, to], [HELPER, from, to]]
-const sameWorth = both('String(Math.max(500,', 'String(Math.max(200,')
+const worth = (number) => both(/Math\.max\([\w$]+,Number\(\(0,[\w$]+\.readFileSync\)\(e,"utf8"\)\)\)/, String(number))
 /** `ikarus` and `orca` are places in a package with their faults, `plant` is a wrong step, `red` are the checks that must see it. */
 const faults = {
   'the service stands beside the group': { run: 'groups', ikarus: [[COMMAND, 'Slice=ikarus.slice', 'Slice=app.slice']], red: [BELOW] },
   'the service has the title of Orca': { run: 'groups', ikarus: [[COMMAND, 'Description=Ikarus server', 'Description=Orca server (orca serve --supervise)']], red: ['a list of services tells both servers apart'] },
+  'the file of the service still names Orca': { run: 'groups', ikarus: [[COMMAND, '# Managed by Ikarus (ikarus-serve.service)', '# Managed by Orca (orca-serve.service)']], red: ['the file of the service names its owner'] },
   'the helper of the terminals stands beside the group': { run: 'groups', ikarus: [[SERVER, '--slice=ikarus.slice', '--slice=app.slice']], red: [BELOW] },
   'the host of a terminal stands beside the group': { run: 'groups', ikarus: [[HELPER, '--slice=ikarus.slice', '--slice=app.slice']], red: [BELOW] },
   'the terminals keep the group of Orca': { run: 'groups', ikarus: both('ikarus-ptys_', 'orca_ptys_'), red: [BELOW, 'the terminal has a group of its own'] },
   'Orca lies in the group of Ikarus': { run: 'groups', orca: both('orca_ptys_', 'ikarus-ptys_'), red: ['no process of Orca lies there'] },
-  'a terminal is worth as much as the server': { run: 'groups', ikarus: sameWorth, red: ['a terminal is stopped before the server'] },
-  'the server is the largest at the limit': { run: 'memory', ikarus: sameWorth, red: ['many: ikarus goes on with the same processes'] },
-  'the limit also holds Orca': { run: 'memory', ikarus: sameWorth, orca: [[COMMAND, 'TasksMax=infinity\n', 'TasksMax=infinity\nSlice=ikarus.slice\n']], red: ['many: orca goes on with the same processes'] },
+  'a terminal is worth as much as the server': { run: 'groups', ikarus: worth(200), red: ['a terminal is stopped before the server'] },
+  'the distance is too small for a small limit': { run: 'memory', ikarus: worth(500), red: ['many: ikarus goes on with the same processes'] },
+  'the limit also holds Orca': { run: 'memory', ikarus: worth(200), orca: [[COMMAND, 'TasksMax=infinity\n', 'TasksMax=infinity\nSlice=ikarus.slice\n']], red: ['many: orca goes on with the same processes'] },
   'another program lies below the limit': { run: 'memory', plant: { other: ['--slice=ikarus.slice', '--property=OOMScoreAdjust=1000'] }, red: ['many: other goes on with the same processes'] },
   'a stopped agent ends its whole service': { run: 'memory', ikarus: [[COMMAND, 'OOMPolicy=continue', 'OOMPolicy=stop']], red: ['an agent inside the service is stopped and the service goes on'] },
+  'an agent of the server weighs as much as the server': { run: 'memory', ikarus: [[SERVER, /return [\w$]+\?(?=\{\.\.\.e,program:[\w$]+,args:\[\.\.\.)/, 'return false?']], red: ['an agent inside the service is stopped and the service goes on'] },
   'a stopped program ends its whole terminal': { run: 'memory', ikarus: both('OOMPolicy=continue', 'OOMPolicy=stop'), red: ['many: its terminal goes on', 'many: the other terminals go on'] },
   'the limit is there from the start': { run: 'memory', plant: { first: '1G' }, red: ['without a limit the same program takes what it wants'] },
   'the limit is too wide': { run: 'memory', plant: { limit: 20 }, red: ['one: the system stopped some of them', 'many: the system stopped some of them'] },
@@ -75,8 +77,7 @@ async function one([name, fault]) {
   const ok = code === 1 && missing.length === 0
   if (!ok) bad++
   console.log([`${ok ? 'ok ' : 'BAD'} ${name}`, ...missing.map((check) => `    stayed green: ${check}`), ...lines.map((line) => `    ${line.slice(0, 200)}`)].join('\n'))
-  spawn('loginctl', ['disable-linger', short])
-  await new Promise((done) => spawn('loginctl', ['terminate-user', short]).on('exit', done))
+  for (const word of ['disable-linger', 'terminate-user']) await new Promise((done) => spawn('loginctl', [word, short]).on('exit', done))
   fs.rmSync(`${PLACE}/${short}`, { recursive: true, force: true })
 }
 // Three at once, because a case takes up to 3 GB.
