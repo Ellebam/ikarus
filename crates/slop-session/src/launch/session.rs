@@ -727,6 +727,10 @@ fn steps(
                 ))
             })?;
         }
+        // The steps above keep the facts of the old sheet. A re-pin saves its new ones with the new sheet.
+        if launching {
+            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff);
+        }
         if let (Some(guard), Some(info)) = (repin_guard, repin.as_ref()) {
             repin_record = Some(super::recovery::apply_repin(
                 guard, &mut state, &settings, info, &delivery,
@@ -734,6 +738,7 @@ fn steps(
         }
     }
     let mut hooks = Vec::new();
+    let mut kept = Value::Null;
     if !reuse {
         // Codex can trust the hook of the stopped launch already. That trust moves only from a release
         // that the state names. The next step deletes that state, so the reference keeps the names.
@@ -745,17 +750,25 @@ fn steps(
                     .into_iter()
                     .flatten();
                 hooks.extend(names.chain([&earlier["release"]]).cloned());
+                kept = super::sheet::companion(&earlier);
             }
-            Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => hooks = pin::hooks(&ws),
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+                hooks = pin::hooks(&ws);
+                kept = pin::sheet(&ws);
+            }
             _ => (),
         }
         hooks.retain(Value::is_string);
         if !hooks.is_empty() && !workspace::absent(&ws) {
-            pin.record(&ws, &hooks)?;
+            pin.record(&ws, &hooks, &kept)?;
         }
         let moved: Vec<_> = hooks.iter().filter(|id| **id != state["release"]).collect();
         if !moved.is_empty() {
             state["previous"] = json!({"hooks":moved});
+        }
+        if launching {
+            state["sheet"] = kept.clone();
+            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff);
         }
         match &repo {
             Some(repo) => workspace::undo(repo, &ws, &o.name)?,
@@ -796,7 +809,7 @@ fn steps(
         }
     }
     // The reference comes before the state, so the clean-up never misses a workspace.
-    pin.record(&ws, &hooks)?;
+    pin.record(&ws, &hooks, &kept)?;
     let dir = workspace::location(&ws)?;
     pin::ensure(&dir)?;
     pin::ensure(&ws.join(".slopmeister-tmp"))?;
@@ -813,7 +826,7 @@ fn steps(
     state::save(&dir.join("state.json"), &state).map_err(|_| "cannot persist session")?;
     if !hooks.is_empty() {
         // The state has the names now. A later workspace at this path must not find them.
-        pin.record(&ws, &[])?;
+        pin.record(&ws, &[], &Value::Null)?;
     }
     drop(releases);
     if o.has("take-over")
@@ -829,7 +842,7 @@ fn steps(
     }
     if o.has("redispatch") {
         // Every restart does this, so it also repairs a transfer that stopped halfway.
-        repository::share_manager(&ws, &state)?;
+        repository::share(&ws, &state)?;
     }
     if let Some(slot) = &allocation {
         slot.bind(&ws, &plot["slots"]).map_err(|e| {
@@ -867,6 +880,8 @@ fn steps(
         if !lines.is_empty() && !kickoff.is_empty() {
             let text = format!("\n\n{} {}", lines.join(" "), workspace::service::WITHOUT);
             kickoff.push_str(&text);
+            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff);
+            state::save(&dir.join("state.json"), &state).map_err(|_| "cannot persist session")?;
         }
         warnings.extend(lines);
     }

@@ -335,3 +335,73 @@ fn dispatcher_permission_modes_without_starting_a_worker() {
         true
     );
 }
+
+/// A dispatcher has no start sheet and no record of a try, so its start asks for no look.
+#[test]
+fn a_dispatcher_starts_its_tool() {
+    for tool in ["claude", "codex"] {
+        let sandbox = slop_testkit::api::Sandbox::new(Path::new("/usr/bin/false")).unwrap();
+        let home = sandbox.home().canonicalize().unwrap();
+        let program = format!("#!/bin/sh\nexec '{SLOP}' \"$@\"\n");
+        let digest = release(&home, program.as_bytes(), true);
+        let bin = home.join(".local/bin");
+        private_dir(&bin);
+        for name in ["claude", "codex"] {
+            write_file(
+                &bin.join(name),
+                "#!/bin/sh\necho \"$*\" >>\"$HOME/agent\"\n",
+                0o755,
+            );
+        }
+        let orca = home.join("orca");
+        let none = r#"echo '{"ok":false,"error":{"code":"invalid_argument"}}'"#;
+        // The tab of `--open` runs the command that it gets.
+        let app = format!(
+            r#"#!/bin/sh
+case "$1 $2" in
+"terminal create") while [ "$1" != --command ]; do shift; done; sh -c "$2" >&2; echo '{{"ok":true,"result":{{"terminal":{{"handle":"term_desk"}}}}}}' ;;
+repo*) echo '{{"ok":true,"result":{{"repos":[]}}}}' ;;
+*) {none} ;;
+esac
+"#
+        );
+        slop_testkit::api::write_program(&orca, app, 0o700);
+        let agent = home.join("agent");
+        let started = |out: std::process::Output| {
+            let text = fs::read_to_string(&agent).unwrap_or_default();
+            assert!(out.status.success(), "{tool} {out:?}");
+            assert!(text.contains("dispatcher"), "{tool} {text} {out:?}");
+            assert!(text.contains("Launcher notice"), "{text}");
+            fs::remove_file(&agent).unwrap();
+        };
+        let dispatch = || {
+            let mut cmd = cli(&home);
+            cmd.env("PLOT_SESSION_ORCA", &orca)
+                .env("DISPATCH_STATE_DIR", home.join("records"))
+                .args(["--json", "dispatch", tool, "desk"]);
+            cmd
+        };
+        let out = dispatch().env("DISPATCH_NO_LAUNCH", "1").output().unwrap();
+        let reply: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let kickoff = Path::new(reply["result"]["kickoff"].as_str().expect("a kickoff"));
+        let _ = fs::remove_file(&agent);
+        let file = kickoff.with_extension("command");
+        let run = || {
+            Command::new(&file)
+                .env_clear()
+                .env("HOME", &home)
+                .env("PATH", "/usr/bin:/bin")
+                .env("PLOT_SESSION_ORCA", &orca)
+                .output()
+                .unwrap()
+        };
+        started(run());
+        // Without its pinned program it starts as before too.
+        let pinned = home.join(format!(".local/share/slop/releases/{digest}/slop"));
+        fs::set_permissions(&pinned, fs::Permissions::from_mode(0o600)).unwrap();
+        started(run());
+        fs::set_permissions(&pinned, fs::Permissions::from_mode(0o755)).unwrap();
+        started(dispatch().output().unwrap());
+        started(dispatch().arg("--open").output().unwrap());
+    }
+}

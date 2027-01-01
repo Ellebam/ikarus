@@ -141,7 +141,15 @@ pub(crate) fn start(
     launch::pin::ensure(&dir)?;
     let file = dir.join(format!("{}.md", o.name));
     let script = dir.join(format!("{}.command", o.name));
-    let line = clients::script(o, policy, &home, state, settings, &file, name)?;
+    let line = clients::script(
+        o,
+        policy,
+        &home,
+        state,
+        &settings.roles["worker"],
+        &file,
+        name,
+    )?;
     clients::write(&file, &kickoff, 0o600)?;
     clients::write(&script, &line, 0o700)?;
     if env::var("DISPATCH_NO_LAUNCH").as_deref() == Ok("1") {

@@ -177,6 +177,12 @@ fn gate_prepares_slot_and_workspace_dependencies() {
             "3",
         ],
     );
+    let sheet = &read(t.config(&t.ws).join("state.json"))["sheet"];
+    let kickoff = text(t.state.join(format!("{name}.md")));
+    assert_eq!(
+        sheet["kickoff_sha256"],
+        sha256(kickoff.trim_end().as_bytes())
+    );
     put(profile, "");
     let ws = &t.ws;
     put(ws.join(".gitignore"), "node_modules/\n.env.local\n");
