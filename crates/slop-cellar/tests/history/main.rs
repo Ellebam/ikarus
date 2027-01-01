@@ -464,3 +464,101 @@ fn a_vault_in_another_folder_names_the_missing_setting() {
     a.config(&format!("[paths]\ncellar = \"{notes}\"\n"));
     a.run(&["status"]);
 }
+
+#[test]
+fn switched_off_saves_nothing_and_says_where_the_note_stays() {
+    let a = Home::new();
+    a.run(&["init"]);
+    a.commit("one.md", "one");
+    let head = a.git(&["rev-parse", "HEAD"]);
+    a.note("two.md", "two");
+    // Off needs no other setting to be right.
+    a.config("[features]\nmainframe = false\n[cellar]\nsync = 'wrong'\n");
+    for args in [
+        &["commit", "Save note", "--", "two.md"][..],
+        &["adopt", "--", "two.md"],
+        &["init", "elsewhere"],
+    ] {
+        let out = a.call(args, 1).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(text.contains("the mainframe is off"), "{args:?}: {text}");
+        assert_eq!(text.contains("two.md"), args[0] != "init", "{text}");
+        checked(out);
+    }
+    for args in [
+        &["status"][..],
+        &["log"],
+        &["lint"],
+        &["todos"],
+        &["questions"],
+        &["place"],
+        &["sweep"],
+        // The timers start these two.
+        &["sweep", "--kind", "scheduled"],
+        &["drive-sync"],
+        &["obsidian", "--", "vault=notes", "unresolved"],
+    ] {
+        let out = a.run(args);
+        assert!(out.contains("the mainframe is off"), "{args:?}: {out}");
+    }
+    assert!(!a.path().join("elsewhere").exists());
+    a.config("");
+    assert_eq!(a.git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(a.git(&["status", "--porcelain"]), "?? two.md");
+    a.run(&["commit", "Save note", "--", "two.md"]);
+    assert_eq!(a.git(&["show", "HEAD:two.md"]), "two");
+}
+
+#[test]
+fn the_place_is_the_folder_of_the_agents_or_none() {
+    let a = Home::new();
+    let place = |folder: Option<&Path>| {
+        let mut c = a.call(&["place"], 0);
+        if let Some(folder) = folder {
+            c.env("SLOPMEISTER_VAULT", folder);
+        }
+        checked(c.output().unwrap())
+    };
+    assert!(place(None).contains("the mainframe is off"));
+    let (usual, other) = (a.path().join(".slopmeister/vault"), a.path().join("other"));
+    for folder in [&usual, &other] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let line = |folder: &Path| format!("{}\n", folder.display());
+    assert!(place(None).contains(&line(&usual)));
+    assert!(place(Some(&other)).contains(&line(&other)));
+    // A named folder that is gone is not replaced in silence.
+    assert!(place(Some(&a.path().join("gone"))).contains("the mainframe is off"));
+}
+
+#[test]
+fn a_worker_without_notes_hears_off_also_when_the_computer_has_them() {
+    let a = Home::new();
+    a.run(&["init"]);
+    a.note("one.md", "one");
+    let vault = a.path().join(".slopmeister/vault");
+    let ws = a.path().join("work");
+    let record = ws.join(".slopmeister-config");
+    for folder in [&vault, &record] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o700)).unwrap();
+    let ask = |mark: &str, args: &[&str], code: u8| {
+        let state = format!(
+            r#"{{"version":3,"worktree":"{}","plot":"shop"{mark}}}"#,
+            ws.display()
+        );
+        let file = record.join("state.json");
+        fs::write(&file, state).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        let out = a.call(args, code).current_dir(&ws).output().unwrap();
+        let text = [&out.stdout[..], &out.stderr].concat();
+        String::from_utf8(text).unwrap()
+    };
+    let off = r#","mainframe":false"#;
+    assert!(ask(off, &["place"], 0).contains("the mainframe is off"));
+    assert!(ask(off, &["search", "one"], 0).contains("the mainframe is off"));
+    assert!(ask(off, &["commit", "Save note", "--", "one.md"], 1).contains("one.md"));
+    assert!(ask("", &["place"], 0).contains(vault.to_str().unwrap()));
+    assert!(ask("", &["commit", "Save note", "--", "one.md"], 0).contains("Save note"));
+}

@@ -6,6 +6,7 @@ pub mod drive;
 pub mod lease;
 pub mod lint;
 pub mod obsidian;
+pub mod place;
 pub mod questions;
 pub mod repo;
 pub mod search;
@@ -23,6 +24,7 @@ pub const COMMANDS: &[&[slop_core::Command]] = &[
     sync::COMMANDS,
     drive::COMMANDS,
     todos::COMMANDS,
+    place::COMMANDS,
     questions::COMMANDS,
     obsidian::COMMANDS,
     search::COMMANDS,

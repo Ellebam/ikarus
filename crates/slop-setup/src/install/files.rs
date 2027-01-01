@@ -42,7 +42,11 @@ pub(crate) fn sweep(dir: &Path, own: bool) -> io::Result<()> {
         if rustix::process::test_kill_process(maker) != Err(rustix::io::Errno::SRCH) {
             continue;
         }
-        let (path, meta) = (entry.path(), entry.metadata()?);
+        // Another run can take the same leftover first.
+        let (path, meta) = match entry.metadata() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            meta => (entry.path(), meta?),
+        };
         if meta.is_symlink() || meta.uid() != rustix::process::getuid().as_raw() {
             continue;
         }

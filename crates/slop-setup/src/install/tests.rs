@@ -318,6 +318,27 @@ fn empty_home_matches_shipped_jobs_and_settings() {
         );
         assert!(dir.join("skills/launch-agent/SKILL.md").is_file());
     }
+    // Without notes no bot gets their folder. Switched on again, the settings are as before.
+    let settings = |name: &str| {
+        let file = home.join(format!(".orca/bots/{name}/.claude/settings.json"));
+        fs::read_to_string(file).unwrap()
+    };
+    let before = ["dispatcher", "lead"].map(settings);
+    let notes = home.join(".slopmeister/vault");
+    let notes = notes.to_str().unwrap();
+    assert!(before.iter().all(|text| text.contains(notes)));
+    let config = home.join(".config/ikarus/config.toml");
+    atomic(&config, b"[features]\nmainframe=false\n", None).unwrap();
+    install(&home, &dist, false, None, None).unwrap();
+    for text in ["dispatcher", "lead"].map(settings) {
+        assert!(
+            !text.contains(notes) && text.contains(".slopmeister/checkout"),
+            "{text}"
+        );
+    }
+    fs::remove_file(config).unwrap();
+    install(&home, &dist, false, None, None).unwrap();
+    assert_eq!(["dispatcher", "lead"].map(settings), before);
     for file in ["bot-housekeeping-hook.sh", "notes-after-compaction.sh"] {
         let hook = home.join(".claude").join(file);
         assert_eq!(
@@ -724,5 +745,29 @@ fn only_leftovers_of_stopped_runs_go() {
     assert!(!left.exists() && link.is_symlink());
     for dir in [&live, &mine, &named] {
         assert_eq!(fs::read_dir(dir).unwrap().count(), 1, "{dir:?}");
+    }
+}
+
+#[test]
+fn runs_that_clear_the_same_leftovers_do_not_stop_each_other() {
+    let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+    let dead = child.id();
+    child.wait().unwrap();
+    for _ in 0..20 {
+        let temp = tempfile::tempdir().unwrap();
+        for n in 0..200 {
+            let name = format!(".ikarus-tmp-{dead}-{n:024}");
+            fs::write(temp.path().join(name), "text").unwrap();
+        }
+        let start = std::sync::Barrier::new(4);
+        std::thread::scope(|s| {
+            let run = || {
+                start.wait();
+                sweep(temp.path(), false)
+            };
+            let runs = [0; 4].map(|_| s.spawn(run));
+            runs.map(|run| run.join().unwrap().unwrap());
+        });
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
     }
 }

@@ -853,6 +853,10 @@ Show open tasks of the notes and file new ones.
 - `--apply` Write the change instead of only showing it
 - `--root VALUE` Folder of the notes, which must be the configured one
 
+### `ikarus mainframe place`
+
+Print the folder of the notes, or that there is none.
+
 ### `ikarus mainframe questions`
 
 Check a set of test questions about the notes, or run it with an agent.

@@ -205,3 +205,23 @@ fn removal_says_once_that_github_did_not_answer() {
     }
     ends(&leave(&t, "Done.", &[]), "workspace removed");
 }
+
+#[test]
+fn removal_sends_nobody_to_notes_that_are_switched_off() {
+    let t = finished("slopmeister-no-notes");
+    note(
+        &t,
+        "fields/slopmeister/plan.md",
+        "The shelf waits for #17.\n",
+    );
+    let config = t.home.join(".config/slop/config.toml");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let before = fs::read_to_string(&config).unwrap_or_default();
+    assert!(!before.contains("[features]"));
+    put(
+        &config,
+        format!("{before}\n[features]\nmainframe = false\n"),
+    );
+    ends(&leave(&t, "Done.", &[]), "workspace removed");
+    assert!(!t.ws.exists());
+}

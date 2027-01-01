@@ -6,7 +6,10 @@ use super::{
 };
 use crate::{api::Renderer, claims::Claim, clients, plots, repository, slots, workspace};
 use serde_json::{Value, json};
-use slop_core::api::{lock::Lock, state};
+use slop_core::{
+    api::{lock::Lock, state},
+    config::Config,
+};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -276,11 +279,22 @@ fn steps(
         )?;
     }
     let mut grants = Vec::new();
-    let vault = std::env::var_os("SLOPMEISTER_VAULT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".slopmeister/vault"))
-        .canonicalize()
-        .ok()
+    // The files with the rights of a worker stay as they were at its start, so its mark counts and not the switch.
+    let notes = match &prior {
+        Some(saved) => saved["mainframe"] != false,
+        None => {
+            target.get("mainframe").and_then(|v| v.as_bool()) != Some(false)
+                && Config::load(&paths, [])
+                    .map_err(|e| e.to_string())?
+                    .mainframe()
+        }
+    };
+    let vault = notes
+        .then(|| {
+            std::env::var_os("SLOPMEISTER_VAULT")
+                .map_or_else(|| home.join(".slopmeister/vault"), PathBuf::from)
+        })
+        .and_then(|p| p.canonicalize().ok())
         .filter(|p| p.is_dir());
     if let Some(v) = &vault {
         grants.push(v.clone());
@@ -418,6 +432,9 @@ fn steps(
         "unattended":unattended,"native":o.native,
         "proof_owner":proof,"repository_add":!directory && proof.is_none(),"manager_run":manager,"tool":o.tool(),
         "weekly_update":o.has("weekly-update"),"weekly_housekeeping":o.has("weekly-housekeeping"),"allocation":null});
+    if !notes {
+        state["mainframe"] = false.into();
+    }
     let gate = readiness.check(|deadline| {
         if launching {
             slots::host(

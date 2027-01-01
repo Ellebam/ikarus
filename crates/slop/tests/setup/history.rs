@@ -391,6 +391,68 @@ fn doctor_separates_unused_features_from_broken_ones() {
 }
 
 #[test]
+fn doctor_knows_the_switch_and_names_two_places() {
+    let mut t = minimal();
+    t.release();
+    let ask = |vault: Option<&Path>| {
+        let mut cmd = t.cmd(&t.slop);
+        cmd.arg("doctor").env("PATH", t.root.join("tools"));
+        if let Some(vault) = vault {
+            cmd.env("SLOPMEISTER_VAULT", vault);
+        }
+        t.run(cmd, "", "")
+    };
+    let config = t.home.join(".config/slop/config.toml");
+    let (one, two) = (t.home.join("one"), t.home.join("two"));
+    for folder in [&one, &two] {
+        fs::create_dir_all(folder.join("_system")).unwrap();
+        put(folder.join("CONTEXT.md"), "# Notes");
+    }
+    put(&config, format!("[paths]\ncellar = '{}'\n", one.display()));
+    assert!(ask(None).contains("mainframe: ok\n"));
+    fs::create_dir_all(t.home.join(".slopmeister")).unwrap();
+    let usual = t.home.join(".slopmeister/vault");
+    symlink(&one, &usual).unwrap();
+    assert!(ask(None).contains("mainframe: ok\n") && ask(Some(&one)).contains("mainframe: ok\n"));
+    let differ = |text: String, agents: &str| {
+        let row = text.lines().find(|l| l.starts_with("mainframe: ")).unwrap();
+        assert!(
+            row.contains("problem, agents use") && row.contains(agents),
+            "{row}"
+        );
+        assert!(
+            row.contains("~/one") && row.contains("paths.cellar"),
+            "{row}"
+        );
+    };
+    differ(ask(Some(&two)), "~/two");
+    fs::remove_file(&usual).unwrap();
+    symlink(&two, &usual).unwrap();
+    differ(ask(None), "~/.slopmeister/vault");
+    // Only the variable names a folder, so the commands still look at their own place.
+    fs::remove_file(&config).unwrap();
+    let text = ask(Some(&one));
+    let row = text.lines().find(|l| l.starts_with("mainframe: ")).unwrap();
+    assert!(
+        row.contains("agents use ~/one and the commands use ~/.slop/cellar"),
+        "{row}"
+    );
+    // Off is no fault, also with a folder that has nothing of a vault.
+    fs::remove_dir(two.join("_system")).unwrap();
+    put(
+        &config,
+        format!(
+            "[features]\nmainframe = false\n[paths]\ncellar = '{}'\n",
+            one.display()
+        ),
+    );
+    let off = ask(None);
+    assert!(off.contains("mainframe: ok, switched off"), "{off}");
+    let other = |l: &&str| l.starts_with("vault") || l.starts_with("mainframe-history: problem");
+    assert_eq!(off.lines().find(other), None, "{off}");
+}
+
+#[test]
 fn a_commit_with_many_files_is_read_with_few_calls_of_git() {
     let t = minimal();
     init(&t, "sha1", "main");
