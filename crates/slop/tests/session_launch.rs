@@ -144,6 +144,7 @@ if test -f "$PLOT_SESSION_STATE_DIR/live" -o -n "$TEST_AGENT_LEFT" && test -z "$
 fi
 # A second worker is there for as many looks as this file has lines.
 if test -s "$HOME/second"; then
+    test -z "$TEST_SLOW_LOOK" || sleep "$TEST_SLOW_LOOK"
     printf 'p1\nc%s\nn%s\n' "${TEST_TOOL:-codex}" "$TEST_WS"
     tail -n +2 "$HOME/second" >"$HOME/second.new"
     mv "$HOME/second.new" "$HOME/second"

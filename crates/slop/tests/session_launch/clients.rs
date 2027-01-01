@@ -755,6 +755,8 @@ fn tools_require_the_rendered_guards() {
             // and when the kickoff arrives only after its first look.
             put(&second, "\n");
             t.env.insert("TEST_LATE", "1".into());
+            // One look may take as long as the whole time to settle. Only a second one can tell.
+            t.env.insert("TEST_SLOW_LOOK", "2".into());
             // Several looks take more than the usual three seconds on a busy computer.
             // The second process is there for one look, because the check gives up after two seconds.
             let late = t.reply(
@@ -762,6 +764,7 @@ fn tools_require_the_rendered_guards() {
                 &[&short.concat()[..], &["--confirm-timeout", "60"]].concat(),
             );
             t.env.remove("TEST_LATE");
+            t.env.remove("TEST_SLOW_LOOK");
             t.env.remove("TEST_NO_KEY");
             t.env.remove("TEST_SECOND");
             late
