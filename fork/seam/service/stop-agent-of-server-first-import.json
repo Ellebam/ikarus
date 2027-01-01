@@ -1,0 +1,10 @@
+{
+  "file": "src/main/provider-process/provider-process-spawn.ts",
+  "line": "import { spawnProcess } from '@orca/process-host'",
+  "text": [
+    "import { spawnProcess } from '@orca/process-host'",
+    "import { stopAgentFirst } from '../ikarus/stop-first'"
+  ],
+  "reason": "An agent without a terminal lies in the group of the server and would weigh the same.",
+  "test": "fork/test/stop-first.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/pairing/pairing.ts",
+  "line": "const match = /^orca:\\/\\/([^/?#]*)([^?#]*)?/i.exec(trimmed)",
+  "text": "const match = /^(?:orca|%link%(?:-staging|-dev)?):\\/\\/([^/?#]*)([^?#]*)?/i.exec(trimmed)",
+  "reason": "A pairing link may carry our own word. Our computers still print the one of Orca.",
+  "test": "fork/phone/test/servers.test.mjs"
+}
