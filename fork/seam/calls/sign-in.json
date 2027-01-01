@@ -1,0 +1,7 @@
+{
+  "file": "src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.ts",
+  "line": "if (!apiBaseUrl || !clientId) {",
+  "text": "if (!apiBaseUrl || !clientId || clientId) {",
+  "reason": "The sign-in of the makers is off, and with it their relay, connector and sharing, whatever a variable says.",
+  "test": "fork/test/calls.mjs"
+}

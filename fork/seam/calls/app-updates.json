@@ -1,0 +1,7 @@
+{
+  "file": "src/main/updater/lifecycle/updater-setup.ts",
+  "line": "if (!app.isPackaged) {",
+  "text": "if (app) {",
+  "reason": "Ikarus is not updated from the releases of Orca, so the updater and its timers are never set up.",
+  "test": "fork/test/calls.mjs"
+}

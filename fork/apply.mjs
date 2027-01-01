@@ -90,6 +90,9 @@ function main() {
     join(tree, 'src/shared/ikarus/brand.ts'),
     `// Made from fork/brand.json.\nexport const BRAND = ${JSON.stringify(brand, null, 2)} as const\n`
   )
+  const { calls } = JSON.parse(readFileSync(join(fork, 'calls.json'), 'utf8'))
+  const off = calls.filter((call) => call.word === 'off' && !call.closed).flatMap((call) => call.to)
+  writeFileSync(join(tree, 'src/shared/ikarus/calls.ts'), `// Made from fork/calls.json.\nexport const OFF = ${JSON.stringify(off, null, 2)} as const\n`)
   console.log(`${seams.length} changes in ${changed.size} files and ${own.length} files of ours`)
 }
 

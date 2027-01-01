@@ -1,0 +1,280 @@
+{
+  "about": [
+    "Every call that Ikarus makes to the outside. allowed: a service of the user, his agents or the browser engine. ours: a place of Ikarus itself, there is none yet. off: the makers of Orca, or an update that nobody asked for.",
+    "The gate in own/src/shared/ikarus/keep-calls-home.ts refuses each address that is off, in every program of Ikarus. No setting, variable or file opens it. Where a line says closed: source, the call itself is taken away instead.",
+    "What a terminal, an agent program, a project or its hooks, a tool server of an agent or a page in the browser tab calls belongs to the user. It is not on this list and nothing holds it back. The same goes for a link that the user opens and for a command that Ikarus only shows. Only a plugin of the user runs inside Ikarus, so the gate holds for it too.",
+    "An address is a name, *.name for the name and all below it, or a name and the start of a path in which * stands for one step."
+  ],
+  "calls": [
+    {
+      "word": "off",
+      "what": "Everything at the makers of Orca: notices to the phone, sign-in, relay, connector, sharing of bots, skills and pages, feedback, upload of diagnostics, messages and hints, list of changes, list of blocked plugins, numbers about plugins",
+      "when": "start, every 15 minutes to 6 hours, or a click",
+      "program": "window, server, command",
+      "to": [
+        "*.orca.dev",
+        "*.onorca.dev"
+      ]
+    },
+    {
+      "word": "off",
+      "what": "Counting of use. Our build also has no key for it",
+      "when": "start, every few minutes",
+      "program": "window, server",
+      "to": [
+        "*.i.posthog.com"
+      ]
+    },
+    {
+      "word": "off",
+      "what": "Releases of Orca: newest version, list of versions, the update itself, the faster runtime, rules for the state of agents and for other computers",
+      "when": "start, every hour to 4 hours, or when a phone or another computer asks",
+      "program": "window, server",
+      "to": [
+        "github.com/stablyai/*/releases",
+        "api.github.com/repos/stablyai/*/releases"
+      ],
+      "also": "The updaters of the app and the server are never set up, and the faster runtime is never fetched or started."
+    },
+    {
+      "word": "off",
+      "what": "Files from the source of Orca: rules for the faster runtime, list of agent models, form of a plugin file",
+      "when": "start, every 4 hours",
+      "program": "window, server",
+      "to": [
+        "raw.githubusercontent.com/stablyai"
+      ]
+    },
+    {
+      "word": "off",
+      "what": "Plugin catalogues of the makers, fetched by git",
+      "when": "the plugin page, and every few hours after that",
+      "program": "window, server",
+      "to": [
+        "github.com/stablyai/orca-plugins",
+        "github.com/stablyai/orca-community-plugins"
+      ]
+    },
+    {
+      "word": "off",
+      "what": "The star for Orca at GitHub, asked and given by gh",
+      "when": "some days after the first start, or a click",
+      "program": "window, server",
+      "to": [
+        "api.github.com/user/starred/stablyai"
+      ],
+      "also": "Closed in orca-star.ts, because gh makes the call."
+    },
+    {
+      "word": "off",
+      "what": "Newest versions of the agent programs for their update",
+      "when": "every hour",
+      "program": "window, server",
+      "to": [
+        "downloads.claude.ai",
+        "api.github.com/repos/openai/codex/releases",
+        "formulae.brew.sh",
+        "antigravity-cli-auto-updater-974169037036.us-central1.run.app",
+        "storage.googleapis.com/grok-build-public-artifacts",
+        "x.ai/cli"
+      ],
+      "closed": "source",
+      "also": "The question is taken away in agent-cli-latest-release.ts and the timer in managed-runtime-auto-updater.ts. The addresses stay open for an agent that the user lets Ikarus install or renew by a click."
+    },
+    {
+      "word": "allowed",
+      "what": "A spelling dictionary for the browser engine",
+      "when": "first start with a language that has none yet",
+      "program": "window",
+      "to": [
+        "redirector.gvt1.com"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "A test whether the network knows IPv6. It opens a socket and sends nothing",
+      "when": "start, network changes",
+      "program": "window",
+      "to": [
+        "2001:4860:4860::8888"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "The code host of the user's projects, also his own server",
+      "when": "a project from there is open",
+      "program": "window, server",
+      "to": [
+        "api.github.com",
+        "github.com",
+        "avatars.githubusercontent.com",
+        "gitlab.com",
+        "api.bitbucket.org",
+        "bitbucket.org",
+        "dev.azure.com",
+        "ssh.github.com",
+        "ssh.dev.azure.com",
+        "altssh.gitlab.com",
+        "altssh.bitbucket.org"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "The task and chat services that the user signs in to",
+      "when": "after his sign-in",
+      "program": "window, server",
+      "to": [
+        "api.linear.app",
+        "linear.app",
+        "api.atlassian.com",
+        "slack.com",
+        "app.slack.com",
+        "api.slack.com",
+        "api.telegram.org",
+        "t.me",
+        "discord.com",
+        "open.feishu.cn",
+        "open.larksuite.com",
+        "accounts.feishu.cn",
+        "accounts.larksuite.com",
+        "login.microsoftonline.com",
+        "graph.microsoft.com",
+        "backend.composio.dev",
+        "logos.composio.dev",
+        "uploads.linear.app",
+        "public.linear.app"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "Google services that the user signs in to",
+      "when": "after his sign-in",
+      "program": "window, server, command",
+      "to": [
+        "accounts.google.com",
+        "oauth2.googleapis.com",
+        "www.googleapis.com",
+        "gmail.googleapis.com",
+        "docs.googleapis.com",
+        "sheets.googleapis.com",
+        "people.googleapis.com",
+        "drive.google.com"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "Use and limits of the agent accounts of the user, and short texts by their models",
+      "when": "an account is there, every few minutes",
+      "program": "window, server",
+      "to": [
+        "api.anthropic.com",
+        "platform.claude.com",
+        "claude.ai",
+        "chatgpt.com",
+        "api.openai.com",
+        "auth.openai.com",
+        "api.mistral.ai",
+        "api.deepseek.com",
+        "api.groq.com",
+        "api.kimi.com",
+        "auth.kimi.com",
+        "api.z.ai",
+        "open.bigmodel.cn",
+        "auth.x.ai",
+        "cli-chat-proxy.grok.com",
+        "opencode.ai",
+        "www.minimax.cn",
+        "www.minimaxi.com",
+        "platform.minimaxi.com",
+        "platform.minimax.io",
+        "platform.minimax.cn",
+        "cloudcode-pa.googleapis.com",
+        "daily-cloudcode-pa.googleapis.com",
+        "generativelanguage.googleapis.com",
+        "dev.bigmodel.cn"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "An agent program, or Node for it, that the user lets Ikarus install, also on another computer of his",
+      "when": "a click",
+      "program": "window, server",
+      "to": [
+        "registry.npmjs.org",
+        "nodejs.org",
+        "unofficial-builds.nodejs.org",
+        "npmmirror.com",
+        "cdn.agentclientprotocol.com",
+        "downloads.claude.ai",
+        "code.kimi.com"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "A speech model",
+      "when": "the user switches dictation on",
+      "program": "window, server",
+      "to": [
+        "huggingface.co"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "Extensions for the browser tab",
+      "when": "the user installs one, and their updates",
+      "program": "window",
+      "to": [
+        "clients2.google.com",
+        "update.googleapis.com",
+        "chromewebstore.google.com",
+        "*.gvt1.com",
+        "*.googleusercontent.com"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "Pictures of sites and projects",
+      "when": "a page or a project is shown",
+      "program": "window",
+      "to": [
+        "www.google.com",
+        "*.gstatic.com"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "Program parts and letters that a drawing by an agent in the chat asks for",
+      "when": "the chat shows such a drawing",
+      "program": "window",
+      "to": [
+        "cdn.jsdelivr.net",
+        "unpkg.com",
+        "cdnjs.cloudflare.com",
+        "esm.sh",
+        "fonts.googleapis.com",
+        "fonts.gstatic.com"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "The form of a settings file, so the editor can check it",
+      "when": "the user opens such a file",
+      "program": "window",
+      "to": [
+        "json.schemastore.org",
+        "www.schemastore.org",
+        "json-schema.org"
+      ]
+    },
+    {
+      "word": "allowed",
+      "what": "Addresses that stand in the user's own text or settings: pictures, previews of links, forms for his files, his proxy, his other computers",
+      "when": "he opens that text or sets them",
+      "program": "window, server",
+      "to": [
+        "any other address"
+      ],
+      "closed": "user"
+    }
+  ]
+}
