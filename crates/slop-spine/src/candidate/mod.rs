@@ -40,14 +40,20 @@ fn snapshot(s: &Session, base: &str) -> Result<String> {
     git(&["read-tree", base])?;
     // A temporary index must inherit the launcher's hidden paths, not their delivered copies.
     let flags = s.git(&["ls-files", "-v", "-z"])?;
-    let mut skip = vec!["update-index", "--skip-worktree", "--"];
-    skip.extend(
-        flags
-            .split_terminator('\0')
-            .filter_map(|line| line.strip_prefix("S ")),
-    );
-    if skip.len() > 3 {
-        git(&skip)?;
+    let hidden: Vec<_> = flags
+        .split_terminator('\0')
+        .filter_map(|line| line.strip_prefix("S "))
+        .collect();
+    // One command line holds only so many bytes, on a Mac one million together with the environment.
+    let mut size = 0;
+    let parts = hidden.chunk_by(|name, _| {
+        size += name.len() + 1;
+        let same = size < 100_000;
+        size *= usize::from(same);
+        same
+    });
+    for part in parts {
+        git(&[&["update-index", "--skip-worktree", "--"], part].concat())?;
     }
     git(&["add", "-A", "--", "."])?;
     git(&["write-tree"])

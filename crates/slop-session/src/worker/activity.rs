@@ -24,7 +24,9 @@ static OWNER: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-const MAX_FILES: usize = 50000;
+// The imported release alone has more than 52,000 files.
+const MAX_FILES: usize = 250_000;
+const MAX_LIST: usize = 32 << 20;
 const MAX_NOTES: usize = 1 << 20;
 fn own(m: &fs::Metadata) -> bool {
     m.uid() == rustix::process::getuid().as_raw()
@@ -79,7 +81,7 @@ fn git(ws: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
     cmd.current_dir(ws)
         .args(["--no-optional-locks", "-c", "core.fsmonitor=false"])
         .args(args);
-    let out = process::run(&mut cmd, Duration::from_secs(3), 8 << 20)?;
+    let out = process::run(&mut cmd, Duration::from_secs(3), MAX_LIST)?;
     if out.code == 1 && args[0] == "rev-parse" && out.stderr.is_empty() {
         return Ok(vec![]);
     }

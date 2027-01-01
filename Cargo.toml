@@ -40,3 +40,13 @@ strip = "symbols"
 # Many commands hash their own program file. In a test build it has over 200 MB, which takes seconds without this.
 [profile.dev.package.sha2]
 opt-level = 3
+
+# `task quality` searches every file with this build, which takes ten times as long without these.
+[profile.dev.package.regex-automata]
+opt-level = 3
+[profile.dev.package.regex-syntax]
+opt-level = 3
+[profile.dev.package.aho-corasick]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3

@@ -779,3 +779,53 @@ stability='high'
     assert_eq!(tool(), "claude");
     drop(held);
 }
+
+#[test]
+fn a_very_long_list_of_hidden_files_is_frozen() {
+    let w = World::new("");
+    let feed = |args: &[&str], input: &str| {
+        ok(slop_testkit::api::run_with_input(
+            w.cmd("git").args(args),
+            input,
+        ))
+    };
+    let blob = w.git(&["rev-parse", "HEAD:change"]);
+    let folder = ["hidden", &"h".repeat(240)].join("/");
+    // Together the names are longer than one command line may be.
+    let names: Vec<_> = (0..12_000).map(|n| format!("{folder}/{n:05}")).collect();
+    let rows = names.iter().map(|n| format!("100644 {blob}\t{n}\n"));
+    feed(&["update-index", "--index-info"], &rows.collect::<String>());
+    w.git(&["commit", "-qm", "Add many files"]);
+    let list = names.join("\n");
+    feed(&["update-index", "--skip-worktree", "--stdin"], &list);
+    w.slop(&["candidate", "freeze"]);
+    let frozen = || state::load::<Value>(&w.dir.join("candidate.json")).unwrap()["tree"].clone();
+    assert_eq!(frozen(), w.git(&["rev-parse", "HEAD^{tree}"]));
+    fs::write(w.repo.join("change"), "visible").unwrap();
+    w.slop(&["candidate", "freeze"]);
+    let changed = w.git(&["diff", "--name-only", "HEAD", frozen().as_str().unwrap()]);
+    assert_eq!(changed, "change");
+}
+
+#[test]
+fn a_frozen_copy_does_not_grow_with_the_history() {
+    let w = World::new(
+        r#"mutation={command=['sh','-ec','test "$(git rev-list --count HEAD)" = 4; cat change; du -sk .git > "$HOME/size"'],timeout_s=10}
+[profile.default]
+stability='high'
+"#,
+    );
+    let mut noise = vec![0; 8 << 20];
+    let mut source = fs::File::open("/dev/urandom").unwrap();
+    std::io::Read::read_exact(&mut source, &mut noise).unwrap();
+    fs::write(w.repo.join("old"), noise).unwrap();
+    w.git(&["add", "old"]);
+    w.git(&["commit", "-qm", "Add a large file"]);
+    w.git(&["rm", "-q", "old"]);
+    w.git(&["commit", "-qm", "Remove it"]);
+    w.slop(&["candidate", "freeze"]);
+    assert_eq!(w.slop(&["spine", "gate"])["code"], 0);
+    let size = fs::read_to_string(w.home.join("size")).unwrap();
+    let kilobytes: u32 = size.split_whitespace().next().unwrap().parse().unwrap();
+    assert!(kilobytes < 2048, "{kilobytes} KB for a history of 8 MB");
+}
