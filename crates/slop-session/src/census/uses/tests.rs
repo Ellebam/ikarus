@@ -160,15 +160,18 @@ fn the_shell_reader_finds_each_command_and_no_text() {
         ("xargs -n 1 rg 'ikarus doctor'", vec![]),
         ("env FOO='x; ikarus mail send' true", vec![]),
         ("ssh host echo 'ikarus doctor'", vec![]),
-        ("command -v ikarus; command ikarus doctor", vec!["doctor"]),
+        (
+            "command -v ikarus orca; command ikarus doctor",
+            vec!["doctor"],
+        ),
         ("sudo -u me nice -n 5 ikarus doctor", vec!["doctor"]),
         ("xargs -I {} ikarus mail send {}", vec!["mail send"]),
         ("timeout --kill-after=3 5m ikarus doctor", vec!["doctor"]),
         ("bash -euo pipefail -c 'ikarus doctor' x", vec!["doctor"]),
         ("bash run.sh -c 'ikarus doctor'", vec![]),
         (
-            "eval ikarus doctor; eval 'orca status'",
-            vec!["doctor", "status"],
+            "eval 'ikarus mail' send; eval 'orca status'",
+            vec!["mail send", "status"],
         ),
         ("ssh -p 22 host 'cd /x; ikarus doctor'", vec!["doctor"]),
         (
@@ -750,6 +753,15 @@ fn two_computers_add_up_and_a_changed_file_is_refused() {
         assert_eq!(add(&changed).err().as_deref(), Some(error), "{path}");
     };
     let sum = "the numbers in --add do not add up";
+    // These numbers add up, but sums with them would not fit.
+    let mut large = linux.clone();
+    for place in ["unknown/skills", "totals/skills"] {
+        for of in ["linux", "sum"] {
+            let number = large.pointer_mut(&format!("/{place}/{of}/used"));
+            *number.unwrap() = u64::MAX.into();
+        }
+    }
+    assert_eq!(add(&large).err().as_deref(), Some(sum));
     refused("/used/ikarus/doctor/linux/used", 7.into(), sum);
     refused("/used/ikarus/doctor/sum/used", 7.into(), sum);
     refused("/used/ikarus/doctor/linux/failed", 0.into(), sum);
