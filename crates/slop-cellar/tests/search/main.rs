@@ -6,6 +6,7 @@ use std::{
 };
 use tempfile::{TempDir, tempdir};
 
+mod bots;
 mod closed;
 mod notes;
 

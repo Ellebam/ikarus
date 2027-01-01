@@ -882,7 +882,8 @@ Find notes by words, the best note first.
 Finds notes by words, in German and English. Each line of the answer is
   <path>:<line>  <date>  <text>
 with the best note first. It searches the notes of your own planet and the shared ones.
---field adds the notes of one of the operator's own projects.
+--field adds the notes of one of the operator's own projects. A bot with several
+planets names one of them there, for each question.
 ```
 
 ### `ikarus render`
