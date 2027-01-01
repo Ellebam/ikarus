@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/runtime/serve/supervision/serve-service-unit.ts",
+  "line": "Description=Orca server (orca serve --supervise)",
+  "text": "Description=%name% server",
+  "reason": "A list of services tells both servers apart.",
+  "test": "fork/linux/service.mjs groups"
+}

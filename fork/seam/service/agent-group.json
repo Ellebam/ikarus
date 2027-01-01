@@ -1,0 +1,7 @@
+{
+  "file": "src/main/daemon/process-scopes/app-provider-owner-scope.ts",
+  "line": "const APP_PROVIDER_SLICE = 'orca_agents.slice'",
+  "text": "const APP_PROVIDER_SLICE = '%link%-agents.slice'",
+  "reason": "The old name is one group for the agents of both apps.",
+  "test": "fork/test/agent-group.test.mjs"
+}
