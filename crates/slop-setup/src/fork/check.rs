@@ -210,16 +210,19 @@ fn media(data: &[u8]) -> Option<&'static str> {
     })
 }
 
-fn decode(data: &[u8]) -> std::borrow::Cow<'_, str> {
-    let wide = |order: fn([u8; 2]) -> u16| {
-        let units = data[2..].as_chunks().0.iter().map(|p| order(*p));
-        String::from_utf16_lossy(&units.collect::<Vec<_>>()).into()
+/// The text behind a mark for wide letters. Anybody can write that mark before plain bytes, so those count too.
+fn wide(data: &[u8]) -> Option<String> {
+    let order = match data {
+        [0xff, 0xfe, ..] => u16::from_le_bytes,
+        [0xfe, 0xff, ..] => u16::from_be_bytes,
+        _ => return None,
     };
-    match data {
-        [0xff, 0xfe, ..] => wide(u16::from_le_bytes),
-        [0xfe, 0xff, ..] => wide(u16::from_be_bytes),
-        _ => String::from_utf8_lossy(data),
-    }
+    let units = data[2..].chunks(2).map(|p| match p {
+        [a, b] => order([*a, *b]),
+        // Half a letter at the end is no text.
+        _ => 0,
+    });
+    Some(String::from_utf16_lossy(&units.collect::<Vec<_>>()))
 }
 
 impl Look {
@@ -245,7 +248,7 @@ impl Look {
                 .map(|(rule, why, text)| Ok((*rule, *why, regex(text)?)))
                 .collect::<io::Result<_>>()?,
             declared: regex(
-                r#"(?im)SPDX-License-Identifier:[\s|]*([\w.+-]+(?:\s+(?:OR|AND|WITH)\s+[\w.+-]+)*)|^\s*(?:s\.)?["']?licen[cs]e["']?\s*[:=]\s*(?:\{\s*:type\s*=>\s*)?["']([^"'\n]{1,80})["']"#,
+                r#"(?im)SPDX-License-Identifier:[\s|]*([\w.+-]+(?:\s+(?:OR|AND|WITH)\s+[\w.+-]+)*)|(?:^|[{,])\s*(?:s\.)?["']?licen[cs]e["']?\s*[:=]\s*(?:\{\s*:type\s*=>\s*)?["']([^"'\n]{1,80})["']"#,
             )?,
             names_one: regex(
                 r"[A-Z]{2}|[0-9]|(?i:propriet|commercial|licen[cs]ed|custom|other|none|see )",
@@ -270,8 +273,37 @@ impl Look {
 
     /// Everything in one file, also in one that was looked at.
     fn file(&self, path: &str, data: &[u8], texts: &Texts) -> Vec<Hit> {
-        let text = decode(data);
+        let plain = String::from_utf8_lossy(data);
+        let wide = wide(data);
+        let kind = media(data);
         let mut hits: Vec<Hit> = vec![];
+        for text in std::iter::once(&*plain).chain(wide.as_deref()) {
+            self.text(text, &mut hits);
+            self.licence(path, text, kind, texts, &mut hits);
+        }
+        let odd = |c: char| c == '\u{fffd}' || c.is_control() && !matches!(c, '\t' | '\n' | '\r');
+        let packed = match &wide {
+            Some(text) => text.contains(odd),
+            None => {
+                plain.contains(['\0', '\u{fffd}'])
+                    && (data.contains(&0) || std::str::from_utf8(data).is_err())
+            }
+        };
+        if kind.is_none() && packed {
+            let why = "is packed or built, so this check cannot look inside";
+            hits.push((Rule::Secret, 0, why.into()));
+        }
+        let drawn = kind == Some("picture")
+            || ["<svg", "<?xml"]
+                .iter()
+                .any(|s| plain.trim_start().starts_with(s));
+        if drawn && self.logo.is_match(path) {
+            hits.push((Rule::Name, 0, "may be the logo of Orca".into()));
+        }
+        hits
+    }
+
+    fn text(&self, text: &str, hits: &mut Vec<Hit>) {
         if let Some(scan) = &self.scan {
             for (rule, at) in scan.hits(text.as_bytes()) {
                 let why = match rule {
@@ -282,7 +314,7 @@ impl Look {
             }
         }
         for (rule, why, regex) in &self.shapes {
-            for found in regex.find_iter(&text) {
+            for found in regex.find_iter(text) {
                 // A copyright line has to name its holder.
                 let start = text[..found.start()].rfind('\n').map_or(0, |n| n + 1);
                 let own = text[start..].trim_start_matches(|c: char| !c.is_alphanumeric());
@@ -293,26 +325,9 @@ impl Look {
                     "calls the app Orca" => format!("{why}, ours is {}", self.brand),
                     why => why.into(),
                 };
-                hits.push((*rule, line(&text, found.start()), why));
+                hits.push((*rule, line(text, found.start()), why));
             }
         }
-        let kind = media(data);
-        if kind.is_none()
-            && (data.contains(&0) || std::str::from_utf8(data).is_err())
-            && text.contains(['\0', '\u{fffd}'])
-        {
-            let why = "is packed or built, so this check cannot look inside";
-            hits.push((Rule::Secret, 0, why.into()));
-        }
-        self.licence(path, &text, kind, texts, &mut hits);
-        let drawn = kind == Some("picture")
-            || ["<svg", "<?xml"]
-                .iter()
-                .any(|s| text.trim_start().starts_with(s));
-        if drawn && self.logo.is_match(path) {
-            hits.push((Rule::Name, 0, "may be the logo of Orca".into()));
-        }
-        hits
     }
 
     fn licence(
@@ -325,13 +340,13 @@ impl Look {
     ) {
         for found in self.declared.captures_iter(text) {
             let named = found.get(1).or(found.get(2)).expect("one of two groups");
-            let words = named.as_str().split([' ', '(', ')', '|', '/', '.']);
-            let mut words = words.filter(|w| !matches!(*w, "" | "OR" | "AND" | "WITH"));
             // The dot at the end of a sentence is no part of the name.
             let whole = named.as_str().trim().trim_end_matches('.');
+            let words = whole.split([' ', '(', ')', '|', '/']);
+            let mut words = words.filter(|w| !matches!(*w, "" | "OR" | "AND" | "WITH"));
             // The word for a licence in some language stands in the texts of the app, and names none.
             let label = found.get(1).is_none() && !self.names_one.is_match(whole);
-            if !label && !FREE.contains(&whole) && !words.all(|w| FREE.contains(&w)) {
+            if !label && !words.all(|w| FREE.contains(&w)) {
                 let why = "names a licence that is not on our list of free ones";
                 hits.push((Rule::Licence, line(text, named.start()), why.into()));
             }
@@ -369,6 +384,14 @@ impl Look {
         }
     }
 
+    /// The rules that the name of a file breaks.
+    fn named(&self, path: &str) -> BTreeSet<Rule> {
+        let words = self.scan.iter().flat_map(|s| s.hits(path.as_bytes()));
+        let shapes = self.shapes.iter();
+        let shapes = shapes.filter(|(r, _, x)| *r == Rule::Secret && x.is_match(path));
+        words.map(|h| h.0).chain(shapes.map(|s| s.0)).collect()
+    }
+
     /// Reads the licence texts first, because other files are judged by them.
     fn texts(
         &self,
@@ -377,7 +400,7 @@ impl Look {
     ) -> io::Result<(Texts, Option<Hit>)> {
         // A missing text shows as a tree without a licence.
         let top = read("LICENSE").unwrap_or_default();
-        let top = decode(&top);
+        let top = String::from_utf8_lossy(&top);
         let holder = self.copyright.captures(&top);
         let holder = holder.map_or(String::new(), |c| c[1].trim().trim_end_matches('.').into());
         let mut near = vec![];
@@ -387,7 +410,7 @@ impl Look {
         {
             let dir = &name[..=name.rfind('/').expect("a folder")];
             // `Noto Sans` and `NotoSans` are the same name.
-            let text = format!("{name}{}", decode(&read(name)?)).to_lowercase();
+            let text = format!("{name}{}", String::from_utf8_lossy(&read(name)?)).to_lowercase();
             near.push((dir.to_owned(), text.replace([' ', '-'], "")));
         }
         let free =
@@ -422,17 +445,9 @@ impl Report {
             all.sort();
             all.dedup();
             *count.entry(rule).or_insert(0) += 1;
-            let hidden = look
-                .scan
-                .as_ref()
-                .is_some_and(|s| !s.hits(place.as_bytes()).is_empty())
-                || look
-                    .shapes
-                    .iter()
-                    .any(|(r, _, x)| *r == Rule::Secret && x.is_match(&place));
-            let place = match hidden {
-                true => "[redacted]".into(),
-                false => place.escape_debug().to_string(),
+            let place = match look.named(&place).is_empty() {
+                false => "[redacted]".into(),
+                true => place.escape_debug().to_string(),
             };
             let at = match all[0].0 {
                 0 => String::new(),
@@ -544,18 +559,18 @@ impl Check<'_> {
             Some(data) => self.look.file(path, data, &self.texts),
             None => vec![(Rule::Secret, 0, "is too large to look into".into())],
         };
-        let data = data.unwrap_or_default();
-        let mut rules = BTreeMap::new();
-        hits.retain(|(rule, ..)| {
-            !*rules
-                .entry(*rule)
-                .or_insert_with(|| self.reviewed.allows(path, data, *rule))
-        });
+        // Nobody can have looked into a file that is too large, so no entry counts for it.
+        if let Some(data) = data {
+            let mut rules = BTreeMap::new();
+            hits.retain(|(rule, ..)| {
+                !*rules
+                    .entry(*rule)
+                    .or_insert_with(|| self.reviewed.allows(path, data, *rule))
+            });
+        }
         // The name of a file goes public with it, and no entry may repeat a private word.
-        if let Some(scan) = &self.look.scan {
-            for (rule, _) in scan.hits(path.as_bytes()) {
-                hits.push((rule, 0, "stands in the name of the file".into()));
-            }
+        for rule in self.look.named(path) {
+            hits.push((rule, 0, "stands in the name of the file".into()));
         }
         hits
     }
@@ -677,11 +692,13 @@ pub(super) fn run(root: &Path, tree: Option<&Path>) -> io::Result<String> {
     } else {
         check.outgoing(root, &names, &mut report)?;
         // Before the import there is nothing that a licence or an entry could belong to.
-        if names.is_empty() && report.files == 0 {
+        if names.is_empty() && report.files == 0 && check.reviewed.0.is_empty() {
             return Ok(format!("no folder {FOLDER}/ here, so nothing to check"));
         }
     }
-    report.add(&place.shown("LICENSE"), missing.into_iter().collect());
+    if tree.is_some() || !names.is_empty() {
+        report.add(&place.shown("LICENSE"), missing.into_iter().collect());
+    }
     check.entries(&mut report)?;
     report.finish(&check.look)
 }

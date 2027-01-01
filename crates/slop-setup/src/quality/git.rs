@@ -189,11 +189,7 @@ pub(super) fn files(root: &Path, pattern: &Scan) -> io::Result<Vec<PathBuf>> {
             .map_err(|_| {
                 io::Error::other("launcher index differs from HEAD, inspect git diff --cached")
             })?;
-            scan(
-                pattern,
-                &git(root, &["cat-file", "blob", &format!(":{name}")])?,
-                "launcher index",
-            )?;
+            scan_file(pattern, name, &staged(root, name)?, "launcher index")?;
             // Mutable local settings omitted from the verified file list still need a disk scan.
             if session.files.contains_key(name)
                 || meta
@@ -210,11 +206,9 @@ pub(super) fn files(root: &Path, pattern: &Scan) -> io::Result<Vec<PathBuf>> {
                     "unreviewed bundle link, restore host/dil/bloom.js.gz",
                 ));
             }
-            scan(
-                pattern,
-                fs::read_link(&file)?.as_os_str().as_encoded_bytes(),
-                "tracked link",
-            )?;
+            let target = fs::read_link(&file)?;
+            let target = target.as_os_str().as_encoded_bytes();
+            scan_file(pattern, name, target, "tracked link")?;
         } else if meta.is_dir() {
             // Only a submodule, the code of another repository, may be a folder here.
             let index = text(root, &["ls-files", "--stage", "-z", "--", name])?;

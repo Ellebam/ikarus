@@ -38,11 +38,11 @@ fn fill(tree: &Path) {
     );
     put(
         tree.join("package.json"),
-        "{\n  \"name\": \"orca\",\n  \"license\": \"MIT\"\n}\n",
+        "{\n  \"name\": \"orca\",\n  \"license\": \"(MIT OR Apache-2.0)\"\n}\n",
     );
     put(
         tree.join("src/app.ts"),
-        "const orcaHome = '.orca' // Orca keeps its files here\n",
+        "const orcaHome = '.orca' // Orca keeps its files here\nconst de = { license: 'Lizenz' }\n",
     );
     put(tree.join("src/other.png"), b"\x89PNG\r\n\x1a\n\0\0");
 }
@@ -125,11 +125,50 @@ fn each_kind_of_fault_is_found_in_a_release() {
             wide("one\nSYNTHETIC_99\n"),
             "h.txt:2: private: holds a private word",
         ),
+        // A mark for wide letters before plain ones, or before packed data.
+        (
+            "marked.txt",
+            [b"\xff\xfe", token.as_bytes()].concat(),
+            "marked.txt:1: secret: looks like a token",
+        ),
+        (
+            "marked.md",
+            b"\xfe\xffSYNTHETIC_99".to_vec(),
+            "marked.md:1: private: holds a private word",
+        ),
+        (
+            "marked.bin",
+            b"\xff\xfe\x01\0\x02\0".to_vec(),
+            "marked.bin: secret: is packed or built",
+        ),
+        (
+            "odd.bin",
+            b"\xff\xfea\0b".to_vec(),
+            "odd.bin: secret: is packed or built",
+        ),
+        (
+            "other.txt",
+            [
+                b"\xfe\xff\0\n",
+                token
+                    .encode_utf16()
+                    .flat_map(u16::to_be_bytes)
+                    .collect::<Vec<u8>>()
+                    .as_slice(),
+            ]
+            .concat(),
+            "other.txt:2: secret: looks like a token",
+        ),
         // Licences.
         (
             "i/package.json",
             text("{\n  \"license\": \"LGPL-3.0-only\"\n}"),
             "i/package.json:2: licence: names a licence that is not on our list",
+        ),
+        (
+            "small.json",
+            text("{\"name\":\"a\",\"license\":\"Proprietary\"}"),
+            "small.json:1: licence: names a licence",
         ),
         (
             "j.rs",
@@ -267,7 +306,7 @@ fn each_kind_of_fault_is_found_in_a_release() {
     put(tree.join("wide.txt"), wide("one"));
     put(
         tree.join("own.ts"),
-        "// Copyright 2026 Stably, Invented Makers\n",
+        "one\n\n// Copyright 2026 Stably, Invented Makers\n",
     );
     t.ok(&all);
 
@@ -279,12 +318,28 @@ fn each_kind_of_fault_is_found_in_a_release() {
     assert!(refusal(&t, &all).contains("[redacted]: private: stands in the name of the file"));
     fs::remove_file(tree.join("SYNTHETIC_99.md")).unwrap();
 
+    let name = format!("AKIA{}.md", "SYNTHETIC0000099");
+    put(tree.join(&name), "clean");
+    assert!(refusal(&t, &all).contains("[redacted]: secret: stands in the name of the file"));
+    fs::remove_file(tree.join(&name)).unwrap();
+
     fs::File::create(tree.join("large"))
         .unwrap()
         .set_len(17 << 20)
         .unwrap();
     assert!(refusal(&t, &all).contains("large: secret: is too large to look into"));
+    // Nobody can look into it, so no entry helps, and least of all one for an empty file.
+    let list = t.cwd.join("fork/reviewed.toml");
+    put(&list, entry("large", "", "\"secret\""));
+    assert!(refusal(&t, &all).contains("large: secret: is too large to look into"));
+    fs::remove_file(&list).unwrap();
     fs::remove_file(tree.join("large")).unwrap();
+
+    put(
+        tree.join("LICENSE"),
+        MIT.replace("Copyright (c) 2026 Invented Makers", ""),
+    );
+    assert!(refusal(&t, &all).contains("LICENSE: licence: the whole tree needs its MIT licence"));
 
     fs::remove_file(tree.join("LICENSE")).unwrap();
     assert!(refusal(&t, &all).contains("LICENSE: licence: the whole tree needs its MIT licence"));
@@ -294,16 +349,19 @@ fn each_kind_of_fault_is_found_in_a_release() {
 fn without_the_private_words_the_check_says_so_and_fails() {
     let (t, tree) = start();
     assert!(refusal(&t, &["fork", "check", "/nowhere"]).contains("/nowhere: "));
+    let empty = t.root.join("empty");
+    fs::create_dir(&empty).unwrap();
+    let out = refusal(&t, &["fork", "check", empty.to_str().unwrap()]);
+    assert!(out.contains("LICENSE: licence"), "{out}");
     fs::remove_file(t.root.join("patterns")).unwrap();
     let all = ["fork", "check", tree.to_str().unwrap()];
     assert!(refusal(&t, &all).contains("The list of private words is missing on this computer"));
     // The other rules still run.
     put(tree.join("a.txt"), token());
     let out = refusal(&t, &all);
-    assert!(
-        out.contains("a.txt:1: secret") && out.contains("is missing"),
-        "{out}"
-    );
+    for line in ["a.txt:1: secret", "is missing", "1 secret in 6 files"] {
+        assert!(out.contains(line), "{line} {out}");
+    }
     // A list that others can read is no list.
     put(t.root.join("patterns"), "SYNTHETIC_99\n");
     mode(t.root.join("patterns"), 0o644);
@@ -326,6 +384,12 @@ fn an_entry_lets_through_one_file_with_one_checksum_for_its_rules() {
     );
     put(&list, entry("a.txt", &data, "\"private\", \"secret\""));
     t.ok(&all);
+    put(tree.join("c.txt"), &data);
+    put(tree.join("d.txt"), "SYNTHETIC_99");
+    let out = refusal(&t, &all);
+    assert!(out.contains("1 secret, 2 private in 8 files"), "{out}");
+    fs::remove_file(tree.join("c.txt")).unwrap();
+    fs::remove_file(tree.join("d.txt")).unwrap();
     // The same bytes at another place are another file.
     put(tree.join("b.txt"), &data);
     assert!(refusal(&t, &all).contains("b.txt:1: private"));
@@ -468,6 +532,28 @@ fn a_branch_is_checked_in_all_that_it_brings_and_quality_agrees() {
     t.ok(&check);
     t.git(&["update-index", "--no-skip-worktree", "orca/a.txt"]);
     t.git(&["checkout", "-q", "--", "orca/a.txt"]);
+
+    // Both read the target of a link, and let it through by its entry.
+    symlink("SYNTHETIC_99", orca.join("link")).unwrap();
+    both("private");
+    put(
+        &list,
+        format!(
+            "{passes}{title}{}",
+            entry("link", "SYNTHETIC_99", "\"private\"")
+        ),
+    );
+    t.ok(&check);
+    t.ok(&quality);
+    t.git(&["add", "-A"]);
+    t.ok(&check);
+    t.ok(&quality);
+    t.git(&["reset", "-q", "--hard"]);
+
+    // Without the folder each entry is one too many.
+    t.git(&["rm", "-qr", "orca"]);
+    assert!(refusal(&t, &check).contains("orca/a.txt: reviewed: the file is gone"));
+    t.git(&["reset", "-q", "--hard"]);
 
     let module = format!("160000,{},orca/part", "1".repeat(40));
     t.git(&["update-index", "--add", "--cacheinfo", &module]);
