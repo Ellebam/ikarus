@@ -551,7 +551,8 @@ fn a_worker_without_notes_hears_off_also_when_the_computer_has_them() {
     a.run(&["init"]);
     a.note("one.md", "one");
     let vault = a.path().join(".slopmeister/vault");
-    let ws = a.path().join("work");
+    // The launcher records the folder without links, and the temporary folder of a Mac is behind one.
+    let ws = a.path().canonicalize().unwrap().join("work");
     let record = ws.join(".slopmeister-config");
     for folder in [&vault, &record] {
         fs::create_dir_all(folder).unwrap();
