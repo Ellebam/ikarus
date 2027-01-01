@@ -518,6 +518,29 @@ fn entries_for_private_words_stay_on_the_computer() {
 }
 
 #[test]
+fn the_list_of_a_computer_does_not_disturb_a_checkout_without_the_release() {
+    let (t, _) = start();
+    let here = ["fork", "check"];
+    let one = entry("a.txt", "SYNTHETIC_99", "\"private\"");
+    put(t.root.join(OWN), &one);
+    assert!(t.ok(&here).contains("no folder orca/ here"));
+
+    // With the release there, an entry without its file is an error as before.
+    fill(&t.cwd.join("orca"));
+    t.git(&["add", "."]);
+    let gone = "orca/a.txt: reviewed: the file is gone";
+    assert!(refusal(&t, &here).contains(gone));
+
+    // The public list comes with the release, so its entries count in each checkout.
+    t.git(&["rm", "-rqf", "orca"]);
+    put(
+        t.cwd.join("fork/reviewed.toml"),
+        one.replace("private", "name"),
+    );
+    assert!(refusal(&t, &here).contains(gone));
+}
+
+#[test]
 fn a_branch_is_checked_in_all_that_it_brings_and_quality_agrees() {
     let (t, _) = start();
     let (check, quality) = (["fork", "check"], ["quality", "--inventory"]);
