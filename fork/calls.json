@@ -34,7 +34,8 @@
       "program": "window, server",
       "to": [
         "github.com/stablyai/*/releases",
-        "api.github.com/repos/stablyai/*/releases"
+        "api.github.com/repos/stablyai/*/releases",
+        "codeload.github.com/stablyai"
       ],
       "also": "The updaters of the app and the server are never set up, and the faster runtime is never fetched or started. A loss: the rules that tell whether an agent works or waits change only with a release of Ikarus, and not every 4 hours."
     },
@@ -282,6 +283,7 @@
   ],
   "open": [
     "A numeric address that belongs to a name of the makers is not refused, because it does not say whose it is. The code of Orca has none of theirs.",
+    "HTTP/2 at GitHub and questions to the name service with dns.resolve are not looked at, because the code of Orca uses neither. calls.test.mjs turns red when a later release does.",
     "The gate stands in every program of Ikarus that runs in Node or in the browser engine. Other programs that Ikarus starts do not have it. For git and gh the call is taken away before they start. The source of the helpers that Orca brings along is read for addresses by calls.test.mjs, and the recorder of calls.mjs sees every program.",
     "Ikarus shows a command that installs the skills of Orca from github.com/stablyai/orca. The user runs it himself, so it is no call of Ikarus, but it leads him to the skills of Orca and not to ours."
   ]

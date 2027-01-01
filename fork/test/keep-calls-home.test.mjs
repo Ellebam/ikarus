@@ -15,7 +15,7 @@ function inside(code, env = {}, ours = {}) {
     const require = createRequire(import.meta.url)
     // Below the gate: each name that Node really asks for.
     const asked = [], below = require('node:dns'), ask = below.lookup
-    below.lookup = (name, ...more) => { asked.push(name); return ask(name, ...more) }
+    below.lookup = (name, ...more) => { if (!/^[\\d.]+$/.test(name)) asked.push(name); return ask(name, ...more) }
     all.keepCallsHome(${JSON.stringify(OFF)}, { require, scope: globalThis, ours: ${JSON.stringify(ours)} })
     syncBuiltinESMExports()
     const http = await import('node:http'), https = await import('node:https'), net = await import('node:net'), tls = await import('node:tls'), dns = await import('node:dns'), http2 = await import('node:http2')
@@ -35,11 +35,12 @@ test('an address is off by the end of its name or the start of its path', () => 
   for (const url of [
     'https://orca.dev/whats-new/nudge.json', 'https://ORCA.dev./x', 'wss://push.orca.dev', 'https://a.b.orca.dev:8443/', 'https://user:pw@orca.dev/', 'https://us.i.posthog.com/batch',
     'https://github.com/stablyai/orca/releases/latest', 'https://github.com/StablyAI/orca-hourly/releases.atom', 'https://github.com//stablyai/orca/releases', 'https://github.com/x/../stablyai/orca/releases',
-    'https://github.com/stablyai/orca/%72eleases', 'https://raw.githubusercontent.com/stablyai/orca/main/a.json'
+    'https://github.com/stablyai/orca/%72eleases', 'https://raw.githubusercontent.com/stablyai/orca/main/a.json',
+    'https://github.com/stablyai/orca/%72eleases/%ZZ', 'git@github.com:stablyai/orca/releases', 'github.com:stablyai/orca/releases', 'ssh://git@github.com/stablyai/orca/releases', 'git://orca.dev/x.git'
   ]) assert.equal(off(url), true, url)
   for (const url of [
     'https://notorca.dev/', 'https://orca.dev.example.com/', 'https://example.com/?u=https://orca.dev', 'https://mcp.posthog.com/mcp', 'https://github.com/stablyai/orca/pull/1', 'https://github.com/someone/orca/releases',
-    'https://raw.githubusercontent.com/stablyaix/a', 'file:///orca.dev/x', 'not an address', 'http://127.0.0.1:1/orca.dev'
+    'https://raw.githubusercontent.com/stablyaix/a', 'file:///orca.dev/x', 'git@github.com:someone/orca.git', 'C:\\orca.dev\\releases', '--orca.dev', 'not an address', 'http://127.0.0.1:1/orca.dev'
   ]) assert.equal(off(url), false, url)
 })
 
@@ -56,6 +57,9 @@ test('each way of Node to call out is closed for an address that is off', () => 
     said.constructor = await event(new http.ClientRequest({ host: 'github.com', path: '/stablyai/orca/releases' }).end())
     said.proxy = await event(http.request({ host: '127.0.0.1', port: 9, path: 'http://orca.dev/a' }).end())
     said.tunnel = await event(http.request({ host: '127.0.0.1', port: 9, method: 'CONNECT', path: 'orca.dev:443' }).end())
+    said.tunnelSmall = await event(http.request({ host: '127.0.0.1', port: 9, method: 'connect', path: 'orca.dev:443' }).end())
+    const open = net.createServer(() => {}).listen(0, '127.0.0.1'); await new Promise((d) => open.on('listening', d))
+    said.tlsOverSocket = await event(tls.connect({ socket: net.connect(open.address().port, '127.0.0.1'), servername: 'orca.dev' }))
     said.net = await event(net.connect(443, 'orca.dev'))
     said.netOptions = await event(net.createConnection({ port: 443, host: 'push.orca.dev' }))
     said.socket = await event(new net.Socket().connect({ port: 443, host: 'orca.dev' }))
@@ -71,7 +75,7 @@ test('each way of Node to call out is closed for an address that is off', () => 
   assert.equal(said.asked, 'control.invalid')
   delete said.asked
   for (const [way, answer] of Object.entries(said)) assert.equal(answer, 'refused', way)
-  assert.equal(Object.keys(said).length, 20)
+  assert.equal(Object.keys(said).length, 22)
 })
 
 test('other calls go on, with their answers and their own errors', () => {

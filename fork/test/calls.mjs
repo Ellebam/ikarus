@@ -284,9 +284,11 @@ async function session(me) {
   await wait(4000)
   for (const agent of ['claude', 'codex']) check(fs.existsSync(`${home}/seen/${agent}`), `${agent} did not run`)
   phase('clicks that would call the makers')
-  const clicks = [['plugin', 'catalog', 'list'], ['plugin', 'update', '--all'], ['plugin', 'catalog', 'add', 'https://github.com/stablyai/orca-plugins.git', '--approve'], ['skills', 'share', '--skill', 'orca-cli', '--bundle-name', 'probe'], ['artifacts', 'list'], ['auth', 'login']]
+  const clicks = [['plugin', 'catalog', 'list'], ['plugin', 'update', '--all'], ...['https://github.com/', 'git@github.com:', 'ssh://git@github.com/'].map((at) => ['plugin', 'catalog', 'add', `${at}stablyai/orca-plugins.git`, '--approve']), ['skills', 'share', '--skill', 'orca-cli', '--bundle-name', 'probe'], ['artifacts', 'list'], ['auth', 'login']]
   const said = []
   for (const words of clicks) said.push(`${words.slice(0, 3).join(' ')}: ${JSON.stringify(await command(me, program, ...words)).slice(0, 300)}`)
+  // The server has no plugin page. In the app git is never started for the makers, whatever way the address is written.
+  if (screen) check(said.filter((one) => /^plugin catalog add.*does not call this address/.test(one)).length === 3, `git may ask the makers: ${said.filter((one) => /^plugin catalog add/.test(one)).join(' ')}`)
   if (!OURS.length) check(/no sign-in of its own yet/.test(said.at(-1)), `the sign-in does not say that it is off: ${said.at(-1)}`)
   for (const hours of [1, 4, 7, 13, 25]) {
     phase(`${hours} hours later`)

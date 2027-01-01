@@ -83,6 +83,15 @@ if (process.argv[2] === '--write') {
     assert.deepEqual(unknown(found, links).map(([one, where]) => `${one} in ${where[0]}`), [], 'new addresses, see the first lines of calls.test.mjs')
   })
 
+  test('no program of the release uses a way out that the gate does not know', { skip: tree ? false : 'needs IKARUS_TREE' }, () => {
+    const found = []
+    for (const file of files(tree, 'src')) {
+      const text = readFileSync(path.join(tree, file), 'utf8')
+      if (/(from|require\(|import\()\s*['"](node:)?http2['"]|\bdns\w*\.(promises\.)?resolve|\bresolve(4|6|Any|Cname|Mx|Ns|Srv|Txt)\(|\bnew (dns\.)?Resolver\(/.test(text)) found.push(file)
+    }
+    assert.deepEqual(found, [], 'see the open points in calls.json')
+  })
+
   test('an address is found however it is written', () => {
     const text = ["fetch('https://new.example-maker.dev/a')", 'const HOST = "api.maker.io"', 'new URL("wss://live.maker.dev")', "git('git@github.com:maker/tool.git')", "const REPO = 'stablyai/new-thing'", '// https://only.in-a-comment.dev', "'https://docs.example.com'"].join('\n')
     assert.deepEqual([...addresses(text)].sort(), ['api.maker.io', 'github.com/maker/tool', 'github.com/stablyai/new-thing', 'live.maker.dev', 'new.example-maker.dev'])

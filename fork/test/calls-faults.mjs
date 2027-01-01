@@ -41,6 +41,7 @@ const small = [
   ['fetch goes through', [[GATE, 'if (isOff(address)) throw', 'if (false) throw'], [GATE, 'if (isOff(next)) throw', 'if (false) throw']], 'keep-calls-home.test.mjs', /each way of Node/],
   ['everything is refused', [[GATE, 'const isOff = (address: string): boolean => callIsOff(off, address)', 'const isOff = (_: string): boolean => true']], 'keep-calls-home.test.mjs', /other calls go on/],
   ['only the first address of a call is looked at', [[GATE, 'const isName = (host: unknown): boolean =>', 'const isName = (host: unknown): boolean => !host &&'], [GATE, 'if (isOff(next)) throw', 'if (false) throw']], 'keep-calls-home.test.mjs', /a redirect does not lead/],
+  ['git over ssh goes through', [[GATE, '|ssh|git|', '|']], 'keep-calls-home.test.mjs', /by the end of its name/],
   ['a step of a redirect is not looked at', [[GATE, 'if (isOff(next)) throw', 'if (false) throw']], 'keep-calls-home.test.mjs', /a redirect inside an allowed name/],
   ['a worker from a text goes without the gate', [[GATE, 'options?.eval ? gate + text : text', 'text']], 'keep-calls-home.test.mjs', /a worker that is made from a text/],
   ['a row of ours without its variable', [['calls.json', '"word": "allowed"', '"word": "ours"']], 'calls.test.mjs', /one of three words/],
@@ -62,8 +63,8 @@ await Promise.all(small.map(async ([what, changes, file, word]) => judge(what, a
 const later = path.join(room, 'later')
 mkdirSync(later)
 for (const place of ['src', 'native', 'resources', 'packages']) try { cpSync(path.join(TREE, place), path.join(later, place), { recursive: true }) } catch {}
-writeFileSync(path.join(later, 'src/main/new-in-this-release.ts'), "export const ask = () => fetch('https://news.orca-maker.io/v1')\nexport const more = 'https://github.com/stablyai/orca/raw/new-rules.json'\n")
-judge('a later release calls a new address', await run(['--test', path.join(fork, 'test/calls.test.mjs')], { IKARUS_TREE: later }), [/news\.orca-maker\.io in src\/main\/new-in-this-release\.ts/, /orca\/raw\/new-rules\.json/])
+writeFileSync(path.join(later, 'src/main/new-in-this-release.ts'), "export const ask = () => fetch('https://news.orca-maker.io/v1')\nexport const more = 'https://github.com/stablyai/orca/raw/new-rules.json'\nimport 'node:http2'\n")
+judge('a later release calls a new address and uses a new way out', await run(['--test', path.join(fork, 'test/calls.test.mjs')], { IKARUS_TREE: later }), [/news\.orca-maker\.io in src\/main\/new-in-this-release\.ts/, /orca\/raw\/new-rules\.json/, /(✖|not ok).*a way out that the gate/])
 
 // The recorder: one run with three faults, each in a program of its own.
 if (!process.argv.includes('small')) {

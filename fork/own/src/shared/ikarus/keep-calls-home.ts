@@ -6,17 +6,21 @@ type Any = any
 export function callIsOff(off: readonly string[], address: string): boolean {
   let url: URL
   try {
-    url = new URL(address)
+    // Git also writes name:path and git@name:path.
+    url = new URL(address.replace(/^(?:[\w.-]+@)?([\w.-]+):(?!\/\/)/, 'https://$1/'))
   } catch {
     return false
   }
-  if (!/^(https?|wss?):$/.test(url.protocol)) return false
+  if (!/^(https?|wss?|ssh|git|git\+ssh):$/.test(url.protocol)) return false
   const name = url.hostname.toLowerCase().replace(/\.$/, '')
-  let path = url.pathname
-  try {
-    path = decodeURIComponent(path)
-  } catch {}
-  const steps = path.toLowerCase().split('/').filter(Boolean)
+  const plain = (step: string): string => {
+    try {
+      return decodeURIComponent(step)
+    } catch {
+      return step
+    }
+  }
+  const steps = url.pathname.split('/').map(plain).join('/').toLowerCase().split('/').filter(Boolean)
   return off.some((entry) => {
     const [host = '', ...start] = entry.toLowerCase().split('/')
     const fits = host.startsWith('*.') ? name === host.slice(2) || name.endsWith(host.slice(1)) : name === host
@@ -92,7 +96,7 @@ export function keepCallsHome(off: readonly string[], { require, scope, electron
   tls.connect = function (...words: Any[]) {
     const options = words.find((word) => word !== null && typeof word === 'object')
     if (!isName(options?.servername)) return secure.apply(this, words)
-    return secure.call(this, { ...options, port: 443, ...unknown(options.servername) })
+    return secure.call(this, { ...options, socket: undefined, port: 443, ...unknown(options.servername) })
   }
 
   /** The address of a request with a path, also of one that goes through a proxy. */
@@ -102,7 +106,7 @@ export function keepCallsHome(off: readonly string[], { require, scope, electron
     const more = second !== null && typeof second === 'object' ? second : {}
     const read = (name: string): Any => more[name] ?? from?.[name]
     const path = String(more.path ?? from?.path ?? (from?.pathname ? from.pathname + (from.search ?? '') : '/'))
-    if (read('method') === 'CONNECT') return `https://${path}/`
+    if (String(read('method')).toUpperCase() === 'CONNECT') return `https://${path}/`
     if (/^https?:\/\//i.test(path)) return path
     return `${scheme}://${String(read('hostname') ?? read('host') ?? 'localhost')}${path}`
   }
