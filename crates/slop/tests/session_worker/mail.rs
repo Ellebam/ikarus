@@ -369,6 +369,49 @@ exit 1
 }
 
 #[test]
+fn a_command_names_what_a_too_old_app_lacks() {
+    let w = World::new();
+    save_manager(&w);
+    let orca = w.home.join("bin/old-orca");
+    let script = r#"#!/bin/sh
+echo "$1" >>"$HOME/asked"
+[ "$1" = --version ] && echo 1.4.290 && exit
+echo '{"ok":false,"error":{"code":"invalid_argument","message":"Unknown command: word"}}'
+exit 1
+"#;
+    write_file(&orca, script, 0o700);
+    let home = w.home.to_str().unwrap();
+    for (args, lacks) in [
+        (&["worker", "status"][..], "worktree ps"),
+        (
+            &[
+                "mail",
+                "send",
+                "--workspace",
+                home,
+                "--subject",
+                "x",
+                "--body",
+                "ping",
+            ],
+            "orchestration run-current",
+        ),
+    ] {
+        let _ = fs::remove_file(w.home.join("asked"));
+        let mut cmd = w.slop(args);
+        cmd.env("PLOT_SESSION_ORCA", &orca)
+            .env("ORCA_TERMINAL_HANDLE", "term_test");
+        let receipt = result(&mut cmd, 1);
+        let error = receipt["error"].as_str().unwrap();
+        let sentence = format!("Orca 1.4.290 does not know `{lacks}`, which Ikarus needs");
+        assert!(error.contains(&sentence), "{error}");
+        assert!(!error.contains("hosts.json"), "{error}");
+        let asked = fs::read_to_string(w.home.join("asked")).unwrap();
+        assert_eq!(asked.matches("--version").count(), 1, "{asked}");
+    }
+}
+
+#[test]
 fn success_needs_a_message_number_of_this_mail() {
     let to = ["--to", "run:run_other"];
     let (receipt, calls, _) = settle("no-number", &to, 0);

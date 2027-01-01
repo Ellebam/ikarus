@@ -36,7 +36,7 @@ mod reminder;
 mod watch;
 use clap::ArgMatches;
 use serde_json::{Value, json};
-use slop_core::api::{envelope::Operation, hex};
+use slop_core::api::{app, envelope::Operation, hex};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -89,27 +89,26 @@ pub(crate) fn inventory(host: &str) -> Result<Value, String> {
     if host.len() > 64 || !crate::plots::name(host) {
         return Err("invalid host".into());
     }
-    let (code, mut reply) = crate::mail::orca(
-        &[
-            "worktree",
-            "ps",
-            "--environment",
-            host,
-            "--limit",
-            "10000",
-            "--agent-wait",
-            "--json",
-        ],
-        "",
-        Duration::from_secs(15),
-    )
-    .map_err(|e| {
+    let args = [
+        "worktree",
+        "ps",
+        "--environment",
+        host,
+        "--limit",
+        "10000",
+        "--agent-wait",
+        "--json",
+    ];
+    let (code, mut reply) = crate::mail::orca(&args, "", Duration::from_secs(15)).map_err(|e| {
         format!(
             "orca worktree ps failed for environment {host}: {}. Retry and check that Orca is running.",
             e.trim_end_matches('.')
         )
     })?;
     if code != 0 || reply["ok"] != true {
+        if let Some(lacks) = app::lacks(&reply["error"], &args) {
+            return Err(app::too_old(&lacks));
+        }
         let msg = text(&reply["error"]["message"]);
         let unknown =
             reply["error"]["code"] == "invalid_argument" || msg.contains("Unknown Orca server");

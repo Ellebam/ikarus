@@ -779,9 +779,9 @@ fn only_the_plain_sign_in_status_runs() {
 
 // Runs this test again as a program that knows a second app, because the table of apps is set once for each program.
 #[test]
-fn a_bot_folder_of_each_known_app_counts_and_no_other_folder() {
+fn only_a_bot_folder_of_orca_opens_terminal_input() {
     use slop_core::api::app::{self, App};
-    const NAME: &str = "hooks::tests::a_bot_folder_of_each_known_app_counts_and_no_other_folder";
+    const NAME: &str = "hooks::tests::only_a_bot_folder_of_orca_opens_terminal_input";
     let Some(home) = std::env::var_os("TWO_APPS_HOME") else {
         let root = tempfile::tempdir().unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())
@@ -804,8 +804,8 @@ fn a_bot_folder_of_each_known_app_counts_and_no_other_folder() {
     app::know(vec![app("orca"), app("second")]);
     let home = std::path::Path::new(&home);
     for (folder, bot) in [
-        // The folder of the first app is missing at this point.
-        (".second/bots/agent", true),
+        // The rules name the program of Orca only, so a bot of another app gets no more than any folder.
+        (".second/bots/agent", false),
         (".orca/bots/agent", true),
         (".orca/bots/agent/work", true),
         (".second/bots", false),

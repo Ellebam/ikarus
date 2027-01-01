@@ -241,6 +241,11 @@ fn lacks(error: &Value, args: &[&str]) -> Option<String> {
     app::lacks(error, args).filter(|_| !quotes(error, args))
 }
 
+/// The sentence on a too old app if `reply` shows one, else `fixed`.
+fn old_or(reply: &Value, args: &[&str], fixed: &'static str) -> &'static str {
+    app::lacks(&reply["error"], args).map_or(fixed, |lacks| app::too_old(&lacks).leak())
+}
+
 /// Names Orca's code and the first line of its reason. The other lines and `data` repeat the command.
 fn refusal(error: &Value, args: &[&str]) -> String {
     let value = |flag| args.windows(2).find(|a| a[0] == flag).map_or("", |a| a[1]);

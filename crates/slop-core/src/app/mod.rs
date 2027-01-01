@@ -235,7 +235,10 @@ pub fn too_old(lacks: &str) -> String {
     static VERSION: OnceLock<Option<String>> = OnceLock::new();
     let version = VERSION.get_or_init(|| {
         let mut cmd = current().start(program());
-        let out = crate::process::run(cmd.arg("--version"), Duration::from_secs(5), 4096).ok()?;
+        cmd.env_remove("ORCA_ENVIRONMENT")
+            .env_remove("ORCA_PAIRING_CODE")
+            .arg("--version");
+        let out = crate::process::run(&mut cmd, Duration::from_secs(5), 4096).ok()?;
         let text = String::from_utf8(out.stdout).ok()?;
         let text = text.trim();
         let valid = (1..=32).contains(&text.len())

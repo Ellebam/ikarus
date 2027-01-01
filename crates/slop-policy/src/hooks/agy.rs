@@ -10,11 +10,11 @@ pub(super) fn bot(cwd: &Path, home: &Path) -> bool {
     if !cwd.is_absolute() || !cwd.is_dir() {
         return false;
     }
-    let Ok(dir) = cwd.canonicalize() else {
+    let bots = app::orca().bots(home);
+    let (Ok(dir), Ok(root)) = (cwd.canonicalize(), bots.canonicalize()) else {
         return false;
     };
-    let mut roots = app::all().iter().map(|app| app.bots(home).canonicalize());
-    roots.any(|root| root.is_ok_and(|root| dir != root && dir.starts_with(root)))
+    dir != root && dir.starts_with(root)
 }
 
 fn first_match(body: &str, commands: &[String]) -> Option<Option<usize>> {

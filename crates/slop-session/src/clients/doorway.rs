@@ -11,7 +11,7 @@ const STAND_IN: &str = r#"#!/bin/sh
 if [ -n "${ORCA_CLI_COMMAND-}" ] && [ "$ORCA_CLI_COMMAND" != "$0" ]; then exec "$ORCA_CLI_COMMAND" "$@"; fi
 printf '%s %s\n' "${0##*/}" "$*" >>"$HOME/calls"
 case "$*" in
-    --version) echo 1.4.290 ;;
+    --version) [ -n "${ORCA_PAIRING_CODE-}${ORCA_ENVIRONMENT-}" ] || echo 1.4.290 ;;
     *" --all "*) echo '{"ok":false,"error":{"code":"invalid_argument","message":"Unknown flag --all for command: bot chats"}}'; exit 1 ;;
     "account list "*) echo '{"ok":false,"error":{"code":"invalid_argument","message":"Unknown command: account list"}}'; exit 1 ;;
     *) echo '{"ok":true,"result":{}}' ;;
@@ -30,6 +30,8 @@ fn guest(test: &str, home: &Path, bin: Option<&str>, other: Option<&str>) -> Vec
         .env("HOME", home)
         .env("PATH", "/usr/bin:/bin")
         .env("DOORWAY_GUEST", home)
+        .env("ORCA_PAIRING_CODE", "invented")
+        .env("ORCA_ENVIRONMENT", "other")
         .args([
             &format!("clients::doorway::{test}"),
             "--exact",
