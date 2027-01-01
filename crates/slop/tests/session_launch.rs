@@ -148,6 +148,7 @@ if test -f "$PLOT_SESSION_STATE_DIR/live" -o -n "$TEST_AGENT_LEFT" && test -z "$
 fi
 # A second worker is there for as many looks as this file has lines.
 if test -s "$HOME/second"; then
+    test -z "$TEST_SLOW_LOOK" || sleep "$TEST_SLOW_LOOK"
     printf 'p1\nc%s\nn%s\n' "${TEST_TOOL:-codex}" "$TEST_WS"
     tail -n +2 "$HOME/second" >"$HOME/second.new"
     mv "$HOME/second.new" "$HOME/second"
@@ -271,6 +272,13 @@ exit 0
         );
     }
     fn launch(&self, args: &[&str]) -> Value {
+        self.launch_within("3", args)
+    }
+    /// For an answer that ends the wait by itself. A busy computer may need long until it is there.
+    fn launch_patiently(&self, args: &[&str]) -> Value {
+        self.launch_within("60", args)
+    }
+    fn launch_within(&self, seconds: &str, args: &[&str]) -> Value {
         self.reply(
             &self.home,
             &[
@@ -280,7 +288,7 @@ exit 0
                     "slopmeister",
                     self.ws.file_name().unwrap().to_str().unwrap(),
                     "--confirm-timeout",
-                    "3",
+                    seconds,
                 ][..],
                 args,
             ]
