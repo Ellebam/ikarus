@@ -1,5 +1,4 @@
-use super::{BUNDLE, LIMIT, MANIFEST, SOURCE, bundle, scan};
-use regex::Regex;
+use super::{BUNDLE, LIMIT, MANIFEST, SOURCE, Scan, bundle, scan, scan_file};
 use rustix::{
     event::{PollFd, PollFlags},
     process::{Pid, Signal, kill_process_group},
@@ -164,7 +163,7 @@ fn launcher(root: &Path) -> io::Result<Option<Launcher>> {
     Ok(Some(session))
 }
 
-pub(super) fn files(root: &Path, pattern: &Regex) -> io::Result<Vec<PathBuf>> {
+pub(super) fn files(root: &Path, pattern: &Scan) -> io::Result<Vec<PathBuf>> {
     let names = text(root, &["ls-files", "-tco", "--exclude-standard", "-z"])?;
     let session = if names.split_terminator('\0').any(|s| s.starts_with("S ")) {
         launcher(root)?
@@ -264,7 +263,7 @@ fn base(root: &Path) -> io::Result<String> {
     Ok(base.trim().into())
 }
 
-pub(super) fn history(root: &Path, pattern: &Regex) -> io::Result<()> {
+pub(super) fn history(root: &Path, pattern: &Scan) -> io::Result<()> {
     let base = base(root)?;
     changes(root, pattern, None, "index")?;
     scan(
@@ -301,7 +300,21 @@ pub(super) fn history(root: &Path, pattern: &Regex) -> io::Result<()> {
     Ok(())
 }
 
-fn changes(root: &Path, pattern: &Regex, commit: Option<&str>, label: &str) -> io::Result<()> {
+struct Change {
+    path: String,
+    blob: String,
+    /// The ID of a submodule is a commit of another repository, not a blob of this one.
+    module: bool,
+    gone: bool,
+}
+
+/// What a commit changes against every parent, or the index against `against`.
+fn records(
+    root: &Path,
+    commit: Option<&str>,
+    against: &str,
+    folder: &[&str],
+) -> io::Result<Vec<Change>> {
     // Compare every parent and read raw blobs. Patches can hide binary and merge changes.
     let mut args = match commit {
         Some(_) => vec!["diff-tree", "-m", "--root", "--no-commit-id"],
@@ -314,29 +327,46 @@ fn changes(root: &Path, pattern: &Regex, commit: Option<&str>, label: &str) -> i
         // Repository settings must not hide the path of a submodule.
         "--ignore-submodules=none",
         "--no-abbrev",
-        commit.unwrap_or("HEAD"),
+        commit.unwrap_or(against),
         "--",
     ]);
+    args.extend(folder);
     let raw = text(root, &args)?;
-    let bad = || io::Error::other("incomplete Git change record");
     let mut entries = raw.split_terminator('\0');
+    let mut changes = vec![];
+    while let Some(header) = entries.next() {
+        let path = entries.next().ok_or_else(incomplete)?;
+        let fields: Vec<_> = header.split(' ').collect();
+        let blob = fields.get(3).filter(|v| is_git_sha(v));
+        changes.push(Change {
+            path: path.into(),
+            blob: blob.ok_or_else(incomplete)?.to_string(),
+            module: fields[1] == "160000",
+            gone: header.ends_with(" D"),
+        });
+    }
+    Ok(changes)
+}
+
+fn incomplete() -> io::Error {
+    io::Error::other("incomplete Git change record")
+}
+
+fn changes(root: &Path, pattern: &Scan, commit: Option<&str>, label: &str) -> io::Result<()> {
     let mut check_bundle = false;
     let mut blobs = None;
-    while let Some(header) = entries.next() {
-        let path = entries.next().ok_or_else(bad)?;
+    for change in records(root, commit, "HEAD", &[])? {
+        let path = change.path.as_str();
         scan(pattern, path.as_bytes(), label)?;
         if matches!(path, BUNDLE | MANIFEST | SOURCE) {
             check_bundle = true;
         }
-        let fields: Vec<_> = header.split(' ').collect();
-        let blob = fields.get(3).filter(|v| is_git_sha(v)).ok_or_else(bad)?;
-        // The ID of a submodule is a commit of another repository, not a blob of this one.
-        if !header.ends_with(" D") && fields[1] != "160000" && path != BUNDLE {
+        if !change.gone && !change.module && path != BUNDLE {
             let blobs = match &mut blobs {
                 Some(blobs) => blobs,
                 None => blobs.insert(Blobs::new(root)?),
             };
-            scan(pattern, &blobs.read(blob)?, label)?;
+            scan_file(pattern, path, &blobs.read(&change.blob)?, label)?;
         }
     }
     if check_bundle {
@@ -352,7 +382,7 @@ fn changes(root: &Path, pattern: &Regex, commit: Option<&str>, label: &str) -> i
                     .lines()
                     .any(|entry| entry.starts_with("100") && entry.ends_with(path))
                 {
-                    return Err(bad());
+                    return Err(incomplete());
                 }
                 let spec = format!("{}:{path}", commit.unwrap_or(""));
                 git(root, &["cat-file", "blob", &spec])
@@ -361,6 +391,66 @@ fn changes(root: &Path, pattern: &Regex, commit: Option<&str>, label: &str) -> i
         }
     }
     Ok(())
+}
+
+/// A file as the index holds it. The launcher leaves some files out of a workspace.
+pub(crate) fn staged(root: &Path, path: &str) -> io::Result<Vec<u8>> {
+    git(root, &["cat-file", "blob", &format!(":{path}")])
+}
+
+pub(crate) fn tracked(root: &Path, folder: &str) -> io::Result<Vec<String>> {
+    let names = text(root, &["ls-files", "-z", "--", folder])?;
+    Ok(names.split_terminator('\0').map(str::to_owned).collect())
+}
+
+/// Whether this branch, its index or the disk holds another version of a file than the base.
+pub(crate) fn differs(root: &Path, path: &str) -> io::Result<bool> {
+    let base = base(root)?;
+    let args = ["diff-index", "--name-only", &base, "--", path];
+    Ok(!text(root, &args)?.is_empty())
+}
+
+/// One version of a file with its path, its blob and its bytes, which are missing when it is too large.
+/// The name of a commit stands before all that is not in the index any more.
+pub(crate) type Version<'a> = (Option<&'a str>, &'a str, &'a str, Option<&'a [u8]>);
+
+/// Hands out every version of a file in this folder that the branch brings, first the index and then each commit.
+/// Returns the paths whose files on the disk differ from the index.
+pub(crate) fn outgoing(
+    root: &Path,
+    folder: &str,
+    each: &mut dyn FnMut(Version) -> io::Result<()>,
+) -> io::Result<Vec<String>> {
+    let base = base(root)?;
+    let range = format!("{base}..HEAD");
+    let commits = text(root, &["rev-list", &range, "--"])?;
+    let mut blobs = Blobs::new(root)?;
+    for commit in std::iter::once(None).chain(commits.lines().map(Some)) {
+        for change in records(root, commit, &base, &[folder])? {
+            if change.gone {
+                continue;
+            }
+            if change.module {
+                let what = "a part of another repository stands in the folder";
+                return Err(io::Error::other(format!("{what} {folder}/")));
+            }
+            let data = match blobs.read(&change.blob) {
+                Ok(data) => Some(data),
+                Err(e) if e.kind() == io::ErrorKind::FileTooLarge => {
+                    // The bytes of this file are still on their way.
+                    blobs = Blobs::new(root)?;
+                    None
+                }
+                Err(e) => return Err(e),
+            };
+            let short = commit.map(|id| &id[..10]);
+            each((short, &change.path, &change.blob, data.as_deref()))?;
+        }
+    }
+    let mut names = text(root, &["diff-files", "--name-only", "-z", "--", folder])?;
+    let new = ["ls-files", "-o", "--exclude-standard", "-z", "--", folder];
+    names += &text(root, &new)?;
+    Ok(names.split_terminator('\0').map(str::to_owned).collect())
 }
 
 #[test]
