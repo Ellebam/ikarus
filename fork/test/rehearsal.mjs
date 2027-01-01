@@ -236,8 +236,11 @@ export function judge(who, kind, byRight) {
   const by = { orca: [], other: [], shared: [], throwaway: [], desktop: [], own: [] }
   const leading = []
   let programs = 0
-  for (const trace of who.traces) {
-    const seen = readWatch(trace, who.home, byRight)
+  const watches = who.traces.map((trace) => [trace, readWatch(trace, who.home, byRight)])
+  // A throwaway name is ours only when one of our programs made it. Otherwise it may be one of Orca's.
+  const top = (place) => place.split('/').slice(0, 3).join('/')
+  const made = new Set(watches.flatMap(([, watch]) => [...watch.made]))
+  for (const [trace, seen] of watches) {
     if (!seen.programs.size || seen.lost) broken(`${kind}: ${seen.programs.size} programs were watched and ${seen.lost} processes lost in ${path.basename(trace)}`)
     programs += seen.programs.size
     for (const [link, target] of seen.links) if (names(target, seen.links).some((one) => owner(one, who) === 'orca')) leading.push(`${link} to ${target}`)
@@ -246,7 +249,7 @@ export function judge(who, kind, byRight) {
       const all = /^(unlink|rename|symlink|link|lchown|lsetxattr|rmdir)|AT_SYMLINK_NOFOLLOW/.test(line) ? [...new Set([place, ...names(path.dirname(place), seen.links).map((folder) => path.join(folder, path.basename(place)))])] : names(place, seen.links)
       const owners = all.map((one) => [owner(one, who), one])
       const [whose, one] = ['orca', 'shared', 'other'].map((word) => owners.find(([found]) => found === word)).find(Boolean) ?? owners[0]
-      by[whose].push(one === place ? place : `${place} (${one})`)
+      by[whose === 'throwaway' && !made.has(top(one)) ? 'other' : whose].push(one === place ? place : `${place} (${one})`)
     }
   }
   if (programs < 5) broken(`${kind}: only ${programs} programs were watched`)

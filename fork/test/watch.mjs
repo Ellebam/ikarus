@@ -13,7 +13,7 @@ const text = (quoted) => JSON.parse(`"${quoted.replace(/\\([0-7]{1,3})/g, (_, n)
 /** One line of strace: the places it changed, or nothing when it only read or failed. */
 export function places(line, cwd = '/?') {
   const call = /^(\w+)\(/.exec(line)?.[1]
-  if (!call || /^(execve|connect|f?chdir|clone3?|v?fork)$/.test(call) || / = -1 E[A-Z]+/.test(line) || / = \?$/.test(line)) return []
+  if (!call || /^(execve|connect|send(to|mmsg)|f?chdir|clone3?|v?fork)$/.test(call) || / = -1 E[A-Z]+/.test(line) || / = \?$/.test(line)) return []
   if (/^(open|creat)/.test(call)) {
     if (call !== 'creat' && !/O_WRONLY|O_RDWR|O_CREAT|O_TRUNC/.test(line)) return []
     const opened = / = \d+<(.*)>$/.exec(line)?.[1]
@@ -37,7 +37,26 @@ export function places(line, cwd = '/?') {
   return call.startsWith('symlink') ? found.slice(1) : found
 }
 
-/** Goes through every process from its parent down, because a relative name needs the folder it stood in. What a program in byRight does, and what it starts, is not judged. */
+/** The names in the questions that one record of the system shows. Each holds twelve bytes, and then the parts of the name with their lengths. */
+export function askedIn(record) {
+  const found = []
+  const letters = { n: 10, t: 9, r: 13, v: 11, f: 12 }
+  for (const line of record.split('\n')) {
+    if (!/^send(to|mmsg)\(/.test(line)) continue
+    for (const [, said] of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
+      const bytes = [...said.matchAll(/\\([0-7]{1,3})|\\(.)|(.)/gs)].map(([, number, escaped, plain]) => (number ? parseInt(number, 8) : escaped ? (letters[escaped] ?? escaped.charCodeAt(0)) : plain.charCodeAt(0)))
+      if (bytes.length < 17 || (bytes[2] & 0xf8) !== 0 || bytes[4] !== 0 || bytes[5] !== 1) continue
+      const parts = []
+      let at = 12
+      for (; bytes[at] && at + bytes[at] < bytes.length; at += bytes[at] + 1) parts.push(String.fromCharCode(...bytes.slice(at + 1, at + 1 + bytes[at])))
+      // After the name come its end, a kind and a class of two bytes each.
+      if (parts.length && bytes[at] === 0 && bytes[at + 3] === 0 && bytes[at + 4] === 1) found.push(parts.join('.').toLowerCase())
+    }
+  }
+  return found
+}
+
+/** Goes through every process from its parent down, because a relative name needs the folder it stood in. What a program in byRight does below its folders, and what it starts does there, is not judged. */
 export function readWatch(prefix, home, byRight) {
   const folder = path.dirname(prefix)
   const files = new Map()
@@ -47,6 +66,7 @@ export function readWatch(prefix, home, byRight) {
   const programs = new Set()
   const changed = new Map()
   const links = new Map()
+  const made = new Set()
   const follow = (pid, from, free = false) => {
     const lines = files.get(pid)
     files.delete(pid)
@@ -54,13 +74,14 @@ export function readWatch(prefix, home, byRight) {
     for (const line of lines) {
       const program = /^execve\("([^"]*)".* = 0$/.exec(line)?.[1]
       if (program) programs.add(program)
-      if (program && byRight?.test(program)) free = true
+      if (program && byRight?.programs.test(program)) free = true
       const went = /^chdir\("((?:[^"\\]|\\.)*)"\) += 0$/.exec(line)?.[1] ?? /^fchdir\(\d+<(.*)>\) += 0$/.exec(line)?.[1]
       if (went !== undefined) cwd = path.resolve(cwd, text(went))
       const child = /^(?:clone3?|v?fork)\(.* = (\d+)/.exec(line)?.[1]
       if (child && files.has(child)) follow(child, cwd, free)
-      if (free) continue
       for (const place of places(line, cwd)) {
+        if (free && byRight.folders.some((folder) => place.startsWith(`${folder}/`))) continue
+        if (/^mkdir|O_EXCL/.test(line)) made.add(place)
         if (!changed.has(place)) changed.set(place, line)
       }
       const target = /^symlink(?:at)?\("((?:[^"\\]|\\.)*)"/.exec(line)?.[1]
@@ -71,7 +92,7 @@ export function readWatch(prefix, home, byRight) {
   const children = new Set([...files.values()].flatMap((lines) => lines.flatMap((l) => /^(?:clone3?|v?fork)\(.* = (\d+)/.exec(l)?.[1] ?? [])))
   const roots = [...files.keys()].filter((pid) => !children.has(pid))
   for (const pid of roots) follow(pid, home)
-  return { programs, changed, links, lost: files.size }
+  return { programs, changed, links, made, lost: files.size }
 }
 
 const linkOnDisk = (place) => {

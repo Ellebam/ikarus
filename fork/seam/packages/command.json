@@ -1,0 +1,7 @@
+{
+  "file": "src/main/cli/installation/cli-command-inspection.ts",
+  "line": "const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/Orca', '/opt/orca-ide', '/opt/orca']",
+  "text": "const PACKAGED_LINUX_LAUNCHER_DIRECTORIES = ['/opt/%name%']",
+  "reason": "The command of a package of Orca is not that of Ikarus, so Ikarus neither replaces it nor takes it away with itself.",
+  "test": "fork/test/removal-advice.test.mjs"
+}

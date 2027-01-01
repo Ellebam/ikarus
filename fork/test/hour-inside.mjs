@@ -8,17 +8,17 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { callIsOff } from '../own/src/shared/ikarus/keep-calls-home.ts'
 import { HERE, IKARUS, ORCA, RUN, account, as, environment, inWindow, judge, lines, orcaWithHooks, sockets, wait } from './rehearsal.mjs'
-import { owner, traced } from './watch.mjs'
+import { askedIn, owner, traced } from './watch.mjs'
 
 const STORE = `/var/hour/${RUN}`
 const APPS = { orca: ORCA, ikarus: IKARUS }
 const DOOR = 9400 + RUN
 const SCREEN = `:${300 + RUN}`
 const NAMES = '/var/hour/names.jsonl'
-// The notes belong to the user, and only the two commands that an agent calls write there.
+// The notes and their history belong to the user, and only the two commands that an agent calls write there.
 const NOTES = /\/(ikarus|tee)$/
 const person = () => JSON.parse(fs.readFileSync(`${STORE}/who.json`, 'utf8'))
-const watched = () => [...traced(`${STORE}/logs/trace-${randomUUID()}`).map((word) => (word.startsWith('trace=') ? `${word},connect` : word))]
+const watched = () => [...traced(`${STORE}/logs/trace-${randomUUID()}`).map((word) => (word.startsWith('trace=') ? `${word},connect,sendto,sendmmsg` : word))]
 const program = (app, kind) => (kind === 'window' ? path.join(APPS[app].app, 'resources/bin/orca-ide') : path.join(APPS[app].server, 'bin/orca-ide'))
 
 /** Each process of this person that belongs to one of the two apps, by its program or by the app that gave it its terminal. */
@@ -138,7 +138,7 @@ const steps = {
         row.file = fs.readlinkSync(`/proc/${pid}/exe`)
         row.line = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ').slice(0, 200)
       } catch {
-        // A program that was gone at once stays without a name and is judged as one of ours.
+        // A program that was gone at once stays without a name. The record of Ikarus says by itself whether it was one of ours.
       }
       fs.appendFileSync(NAMES, `${JSON.stringify(row)}\n`)
       const head = Buffer.from([question[0], question[1], 0x81, 0x83, 0, 1, 0, 0, 0, 0, 0, 0])
@@ -270,15 +270,21 @@ const steps = {
     const who = person()
     const logs = fs.readdirSync(who.logs)
     who.traces = [...new Set(logs.filter((name) => name.startsWith('trace-')).map((name) => path.join(who.logs, name.slice(0, name.lastIndexOf('.')))))]
-    judge(who, kind, NOTES)
-    // A number in place of a name needs no look-up, so the record of the system has to show it.
-    const numbers = new Set()
+    judge(who, kind, { programs: NOTES, folders: ['.slop', '.local/share/slop'].map((one) => path.join(who.home, one)) })
+    // The record of the system follows each program of Ikarus, so it holds every name they asked for. A number in place of a name needs no question.
+    const asked = new Map()
     for (const name of logs.filter((one) => one.startsWith('trace-'))) {
-      for (const [, v4, v6] of fs.readFileSync(path.join(who.logs, name), 'utf8').matchAll(/^connect\(.*?(?:inet_addr\("([^"]*)"\)|inet_pton\(AF_INET6, "([^"]*)")/gm)) numbers.add(v4 ?? v6)
+      const record = fs.readFileSync(path.join(who.logs, name), 'utf8')
+      const program = /^execve\("([^"]*)"/m.exec(record)?.[1] ?? 'a program of Ikarus'
+      for (const one of askedIn(record)) asked.set(one, program)
+      for (const [, v4, v6] of record.matchAll(/^connect\(.*?(?:inet_addr\("([^"]*)"\)|inet_pton\(AF_INET6, "([^"]*)")/gm)) {
+        const number = v4 ?? v6
+        if (!/^(127\.|0\.0\.0\.0$|::1?$|::ffff:127\.)/.test(number) && !near.some((address) => number.endsWith(address))) asked.set(number, 'its number')
+      }
     }
+    // The command that only asks for the state is not recorded. The list of names knows it by its program.
     const names = fs.existsSync(NAMES) ? fs.readFileSync(NAMES, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []
-    const asked = new Map(names.filter((row) => (row.uid === null || row.uid === who.uid) && !/^\/(opt\/Orca|srv\/orca)\//.test(row.file)).map((row) => [row.name, row.line || 'a program that was gone']))
-    for (const number of numbers) if (!/^(127\.|0\.0\.0\.0$|::1?$|::ffff:127\.)/.test(number) && !near.some((address) => number.endsWith(address))) asked.set(number, 'its number')
+    for (const row of names) if (row.uid === who.uid && Object.values(IKARUS).some((place) => row.file.startsWith(`${place}/`))) asked.set(row.name, row.line)
     return { lines, asked: [...asked.keys()], wrong: [...asked].filter(([name]) => !allowed(name)).map(([name, line]) => `${name} by ${line}`) }
   }
 }

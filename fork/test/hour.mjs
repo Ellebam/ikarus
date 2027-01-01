@@ -42,8 +42,8 @@ function computer(container, name, other, kind, n) {
   const address = RUN ? network.IPAddress.replace(/\d+$/, String(20 + RUN * 2 + n)) : network.IPAddress
   const step = (what, more = {}) => new Promise((done) => {
     const given = Object.entries({ REHEARSAL_RUN: RUN, IKARUS_APP: process.env.IKARUS_APP, IKARUS_SERVER: process.env.IKARUS_SERVER }).flatMap(([key, value]) => (value === undefined ? [] : ['-e', `${key}=${value}`]))
-    // Only with more rights does the list of names see which program asked.
-    const child = spawn('docker', ['exec', ...(what === 'names' ? ['--privileged'] : []), ...given, container, 'node', '--no-warnings', `${code}/test/hour-inside.mjs`, what, JSON.stringify(more)], { stdio: ['ignore', 'pipe', 'pipe'] })
+    // Only with more rights do these steps see which program asked, and to which app each one belongs.
+    const child = spawn('docker', ['exec', ...(['names', 'stop', 'woke', 'leave', 'left'].includes(what) ? ['--privileged'] : []), ...given, container, 'node', '--no-warnings', `${code}/test/hour-inside.mjs`, what, JSON.stringify(more)], { stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
     let wrong = ''
     child.stdout.on('data', (part) => (out += part))
