@@ -50,7 +50,7 @@ pub(super) fn open(root: &Path) -> BTreeSet<String> {
     {
         return BTreeSet::new();
     }
-    let (mut own, mut other) = (BTreeSet::new(), BTreeSet::new());
+    let (mut rows, mut other) = (Vec::new(), BTreeSet::new());
     // Only blank lines may stand between the heading and its table, and only rows in it.
     let (mut before, mut inside, mut seen) = (false, false, false);
     for line in text.lines() {
@@ -60,15 +60,26 @@ pub(super) fn open(root: &Path) -> BTreeSet<String> {
         if !seen && OWN.contains(&line.trim_end().to_lowercase().as_str()) {
             (before, seen) = (true, true);
         }
-        // An escaped bar belongs to its cell.
-        let line = line.replace(r"\|", " ");
-        let cells: Vec<_> = line.split('|').map(str::trim).collect();
         if inside {
-            own.extend(cells.get(2).map(|id| id.to_string()));
-        } else if cells.len() > 1 {
-            other.extend(cells.iter().map(|c| c.to_lowercase()));
+            rows.push(line);
+        } else if line.contains('|') {
+            // Each word, because an ID can be formatted or part of a link.
+            let words = line.split(|c: char| !c.is_ascii_alphanumeric() && c != '-');
+            other.extend(words.map(str::to_lowercase));
         }
     }
-    own.retain(|id| is_slug(id, 64) && !other.contains(id));
-    own
+    // The head of a table and the line below it.
+    if !rows
+        .get(1)
+        .is_some_and(|l| l.contains("--") && l.chars().all(|c| "|-: ".contains(c)))
+    {
+        return BTreeSet::new();
+    }
+    let ids = rows.iter().skip(2).filter_map(|line| {
+        // An escaped bar belongs to its cell.
+        let line = line.replace(r"\|", " ");
+        Some(line.split('|').nth(2)?.trim().to_owned())
+    });
+    ids.filter(|id| is_slug(id, 64) && !other.contains(id))
+        .collect()
 }

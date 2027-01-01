@@ -243,22 +243,34 @@ fn a_field_list_that_leaves_a_doubt_opens_nothing() {
         &format!("{row}\n## Left\n\n| unlisted | New | 2025 |\n"),
         &format!("{row}\n## Left\n\n | New | unlisted | 2025 |\n"),
         &format!("{row}\n## Left\n\nNew | unlisted | 2025\n"),
+        &format!("{row}\n## Left\n\n| New | **unlisted** | 2025 |\n"),
+        &format!("{row}\n## Left\n\n| New | [[fields/unlisted/CONTEXT\\|`x`]] |\n"),
         // An example or a remark is no list.
         &format!("{row}\n```\n## Left\n```\n"),
         &format!("{row}\n<!-- to be sorted -->\n"),
     ] {
         assert_eq!(list(more), 1, "{more}");
     }
+    let head = "| Field | ID | Start here |\n|---|----|---|\n";
     for heading in [
         "## Own projects (archived)",
         "### Own projects",
         "Own projects",
     ] {
-        assert_eq!(asked(&format!("{heading}\n\n{row}")), 1, "{heading}");
+        assert_eq!(asked(&format!("{heading}\n\n{head}{row}")), 1, "{heading}");
     }
-    let twice = format!("## Own projects\n\n## Own projects\n\n{row}");
+    let twice = format!("## Own projects\n\n## Own projects\n\n{head}{row}");
     assert_eq!(asked(&twice), 1);
-    assert_eq!(asked(&format!("## Own projects\n\n{row}")), 0);
+    // Rows without the head of a table, and an ID in the head.
+    for table in [
+        row,
+        &format!("| Field | ID | Start here |\n{row}"),
+        &format!("| Field | ID | Start here |\n| a | b | c |\n{row}"),
+        "| New | unlisted | CONTEXT.md |\n|---|----|---|\n",
+    ] {
+        assert_eq!(asked(&format!("## Own projects\n\n{table}")), 1, "{table}");
+    }
+    assert_eq!(asked(&format!("## Own projects\n\n{head}{row}")), 0);
 }
 
 #[test]
