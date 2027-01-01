@@ -24,7 +24,7 @@ Settings are in `~/.config/ikarus`. If the computer has only `~/.config/slop`, u
 
 ## Prepare the vault
 
-The vault is optional. Skip this section without one. Use an existing local Markdown vault (with `_system/`) or copy `examples/vault/` to an absent destination outside the checkout. Never overwrite an existing vault. Point `~/.slopmeister/vault` (or `SLOPMEISTER_VAULT`) at it and set `paths.cellar` in `~/.config/ikarus/config.toml`. For Drive sync, follow `docs/drive-access.md` and finish the first mirror before initializing history (Linux needs rclone 1.74.2+ from [rclone.org](https://rclone.org/downloads/)).
+The vault is optional. Without one set `mainframe = false` under `[features]` and skip this section. Use an existing local Markdown vault (with `_system/`) or copy `examples/vault/` to an absent destination outside the checkout. Never overwrite an existing vault. Point `~/.slopmeister/vault` (or `SLOPMEISTER_VAULT`) at it and set `paths.cellar` in `~/.config/ikarus/config.toml`. For Drive sync, follow `docs/drive-access.md` and finish the first mirror before initializing history (Linux needs rclone 1.74.2+ from [rclone.org](https://rclone.org/downloads/)).
 
 Run `ikarus doctor --mainframe <absolute-vault>`. Before agents edit notes, get approval and run `ikarus mainframe init <absolute-vault>` (`docs/vault-version-control.md`), keeping Git data outside the vault. Tailor context and conventions in the vault, not in this repository.
 

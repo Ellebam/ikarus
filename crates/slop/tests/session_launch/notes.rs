@@ -14,13 +14,17 @@ REPLY
 
 /// A worker in its own terminal, after its pull request was merged.
 fn finished(name: &'static str) -> World {
-    let mut t = World::new(name);
+    merged(World::new(name))
+}
+
+fn merged(mut t: World) -> World {
     let gh = t.tools.join("gh");
     fs::remove_file(&gh).unwrap();
     executable(gh, GH);
     let origin = "https://github.com/example/demo-shelf.git";
     t.git(&t.repo, &["remote", "add", "origin", origin]);
-    t.env.insert("TEST_BRANCH", name.into());
+    let name = t.ws.file_name().unwrap().to_str().unwrap().to_owned();
+    t.env.insert("TEST_BRANCH", name);
     // More files than one pattern per file could hold.
     let many = (0..150).map(|i| format!("parts/{i}.txt"));
     let files = ["old-shelf.sh", "kept.sh", "moved.sh", "build"].map(|f| format!("tools/{f}"));
@@ -204,4 +208,40 @@ fn removal_says_once_that_github_did_not_answer() {
         );
     }
     ends(&leave(&t, "Done.", &[]), "workspace removed");
+}
+
+#[test]
+fn removal_sends_nobody_to_notes_that_are_switched_off() {
+    let t = finished("slopmeister-no-notes");
+    note(
+        &t,
+        "fields/slopmeister/plan.md",
+        "The shelf waits for #17.\n",
+    );
+    let config = t.home.join(".config/slop/config.toml");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let before = fs::read_to_string(&config).unwrap_or_default();
+    assert!(!before.contains("[features]"));
+    put(
+        &config,
+        format!("{before}\n[features]\nmainframe = false\n"),
+    );
+    ends(&leave(&t, "Done.", &[]), "workspace removed");
+    assert!(!t.ws.exists());
+}
+
+#[test]
+fn removal_asks_a_worker_without_notes_for_none() {
+    let t = World::new("slopmeister-never-notes");
+    let config = t.home.join(".config/slop/config.toml");
+    put(&config, "[features]\nmainframe = false\n");
+    let t = merged(t);
+    fs::remove_file(config).unwrap();
+    note(
+        &t,
+        "fields/slopmeister/plan.md",
+        "The shelf waits for #17.\n",
+    );
+    ends(&leave(&t, "Done.", &[]), "workspace removed");
+    assert!(!t.ws.exists());
 }

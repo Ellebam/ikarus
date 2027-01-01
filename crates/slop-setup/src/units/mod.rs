@@ -155,7 +155,7 @@ use render::{plist, systemd};
 
 mod former;
 mod inspect;
-use former::{Former, Manager};
+use former::{Former, Idle, Manager};
 pub(crate) mod schedule;
 
 fn apply(
@@ -331,6 +331,13 @@ pub(crate) struct Done {
     /// Jobs that a person switched off.
     pub off: Vec<String>,
     pub masked: Vec<String>,
+    /// Changed timers of the notes that stay and do nothing, because the notes are switched off.
+    pub idle: Vec<String>,
+}
+
+/// Whether the switch for the notes counts for this job.
+fn notes(unit: &Unit) -> bool {
+    unit.args.first() == Some(&"cellar")
 }
 
 /// Sets up the jobs. With `able` it leaves out new timers that would only fail and jobs that a person changed.
@@ -359,7 +366,12 @@ pub(crate) fn setup(modules: &[Module], check: bool, able: bool) -> io::Result<D
             units.extend(&WORKSTATION[1..]);
         }
     }
+    let mut unwanted = Vec::new();
     for unit in modules.iter().flat_map(|m| m.2) {
+        if notes(unit) && !cfg.mainframe() {
+            unwanted.push(unit);
+            continue;
+        }
         let server = unit.account != Account::Agent
             || !matches!(unit.part, hosts::Part::AgentHosts | hosts::Part::Bots);
         if (server && !enabled("serve"))
@@ -372,7 +384,15 @@ pub(crate) fn setup(modules: &[Module], check: bool, able: bool) -> io::Result<D
             units.push(unit);
         }
     }
-    let mut done = Done::default();
+    let idle = if mac {
+        Idle::default()
+    } else {
+        Idle::find(&home, &unwanted)?
+    };
+    let mut done = Done {
+        idle: idle.edited.clone(),
+        ..Done::default()
+    };
     if able {
         let mut kept = vec![];
         for unit in units {
@@ -398,6 +418,12 @@ pub(crate) fn setup(modules: &[Module], check: bool, able: bool) -> io::Result<D
         let all = WORKSTATION.iter().chain(modules.iter().flat_map(|m| m.2));
         let off = all.filter(|unit| !units.iter().any(|on| on.name == unit.name));
         let mut errors = inspect::switched_off(&home, off, mac);
+        errors.extend(idle.jobs.iter().map(|job| {
+            format!(
+                "{}: the mainframe is switched off, run ikarus node units",
+                job.target
+            )
+        }));
         if !errors.is_empty() {
             errors.extend(jobs.err().map(|e| e.to_string()));
             return Err(io::Error::other(errors.join("\n")));
@@ -408,7 +434,7 @@ pub(crate) fn setup(modules: &[Module], check: bool, able: bool) -> io::Result<D
         job.off = able && !mac && job.user && job.is_off(&home);
     }
     if !check {
-        if !mac && jobs.iter().any(|job| job.user) {
+        if !mac && (jobs.iter().any(|job| job.user) || !idle.jobs.is_empty()) {
             match session(&home)? {
                 Session::Ready => (),
                 Session::Missing => {
@@ -424,6 +450,7 @@ pub(crate) fn setup(modules: &[Module], check: bool, able: bool) -> io::Result<D
                 }
             }
         }
+        idle.withdraw(service)?;
         apply(&home, &jobs, mac, service)?;
     }
     let (off, on): (Vec<_>, Vec<_>) = jobs.into_iter().partition(|job| job.off);

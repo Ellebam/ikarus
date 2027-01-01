@@ -3,13 +3,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use slop_core::api::names;
 
+const NOTES: &str = "$HOME/.slopmeister/vault";
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Permissions {
     deny: Vec<String>,
     allow: Vec<String>,
     #[serde(rename = "additionalDirectories")]
-    dirs: [String; 2],
+    dirs: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -121,10 +123,7 @@ fn settings(claude: &Value, policy: &slop_policy::rules::Policy) -> io::Result<S
         permissions: Permissions {
             deny,
             allow,
-            dirs: [
-                "$HOME/.slopmeister/vault".into(),
-                "$HOME/.slopmeister/checkout".into(),
-            ],
+            dirs: vec![NOTES.into(), "$HOME/.slopmeister/checkout".into()],
         },
         hooks: handlers(claude)?,
     })
@@ -222,6 +221,13 @@ fn protect_profiles(s: &mut Settings, folder: &str) {
             .deny
             .push(format!("Edit(/$HOME/{bots}/{folder}/{dir}/**)"));
     }
+}
+
+/// The settings of a bot on a computer where the notes are switched off.
+pub(crate) fn without_notes(text: &str) -> io::Result<String> {
+    let mut settings: Settings = serde_json::from_str(text)?;
+    settings.permissions.dirs.retain(|dir| dir != NOTES);
+    Ok(serde_json::to_string_pretty(&settings)? + "\n")
 }
 
 pub(crate) fn for_install(template: &[u8], folder: &str) -> io::Result<String> {

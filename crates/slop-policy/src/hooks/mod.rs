@@ -123,7 +123,7 @@ use crate::rules::{self, Policy};
 use serde_json::{Value, json};
 use std::path::Path;
 
-const MEMORY: &str = "Ikarus refuses writes into a tool's private memory folder. The vault is the only memory, see the global instructions.";
+const MEMORY: &str = "Ikarus refuses writes into a tool's private memory folder. Only the vault is memory, if there is one, see the global instructions.";
 const RESTRICTED: &str = "Ikarus refuses GitLab API credential endpoints. Use op for secrets, see the global instructions.";
 const EXCEPT: &str = "Ikarus refuses this command. Only one exact form of it runs, without options, see its rule in assets/permissions.toml.";
 pub(super) const DEFAULTS_GLOBAL: &str = "Ikarus refuses host-side defaults write or delete targeting macOS global preferences. Use xcrun simctl spawn <udid> defaults write -g for simulator locale changes.";

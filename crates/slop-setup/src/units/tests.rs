@@ -751,3 +751,78 @@ fn a_new_job_that_does_not_start_leaves_no_link() {
     let mut left = inspect::files("ikarus-meter", false).into_iter();
     assert!(!left.any(|file| inspect::present(&home.join(inspect::USER).join(file))));
 }
+
+#[test]
+fn the_switch_takes_only_untouched_timers_of_the_notes_away() {
+    let base = |home: &Path| home.join(inspect::USER);
+    let left = |home: &Path| {
+        let mut files = inspect::files(CELLAR.name, false);
+        files.extend(inspect::files(&former_name(CELLAR.name), false));
+        files.retain(|f| inspect::present(&base(home).join(f)));
+        files
+    };
+    let link = "timers.target.wants/ikarus-mainframe.timer";
+    let timer = "ikarus-mainframe.timer";
+    let installed = || {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let mut services = old_home(&home, &[], false);
+        let jobs = inspect::plan(&home, &[&CELLAR], false, false, false).unwrap();
+        apply(&home, &jobs, false, |_, args| Ok(services.call(args))).unwrap();
+        assert!(left(&home).contains(&link.to_owned()) && services.loaded.contains(timer));
+        (dir, home, services)
+    };
+    let off = |home: &Path, services: &mut Services| {
+        let idle = Idle::find(home, &[&CELLAR]).unwrap();
+        idle.withdraw(|_, args| Ok(services.call(args))).unwrap();
+        idle.edited
+    };
+
+    let (_dir, home, mut services) = installed();
+    assert!(off(&home, &mut services).is_empty());
+    assert!(left(&home).is_empty() && services.loaded.is_empty());
+    assert!(Idle::find(&home, &[&CELLAR]).unwrap().jobs.is_empty());
+
+    // A run that stops between two files never leaves what looks like a person's own choice.
+    let (_dir, home, _) = installed();
+    let files = || {
+        let mut files = Idle::find(&home, &[&CELLAR]).unwrap().jobs[0].files(false);
+        files.retain(|f| inspect::present(f));
+        files
+    };
+    for file in files().into_iter().rev() {
+        let job = inspect::plan(&home, &[&CELLAR], false, false, false).unwrap();
+        assert!(!job[0].is_off(&home), "before {}", file.display());
+        std::fs::remove_file(file).unwrap();
+    }
+
+    let (_dir, home, mut services) = installed();
+    std::fs::remove_file(base(&home).join(link)).unwrap();
+    assert!(off(&home, &mut services).is_empty());
+    assert!(
+        left(&home).contains(&timer.to_owned()),
+        "a stopped one stays"
+    );
+
+    let (_dir, home, mut services) = installed();
+    let own = std::fs::read_to_string(base(&home).join(timer)).unwrap() + "RandomizedDelaySec=60\n";
+    std::fs::write(base(&home).join(timer), own).unwrap();
+    assert_eq!(off(&home, &mut services), [timer]);
+    assert!(
+        left(&home).contains(&link.to_owned()),
+        "a changed one stays"
+    );
+
+    // A job from before the new names goes, too.
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let mut services = old_home(&home, &[&CELLAR], false);
+    let old = former_name(CELLAR.name);
+    for (name, text) in systemd(&CELLAR) {
+        let name = name.replacen(CELLAR.name, &old, 1);
+        std::fs::write(base(&home).join(name), text).unwrap();
+    }
+    assert!(services.loaded.contains("slop-cellar.timer"));
+    assert!(off(&home, &mut services).is_empty());
+    assert!(left(&home).is_empty() && services.loaded.is_empty());
+}

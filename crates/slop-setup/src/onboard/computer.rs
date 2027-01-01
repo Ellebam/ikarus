@@ -267,6 +267,12 @@ fn timers(home: &Path, modules: &[Module], steps: &mut Vec<Step>) -> io::Result<
         });
     }
     let mut text = format!("{} ready", done.count);
+    if !done.idle.is_empty() {
+        text.push_str(&format!(
+            "\n  {} stays because you changed it, and does nothing while the notes are switched off",
+            done.idle.join(", ")
+        ));
+    }
     for line in done.waiting {
         text.push_str(&format!("\n  {line}"));
     }
@@ -344,6 +350,9 @@ pub(super) fn all(
     note(
         "Notes",
         config::load(home).map(|config| {
+            if !config.mainframe() {
+                return "off, no agent gets a folder for notes. Your files stay as they are".into();
+            }
             let place = config.get("paths.cellar").and_then(|v| v.as_str());
             format!(
                 "{}, this command leaves them alone",
