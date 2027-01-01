@@ -14,7 +14,17 @@ pub const COMMANDS: &[Command] = &[Command {
         (
             "step",
             1,
-            "Do only this step, `bots`, `browser` or `install`",
+            "Do only this step, `bots`, `browser`, `install`, `service` or `service-off`",
+        ),
+        (
+            "from",
+            1,
+            "Server package on this computer, with --step service",
+        ),
+        (
+            "checksum",
+            1,
+            "SHA-256 that the package must have, with --from",
         ),
         ("bot", 2, "Name of a bot and its planet, repeatable"),
     ],
@@ -97,6 +107,7 @@ mod adopt;
 mod bots;
 mod computer;
 mod notes;
+mod service;
 use bots::job;
 
 pub(crate) fn ask(text: &str) -> io::Result<String> {
@@ -139,6 +150,18 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
         return adopt::run(&home, args);
     }
     let step = args.get_one::<String>("step").map_or("all", String::as_str);
+    let package = match (
+        args.get_one::<String>("from"),
+        args.get_one::<String>("checksum"),
+    ) {
+        (Some(file), Some(sum)) if step == "service" => Some((Path::new(file), sum.as_str())),
+        (None, None) => None,
+        _ => {
+            return Err(io::Error::other(
+                "a package needs --step service --from FILE --checksum SHA256",
+            ));
+        }
+    };
     let interactive =
         !args.get_flag("headless") && io::stdin().is_terminal() && !args.get_flag("json");
     let wanted = args
@@ -147,6 +170,8 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
         .unwrap_or_default();
     match step {
         "all" => computer::all(&home, &wanted, interactive, modules),
+        "service" => service::Service::new(&home).set_up(package),
+        "service-off" => service::Service::new(&home).take_away(),
         "browser" => browser(&home, true).map(|()| "agent-browser: ok".into()),
         "bots" | "install" => {
             let mut results = vec![];

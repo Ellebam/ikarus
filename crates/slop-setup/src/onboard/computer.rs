@@ -355,10 +355,7 @@ pub(super) fn all(
             |()| "ok".into(),
         )),
     );
-    note(
-        "App",
-        Ok("Ikarus has no app of its own yet, it works in Orca".into()),
-    );
+    note("App", service::Service::new(home).keep());
     match doctor::needed(home) {
         Ok(needed) => {
             // What is missing comes before what can be improved.

@@ -31,7 +31,26 @@ On an empty home it writes these files.
 - **The name of this computer** stands in `[computer]` in `config.toml`. When `host` or `hosts.json` exists beside it, that file wins. The command writes the table only when none of the three files exists, otherwise the list shows what to add. `ikarus doctor` shows the name and the file it came from. Change the name only before you add bots. The groups are `agent_hosts` for a computer that runs agents and `bots` for the one that runs the bots and the weekly jobs.
 - **Timers** need Linux with systemd. On a Mac run `ikarus node units`. A new timer is set up only when it can work. The meter waits until Orca runs, the two weekly jobs wait for [their settings files](#optional-weekly-sessions). A timer that is already there stays. One that you switched off or masked stays off, and the list shows the command that switches it on again.
 - **Bots** are optional. The command asks once if you want them. Without a person at the keyboard it takes none and says so. The answer no is the line `bots = false` below `[features]` in `config.toml`. Then `ikarus mail send` without a manager tells a worker to put its question or result in its own chat, and nobody reads the notice of the worker watch that a pull request is merged, because you gave that order yourself. Add a bot at any time with `ikarus onboard --bot Dispatcher my-project`, where the second word names its planets. A computer with a bot gets no question and no line.
+- **The server of the app** is left alone until you set it up, see [below](#the-server-of-the-app-on-linux). After that the command keeps it running and its memory limit in place. A service that you switched off stays off.
 - **Notes.** The command asks once where they should live, and makes the folder or takes yours without a change. See [where the notes live](vault-version-control.md#where-the-vault-lives).
+
+## The server of the app on Linux
+
+There is no release of the app yet. With a server package that you built or got from a person you trust, this sets the server up as a service of your login. It needs systemd and a terminal outside of Orca and Ikarus, for example a login over SSH.
+
+```bash
+ikarus onboard --step service --from ./orca-server-linux-x64.tar.gz --checksum <sha256>
+```
+
+- **The same command updates.** It starts the new version, and open terminals go on. To go back, run it with the older package. A package with another checksum and a package of Orca are refused. The package has no signature yet, so get the checksum from the person who built it.
+- **Without a package it checks and repairs.** `ikarus onboard --step service` changes nothing when all is right. It starts a service again that failed too often.
+- **Memory.** The server and all its terminals together take at most a quarter of the memory. At the limit the system stops programs in terminals, not the server. To change it, edit `MemoryMax` in `~/.config/systemd/user/ikarus.slice` and run `systemctl --user daemon-reload`. Open terminals stay. On a computer with many agents at work the limit can be too small, so look with `systemctl --user status ikarus.slice`.
+- **After you sign out** the server goes on only with `sudo loginctl enable-linger "$USER"`. The command tells you when that is missing and never changes it.
+- **Port 6868** is the only one for other computers. When another program has it, the command and `journalctl --user -u ikarus-serve` say so, and the server takes it as soon as it is free.
+- **Your own settings** for the service go into a file in `~/.config/systemd/user/ikarus-serve.service.d/`. A changed `ikarus-serve.service` is never overwritten.
+- **Take it away** with `ikarus onboard --step service-off`. It refuses while a terminal is open. Your data and your own settings stay.
+
+The program lives in `~/.local/share/ikarus-server`. Orca can run beside it in the same login, nothing of it changes. Which commands agents can use there stands in [Commands of the app on Linux](app-commands.md).
 
 ## The single files
 
