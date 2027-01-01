@@ -1,7 +1,8 @@
 //! Vault calls and their weekly counts. Only kinds, sizes and field IDs leave the row reader.
 //!
-//! A vault call is one tool call whose input names the vault, or that runs with the working
-//! directory inside it. One call is one result, also a command that prints several notes.
+//! A vault call is one tool call whose input names the vault, that asks `ikarus mainframe search` or
+//! that runs with the working directory inside it. One call is one result, also a command that prints
+//! several notes.
 
 use super::Interval;
 use regex::Regex;
@@ -47,26 +48,49 @@ fn mentions(input: &Value) -> bool {
     }
 }
 
-/// Every command starts with a search program, ignoring neutral ones.
-fn searches(command: &str) -> bool {
+/// The program and first words of each command, without variables before it, options and neutral programs.
+fn commands(text: &str) -> Vec<Vec<String>> {
     let mut parts = vec![String::new()];
-    for token in TOKENS.find_iter(command).map(|m| m.as_str()) {
+    for token in TOKENS.find_iter(text).map(|m| m.as_str()) {
         if matches!(token, "&&" | "||" | "|" | ";" | "\n") {
             parts.push(String::new());
         } else {
             parts.last_mut().expect("one part").push_str(token);
         }
     }
-    let mut used = parts
+    let variable = |word: &&str| word.split('/').next().is_some_and(|s| s.contains('='));
+    parts
         .iter()
         .filter_map(|part| {
-            part.split_whitespace()
-                .find(|word| !word.split('/').next().is_some_and(|s| s.contains('=')))
+            let words = part.split_whitespace().skip_while(variable);
+            let mut words = words.filter(|word| !word.starts_with('-'));
+            let program = words.next()?.rsplit('/').next()?;
+            let words = std::iter::once(program).chain(words.take(2));
+            (!NEUTRAL.contains(&program)).then(|| words.map(str::to_owned).collect())
         })
-        .map(|word| word.rsplit('/').next().unwrap_or(word))
-        .filter(|program| !NEUTRAL.contains(program))
-        .peekable();
-    used.peek().is_some() && used.all(|program| SEARCH.contains(&program))
+        .collect()
+}
+
+/// `ikarus mainframe search`, which names no path, also with the old words.
+fn asks(command: &[String]) -> bool {
+    matches!(command, [program, group, search]
+        if matches!(program.as_str(), "ikarus" | "slop")
+            && matches!(group.as_str(), "mainframe" | "cellar")
+            && search == "search")
+}
+
+/// The command works on the notes. Most name no search, so look for the plain word before its parts.
+fn notes(command: &str) -> bool {
+    inside(command) || command.contains("search") && commands(command).iter().any(|c| asks(c))
+}
+
+/// Every command is a search, ignoring neutral ones.
+fn searches(command: &str) -> bool {
+    let used = commands(command);
+    !used.is_empty()
+        && used
+            .iter()
+            .all(|c| SEARCH.contains(&c[0].as_str()) || asks(c))
 }
 
 fn named(target: &str) -> BTreeSet<String> {
@@ -181,12 +205,13 @@ impl Calls {
                     continue;
                 }
                 let input = &part["input"];
-                if !mentions(input) && !row["cwd"].as_str().is_some_and(inside) {
+                let command = input["command"].as_str().unwrap_or("");
+                if !mentions(input) && !notes(command) && !row["cwd"].as_str().is_some_and(inside) {
                     continue;
                 }
                 let target = input.to_string();
                 let search = match name {
-                    "Bash" => searches(input["command"].as_str().unwrap_or("")),
+                    "Bash" => searches(command),
                     _ => name != "Read",
                 };
                 self.add(&part["id"], row, search, &target);
@@ -212,7 +237,8 @@ impl Calls {
                     .find_map(|key| payload[*key].as_str().filter(|s| !s.is_empty()))
                     .unwrap_or("");
                 let folder = d.cwd.as_ref().is_some_and(|p| inside(&p.to_string_lossy()));
-                if !inside(text) && !folder {
+                let named = inside(text) || folder;
+                if !named && !text.contains("search") {
                     return;
                 }
                 let mut commands: Vec<_> = LITERAL
@@ -220,8 +246,10 @@ impl Calls {
                     .filter(|found| found[1].contains(' '))
                     .map(|found| decoded(&found[1]))
                     .collect();
-                if commands.iter().any(|command| inside(command)) {
-                    commands.retain(|command| inside(command));
+                if commands.iter().any(|command| notes(command)) {
+                    commands.retain(|command| notes(command));
+                } else if !named {
+                    return;
                 } else if commands.is_empty() {
                     commands.push(text.to_owned());
                 }

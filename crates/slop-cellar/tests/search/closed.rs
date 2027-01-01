@@ -38,12 +38,6 @@ fn a_closed_note_is_found_only_from_its_own_planet() {
     let both = h.ask(&garden, &["lantern"]);
     assert_eq!(both.notes(), ["fields/garden/own", "knowledge/shared"]);
     silent(&both);
-
-    // Nothing of it reached a file that this planet opens.
-    for name in ["shared.json", "field-garden.json"] {
-        let text = fs::read_to_string(h.state().join(name)).unwrap();
-        assert!(!text.contains(WORD), "{name}");
-    }
 }
 
 #[test]
@@ -107,7 +101,7 @@ fn without_a_readable_index_note_every_other_field_is_closed() {
     asked();
     fs::write(&index, INDEX).unwrap();
     assert_eq!(h.ask(&garden, &["--field", "kitchen", WORD]).code, 0);
-    // A field that closes later is closed at the next question, whatever the index has.
+    // A field that closes later is closed at the next question.
     fs::write(&index, INDEX.replace("| pond |", "| kitchen |")).unwrap();
     asked();
 }
@@ -231,6 +225,8 @@ fn a_place_inside_the_notes_is_refused_alike_whether_it_exists_or_not() {
     let asked = |place: &str| {
         let mut c = h.call(&garden, &[WORD]);
         c.env("SLOP_CELLAR", h.root().join(place));
+        // Removing the copy of an older version must not tell it either.
+        notes::old_copy(&h.state());
         let a = h.answer(c.output().unwrap());
         assert_eq!((a.code, a.out.as_str()), (1, ""), "{place}");
         a.err
@@ -278,6 +274,7 @@ fn a_field_list_that_leaves_a_doubt_opens_nothing() {
         // An example or a remark is no list.
         &format!("{row}\n```\n## Left\n```\n"),
         &format!("{row}\n<!-- to be sorted -->\n"),
+        &format!("{row}\n%% to be sorted %%\n"),
         &format!("{row}\n<pre>\n"),
         &format!("{row}\n> ```\n> text\n> ```\n"),
     ] {

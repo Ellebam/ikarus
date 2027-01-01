@@ -6,7 +6,7 @@ pub const COMMANDS: &[Command] = &[Command {
     flags: &[("field", 1)],
 }];
 
-mod index;
+mod notes;
 mod planet;
 mod rank;
 
@@ -66,13 +66,24 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     let root = config.get("paths.cellar").and_then(|v| v.as_str());
     let root = PathBuf::from(root.ok_or_else(usage)?);
     let unset = config.source("paths.cellar") == Some(Source::Default);
+    let configured = Config::load(paths, None::<(&str, &str)>)?;
+    let configured = configured.get("paths.cellar").and_then(|v| v.as_str());
+    let configured = PathBuf::from(configured.ok_or_else(usage)?);
+    // Before the next line, so that no old text stays behind when the notes are off.
+    let old = paths.state().join("search");
+    let mut err = std::io::stderr();
+    if let Err(cause) = notes::forget(&old, [&root, &configured]) {
+        let old = old.display();
+        let _ = writeln!(
+            err,
+            "an old copy of the notes in {old} could not be removed: {cause}"
+        );
+    }
     let off = config.get("features.mainframe").and_then(|v| v.as_bool()) == Some(false);
     if off || unset && !root.try_exists()? {
         return Ok("the mainframe is off, go on without notes\n".into());
     }
-    let configured = Config::load(paths, None::<(&str, &str)>)?;
-    let configured = configured.get("paths.cellar").and_then(|v| v.as_str());
-    let configured = crate::repo::resolved(Path::new(configured.ok_or_else(usage)?));
+    let configured = crate::repo::resolved(&configured);
     // The same words whether such a place exists or not, so this comes before the look at it.
     if !crate::repo::resolved(&root)
         .is_ok_and(|root| !inside(&root, configured.as_deref().unwrap_or(&root)))
@@ -94,24 +105,11 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
         // The same words for a closed, an unlisted and a missing field.
         return Err(fail("this field is not open here"));
     }
-    let mut sets = vec![(
-        "shared.json".to_owned(),
-        SHARED.iter().map(|d| d.to_string()).collect(),
-    )];
+    let mut dirs: Vec<_> = SHARED.iter().map(|d| d.to_string()).collect();
     let mut fields: Vec<_> = planet.iter().chain(&field).collect();
     fields.dedup();
-    for name in fields {
-        sets.push((format!("field-{name}.json"), vec![format!("fields/{name}")]));
-    }
-    let store = index::Store::open(&paths.state().join("search"), &root);
-    let (mut notes, mut unread, mut unsaved) = (Vec::new(), 0, None);
-    for (file, dirs) in &sets {
-        let found = index::refresh(&store, file, &root, dirs);
-        notes.extend(found.notes);
-        unread += found.unread;
-        unsaved = unsaved.or(found.unsaved);
-    }
-    let mut err = std::io::stderr();
+    dirs.extend(fields.iter().map(|name| format!("fields/{name}")));
+    let (notes, unread) = notes::read(&root, &dirs);
     if unread > 0 {
         let plural = if unread == 1 {
             "note or folder"
@@ -119,9 +117,6 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
             "notes or folders"
         };
         let _ = writeln!(err, "{unread} {plural} could not be read");
-    }
-    if let Some(cause) = unsaved {
-        let _ = writeln!(err, "the index could not be saved: {cause}");
     }
     let mut out = rank::answer(&notes, &terms);
     if out.is_empty() {

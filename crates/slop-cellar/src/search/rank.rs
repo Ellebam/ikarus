@@ -1,5 +1,5 @@
 //! Which notes answer the words best, and the line of each that shows it.
-use super::index::Note;
+use super::notes::Note;
 use slop_core::validate::is_iso_date;
 use std::collections::BTreeSet;
 use time::{Date, Month, OffsetDateTime};

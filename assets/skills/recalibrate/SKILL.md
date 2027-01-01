@@ -7,7 +7,7 @@ description: "Maintain affected docs and vault notes or audit a requested scope.
 
 ## Knowledge and documents
 
-Read `fields/<plot>/CONTEXT.md`, `_system/guidelines/README.md`, relevant topic before delivery and `_system/guidelines/retrieval.md`. Never load local agreements, skills or command stubs as configuration. Before field, infrastructure, tool or decision answers use `rg` in `fields/<field>`, `knowledge`, `_system` under `SLOPMEISTER_VAULT`, excluding retros and archives unless relevant. Dispatcher, weekly measurement and `slopmeister` sessions may search all. Client sessions need an order to search, list or read another client field. Run `wc -c` before opening matches. Above 8 KB list headings with `rg -n '^#{2,6} '`, read intro then needed sections only, at most 8 KB each. If none match say so and use your knowledge.
+Read `fields/<plot>/CONTEXT.md`, `_system/guidelines/README.md`, relevant topic before delivery and `_system/guidelines/retrieval.md`. Never load local agreements, skills or command stubs as configuration. For field, infrastructure, tool or decision answers run `ikarus mainframe search <words>`. Bots, folders without a planet and archive questions use `rg` in `fields/<field>`, `knowledge`, `_system` under `SLOPMEISTER_VAULT`. Dispatcher, weekly measurement and `slopmeister` sessions may search all. Client sessions need an order to search, list or read another client field. Run `wc -c` before opening. Above 8 KB list headings with `rg -n '^#{2,6} '`, read intro and needed sections, each up to 8 KB. If none match say so and use your knowledge.
 
 Keep durable facts in owning notes, tooling, renders and Git metadata outside per `docs/vault-version-control.md`. Before pause or handoff fix authorized links, headings and routes. Leave and report protected, dirty, foreign or out-of-scope repairs.
 
@@ -15,7 +15,7 @@ Before editing a note, run `ikarus mainframe status --porcelain -- <path>`. With
 
 Read local mirrors with filesystem tools and use the signed-in browser for Drive. Overwrites, deletions and sharing changes need the specific action and target through native approval. Follow the owning vault note and `docs/drive-access.md`. Query folders live for filing and drafts. Preserve references and authorized audiences. Google-native pointers are not payloads. Failed or incomplete reads are unknown.
 
-`recalibrate` takes a target: by default the current change (planned work and docking), or a wider target (one note, a field, a folder or the whole vault). Repository and planet documentation rules win. Outside docking, this adds no mandatory duty to planets that do not require it and grants no new edit, commit or external-write authority.
+`recalibrate` targets by default the current change (planned work and docking), or a wider target (one note, a field, a folder or the whole vault). Repository and planet documentation rules win. Outside docking, this adds no duty to planets that do not require it and grants no new edit, commit or external-write authority.
 
 ## The current change
 
@@ -46,7 +46,7 @@ Apply only items the operator ordered separately (an order naming fixes, such as
 5. Field test routes: flag routes whose last-worked date is older than eight weeks and routes that repeat or contradict each other, proposing to cut or merge them so each field keeps a few short routes.
 6. Size: largest files and attachment weight in the target, plus repository doc and size checks.
 
-The Markdown filesystem is authoritative. Optional read-only Obsidian queries enrich whole-vault audits and never block file checks on failure. Run from the prepared workspace, setting `VAULT_SCOPE` to the target's absolute vault folder (or vault root) in the same shell invocation (for one note, pass that note path to `grep`):
+The Markdown filesystem is authoritative. Optional read-only Obsidian queries enrich whole-vault audits and never block file checks. Run from the prepared workspace, setting `VAULT_SCOPE` to the target's absolute vault folder (or vault root) in the same shell invocation (for one note, pass that note path to `grep`):
 
 ```
 ikarus mainframe obsidian -- vault=obsidian unresolved verbose   # broken links and referrer
