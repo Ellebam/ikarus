@@ -277,6 +277,8 @@ fn sync_two_hosts() {
     assert_eq!(fs::read(b.root().join("one")).unwrap(), b"right");
 }
 
+#[cfg(target_os = "linux")]
+mod documents;
 mod drive;
 
 #[test]

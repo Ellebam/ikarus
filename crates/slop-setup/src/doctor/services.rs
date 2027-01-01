@@ -87,6 +87,38 @@ fn launchd(text: &str, continuous: bool) -> &'static str {
     }
 }
 
+/// The files of the Drive sync, which a person installs by hand. So nobody else tells when they are
+/// edited or of another version.
+fn drive_files(home: &Path, pairs: [(&str, bool); 2]) -> String {
+    macro_rules! asset {
+        ($name:literal) => {
+            include_bytes!(concat!("../../../../assets/home/", $name)).as_slice()
+        };
+    }
+    let units = [
+        asset!("systemd/drive-sync-vault.service"),
+        asset!("systemd/drive-sync-vault.timer"),
+        asset!("systemd/drive-sync-documents.service"),
+        asset!("systemd/drive-sync-documents.timer"),
+    ];
+    let script = ".local/bin/slopmeister-drive-sync".to_owned();
+    let mut files = vec![(script, asset!("drive/drive-sync.sh"))];
+    for ((name, installed), own) in pairs.into_iter().zip(units.chunks(2)) {
+        for (kind, bytes) in ["service", "timer"].into_iter().zip(own) {
+            if installed {
+                files.push((format!(".config/systemd/user/{name}.{kind}"), *bytes));
+            }
+        }
+    }
+    files.retain(|(file, own)| !fs::read(home.join(file)).is_ok_and(|found| found == *own));
+    let names: Vec<_> = files.iter().map(|(file, _)| format!("~/{file}")).collect();
+    let fix = format!(
+        "{} not as in this version, see docs/drive-access.md",
+        names.join(", ")
+    );
+    row("drive-sync-files", names.is_empty(), &fix)
+}
+
 pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
     let timers = [
         "ikarus-meter",
@@ -232,7 +264,14 @@ pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
                 read(&sync, false)
                     .is_ok_and(|b| String::from_utf8_lossy(&b).contains("--max-delete")),
                 "check sync deletion limit",
-            ))
+            ));
+            rows.push(drive_files(
+                home,
+                [
+                    ("drive-sync-vault", drive),
+                    ("drive-sync-documents", documents),
+                ],
+            ));
         }
     }
     rows.extend(vault(home, history));

@@ -29,14 +29,25 @@ if [ -z "$version" ] || [ "$oldest" != "$MIN_RCLONE" ]; then
   exit 2
 fi
 
-# No --recover: it restores the listings after a critical error and removes that halt.
+# The vault run has no --recover. It would go on from older listings after a critical error, and a
+# note that was restored meanwhile would be overwritten without a copy. So that run stops there.
+# The documents run has it, because its repair below keeps a private copy first.
 # --resilient lets the run after a failed listing proceed, the failed run still exits nonzero.
 args=(bisync "$folder" "$remote" --workdir "$STATE" --max-delete "$MAX_DELETE"
   --conflict-resolve newer --conflict-loser num
   --conflict-suffix "sync-conflict-linux,sync-conflict-drive" --suffix-keep-extension
   --create-empty-src-dirs --drive-skip-gdocs --drive-skip-shortcuts --resilient --max-lock 2m)
-# The vault has its own run and its own deletion guard.
-[ "$1" = documents ] && args+=(--filter "- /obsidian/**")
+# The vault has its own run and its own deletion guard. The rest is unfinished, either a running
+# backup or a file that a cut-off run of this sync left half copied.
+half=.sync-unfinished
+filters=(--filter "- /obsidian/**" --filter "- *$half"
+  --filter "- /Backups/.backup-*/**" --filter "- /Backups/**/.backup-*/**"
+  --filter "- /Backups/.*.tmp" --filter "- /Backups/**/.*.tmp"
+  --filter "- /Backups/.*.part" --filter "- /Backups/**/.*.part"
+  --filter "- /Backups/.vault-head-*.*"
+  --filter "- /Backups/.tmp??????" --filter "- /Backups/.tmp??????/**"
+  --filter "- /Backups/**/.tmp??????" --filter "- /Backups/**/.tmp??????/**")
+[ "$1" = documents ] && args+=(--recover --partial-suffix "$half" "${filters[@]}")
 case "${2:-}" in
   "") ;;
   --force) args+=(--force) ;;
@@ -56,7 +67,100 @@ esac
 
 # The listings name every private file, so the state folder is the owner's alone.
 mkdir -p "$STATE" && chmod 700 "$STATE" || exit 1
-[ "$1" = documents ] && exec rclone "${args[@]}"
+
+pair() { [ -f "$base.path1.$1" ] && [ -f "$base.path2.$1" ]; }
+
+# Copies both listings under another ending. Each file is whole at any time.
+listings() {
+  local side
+  for side in path1 path2; do
+    cp -p "$base.$side.$1" "$base.$side.$2.new" && mv -f "$base.$side.$2.new" "$base.$side.$2" || return 1
+  done
+}
+
+# Prepares the run after one that was cut off or failed. The mark names the folder of the private
+# copies and stays until a run succeeds, so a repair that is cut off starts again.
+repair() {
+  local stamp lists="$base.repair" code=0
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)-$$
+  saved=$(cat "$base.recovering" 2>/dev/null)
+  if [ -z "$saved" ]; then
+    saved="$STATE/recovery-backup/$stamp"
+    printf '%s\n' "$saved" >"$base.recovering" || return 1
+  fi
+  echo "repair: the last run did not end well, private copies go to $saved" >&2
+  # A cut tears the listings of rclone, and even an orderly stop can leave wrong ones. Go on from
+  # those that were kept before that run. Only the first run of this version can lack them.
+  if pair lst-start; then
+    listings lst-start lst-old && rm -f "$base.path1.lst" "$base.path2.lst" || return 1
+  fi
+  rm -f "$base.lck"
+  # bisync itself keeps what it replaces here. Drive offers no place outside the synced folder, so
+  # first fetch all that the run could replace or delete there.
+  rm -rf "${lists:?}" && mkdir "$lists" || return 1
+  rclone check "$folder" "$remote" "${filters[@]}" --drive-skip-gdocs --drive-skip-shortcuts \
+    --differ "$lists/differ" --missing-on-src "$lists/only" --error "$lists/error" \
+    --log-level NOTICE >/dev/null 2>"$lists/log" || code=$?
+  # Each difference counts as one error. A folder that cannot be read is in no list, only in the sum.
+  count() { sed -n "s/.*: \([0-9]*\) $1\$/\1/p" "$lists/log" | head -1; }
+  if [ "$code" -ne 0 ] && { [ "$code" -ne 1 ] || [ -s "$lists/error" ] \
+    || [ "$(count 'differences found')" != "$(count 'errors while checking')" ]; }; then
+    cat "$lists/log" >&2
+    echo "refused: both sides could not be compared, so nothing was changed" >&2
+    return 1
+  fi
+  cat "$lists/differ" "$lists/only" >"$lists/names" || return 1
+  if [ -s "$lists/names" ]; then
+    rclone copy "$remote" "$saved/drive" --files-from-raw "$lists/names" \
+      --backup-dir "$saved/drive-$stamp" || return 1
+  fi
+  rm -rf "${lists:?}"
+  args+=(--backup-dir1 "$saved/local-$stamp")
+}
+
+if [ "$1" = documents ]; then
+  here=$(cd -P "$folder" 2>/dev/null && pwd) && there=$(cd -P "$STATE" && pwd) || here=
+  case "$here/" in "/" | "$there/"*) here= ;; esac
+  case "$there/" in "$here/"*) here= ;; esac
+  if [ -z "$here" ]; then
+    echo "refused: $folder is missing or overlaps $STATE" >&2
+    exit 2
+  fi
+  # The name that rclone gives the listings of this pair. The vault run shares the state folder.
+  name() { printf '%s' "$1" | LC_ALL=C sed -E 's|^[/\\]+||; s|[/\\]+$||; s|[[:space:]\\/:?*]|_|g'; }
+  base="$STATE/$(name "$(cd "$folder" && pwd)")..$(name "$remote")"
+  # rclone inherits this lock, so whoever gets it knows that no earlier run is alive. A run of an
+  # older version has only the lock of rclone, which renews it each minute.
+  exec 9>"$base.running" || exit 1
+  if ! flock -n 9 || { [ ! -e "$base.recovering" ] && [ -n "$(find "$base.lck" -mmin -3 2>/dev/null)" ]; }; then
+    echo "refused: another sync of these folders is running" >&2
+    exit 1
+  fi
+  saved=
+  if [ "${2:-}" = --resync ]; then
+    # After a first sync that is cut off, older listings would make its missing files deleted ones.
+    for side in path1 path2; do rm -f "$base.$side.lst" "$base.$side".lst-{old,start}; done
+    rm -f "$base.recovering" "$base.lck"
+  elif [ -e "$base.recovering" ] || [ -e "$base.lck" ] || ! pair lst; then
+    # Without any listings rclone itself refuses and names the way out.
+    if pair lst-start || pair lst-old || pair lst; then repair || exit 1; fi
+  else
+    listings lst lst-start && : >"$base.recovering" || exit 1
+  fi
+  # A service stop signals the whole group. Let rclone end in order and wait for it. Its exit code
+  # does not always tell of the signal, so this script notes it too.
+  stopped=
+  trap 'stopped=1' TERM INT HUP
+  (exec rclone "${args[@]}")
+  code=$?
+  [ "$code" -lt 128 ] || stopped=1
+  # A run that failed by itself left right listings or none. A stopped one keeps the mark.
+  if [ -z "$stopped" ] && { [ "$code" -eq 0 ] || [ -z "$saved" ]; }; then
+    [ -z "$saved" ] || find "$here" -type f -name "*.????????$half" -delete
+    rm -f "$base.recovering"
+  fi
+  exit "$code"
+fi
 
 # rclone logs skipped duplicates on stderr but can still return success.
 log=$(mktemp "$STATE/output.XXXXXX") || exit 1
