@@ -99,7 +99,7 @@ fn files(
         result.insert(RULES.into(), rules);
     }
     if before["files"].get(AGY).is_some() {
-        let source = payload::rules(delivery.dist)?;
+        let source = payload::rules(delivery.dist, &binary, delivery.home)?;
         let fresh = |s: &Value| parse(&policy::agy(&source, delivery.home, ws, s)?.0);
         let mut agy = parse(&frozen(AGY)?)?;
         carry(

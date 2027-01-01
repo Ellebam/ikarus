@@ -1,0 +1,17 @@
+Ikarus
+Copyright (c) 2026 Ellebam
+MIT License, full text in LICENSE
+
+This repository also holds the work of others.
+
+Orca
+Copyright (c) 2026 Lovecast Inc.
+MIT License, full text in orca/LICENSE
+Source: https://github.com/stablyai/orca
+The folder orca/ and the branch orca-releases hold one release of Orca, unchanged. The file orca.lock names the release and its commit.
+The folder fork/ holds our changes to files of Orca, with lines from them.
+
+Parts inside orca/ that have their own licence
+Some files in orca/ were made by others, such as fonts, licence texts of other programs, a word list and changes to packages. Their licence stands in the file, beside it or at their source. fork/reviewed.toml names the ones that we looked at.
+
+Ikarus is not made, checked or supported by the makers of Orca.

@@ -230,6 +230,64 @@ fn a_stopped_upgrade_finishes_with_an_older_hook_file() {
     assert!(!text(&store).contains(":stop:"));
 }
 
+const FILES: [&str; 3] = [
+    ".claude/access-settings.json",
+    ".codex/rules/permissions.rules",
+    ".codex/rules/git-permission.rules",
+];
+
+/// Rules name the program of the release under both names, in a terminal of Ikarus also for the commands of the app.
+#[test]
+fn an_upgrade_leaves_no_path_of_the_old_release() {
+    let check = |(name, app): (&str, usize)| {
+        let mut t = world(name);
+        let bin = Path::new(slop_core::api::app::all()[app].program()).parent();
+        t.env.insert("ORCA_CLI_BIN_DIR", path(bin.unwrap()).into());
+        let first = t.launch(&TOOL);
+        assert_eq!(first["ok"], true, "{first}");
+        let state = t.config(&t.ws).join("state.json");
+        let old = read(&state)["release"].as_str().unwrap().to_owned();
+        // A dispatcher in Ikarus may send input, so these rules name the release too.
+        let file = t.ws.join(FILES[1]);
+        let rule = format!(
+            "{}# /releases/{old}/slop /releases/{old}/ikarus\n",
+            text(&file)
+        );
+        fs::write(&file, &rule).unwrap();
+        let mut saved = read(&state);
+        saved["files"][FILES[1]][0] = json!(sha256(rule.as_bytes()));
+        put(&state, saved.to_string());
+        let lines = |id: &str| {
+            FILES.map(|file| {
+                let text = text(t.ws.join(file));
+                ["slop", "ikarus"].map(|name| text.matches(&format!("/{id}/{name}")).count())
+            })
+        };
+        let before = lines(&old);
+        let kept = text(t.ws.join(FILES[2]));
+        assert_eq!(before[0][1] > 2, app == 1, "{name} {before:?}");
+        let new = next(&t, "next");
+        let done = t.launch(&[&TOOL[..], &["--redispatch", "--upgrade"]].concat());
+        assert_eq!(done["ok"], true, "{done}");
+        assert_eq!(lines(&old), [[0; 2]; 3], "{name}");
+        assert_eq!(lines(&new), before, "{name}");
+        // An earlier release moved the first name only and stopped after its state.
+        let half = kept.replace(&format!("/{old}/slop"), &format!("/{new}/slop"));
+        let mut saved = read(&state);
+        saved["files"][FILES[2]][0] = json!(sha256(half.as_bytes()));
+        put(&state, saved.to_string());
+        fs::write(t.ws.join(FILES[2]), &kept).unwrap();
+        let again = t.launch(&[&TOOL[..], &["--redispatch", "--upgrade"]].concat());
+        assert_eq!(again["ok"], true, "{again}");
+        assert_eq!(text(t.ws.join(FILES[2])), half, "{name}");
+    };
+    std::thread::scope(|scope| {
+        for case in [("slopmeister-up-orca", 0), ("slopmeister-up-ikarus", 1)] {
+            scope.spawn(move || check(case));
+        }
+    });
+}
+
 fn finish_upgrade(t: &World) {
     let store = t.root.join("codex/config.toml");
     let state = t.config(&t.ws).join("state.json");

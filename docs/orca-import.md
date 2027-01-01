@@ -5,7 +5,7 @@ Three commands look at a release of Orca, copy it untouched into this repository
 [Overview](../README.md) · [All documentation](README.md) · [Orca and bots](orca.md)
 
 > [!NOTE]
-> No release is in this repository yet. The commands were tried with a real release in a throwaway copy.
+> Orca v1.4.329 is in this repository. Its makers are Lovecast Inc. and its licence is [MIT](../orca/LICENSE). [NOTICE](../NOTICE) names what else belongs to others.
 
 ## Where the files are
 
