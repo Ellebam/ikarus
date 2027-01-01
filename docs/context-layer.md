@@ -57,7 +57,7 @@ Upper case, umlauts and parts of a word make no difference, so `rechnung` also f
 
 This keeps a worker's search inside its task. It is no wall, because an agent that changes into the workspace of another planet or the home of another bot asks as that one, and a program of the same login can read the files anyway.
 
-The [vault settings](vault-version-control.md#search-and-off-switch) name the way to turn the notes off.
+The [vault settings](vault-version-control.md#work-without-notes) name the way to turn the notes off.
 
 ## Write the context note
 
