@@ -9,7 +9,7 @@ fn switch(t: &World, on: bool) {
 
 /// The grants and the mark of the worker, and that its texts agree with them.
 fn notes(t: &World) -> (Value, Value) {
-    let state = read(&t.config(&t.ws).join("state.json"));
+    let state = read(t.config(&t.ws).join("state.json"));
     let vault = t.root.join("vault");
     let grants = &state["grants"];
     let on = grants == &json!([t.repo, vault]);

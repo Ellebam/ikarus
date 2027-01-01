@@ -16,9 +16,15 @@ use std::{
 
 pub(crate) const OFF: &str = "the mainframe is off, go on without notes\n";
 
-/// What a command answers while the notes are switched off. Nothing but the switch is read for it.
+/// Whether the notes are switched off for this computer or for the worker of this folder.
+pub(crate) fn is_off(paths: &Paths) -> Result<bool> {
+    let worker = env::current_dir().is_ok_and(|cwd| crate::search::without_notes(&cwd));
+    Ok(worker || !Config::load(paths, None::<(&str, &str)>)?.mainframe())
+}
+
+/// What a command answers while the notes are switched off. No other setting is read for it.
 pub(crate) fn off(paths: &Paths, cmd: &str, args: &[&str]) -> Result<Option<String>> {
-    if Config::load(paths, None::<(&str, &str)>)?.mainframe() {
+    if !is_off(paths)? {
         return Ok(None);
     }
     let names = args.iter().skip_while(|a| **a != "--").skip(1).copied();

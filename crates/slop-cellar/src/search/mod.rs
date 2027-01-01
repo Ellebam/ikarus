@@ -10,6 +10,7 @@ pub const COMMANDS: &[Command] = &[Command {
 
 mod notes;
 mod planet;
+pub(crate) use planet::without_notes;
 mod rank;
 
 use crate::repo::{Error, Result, fail, usage};

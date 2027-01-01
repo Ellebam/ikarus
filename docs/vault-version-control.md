@@ -54,7 +54,7 @@ mainframe = false
 - The timers of the notes go away. A timer that you changed or stopped yourself stays as it is. On a Mac the jobs stay and do nothing.
 - Your notes and their history stay as they are. Remove the line and run `ikarus onboard` again, and everything is as before.
 
-A single planet goes without notes with `mainframe = false` under `[target]` in its `plot.toml`, see [planet fields](plot-shape.md). Update Ikarus on every computer before you add that line, because an older version refuses the file.
+`ikarus mainframe` answers a worker without notes the same way, in its own folder. A single planet goes without notes with `mainframe = false` under `[target]` in its `plot.toml`, see [planet fields](plot-shape.md). Update Ikarus on every computer before you add that line, because an older version refuses the file.
 
 ## Scheduled history
 

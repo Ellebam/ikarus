@@ -84,8 +84,7 @@ pub fn acquire(root: &Path) -> Result<Lease, Unavailable> {
 fn switched_off() -> bool {
     std::env::var_os("HOME")
         .and_then(|home| Paths::new(Path::new(&home)).ok())
-        .and_then(|paths| Config::load(&paths, None::<(&str, &str)>).ok())
-        .is_some_and(|config| !config.mainframe())
+        .is_some_and(|paths| crate::place::is_off(&paths).unwrap_or(false))
 }
 
 // Preserve the literal -- boundary and provider flags before clap consumes them.

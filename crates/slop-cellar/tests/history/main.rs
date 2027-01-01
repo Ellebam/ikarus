@@ -560,5 +560,5 @@ fn a_worker_without_notes_hears_off_also_when_the_computer_has_them() {
     assert!(ask(off, &["search", "one"], 0).contains("the mainframe is off"));
     assert!(ask(off, &["commit", "Save note", "--", "one.md"], 1).contains("one.md"));
     assert!(ask("", &["place"], 0).contains(vault.to_str().unwrap()));
-    assert!(ask("", &["commit", "Save note", "--", "one.md"], 0).contains("Save note"));
+    assert!(ask("", &["commit", "Save note", "--", "one.md"], 0).contains("committed "));
 }

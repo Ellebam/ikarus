@@ -766,7 +766,9 @@ fn runs_that_clear_the_same_leftovers_do_not_stop_each_other() {
                 sweep(temp.path(), false)
             };
             let runs = [0; 4].map(|_| s.spawn(run));
-            runs.map(|run| run.join().unwrap().unwrap());
+            for run in runs {
+                run.join().unwrap().unwrap();
+            }
         });
         assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
     }
