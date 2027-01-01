@@ -5,5 +5,12 @@
     "command": {"darwin": "orca", "linux": "orca-ide"},
     "data": "orca",
     "bots": ".orca/bots"
+  },
+  {
+    "name": "Ikarus",
+    "program": {"darwin": "/Applications/Ikarus.app/Contents/Resources/bin/orca", "linux": "/opt/Ikarus/resources/bin/orca-ide"},
+    "command": {"darwin": "orca", "linux": "orca-ide"},
+    "data": "ikarus-desktop",
+    "bots": ".ikarus/bots"
   }
 ]

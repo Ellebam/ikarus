@@ -97,6 +97,12 @@ texts = [
 ]
 
 [[keep]]
+name = "The old word in the table of owners"
+reason = "The old word still starts the page server, so the table has to say that it is ours and not a word of the app."
+files = '^crates/slop-core/src/app/words\.rs$'
+texts = ['^            "grove",$']
+
+[[keep]]
 name = "The test of this list"
 reason = "It has to name the old word to look for it."
 files = '^crates/slop/tests/assets\.rs$'

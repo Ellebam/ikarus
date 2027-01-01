@@ -33,32 +33,32 @@ fn exchange(rule: &str) -> String {
     .into_owned()
 }
 
-fn session(state: &Value) -> Vec<(&'static str, String)> {
+/// What a start with these rules writes for each tool.
+pub(super) fn session(state: &Value, source: &str) -> Vec<(&'static str, String)> {
     let mut state = state.clone();
     state["grants"] = json!([]);
     let state = &state;
     let (ws, home) = (Path::new("/work"), Path::new("/home/test"));
-    let mut claude: Value = serde_json::from_slice(&render(Tool::Claude, SOURCE).unwrap()).unwrap();
+    let mut claude: Value = serde_json::from_slice(&render(Tool::Claude, source).unwrap()).unwrap();
     let mut files = Files::new();
     let release = Path::new("/release/slop");
     let perms = &mut claude["permissions"];
-    permissions::apply(&mut files, perms, ws, release, home, state, SOURCE).unwrap();
+    permissions::apply(&mut files, perms, ws, release, home, state, source).unwrap();
     let codex = files
         .into_values()
         .map(|(bytes, _)| String::from_utf8(bytes).unwrap());
-    let (agy, denies) = policy::agy(SOURCE, home, ws, state).unwrap();
+    let (agy, denies) = policy::agy(source, home, ws, state).unwrap();
     vec![
         ("claude", claude["permissions"].to_string()),
         ("codex", codex.collect()),
-        ("opencode", policy::opencode(SOURCE, home, state).unwrap()),
+        ("opencode", policy::opencode(source, home, state).unwrap()),
         ("agy", agy),
         ("agy guard", denies),
     ]
 }
 
-#[test]
-fn every_rule_holds_for_both_names() {
-    for (role, state) in [
+pub(super) fn roles() -> [(&'static str, Value); 6] {
+    [
         ("open", json!({"commit":"allow","shipping":"allow"})),
         ("closed", json!({"commit":"allow","shipping":"deny"})),
         ("no commits", json!({"commit":"deny","shipping":"allow"})),
@@ -74,8 +74,13 @@ fn every_rule_holds_for_both_names() {
             "dispatcher",
             json!({"commit":"allow","shipping":"deny","run":"dispatcher"}),
         ),
-    ] {
-        for (tool, text) in session(&state) {
+    ]
+}
+
+#[test]
+fn every_rule_holds_for_both_names() {
+    for (role, state) in roles() {
+        for (tool, text) in session(&state, SOURCE) {
             let mut rules = Vec::new();
             match serde_json::from_str(&text) {
                 Ok(value) => lines(&value, "", &mut rules),

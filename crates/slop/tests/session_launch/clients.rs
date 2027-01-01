@@ -2295,6 +2295,13 @@ fn agy_keeps_plot_service_actions() {
     );
     assert!(plain["result"].get("notice").is_none(), "{plain}");
 
+    // The home settings name the commands of Orca only, and a start in Ikarus accepts them too.
+    let bin = Path::new(slop_core::api::app::all()[1].program()).parent();
+    t.env.insert("ORCA_CLI_BIN_DIR", path(bin.unwrap()).into());
+    let second = t.launch(&["--tool", "agy", "--model", "fixture/model", "--preflight"]);
+    assert_eq!(second["ok"], true, "{second}");
+    t.env.remove("ORCA_CLI_BIN_DIR");
+
     // The release here answers to the first name alone, so its installation keeps that name in the hooks.
     let hooks = t.home.join(".gemini/config/hooks.json");
     let old = text(&hooks);
