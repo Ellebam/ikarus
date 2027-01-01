@@ -250,6 +250,8 @@ fn doctor_names_missing_gate_tools_and_detects_bsd_tar() {
         );
     }
     slop_testkit::api::write_program(&tar, "#!/bin/sh\necho 'tar (GNU tar) 1.35'\n", 0o700);
+    // macOS checks new program files one at a time on first start. With many tests at once that can outlast the 5 seconds of doctor.
+    assert!(Command::new(&tar).status().unwrap().success());
     symlink("/usr/bin/true", tools.join("flock")).unwrap();
     let report = check();
     assert!(
