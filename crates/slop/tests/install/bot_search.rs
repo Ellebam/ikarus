@@ -134,3 +134,23 @@ fn an_edited_record_opens_nothing_until_it_is_put_back() {
     assert!(cmd.args(["-c", &script]).status().unwrap().success());
     assert_eq!(search(&s, "Heron", ""), Some(vec!["pond".into()]));
 }
+
+#[test]
+fn a_bot_that_leaves_the_list_loses_the_notes() {
+    let s = setup();
+    list(s.home(), "search_all_planets=true\n");
+    install(&s, &[]);
+    assert_eq!(search(&s, "Chief", "lake"), Some(vec!["lake".into()]));
+    let file = s.home().join(".config/slop/overlay/bots.toml");
+    let text = fs::read_to_string(&file).unwrap();
+    // Removed from the list, and moved to another computer.
+    let moved = text.replace("\"Heron\"\nhost=\"test\"", "\"Heron\"\nhost=\"other\"");
+    let (kept, _) = moved.rsplit_once("[[bots]]").unwrap();
+    fs::write(&file, kept).unwrap();
+    install(&s, &[]);
+    for bot in ["Chief", "Heron"] {
+        assert_eq!(search(&s, bot, "lake"), None, "{bot}");
+        assert_eq!(search(&s, bot, ""), Some(vec![]), "{bot}");
+    }
+    assert_eq!(search(&s, "Otter", "lake"), Some(vec!["lake".into()]));
+}

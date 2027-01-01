@@ -20,6 +20,8 @@ impl Home {
         fs::set_permissions(bot.join(".slop"), fs::Permissions::from_mode(0o700)).unwrap();
         fs::write(bot.join("bot.json"), json!({"id":name}).to_string()).unwrap();
         let file = bot.join(".slop/bot.json");
+        let mut record = record.clone();
+        record["manifest"] = json!(self.list("# the list of bots\n"));
         fs::write(&file, record.to_string()).unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o600)).unwrap();
         self.receipt(&bot);
@@ -40,13 +42,23 @@ impl Home {
         fs::write(&list, state.to_string()).unwrap();
         fs::set_permissions(list, fs::Permissions::from_mode(0o600)).unwrap();
     }
-    fn planet(&self, name: &str) {
-        let dir = self.path.join(".config/ikarus/overlay/plots").join(name);
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("plot.toml"), "[plot]\n").unwrap();
+    /// Writes the list of bots and gives its checksum.
+    fn list(&self, text: &str) -> String {
+        let file = self.path.join(".config/ikarus/overlay/bots.toml");
+        self.overlay(file.parent().unwrap());
+        fs::write(&file, text).unwrap();
+        slop_core::api::hex::sha256(text.as_bytes())
+    }
+    fn overlay(&self, dir: &Path) {
+        fs::create_dir_all(dir).unwrap();
         for dir in [".config/ikarus", ".config/ikarus/overlay"] {
             fs::set_permissions(self.path.join(dir), fs::Permissions::from_mode(0o700)).unwrap();
         }
+    }
+    fn planet(&self, name: &str) {
+        let dir = self.path.join(".config/ikarus/overlay/plots").join(name);
+        self.overlay(&dir);
+        fs::write(dir.join("plot.toml"), "[plot]\n").unwrap();
     }
 }
 
@@ -206,6 +218,8 @@ fn only_a_private_record_in_the_home_of_the_same_bot_counts() {
     let deep = bot.join("work");
     fs::create_dir(&deep).unwrap();
     shared(&deep, "a folder below the home");
+    h.record(&deep, &deep.join(".slopmeister-config"), "pond");
+    shared(&deep, "a made-up workspace below the home");
     for place in [".orca/bots/heron/inner", ".orca/other/heron", "bots/heron"] {
         let other = h.path.join(place);
         fs::create_dir_all(other.parent().unwrap()).unwrap();
@@ -253,45 +267,57 @@ fn only_a_private_record_in_the_home_of_the_same_bot_counts() {
 }
 
 #[test]
-fn a_record_that_does_not_match_its_install_opens_nothing_and_says_so() {
+fn a_record_that_is_edited_or_out_of_date_opens_nothing_and_says_so() {
     let h = vault();
     let full = json!({"id":"heron","plots":["pond"],"search_all_planets":true});
     let bot = h.bot_with("heron", &full);
     let file = bot.join(".slop/bot.json");
-    let told = |cwd: &Path, why: &str| {
-        let name = cwd.file_name().unwrap().to_str().unwrap();
-        let line = format!(
-            "because the record of this bot does not match its install, put it back with \
-             ikarus install --reset '.orca/bots/{}/.slop/bot.json'\n",
-            name.replace('\'', "'\\''")
-        );
+    let good = fs::read(&file).unwrap();
+    let told = |cwd: &Path, line: &str, why: &str| {
         let a = h.ask(cwd, &[WORD]);
         assert_eq!((a.code, a.notes()), (0, SHARED_ONLY.to_vec()), "{why}");
-        assert!(a.out.ends_with(&line), "{why}: {}", a.out);
+        assert!(a.out.ends_with(line), "{why}: {}", a.out);
         // With a name too, and in the same words whether the field exists or not.
         let [own, missing] = ["pond", "missing"].map(|f| h.ask(cwd, &["--field", f, WORD]));
         assert_eq!((own.code, own.out.as_str()), (1, ""), "{why}");
-        assert!(own.err.ends_with(&line), "{why}: {}", own.err);
+        assert!(own.err.ends_with(line), "{why}: {}", own.err);
         assert_eq!(own.err, missing.err, "{why}");
     };
+    let edited = "because the record of this bot does not match its install, put it back with \
+                  ikarus install --reset '.orca/bots/heron/.slop/bot.json'\n";
+    let old = "because the record of this bot is out of date, run ikarus install if the list of \
+               bots still names it for this computer\n";
 
-    let mut more = full.clone();
+    let mut more: Value = serde_json::from_slice(&good).unwrap();
     more["plots"] = json!(["pond", "moor"]);
     fs::write(&file, more.to_string()).unwrap();
-    told(&bot, "an edited record");
+    told(&bot, edited, "an edited record");
     fs::write(&file, "no record").unwrap();
-    told(&bot, "a broken record");
-    fs::write(&file, full.to_string()).unwrap();
+    told(&bot, edited, "a broken record");
+    fs::write(&file, &good).unwrap();
     found(&h.ask(&bot, &[WORD]), &["pond"]);
 
-    // Both files of a bot in a folder that no install knows.
-    let copy = h.path.join(".orca/bots/it's a copy");
+    // Both files of a bot in a folder that no install knows, so no reset can help.
+    let copy = h.path.join(".orca/bots/copy");
     fs::create_dir_all(copy.join(".slop")).unwrap();
     fs::set_permissions(copy.join(".slop"), fs::Permissions::from_mode(0o700)).unwrap();
     for file in ["bot.json", ".slop/bot.json"] {
         fs::copy(bot.join(file), copy.join(file)).unwrap();
     }
-    told(&copy, "a copied home");
+    told(&copy, old, "a copied home");
+
+    // An install leaves the record of a bot that the list does not name any more.
+    h.list("# another list of bots\n");
+    told(&bot, old, "a changed list");
+    let list = h.path.join(".config/ikarus/overlay/bots.toml");
+    fs::remove_file(&list).unwrap();
+    told(&bot, old, "no list");
+    // A linked checkout keeps it one folder deeper.
+    h.bot_with("heron", &full);
+    fs::create_dir(list.with_file_name("slop")).unwrap();
+    fs::rename(&list, list.with_file_name("slop/bots.toml")).unwrap();
+    found(&h.ask(&bot, &[WORD]), &["pond"]);
+    fs::rename(list.with_file_name("slop/bots.toml"), &list).unwrap();
 
     // Another bot, or nobody, lives here now.
     for (why, id, app) in [
@@ -304,15 +330,15 @@ fn a_record_that_does_not_match_its_install_opens_nothing_and_says_so() {
         record["id"] = id;
         h.bot_with("heron", &record);
         fs::write(bot.join("bot.json"), app.to_string()).unwrap();
-        told(&bot, why);
+        told(&bot, old, why);
     }
     h.bot_with("heron", &full);
     found(&h.ask(&bot, &[WORD]), &["pond"]);
-    let list = h.path.join(".local/state/slop/install.json");
-    fs::set_permissions(&list, fs::Permissions::from_mode(0o644)).unwrap();
-    told(&bot, "a loose receipt");
-    fs::remove_file(list).unwrap();
-    told(&bot, "no receipt");
+    let receipts = h.path.join(".local/state/slop/install.json");
+    fs::set_permissions(&receipts, fs::Permissions::from_mode(0o644)).unwrap();
+    told(&bot, old, "a loose receipt");
+    fs::remove_file(receipts).unwrap();
+    told(&bot, old, "no receipt");
 }
 
 #[test]
