@@ -1,15 +1,25 @@
 mod group;
 pub(crate) use group::*;
-use slop_core::Command;
+use slop_core::{Command, On};
+
+const WORKSPACE: slop_core::Flag = ("workspace", 1, "First workspace of the session");
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["workspace", "repository", "add"],
-        flags: &[("workspace", 1), ("repo", 1), ("push-branch", 1)],
+        help: "Add a repository to a session, or change where it ships to.",
+        on: On::Any,
+        flags: &[
+            WORKSPACE,
+            ("repo", 1, "Main checkout of the repository to add"),
+            ("push-branch", 1, "Remote branch that it ships to"),
+        ],
     },
     Command {
         path: &["workspace", "repository", "status"],
-        flags: &[("workspace", 1)],
+        help: "Show the repositories of a session.",
+        on: On::Any,
+        flags: &[WORKSPACE],
     },
 ];
 

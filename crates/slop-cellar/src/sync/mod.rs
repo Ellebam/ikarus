@@ -1,7 +1,9 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "sync"],
+    help: "Exchange the history with its Git remote.",
+    on: On::Any,
     flags: &[],
 }];
 

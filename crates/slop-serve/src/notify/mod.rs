@@ -4,7 +4,7 @@ use crate::board::{
     call, field, settings,
 };
 use serde_json::{Value, json};
-use slop_core::{Command, api::process};
+use slop_core::{Command, On, api::process};
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Read, Write},
@@ -15,7 +15,17 @@ use std::{
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["serve", "board-notify"],
-    flags: &[("config", 1), ("channel", 1), ("once", 0)],
+    help: "Deliver pending Board notices",
+    on: On::Linux,
+    flags: &[
+        ("config", 1, "Settings file of the board"),
+        (
+            "channel",
+            1,
+            "Socket that the sender in Orca reports to, set by the program itself",
+        ),
+        ("once", 0, "Deliver what is pending and end"),
+    ],
 }];
 const WAIT: Duration = Duration::from_secs(30);
 

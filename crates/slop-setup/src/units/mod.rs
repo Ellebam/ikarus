@@ -1,12 +1,16 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["node", "units"],
-        flags: &[("check", 0)],
+        help: "Install the timers and services of this computer.",
+        on: On::Any,
+        flags: &[("check", 0, "Compare and change nothing")],
     },
     Command {
         path: &["node", "schedule"],
+        help: "Start a weekly job, `weekly` or `starlog`. A timer calls it.",
+        on: On::Any,
         flags: &[],
     },
 ];

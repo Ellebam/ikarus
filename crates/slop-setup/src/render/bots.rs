@@ -48,30 +48,12 @@ struct Action {
     command: String,
 }
 
-fn settings(claude: &Value, policy: &slop_policy::rules::Policy) -> io::Result<Settings> {
-    let permissions = &claude["permissions"];
-    let mut deny: Vec<String> = serde_json::from_value(permissions["deny"].clone())?;
-    deny.retain(|rule| {
-        !rule.starts_with("Bash(glab api --method GET ")
-            && !rule.starts_with("Bash(glab api -X GET ")
-    });
-    deny.extend(policy.bot_guards().map(|p| format!("Bash({p})")));
-    let mut allow: Vec<String> = serde_json::from_value(permissions["allow"].clone())?;
-    for cmd in [
-        "launch",
-        "slot up",
-        "slot down",
-        "workspace remove",
-        "mainframe commit",
-        "mainframe adopt",
-        "mainframe status",
-        "cellar commit",
-        "cellar adopt",
-        "cellar status",
-    ] {
-        let forms = names::both(&format!("slop {cmd}"));
-        allow.extend(forms.iter().map(|form| format!("Bash({form} *)")));
-    }
+/// The hooks of a managed bot.
+pub(crate) fn hooks(claude: &Value) -> io::Result<Value> {
+    Ok(serde_json::to_value(handlers(claude)?)?)
+}
+
+fn handlers(claude: &Value) -> io::Result<Hooks> {
     let housekeeping = |verb: &str| Action {
         r#type: "command".into(),
         command: format!("~/.claude/bot-housekeeping-hook.sh {verb}"),
@@ -101,6 +83,38 @@ fn settings(claude: &Value, policy: &slop_policy::rules::Policy) -> io::Result<S
             hooks,
         });
     }
+    Ok(Hooks {
+        compact,
+        watch: vec![Watch {
+            hooks: vec![housekeeping("watch")],
+        }],
+    })
+}
+
+fn settings(claude: &Value, policy: &slop_policy::rules::Policy) -> io::Result<Settings> {
+    let permissions = &claude["permissions"];
+    let mut deny: Vec<String> = serde_json::from_value(permissions["deny"].clone())?;
+    deny.retain(|rule| {
+        !rule.starts_with("Bash(glab api --method GET ")
+            && !rule.starts_with("Bash(glab api -X GET ")
+    });
+    deny.extend(policy.bot_guards().map(|p| format!("Bash({p})")));
+    let mut allow: Vec<String> = serde_json::from_value(permissions["allow"].clone())?;
+    for cmd in [
+        "launch",
+        "slot up",
+        "slot down",
+        "workspace remove",
+        "mainframe commit",
+        "mainframe adopt",
+        "mainframe status",
+        "cellar commit",
+        "cellar adopt",
+        "cellar status",
+    ] {
+        let forms = names::both(&format!("slop {cmd}"));
+        allow.extend(forms.iter().map(|form| format!("Bash({form} *)")));
+    }
     Ok(Settings {
         window: claude["autoCompactWindow"].clone(),
         attribution: claude["attribution"].clone(),
@@ -112,12 +126,7 @@ fn settings(claude: &Value, policy: &slop_policy::rules::Policy) -> io::Result<S
                 "$HOME/.slopmeister/checkout".into(),
             ],
         },
-        hooks: Hooks {
-            compact,
-            watch: vec![Watch {
-                hooks: vec![housekeeping("watch")],
-            }],
-        },
+        hooks: handlers(claude)?,
     })
 }
 

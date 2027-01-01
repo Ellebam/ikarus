@@ -7,7 +7,7 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-const PUBLIC: &[(&str, &[u8], u32)] = include!(concat!(env!("OUT_DIR"), "/public.rs"));
+pub(crate) const PUBLIC: &[(&str, &[u8], u32)] = include!(concat!(env!("OUT_DIR"), "/public.rs"));
 
 /// The folder of each shipped planet, with its declaration or nothing for a base.
 pub(crate) fn shipped() -> slop_core::api::planets::Shipped {

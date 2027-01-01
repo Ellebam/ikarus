@@ -1,14 +1,28 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "questions"],
+    help: "Check a set of test questions about the notes, or run it with an agent.",
+    on: On::Any,
     flags: &[
-        ("set", 1),
-        ("out", 1),
-        ("revision", 1),
-        ("model", 1),
-        ("vault", 1),
-        ("only", 1),
+        ("set", 1, "Note with the table of questions"),
+        (
+            "out",
+            1,
+            "New note beside the questions for the results of a run",
+        ),
+        (
+            "revision",
+            1,
+            "Words in the result that name the state of the notes",
+        ),
+        ("model", 1, "Model that answers"),
+        (
+            "vault",
+            1,
+            "Folder of the notes, which must be the configured one",
+        ),
+        ("only", 1, "IDs of single questions, separated by commas"),
     ],
 }];
 

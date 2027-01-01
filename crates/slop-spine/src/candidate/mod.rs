@@ -1,17 +1,23 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["candidate", "freeze"],
-        flags: &[("cwd", 1)],
+        help: "Save the present state of the files as the candidate for checks.",
+        on: On::Any,
+        flags: &[crate::CWD],
     },
     Command {
         path: &["candidate", "status"],
-        flags: &[("cwd", 1)],
+        help: "Show the frozen candidate and whether the files still match.",
+        on: On::Any,
+        flags: &[crate::CWD],
     },
     Command {
         path: &["candidate", "verify-commit"],
-        flags: &[("commit", 1), ("cwd", 1)],
+        help: "Check that a commit holds exactly the frozen candidate.",
+        on: On::Any,
+        flags: &[("commit", 1, "Commit to compare"), crate::CWD],
     },
 ];
 use crate::{Result, digest, lock::Session, ship};

@@ -1,15 +1,28 @@
 mod device;
 mod prompt;
-use slop_core::Command;
+use slop_core::{Command, On};
 
+const FLAGS: &[slop_core::Flag] = &[
+    ("account", 1, "Mail address that the page must show"),
+    (
+        "host",
+        1,
+        "Computer that the phone is connected to, over SSH",
+    ),
+    ("adb", 1, "Path of the program `adb` there"),
+];
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["authenticator", "approve"],
-        flags: &[("account", 1), ("host", 1), ("adb", 1)],
+        help: "Approve a Microsoft sign-in on the phone that is connected.",
+        on: On::Any,
+        flags: FLAGS,
     },
     Command {
         path: &["authenticator", "code"],
-        flags: &[("account", 1), ("host", 1), ("adb", 1)],
+        help: "Enter the code of the phone into a Microsoft sign-in.",
+        on: On::Any,
+        flags: FLAGS,
     },
 ];
 

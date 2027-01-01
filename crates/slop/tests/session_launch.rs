@@ -340,6 +340,52 @@ fn only_claude_workers_omit_unused_tools() {
     assert_eq!(reply["ok"], true, "{reply}");
 
     assert_worker_tools(&t.ws);
+    assert_listed_hooks(&t.ws);
+}
+
+/// `ikarus commands` names exactly the hooks that a launch wrote. The worker calls a fixed version of the program.
+fn assert_listed_hooks(workspace: &Path) {
+    let out = Command::new(env!("CARGO_BIN_EXE_slop"))
+        .args(["commands", "--json"])
+        .output()
+        .unwrap();
+    let list: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let resume = read(workspace.join(".claude/settings.json"));
+    let resume = resume["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        .as_str()
+        .unwrap();
+    let program = resume.strip_suffix(" account stop").unwrap();
+    for file in [
+        ".claude/access-settings.json",
+        ".claude/settings.json",
+        ".codex/hooks.json",
+    ] {
+        let saved = read(workspace.join(file));
+        let mut actual = Vec::new();
+        for (event, groups) in saved["hooks"].as_object().unwrap() {
+            for group in groups.as_array().unwrap() {
+                for hook in group["hooks"].as_array().unwrap() {
+                    let command = hook["command"]
+                        .as_str()
+                        .unwrap()
+                        .replace(program, "~/.local/bin/slop")
+                        .replace(workspace.to_str().unwrap(), "<workspace>");
+                    actual.push((event.clone(), group["matcher"].clone(), command));
+                }
+            }
+        }
+        let named: Vec<_> = list["result"]["hooks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|h| h["file"] == format!("<workspace>/{file}"))
+            .map(|h| {
+                let text = |key: &str| h[key].as_str().unwrap().to_owned();
+                (text("event"), h["matcher"].clone(), text("command"))
+            })
+            .collect();
+        assert_eq!(actual, named, "{file}");
+    }
 }
 
 fn assert_worker_tools(workspace: &Path) {

@@ -1,28 +1,54 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["worker", "live-starts"],
-        flags: &[("paid", 0)],
+        help: "Start real sessions of each tool to test the launcher. It costs money.",
+        on: On::Any,
+        flags: &[("paid", 0, "Confirm that the test may cost money")],
     },
     Command {
         path: &["worker", "status"],
-        flags: &[("environment", 1), ("host", 1)],
+        help: "Show every worker with its state and last progress.",
+        on: On::Any,
+        flags: &[
+            (
+                "environment",
+                1,
+                "Name in Orca of the computer to ask, or `local`",
+            ),
+            ("host", 1, "Same as --environment"),
+        ],
     },
     Command {
         path: &["worker", "watch"],
-        flags: &[("run", 1), ("member", 4)],
+        help: "Watch workers and wake the calling bot when one stalls.",
+        on: On::Any,
+        flags: &[
+            ("run", 1, "Bot to wake, as `bot:<name>`"),
+            (
+                "member",
+                4,
+                "Worker as host, folder, session or `none`, and time of the last nudge in milliseconds or 0",
+            ),
+        ],
     },
     Command {
         path: &["worker", "activity"],
+        help: "Show the last progress in the named workspaces.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["worker", "watch-ensure"],
+        help: "Start the watch of this bot again when it ended. A hook calls it.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["worker", "timer"],
+        help: "Run the watch itself. The watch starts it.",
+        on: On::Any,
         flags: &[],
     },
 ];

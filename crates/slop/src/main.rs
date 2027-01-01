@@ -1,113 +1,62 @@
 mod api;
+mod list;
 mod remote;
 
 use clap::{Arg, ArgAction, Command};
+use slop_core::api::On;
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
-const NOTES_ALIAS: &str = "cellar is a permanent alias for mainframe.";
+/// The sentence about the old word for the notes in this place. Help names no other old word, the list names all.
+fn alias(at: &[&str]) -> Option<String> {
+    let mut rows = slop_core::api::OLD.iter();
+    let (_, old, new) =
+        rows.find(|(path, old, _)| *path == at && old.trim_start_matches('-') == "cellar")?;
+    Some(format!("{old} is a permanent alias for {new}."))
+}
 
 /// The allocator of musl holds one lock for all threads, which stalls parallel reads.
 #[cfg(target_env = "musl")]
 #[global_allocator]
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-fn add(
-    parent: &mut Command,
-    path: &'static [&'static str],
-    flags: &'static [(&'static str, usize)],
-) {
+fn add(parent: &mut Command, path: &'static [&'static str], from: &slop_core::api::Command) {
     let name = path[0];
     if parent.find_subcommand(name).is_none() {
         let next = std::mem::take(parent).subcommand(Command::new(name).subcommand_required(true));
         *parent = next;
     }
-    let help = match (parent.get_name(), name) {
-        ("slop", "quality" | "check") => Some(
-            "Scan --root and outgoing history from origin/HEAD. Add --pr-text FILE to scan a PR. Use --inventory for leak checks alone.",
-        ),
-        ("fork", "import") => Some(
-            "Bring one release such as v1.2.3 in: untouched on the branch orca-releases and staged as orca/. Runs nothing of it and pushes nothing. --from names another source.",
-        ),
-        ("fork", "verify") => Some(
-            "Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. A moved tag is refused.",
-        ),
-        ("mail", "bot-clear-push") => Some(
-            "Verify --head (git rev-parse HEAD) and a clean --workspace before sending. --base requires an ancestor. --check-leak scans files and outgoing history from origin/HEAD.",
-        ),
-        ("ci", "watch") => Some(
-            "Precheck of a bot automation for a GitHub repository without the Orca app. Exit 0 when others wrote, reviewed, merged or closed something, or when checks ended. Read the news with --seen. It writes only to watches/ in the current folder.",
-        ),
-        ("spine", "receipt") => Some(
-            "In the proof session send tester or recheck with --candidate DIGEST --verdict pass|fail --evidence-file FILE. In the owner workspace pick up the same kind with --run RUN.",
-        ),
-        ("spine", "gate") => Some(
-            "Run the pinned gate on the frozen candidate from its workspace. Use ikarus spine explain to inspect settings.",
-        ),
-        ("slop", "update") => Some(
-            "Verify an attested CI build (--to DIGEST) or --signed FILE --revision SHA with FILE.sig. Add --trial for a signed trial. Unsigned --local PATH needs --allow-unsigned and desktop approval. --rollback restores the previous binary.",
-        ),
-        ("slop", "deliver") => Some(
-            "Use --check for readiness across all members. Push the current member with --push-only or supply --title and --body-file for a PR.",
-        ),
-        ("meter", "census") => Some(
-            "Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. Status 1 with counts means that a named source exists but could not be read.",
-        ),
-        ("improve", "run") => Some(
-            "Try the change of a case folder in made-up copies, or compare an agreed change again. Post one question when the numbers are clearly better.",
-        ),
-        ("improve", "settle") => Some(
-            "Take up the answer to the open question and say what comes next: wait, later, check or case.",
-        ),
-        ("improve", "status") => Some(
-            "Show the switch, the limits, the file that changes them, the open change and past rounds.",
-        ),
-        ("improve", "suite") => Some(
-            "Repeat real failures of agents in made-up projects with the texts, skills, settings and shell of --setup. Name single cases with --case, tries with --runs and a folder for the records with --keep.",
-        ),
-        ("serve", "board") => Some("Serve the Board on its own sockets or locally"),
-        ("serve", "board-request") => Some("Relay one Board request"),
-        ("serve", "board-notify") => Some("Deliver pending Board notices"),
-        ("hologram", "build") => Some("Turn a file of words into one finished page"),
-        ("serve", "holodeck") => Some("Serve the published hologram pages on loopback"),
-        ("serve", "grove") => Some("Old name of serve holodeck, which installed services call"),
-        ("op", _) => Some("Use the configured 1Password route"),
-        ("action", "jira-read" | "asc-read" | "confluence-read") => {
-            Some("Run a selected service read")
-        }
-        ("action", "jira-write" | "confluence-write") => {
-            Some("Only through the agent tool's native integration")
-        }
-        _ => None,
-    };
-    let parent_name = parent.get_name().to_owned();
     let node = parent.find_subcommand_mut(name).unwrap();
     if path.len() > 1 {
-        return add(node, &path[1..], flags);
+        return add(node, &path[1..], from);
     }
-    let slot = parent_name == "slot" && name == "up";
-    let page = parent_name == "browser" && name == "run";
-    let mut command = std::mem::take(node).subcommand_required(false).arg(
-        Arg::new("operands")
-            .num_args(0..)
-            .trailing_var_arg(page)
-            .allow_hyphen_values(page)
-            .value_parser(clap::value_parser!(OsString)),
-    );
-    if let Some(help) = help {
-        command = command.about(help);
+    let slot = from.path == ["slot", "up"];
+    let page = from.path == ["browser", "run"];
+    let help = match from.on {
+        On::Any => from.help.to_owned(),
+        On::Linux => format!("{}. Works only on Linux.", from.help.trim_end_matches('.')),
+    };
+    let mut command = std::mem::take(node).about(help).subcommand_required(false);
+    // The list takes no other words.
+    if *from.path != ["commands"] {
+        command = command.arg(
+            Arg::new("operands")
+                .num_args(0..)
+                .trailing_var_arg(page)
+                .allow_hyphen_values(page)
+                .value_parser(clap::value_parser!(OsString)),
+        );
     }
-    let after = match (parent_name.as_str(), name) {
-        ("slop", "doctor") => Some("--cellar is a permanent alias for --mainframe."),
+    let after = match *from.path {
         // The group gets its second name later.
-        ("cellar", "search") => Some(
+        ["cellar", "search"] => Some(
             "Finds notes by words, in German and English. Each line of the answer is\n  \
              <path>:<line>  <date>  <text>\n\
              with the best note first. It searches the notes of your own planet and the shared ones.\n\
              --field adds the notes of one of the operator's own projects.",
         ),
-        ("action", "jira-read") => Some(
+        ["action", "jira-read"] => Some(
             "Supported options (see docs/service-actions.md):\n  \
              --backlog [--start N] [--limit N]\n  \
              --issue KEY [--related [links,children,parent]]\n  \
@@ -123,7 +72,7 @@ fn add(
              --sprints BOARD_ID [--state active|future|closed] [--start N] [--limit N]\n  \
              --permissions PROJECT_KEY",
         ),
-        ("action", "confluence-read") => Some(
+        ["action", "confluence-read"] => Some(
             "Supported options (see docs/service-actions.md):\n  \
              --page PAGE_ID_OR_URL\n  \
              --latest-edited\n  \
@@ -134,25 +83,26 @@ fn add(
              --children PAGE_ID [--start N] [--limit N]\n  \
              --permissions PAGE_ID",
         ),
-        ("hologram", "build") => Some(slop_tools::api::BLOCKS),
-        ("action", "asc-read") => Some(
+        ["op", "metadata"] => Some("Supported options:\n  --vault NAME [--search TEXT]"),
+        ["hologram", "build"] => Some(slop_tools::api::BLOCKS),
+        ["action", "asc-read"] => Some(
             "Supported options (see docs/service-actions-asc.md), N from 1 to 50:\n  \
              --builds [--limit N]\n  \
              --feedback [--limit N]\n  \
              --releases [--limit N]",
         ),
-        ("action", write) => slop_secrets::api::forms(write)
+        ["action", write] => slop_secrets::api::forms(write)
             .map(|forms| {
-                format!("A shell cannot write. Give one of these forms to the tool run of {write}, one array entry in args for each word or value.\n{forms}")
+                format!("A shell cannot write. Give one of these forms to the tool run of {write}, one array entry in args for each word or value.\n{forms}\nThe launcher starts that tool with --native. --native --check tests its settings and --check READ ASK tests the forms with fake programs.")
             })
             .map(|text| &*text.leak()),
         _ => None,
     };
-    if let Some(after) = after {
+    if let Some(after) = after.map(str::to_owned).or_else(|| alias(from.path)) {
         command = command.after_help(after);
     }
-    if name == "launch" || slot {
-        command = command.about("Start or recover a session").arg(
+    if from.path == ["launch"] || slot {
+        command = command.arg(
             Arg::new("native")
                 .last(true)
                 .num_args(0..)
@@ -164,26 +114,23 @@ fn add(
     } else {
         &[]
     };
-    for &(flag, arity) in flags.iter().chain(forwarded) {
+    for &(flag, arity, help) in from.flags.iter().chain(forwarded) {
         let action = if arity == 0 {
             ArgAction::SetTrue
         } else {
             ArgAction::Append
         };
-        let mut arg = Arg::new(flag).long(flag).action(action).num_args(arity);
-        if parent_name == "meter" && name == "usage" && flag == "client" {
-            arg = arg.long("tool").alias("client").value_name("tool");
-        }
-        if name == "doctor" && flag == "cellar" {
-            arg = arg
-                .long("mainframe")
-                .alias("cellar")
-                .value_name("mainframe");
-        }
-        if (name == "launch" || slot) && flag == "repin" {
-            arg = arg.help(
-                "Operator-ordered re-pin of the workspace tool, model, effort, support, end reviewer and gate on --redispatch",
-            );
+        let mut arg = Arg::new(flag)
+            .long(flag)
+            .action(action)
+            .num_args(arity)
+            .help(help);
+        for &(_, old, new) in slop_core::api::OLD.iter().filter(|row| row.0 == from.path) {
+            if let (Some(old), Some(new)) = (old.strip_prefix("--"), new.strip_prefix("--"))
+                && old == flag
+            {
+                arg = arg.long(new).alias(old).value_name(new);
+            }
         }
         command = command.arg(arg);
     }
@@ -195,8 +142,11 @@ fn names(group: &Command) -> Option<String> {
     let names: Vec<_> = group.get_subcommands().map(Command::get_name).collect();
     // Agents look here for the way to read mail, which Orca has and this program has not.
     let more = match group.get_name() {
-        "mail" => ". Read your mail with `orca orchestration check --run <own Run>`",
-        _ => "",
+        "mail" => format!(
+            ". Read your mail with `{} orchestration check --run <own Run>`",
+            slop_core::api::app::current().command()
+        ),
+        _ => String::new(),
     };
     (!names.is_empty()).then(|| format!("Commands: {}{more}", names.join(", ")))
 }
@@ -220,69 +170,53 @@ fn cli() -> Command {
         .arg(
             Arg::new("json")
                 .long("json")
+                .help("Print the answer as JSON")
                 .global(true)
                 .action(ArgAction::SetTrue),
         );
     for &(groups, _, _) in api::MODULES {
         for &group in groups {
             for command in group {
-                add(&mut root, command.path, command.flags);
+                add(&mut root, command.path, command);
             }
         }
     }
-    root = root.mut_subcommand("hologram", |cmd| cmd.alias("bloom"));
     // Agents read the first help only, so it names the commands of every group.
     for group in root.get_subcommands_mut() {
         // Existing workspace declarations use the original command and flag IDs.
-        if group.get_name() == "cellar" {
-            *group = std::mem::take(group)
-                .name("mainframe")
-                .alias("cellar")
-                .long_about("mainframe manages shared notes and their history.")
-                .after_help(NOTES_ALIAS);
+        for &(_, old, new) in slop_core::api::OLD.iter().filter(|row| row.0.is_empty()) {
+            if [old, new].contains(&group.get_name()) {
+                *group = std::mem::take(group).name(new).alias(old);
+            }
         }
-        if let Some(names) = names(group).filter(|_| group.get_about().is_none()) {
-            *group = std::mem::take(group).about(names);
+        if group.get_name() == "mainframe" {
+            *group = std::mem::take(group)
+                .long_about("mainframe manages shared notes and their history.")
+                .after_help(alias(&[]).unwrap_or_default());
+        }
+        if let Some(names) = names(group) {
+            let about = match group.get_about() {
+                Some(help) => format!("{help} {names}"),
+                None => names,
+            };
+            *group = std::mem::take(group).about(about);
         }
     }
-    // The help texts above are found by the first name.
-    root.subcommand(Command::new("remote-stdio").about("Read one JSON request from standard input"))
-        .after_help(NOTES_ALIAS)
+    let (remote, help) = list::INNER[0];
+    root.subcommand(Command::new(remote).about(help))
+        .after_help(alias(&[]).unwrap_or_default())
         .name(slop_core::api::names::called())
 }
 
 fn main() -> ExitCode {
     let mut args: Vec<_> = std::env::args_os().collect();
-    let alias = match Path::new(&args[0]).file_name().and_then(|s| s.to_str()) {
-        Some("op") => Some("op"),
-        Some("slop-cellar" | "slopmeister-vault") => Some("cellar"),
-        Some("slop-prompt" | "slopmeister-prompt") => Some(
-            if matches!(
-                args.get(1).and_then(|s| s.to_str()),
-                Some("show" | "answer")
-            ) {
-                "prompt"
-            } else {
-                "hook"
-            },
-        ),
-        Some(alias @ ("decision-board" | "grove")) => {
-            let path: &[&str] = match (alias, args.get(1).and_then(|s| s.to_str())) {
-                ("decision-board", Some("request")) => &["serve", "board-request"],
-                ("decision-board", Some("serve")) => &["serve", "board"],
-                ("decision-board", Some("serve-local")) => &["serve", "board", "--local"],
-                ("decision-board", Some("notify" | "sender")) => &["serve", "board-notify"],
-                ("grove", Some("receive")) => &["bloom", "receive"],
-                ("grove", Some("cleanup")) => &["bloom", "cleanup"],
-                _ => return ExitCode::from(2),
-            };
-            args.splice(1..2, path.iter().map(OsString::from));
-            None
-        }
-        _ => None,
-    };
-    if let Some(name) = alias {
-        args.insert(1, name.into());
+    let name = Path::new(&args[0]).file_name().and_then(|s| s.to_str());
+    if let Some(name) = name.filter(|name| list::PROGRAMS.iter().any(|row| row.0 == *name)) {
+        let word = args.get(1).and_then(|s| s.to_str()).unwrap_or_default();
+        let Some((now, replaces)) = list::program(name, word) else {
+            return ExitCode::from(2);
+        };
+        args.splice(1..1 + usize::from(replaces), now.iter().map(OsString::from));
     }
     if let Some(code) = slop_cellar::api::run(&args[1..]) {
         return code;
@@ -350,6 +284,9 @@ fn main() -> ExitCode {
     }
     if path == ["remote-stdio"] {
         return remote::dispatch();
+    }
+    if path == ["commands"] {
+        return list::run(&root, parsed.get_flag("json"));
     }
     let _ = slop_core::api::planets::SOURCE.set(slop_setup::api::planet_names);
     let _ = slop_core::api::planets::SHIPPED.set(slop_setup::api::shipped_planets);

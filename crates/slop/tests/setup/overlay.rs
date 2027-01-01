@@ -1,6 +1,6 @@
 use super::*;
 
-fn bot_overlay(home: &Path, manifest: &Path) {
+pub(super) fn bot_overlay(home: &Path, manifest: &Path) {
     let cfg = home.join(".config/slop");
     put(cfg.join("host"), "sample");
     let overlay = cfg.join("overlay");

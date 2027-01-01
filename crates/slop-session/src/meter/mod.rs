@@ -1,12 +1,20 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["meter", "run"],
-        flags: &[("dry-run", 0)],
+        help: "Restart each worker whose chat became too long, from its notes.",
+        on: On::Any,
+        flags: &[(
+            "dry-run",
+            0,
+            "Show what it would restart and change nothing",
+        )],
     },
     Command {
         path: &["meter", "startup"],
+        help: "Show what the first turn of a session log cost.",
+        on: On::Any,
         flags: &[],
     },
 ];

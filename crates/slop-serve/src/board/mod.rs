@@ -9,7 +9,7 @@ pub(crate) mod web;
 use rustix::fs::OFlags;
 use serde_json::{Value, json};
 use slop_core::{
-    Command,
+    Command, On,
     api::boardwire::{AgentRequest, ApprovalPage},
 };
 use std::{
@@ -29,11 +29,18 @@ use tokio::{
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["serve", "board"],
-        flags: &[("local", 0), ("config", 1)],
+        help: "Serve the Board on its own sockets or locally",
+        on: On::Any,
+        flags: &[
+            ("local", 0, "Serve the board of this computer only"),
+            ("config", 1, "Settings file of the board"),
+        ],
     },
     Command {
         path: &["serve", "board-request"],
-        flags: &[("config", 1)],
+        help: "Relay one Board request",
+        on: On::Any,
+        flags: &[("config", 1, "Settings file of the board")],
     },
 ];
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;

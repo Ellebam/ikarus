@@ -1,9 +1,11 @@
 //! One question over the notes that the asking planet may read. No other note is opened or listed.
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "search"],
-    flags: &[("field", 1)],
+    help: "Find notes by words, the best note first.",
+    on: On::Any,
+    flags: &[("field", 1, "One more project whose notes are searched")],
 }];
 
 mod index;

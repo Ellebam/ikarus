@@ -1,15 +1,25 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["meter", "census"],
+    help: "Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. Status 1 with counts means that a named source exists but could not be read.",
+    on: On::Any,
     flags: &[
-        ("since", 1),
-        ("until", 1),
-        ("plots", 1),
-        ("host", 1),
-        ("home", 1),
-        ("thresholds", 1),
-        ("notes-root", 1),
+        ("since", 1, "Start of the period"),
+        ("until", 1, "End of the period, not included"),
+        ("plots", 1, "Planets to count, separated by commas"),
+        ("host", 1, "Name of this computer in the answer"),
+        ("home", 1, "Home folder with the session logs"),
+        (
+            "thresholds",
+            1,
+            "Limits for the advice, as JSON or a JSON file",
+        ),
+        (
+            "notes-root",
+            1,
+            "Folder with task notes whose sizes are counted",
+        ),
     ],
 }];
 

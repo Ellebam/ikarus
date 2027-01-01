@@ -1,7 +1,9 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "obsidian"],
+    help: "Ask the Obsidian app for a read, such as search or backlinks, after `--`.",
+    on: On::Any,
     flags: &[],
 }];
 

@@ -1,22 +1,42 @@
 //! Tries one change for one repeated problem and keeps it only when its numbers are better.
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["improve", "run"],
-        flags: &[("run", 1), ("config", 1)],
+        help: "Try the change of a case folder in made-up copies, or compare an agreed change again. Post one question when the numbers are clearly better.",
+        on: On::Any,
+        flags: &[
+            ("run", 1, "Run or bot that gets the answer"),
+            ("config", 1, "Settings file of the board"),
+        ],
     },
     Command {
         path: &["improve", "settle"],
+        help: "Take up the answer to the open question and say what comes next: wait, later, check or case.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["improve", "status"],
+        help: "Show the switch, the limits, the file that changes them, the open change and past rounds.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["improve", "suite"],
-        flags: &[("setup", 1), ("case", 1), ("runs", 1), ("keep", 1)],
+        help: "Repeat real failures of agents in made-up projects with the texts, skills, settings and shell of --setup. Name single cases with --case, tries with --runs and a folder for the records with --keep.",
+        on: On::Any,
+        flags: &[
+            (
+                "setup",
+                1,
+                "Folder with the texts, skills, settings and shell to test",
+            ),
+            ("case", 1, "Name of a single case, repeatable"),
+            ("runs", 1, "Number of tries for each case"),
+            ("keep", 1, "Folder that keeps the records"),
+        ],
     },
 ];
 

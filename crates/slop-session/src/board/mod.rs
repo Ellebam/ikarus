@@ -1,53 +1,79 @@
-use slop_core::Command;
+use slop_core::{Command, On};
+
+const RUN: slop_core::Flag = (
+    "run",
+    1,
+    "Run or bot that asks, as `run_<id>` or `bot:<name>`",
+);
+const ENVIRONMENT: slop_core::Flag = ("environment", 1, "Name in Orca of the computer that asks");
+const CONFIG: slop_core::Flag = ("config", 1, "Settings file of the board");
+const BOARD: slop_core::Flag = ("board", 1, "Board to use, `remote` or `local`");
+const NUMBER: slop_core::Flag = ("number", 1, "Number of the question on that board");
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["board", "start"],
+        help: "Start the local board.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["board", "stop"],
+        help: "Stop the local board.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["board", "status"],
+        help: "Show whether the local board runs.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["board", "post"],
+        help: "Post one question from standard input to the operator.",
+        on: On::Any,
         flags: &[
-            ("run", 1),
-            ("environment", 1),
-            ("config", 1),
-            ("board", 1),
-            ("image", 1),
+            RUN,
+            ENVIRONMENT,
+            CONFIG,
+            BOARD,
+            ("image", 1, "PNG or JPEG file to show, at most four"),
         ],
     },
     Command {
         path: &["board", "pickup"],
+        help: "Take the answer to a question.",
+        on: On::Any,
         flags: &[
-            ("run", 1),
-            ("environment", 1),
-            ("config", 1),
-            ("board", 1),
-            ("number", 1),
-            ("once", 0),
-            ("expect", 1),
+            RUN,
+            ENVIRONMENT,
+            CONFIG,
+            BOARD,
+            NUMBER,
+            (
+                "once",
+                0,
+                "Remove the question in the same step, so that the answer is given once",
+            ),
+            (
+                "expect",
+                1,
+                "File with the action that the answer must approve",
+            ),
         ],
     },
     Command {
         path: &["board", "withdraw"],
-        flags: &[
-            ("run", 1),
-            ("environment", 1),
-            ("config", 1),
-            ("board", 1),
-            ("number", 1),
-        ],
+        help: "Take back an open question.",
+        on: On::Any,
+        flags: &[RUN, ENVIRONMENT, CONFIG, BOARD, NUMBER],
     },
     Command {
         path: &["board", "list"],
-        flags: &[("run", 1), ("environment", 1), ("config", 1), ("board", 1)],
+        help: "List the questions of a Run.",
+        on: On::Any,
+        flags: &[RUN, ENVIRONMENT, CONFIG, BOARD],
     },
 ];
 

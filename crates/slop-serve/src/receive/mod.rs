@@ -1,7 +1,9 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["receive"],
+    help: "Store the snapshot that another computer sends over SSH on standard input.",
+    on: On::Any,
     flags: &[],
 }];
 

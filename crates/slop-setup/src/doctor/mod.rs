@@ -1,8 +1,10 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["doctor"],
-    flags: &[("cellar", 1)],
+    help: "Look for gaps in the setup of this computer.",
+    on: On::Any,
+    flags: &[("cellar", 1, "Folder of the notes to check")],
 }];
 
 pub(crate) mod bots;

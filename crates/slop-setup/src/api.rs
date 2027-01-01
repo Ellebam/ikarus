@@ -45,6 +45,8 @@ pub fn run(command: &[&str], matches: &ArgMatches, modules: &[Module]) -> Option
     Some(ExitCode::from(code))
 }
 
+pub use crate::install::delivered as hooks;
+
 pub fn workspace_tree(
     paths: &Paths,
     release: &slop_core::api::release::Digest,

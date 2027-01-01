@@ -1,12 +1,18 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["render"],
+    help: "Build the files for every agent tool into `dist/`.",
+    on: On::Any,
     flags: &[
-        ("check", 0),
-        ("overlay", 1),
-        ("revision", 1),
-        ("rollback", 0),
+        ("check", 0, "Compare and write nothing"),
+        (
+            "overlay",
+            1,
+            "Local checkout with private settings to take in",
+        ),
+        ("revision", 1, "Full commit of that checkout"),
+        ("rollback", 0, "Go back to the private settings from before"),
     ],
 }];
 

@@ -1,15 +1,21 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["update"],
+    help: "Verify an attested CI build (--to DIGEST) or --signed FILE --revision SHA with FILE.sig. Add --trial for a signed trial. Unsigned --local PATH needs --allow-unsigned and desktop approval. --rollback restores the previous binary.",
+    on: On::Any,
     flags: &[
-        ("to", 1),
-        ("rollback", 0),
-        ("local", 1),
-        ("allow-unsigned", 0),
-        ("signed", 1),
-        ("revision", 1),
-        ("trial", 0),
+        ("to", 1, "Digest of the build to install"),
+        ("rollback", 0, "Go back to the version from before"),
+        ("local", 1, "Program file on this computer to install"),
+        (
+            "allow-unsigned",
+            0,
+            "Accept a file without a signature, with --local",
+        ),
+        ("signed", 1, "Signed program file to install"),
+        ("revision", 1, "Commit that the signed file was built from"),
+        ("trial", 0, "Install the signed file as a trial"),
     ],
 }];
 

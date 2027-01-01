@@ -1,21 +1,40 @@
-use slop_core::Command;
+use slop_core::{Command, On};
+
+const HOST: slop_core::Flag = ("host", 1, "Computer to ask, without it this one");
+const PLOT: slop_core::Flag = ("plot", 1, "Planet to move");
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["node", "status"],
-        flags: &[("host", 1)],
+        help: "Show which planets a computer manages.",
+        on: On::Any,
+        flags: &[HOST],
     },
     Command {
         path: &["node", "drain"],
-        flags: &[("host", 1)],
+        help: "Hold launches and restarts on a computer before its planets move.",
+        on: On::Any,
+        flags: &[HOST],
     },
     Command {
         path: &["node", "takeover"],
-        flags: &[("plot", 1), ("from", 1), ("attested", 1)],
+        help: "Move a planet to this computer.",
+        on: On::Any,
+        flags: &[
+            PLOT,
+            ("from", 1, "Computer that manages the planet now"),
+            (
+                "attested",
+                1,
+                "Sentence that the old computer cannot act, on the operator's order",
+            ),
+        ],
     },
     Command {
         path: &["node", "handback"],
-        flags: &[("plot", 1)],
+        help: "Give a moved planet back to this computer, its first owner.",
+        on: On::Any,
+        flags: &[PLOT],
     },
 ];
 

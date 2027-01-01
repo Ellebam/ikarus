@@ -2,12 +2,18 @@ use super::{
     cleanup::{self, Result},
     receive,
 };
-use slop_core::{Command, api::process};
+use slop_core::{Command, On, api::process};
 use std::{path::Path, time::Duration};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["hologram", "publish"],
-    flags: &[("config", 1), ("worktree", 1), ("page", 1)],
+    help: "Publish one page and print its private address.",
+    on: On::Any,
+    flags: &[
+        ("config", 1, "Settings file of the page server"),
+        ("worktree", 1, "Workspace that owns the page"),
+        ("page", 1, "File of the page inside the workspace"),
+    ],
 }];
 
 fn git(root: &Path, args: &[&str]) -> Result<String> {
