@@ -22,6 +22,8 @@ agent.exec('pragma journal_mode=wal; create table t(a); insert into t values (1)
 agent.close()
 const removeHome = fs.rmSync.bind(fs, home, { recursive: true, force: true })
 const removeFile = fs.unlinkSync
+const copyFile = fs.copyFileSync
+const write = fs.writeFileSync
 test.after(() => { removeHome.call(fs) })
 keepSharedFiles(BRAND, { sets: [fs], path, home, account: home, temp: tmpdir(), names: NAMES_OF_ORCA, proc: { env: {}, platform: 'linux' }, url: fileURLToPath, say: () => {} })
 
@@ -52,6 +54,21 @@ test('what a running agent has just written is read too', () => {
   assert.equal(count(withoutTrace(file, true)), 2)
   assert.deepEqual(beside(), before)
   running.close()
+})
+
+test('newest entries that cannot be read without a trace are an error and never left out', () => {
+  const running = new DatabaseSync(file)
+  running.exec('insert into t values (3)')
+  const copy = path.join(folder, 'copied.sqlite')
+  for (const end of ['', '-wal']) copyFile(`${file}${end}`, `${copy}${end}`)
+  running.close()
+  for (const shm of [undefined, '']) {
+    if (shm !== undefined) write(`${copy}-shm`, shm)
+    const before = beside()
+    assert.throws(() => withoutTrace(copy, true), { code: 'ERR_SQLITE_ERROR', message: /newest entries/ })
+    assert.deepEqual(beside(), before)
+  }
+  for (const end of ['', '-wal', '-shm']) removeFile(`${copy}${end}`)
 })
 
 test('a database of an agent is never opened to write, and one of ours is opened as before', () => {

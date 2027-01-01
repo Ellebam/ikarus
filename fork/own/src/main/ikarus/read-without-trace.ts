@@ -18,8 +18,15 @@ export function withoutTrace<Place>(place: Place, readOnly: boolean): Place | UR
     })
   }
   // While an agent has it open, both files are there and a plain read adds none.
-  if (filled(`${place}-wal`) && filled(`${place}-shm`)) {
-    return place
+  if (filled(`${place}-wal`)) {
+    if (filled(`${place}-shm`)) {
+      return place
+    }
+    // Without a trace SQLite would leave these entries out and show an old state as the present one.
+    throw Object.assign(
+      new Error(`${BRAND.name} cannot read the newest entries of '${place}' without changing it, because its file -shm is missing. Start the program that owns it once.`),
+      { code: 'ERR_SQLITE_ERROR', path: place }
+    )
   }
   const address = pathToFileURL(place)
   address.searchParams.set('immutable', '1')
