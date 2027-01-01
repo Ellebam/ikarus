@@ -1,0 +1,11 @@
+{
+  "file": "src/main/github/client/fetch/orca-star.ts",
+  "line": "import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'",
+  "text": [
+    "const ghExecFileAsync = async (..._words: unknown[]): Promise<{ stdout: string; stderr: string }> => {",
+    "  throw new Error('Ikarus asks for no star')",
+    "}"
+  ],
+  "reason": "The star is a call to the makers that the program gh makes, so the gate does not see it.",
+  "test": "fork/test/calls.mjs"
+}

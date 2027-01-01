@@ -61,7 +61,8 @@ impl Pin {
 
     /// Say that this workspace exists. The caller writes its state afterwards. `hooks` are the
     /// releases whose Codex hook can be trusted already, for a launch that deletes the old state.
-    pub fn record(&self, ws: &Path, hooks: &[Value]) -> Result<(), String> {
+    /// `sheet` is the number of the worker, for the same time.
+    pub fn record(&self, ws: &Path, hooks: &[Value], sheet: &Value) -> Result<(), String> {
         let root = home()?.state();
         let m = ws.symlink_metadata().map_err(|_| "missing workspace")?;
         if !m.is_dir()
@@ -87,6 +88,9 @@ impl Pin {
         }
         if !hooks.is_empty() {
             record["hooks"] = json!(hooks);
+        }
+        if !sheet.is_null() {
+            record["sheet"] = sheet.clone();
         }
         state::save(&path, &record).map_err(|_| "cannot save the launch reference")?;
         for old in known.iter().filter(|old| **old != path) {
@@ -153,6 +157,16 @@ pub(super) fn hooks(ws: &Path) -> Vec<Value> {
         }
     }
     found
+}
+
+/// The number that `record` kept for such a launch.
+pub(super) fn sheet(ws: &Path) -> Value {
+    let rows = references(ws).unwrap_or_default();
+    let mut rows = rows
+        .iter()
+        .filter_map(|path| state::load::<Value>(path).ok());
+    rows.find(|row| row["workspace"] == json!(ws) && row["sheet"].is_object())
+        .map_or(Value::Null, |mut row| row["sheet"].take())
 }
 
 /// Whether a launch made the folder with this identity, or any folder at this path.

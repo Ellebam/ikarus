@@ -1,7 +1,7 @@
 use super::*;
 use std::os::unix::fs::MetadataExt;
 
-const GH: &str = r#"#!/bin/sh
+pub(super) const GH: &str = r#"#!/bin/sh
 set -eu
 if test "$1 $2" = "issue view"; then printf 'Mode: freeform\n\nFrom the issue.\n'; exit 0; fi
 test "$1 $2 $3 $4" = "api --hostname github.com -X"

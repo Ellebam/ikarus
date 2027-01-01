@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/hosts/management/remote-server-updater.ts",
+  "line": "adapter = next",
+  "text": [
+    "if (next) return",
+    "adapter = next"
+  ],
+  "reason": "No timer of the server, no phone and no other computer starts an update from the releases of Orca.",
+  "test": "fork/test/calls.mjs"
+}

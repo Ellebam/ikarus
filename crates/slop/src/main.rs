@@ -266,9 +266,9 @@ fn main() -> ExitCode {
     if args.len() == 2 && args[1] == "__inbox" {
         return match slop_session::api::bootstrap() {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("task inbox unavailable: {error}");
-                ExitCode::FAILURE
+            Err((code, error)) => {
+                eprintln!("{error}");
+                ExitCode::from(code)
             }
         };
     }
