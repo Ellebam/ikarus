@@ -481,7 +481,9 @@ fn a_branch_is_checked_in_all_that_it_brings_and_quality_agrees() {
     t.ok(&check);
     t.ok(&quality);
     commit("Add a file that a person looked at");
-    t.ok(&check);
+    // Each file is read once, also when the list is new.
+    let out = t.ok(&check);
+    assert!(out.contains("nothing found in 6 files"), "{out}");
     t.ok(&quality);
 
     // An entry never lets a file of ours through, also not by the same path and bytes.
@@ -552,7 +554,26 @@ fn a_branch_is_checked_in_all_that_it_brings_and_quality_agrees() {
 
     // Without the folder each entry is one too many.
     t.git(&["rm", "-qr", "orca"]);
-    assert!(refusal(&t, &check).contains("orca/a.txt: reviewed: the file is gone"));
+    let out = refusal(&t, &check);
+    assert!(
+        out.contains("orca/a.txt: reviewed: the file is gone"),
+        "{out}"
+    );
+    assert!(!out.contains("licence"), "{out}");
+    t.git(&["reset", "-q", "--hard"]);
+
+    // A file that is too large is named, and what comes after it is still read.
+    let large = fs::File::create(orca.join("large")).unwrap();
+    large.set_len(17 << 20).unwrap();
+    put(orca.join("later.txt"), "SYNTHETIC_99");
+    t.git(&["add", "-A"]);
+    let out = refusal(&t, &check);
+    for line in [
+        "orca/large: secret: is too large",
+        "orca/later.txt:1: private",
+    ] {
+        assert!(out.contains(line), "{line} {out}");
+    }
     t.git(&["reset", "-q", "--hard"]);
 
     let module = format!("160000,{},orca/part", "1".repeat(40));

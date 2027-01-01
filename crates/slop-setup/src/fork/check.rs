@@ -284,10 +284,7 @@ impl Look {
         let odd = |c: char| c == '\u{fffd}' || c.is_control() && !matches!(c, '\t' | '\n' | '\r');
         let packed = match &wide {
             Some(text) => text.contains(odd),
-            None => {
-                plain.contains(['\0', '\u{fffd}'])
-                    && (data.contains(&0) || std::str::from_utf8(data).is_err())
-            }
+            None => data.contains(&0) || std::str::from_utf8(data).is_err(),
         };
         if kind.is_none() && packed {
             let why = "is packed or built, so this check cannot look inside";
@@ -606,7 +603,7 @@ impl Check<'_> {
     }
 
     fn outgoing(&self, root: &Path, tracked: &[String], report: &mut Report) -> io::Result<()> {
-        let mut seen = BTreeSet::new();
+        let (mut seen, mut staged) = (BTreeSet::new(), BTreeSet::new());
         let changed = git::outgoing(root, FOLDER, &mut |(commit, path, blob, data)| {
             let Some(name) =
                 inside(path).filter(|_| seen.insert((path.to_owned(), blob.to_owned())))
@@ -614,6 +611,9 @@ impl Check<'_> {
                 return Ok(());
             };
             report.files += 1;
+            if commit.is_none() {
+                staged.insert(name.to_owned());
+            }
             let mut hits = self.open(name, data);
             let mut place = path.to_owned();
             if let Some(commit) = commit {
@@ -629,7 +629,7 @@ impl Check<'_> {
         let mut names: BTreeSet<String> = names.map(str::to_owned).collect();
         // Without its entry a file is open again, also when the file itself did not change.
         if git::differs(root, REVIEWED)? {
-            names.extend(tracked.iter().cloned());
+            names.extend(tracked.iter().filter(|n| !staged.contains(*n)).cloned());
         }
         self.disk(&names.into_iter().collect::<Vec<_>>(), report)
     }
