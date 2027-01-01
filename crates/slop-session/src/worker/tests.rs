@@ -686,6 +686,7 @@ fn single_store_read_for_ten_agy_workers() {
                 id: sid,
                 child: false,
                 workspaces: vec![ws.to_str().unwrap().to_owned()],
+                modified: String::new(),
             });
             workspaces.push(ws.to_str().unwrap().to_owned());
         }
@@ -703,6 +704,7 @@ fn single_store_read_for_ten_agy_workers() {
                         id: b.id.clone(),
                         child: b.child,
                         workspaces: b.workspaces.clone(),
+                        modified: String::new(),
                     })
                     .collect())
             },
