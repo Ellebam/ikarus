@@ -655,8 +655,9 @@ fn next_start(t: &World) -> String {
 }
 
 /// Opens the tab again and again and runs `script` one step later each time. The tab asks Git before each look at a
-/// record, so each call of Git is a step. No agent may start in any of them. The answer is how many there were.
-fn at_each_step(t: &World, tab: &str, handle: &str, script: &str) -> usize {
+/// record, so each call of Git is a step. No agent may start in any of them.
+/// The answer is how many there were, and whether the tab starts its agent when nothing comes in between.
+fn at_each_step(t: &World, tab: &str, handle: &str, script: &str) -> (usize, bool) {
     let mut find = t.cmd(&t.ws, "/bin/sh");
     let real = find.args(["-c", "command -v git"]).output().unwrap().stdout;
     let real = String::from_utf8(real).unwrap();
@@ -680,10 +681,10 @@ fn at_each_step(t: &World, tab: &str, handle: &str, script: &str) -> usize {
         let error = String::from_utf8(cmd.output().unwrap().stderr).unwrap();
         fs::remove_file(&git).unwrap();
         put(&pending, &saved);
-        if fs::read(&steps).unwrap().len() < step {
-            return step - 1;
-        }
         let agent = fs::read_to_string(t.home.join("agent")).unwrap();
+        if fs::read(&steps).unwrap().len() < step {
+            return (step - 1, !agent.is_empty());
+        }
         assert_eq!(agent, "", "step {step} {error}");
     }
 }
@@ -692,15 +693,16 @@ fn at_each_step(t: &World, tab: &str, handle: &str, script: &str) -> usize {
 #[test]
 fn a_tab_starts_no_agent_when_the_next_start_comes_at_any_step() {
     let (t, tab) = finished("slopmeister-steps");
-    let steps = at_each_step(&t, &tab, "term_fixture", &next_start(&t));
-    assert!(steps > 10, "{steps}");
+    let (steps, runs) = at_each_step(&t, &tab, "term_fixture", &next_start(&t));
+    assert!(steps > 10 && runs, "{steps} {runs}");
 }
 
 /// A look that fails once says nothing about the start, so a tab without a handle still starts no agent.
 #[test]
 fn a_tab_without_a_handle_starts_no_agent_when_a_look_fails() {
     let (t, tab) = finished("slopmeister-look");
-    assert!(at_each_step(&t, &tab, "", "exit 1") > 1);
+    let (steps, runs) = at_each_step(&t, &tab, "", "exit 1");
+    assert!(steps > 1 && !runs, "{steps} {runs}");
 }
 
 /// The app answers slowly, and the next start comes in the meantime. The inbox then belongs to that one.
