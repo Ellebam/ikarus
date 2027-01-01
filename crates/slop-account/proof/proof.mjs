@@ -76,7 +76,7 @@ async function world(pcs = ['pc1']) {
     install -d -o acct -g acct -m 700 ${DATA}; touch calls.jsonl service.log; chown fopen calls.jsonl; chown acct service.log; chmod 1777 .
     su postgres -c "psql -qc 'DROP DATABASE IF EXISTS relay' -c 'CREATE DATABASE relay'"`)
   clocks(0)
-  for (const person of ['ann', 'ben']) assert.equal(manage(`allow ${person}@example.invalid`).status, 0)
+  for (const person of ['ann', 'ben']) for (const word of ['connect', 'allow']) assert.equal(manage(`${word} ${person}@example.invalid`).status, 0)
   await startService()
   for (const side of ['open', 'private', 'relay']) start(`front-${side}`, `f${side}`, `node ${HERE}/front.mjs ${side}`)
   await startRelay()
@@ -207,7 +207,7 @@ const startBody = { clientId: 'orca-server', codeChallenge: createHash('sha256')
 const sessionBody = (code, machine = 'machine-of-the-proof') => ({ ...code, codeVerifier: VERIFIER, state: startBody.state, nonce: startBody.nonce, localProfileId: 'local', machineId: machine, computerKey: keyOf(machine).toString('base64') })
 const claim = ({ requestId, claimToken }) => ({ requestId, claimToken })
 const relayBody = (machine = 'machine-of-the-proof') => ({ relayHostId: number(keyOf(machine)), hostPublicKeyB64: keyOf(machine).toString('base64') })
-const live = () => manage('show').stdout.split('\n').filter((line) => line.startsWith('  ')).length
+const live = () => manage('show').stdout.split('\n').filter((line) => line.startsWith('  computer ')).length
 
 // ---- the parts -------------------------------------------------------------------------------
 

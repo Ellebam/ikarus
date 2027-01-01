@@ -9,8 +9,12 @@ use sha2::{Digest, Sha256};
 use std::os::unix::fs::OpenOptionsExt;
 use std::{fs::OpenOptions, path::Path, time::Duration};
 
+mod accounts;
 #[cfg(test)]
 mod tests;
+
+pub use accounts::Name;
+use accounts::{SHOWN_AS, member};
 
 const MINUTE: i64 = 60_000;
 /// Length of the number of a request.
@@ -89,7 +93,8 @@ pub struct Exchange {
 #[derive(Clone, Debug)]
 pub struct Account {
     pub id: String,
-    pub login: String,
+    /// What Orca shows as its mail address. It decides nothing.
+    pub shown_as: String,
     pub since: i64,
 }
 
@@ -117,20 +122,6 @@ pub enum Refusal {
     TooOften,
     /// The pass told of a theft or its time was over, so its whole sign-in ended.
     Ended(String),
-}
-
-#[derive(Debug)]
-pub struct Computer {
-    pub signin: String,
-    pub label: String,
-    pub created: i64,
-}
-
-#[derive(Debug)]
-pub struct Listed {
-    pub login: String,
-    pub allowed: bool,
-    pub computers: Vec<Computer>,
 }
 
 /// A pass with its sign-in, as one row.
@@ -195,27 +186,14 @@ pub fn challenge(verifier: &str) -> String {
     BASE64_URL_SAFE_NO_PAD.encode(Sha256::digest(verifier))
 }
 
-fn account(tx: &Connection, login: &str) -> rusqlite::Result<Option<Account>> {
-    tx.query_row(
-        "SELECT id, login, since FROM accounts WHERE login = ? AND allowed = 1",
-        [login.to_ascii_lowercase()],
-        |r| {
-            Ok(Account {
-                id: r.get(0)?,
-                login: r.get(1)?,
-                since: r.get(2)?,
-            })
-        },
-    )
-    .optional()
-}
-
 fn shown(db: &Connection, pass: &str) -> rusqlite::Result<Option<Shown>> {
     db.query_row(
-        "SELECT p.kind, p.pair, p.trap, p.expires, s.id, s.pair, s.parent, s.renewed, s.used,
-                s.computer_key, a.id, a.login, a.since, a.allowed
-         FROM passes p JOIN signins s ON s.id = p.signin JOIN accounts a ON a.id = s.account
-         WHERE p.hash = ?",
+        &format!(
+            "SELECT p.kind, p.pair, p.trap, p.expires, s.id, s.pair, s.parent, s.renewed, s.used,
+                    s.computer_key, a.id, {SHOWN_AS}, a.since, a.allowed
+             FROM passes p JOIN signins s ON s.id = p.signin JOIN accounts a ON a.id = s.account
+             WHERE p.hash = ?"
+        ),
         [hash(pass)],
         |r| {
             Ok(Shown {
@@ -231,7 +209,7 @@ fn shown(db: &Connection, pass: &str) -> rusqlite::Result<Option<Shown>> {
                 computer_key: r.get(9)?,
                 account: Account {
                     id: r.get(10)?,
-                    login: r.get(11)?,
+                    shown_as: r.get(11)?,
                     since: r.get(12)?,
                 },
                 allowed: r.get(13)?,
@@ -290,68 +268,6 @@ impl Store {
     fn write(&mut self) -> rusqlite::Result<Transaction<'_>> {
         self.0
             .transaction_with_behavior(TransactionBehavior::Immediate)
-    }
-
-    pub fn allow(&mut self, login: &str, now: i64) -> Result<()> {
-        self.0.execute(
-            "INSERT INTO accounts (id, login, allowed, since) VALUES (?, ?, 1, ?)
-             ON CONFLICT (login) DO UPDATE SET allowed = 1",
-            params![number()?, login.to_ascii_lowercase(), now],
-        )?;
-        Ok(())
-    }
-
-    /// Takes an account off the list and ends all its sign-ins. Says whether it was known.
-    pub fn remove(&mut self, login: &str) -> Result<bool> {
-        let tx = self.write()?;
-        let Some(account) = account(&tx, login)? else {
-            return Ok(false);
-        };
-        tx.execute(
-            "UPDATE accounts SET allowed = 0 WHERE id = ?",
-            [&account.id],
-        )?;
-        tx.execute("DELETE FROM signins WHERE account = ?", [&account.id])?;
-        tx.execute(
-            "UPDATE requests SET status = 'closed', code = NULL WHERE account = ? AND status = 'approved'",
-            [&account.id],
-        )?;
-        tx.commit()?;
-        Ok(true)
-    }
-
-    /// The account of a login that is on the list.
-    pub fn member(&self, login: &str) -> Result<Option<Account>> {
-        Ok(account(&self.0, login)?)
-    }
-
-    pub fn show(&self) -> Result<Vec<Listed>> {
-        let mut accounts = self
-            .0
-            .prepare("SELECT id, login, allowed FROM accounts ORDER BY login")?;
-        let mut computers = self
-            .0
-            .prepare("SELECT id, label, created FROM signins WHERE account = ? ORDER BY created")?;
-        let rows =
-            accounts.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?)))?;
-        rows.map(|row| {
-            let (id, login, allowed) = row?;
-            let computers = computers
-                .query_map([id], |r| {
-                    Ok(Computer {
-                        signin: r.get(0)?,
-                        label: r.get(1)?,
-                        created: r.get(2)?,
-                    })
-                })?
-                .collect::<rusqlite::Result<_>>()?;
-            Ok(Listed {
-                login,
-                allowed,
-                computers,
-            })
-        })
-        .collect()
     }
 
     pub fn start(&mut self, now: i64, ask: &NewRequest) -> Result<Start> {
@@ -473,9 +389,9 @@ impl Store {
     }
 
     /// The yes or no of a person. Says whether it counted.
-    pub fn answer(&mut self, now: i64, login: &str, id: &str, yes: bool) -> Result<bool> {
+    pub fn answer(&mut self, now: i64, who: &Name, id: &str, yes: bool) -> Result<bool> {
         let tx = self.write()?;
-        let Some(account) = account(&tx, login)? else {
+        let Some(account) = member(&tx, who)? else {
             return Ok(false);
         };
         let changed = tx.execute(
@@ -498,20 +414,22 @@ impl Store {
             ask.nonce,
             ask.profile
         ];
-        let select = "SELECT r.id, r.label, a.id, a.login, a.since
+        let select = format!(
+            "SELECT r.id, r.label, a.id, {SHOWN_AS}, a.since
              FROM requests r JOIN accounts a ON a.id = r.account AND a.allowed = 1
              WHERE r.code = ? AND r.status = 'approved' AND r.code_expires > ? AND r.challenge = ?
-               AND r.state = ? AND r.nonce = ? AND r.profile = ?";
-        let known = self.0.prepare_cached(select)?.exists(wanted)?;
+               AND r.state = ? AND r.nonce = ? AND r.profile = ?"
+        );
+        let known = self.0.prepare_cached(&select)?.exists(wanted)?;
         if !known {
             return Ok(None);
         }
         let tx = self.write()?;
         let found: Option<(String, String, Account)> = tx
-            .query_row(select, wanted, |r| {
+            .query_row(&select, wanted, |r| {
                 let account = Account {
                     id: r.get(2)?,
-                    login: r.get(3)?,
+                    shown_as: r.get(3)?,
                     since: r.get(4)?,
                 };
                 Ok((r.get(0)?, r.get(1)?, account))

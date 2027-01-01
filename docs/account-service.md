@@ -17,15 +17,21 @@ The link alone names no request, so nobody can send you a link that only needs a
 
 ## Who gets in
 
-One list decides. Everybody else is refused, and no password is kept anywhere.
+An account has a number of its own. Names lead to it, and each account is allowed or not. Everybody else is refused, and no password is kept anywhere.
 
 ```sh
-ikarus-account --data <folder> allow <name>
-ikarus-account --data <folder> remove <name>
+ikarus-account --data <folder> connect <name>
+ikarus-account --data <folder> allow <account>
+ikarus-account --data <folder> remove <account>
+ikarus-account --data <folder> disconnect <name>
 ikarus-account --data <folder> show
 ```
 
-The name is the one under which the private network knows the person. The list is read in every call, so the commands work while the service runs. `remove` ends every sign-in of the account at once. `allow` brings the same account back, but each computer needs a new tap.
+`connect` takes the name under which the private network knows the person, makes an account and prints its number. A new account may do nothing until you `allow` it. With `--account <account>` the name leads to an account that is there already. With `--issuer <address>` it is the number of a person at a sign-in service. Nothing asks for such a number yet, so it opens nothing. A mail address at such a service never decides which account it is.
+
+`<account>` is the number, or a name in the private network that leads to it. `show` lists each account with its names, its computers and their dates. Times are in UTC.
+
+The accounts are read in every call, so the commands work while the service runs. `remove` ends every sign-in of the account at once. `allow` brings the same account back, but each computer needs a new tap. `disconnect` only takes the name away. Computers that are signed in stay, so use `remove` when somebody has to be out.
 
 ## Start it
 
@@ -83,14 +89,15 @@ The open side and the private page each have their own places at the database, s
 
 Clocks may differ by a few minutes. Keep the clock of the relay right, because a phone that is paired for the first time compares it with its own.
 
-## What the open front must do
+## What the front and the server must do
 
-The service sees only what the front hands on. Before it stands on the internet, its front must meet these conditions.
+The service sees only what the front hands on. Before it stands on the internet, its front must meet the first four of these conditions, and its server the last one.
 
 - **Few connections for each address.** A silent caller keeps one of the 256 places for up to 10 seconds, and for 10 more with a slow body. The front must allow each address only a few connections at a time.
 - **Whole calls only.** It takes in the complete call, at most 16 KB, before it opens a connection to the service. It opens a new connection for each call.
 - **Limits for larger networks.** Who owns many IPv6 networks of 64 bits counts as many addresses here, and 200 of them can fill the 1000 open places. Nobody new can sign in then, and computers that are signed in do not notice. The front should count a network of 48 bits together.
 - **Room on the disk.** Strangers can fill up to about 350 MB with requests. The service uses this room again later. Keep 1 GB free for the data folder.
+- **A restart by itself.** One thread works on the database. When it falls over, the service goes on answering but refuses everybody until it is started again. The server must ask the private page from time to time and restart the service when it answers 503 for more than a minute.
 
 ## When the signing key was stolen
 
@@ -103,7 +110,7 @@ There is one key. Whoever holds it can write a relay pass for any account, but c
 
 Passes of the old key are refused from then on. Computers stay signed in and come back by themselves, in the test after 16 seconds. Until then no phone reaches them over the relay.
 
-When the database was stolen too, run `remove` and `allow` for each person and tap once for each computer. The hashes cannot be turned back into passes, but the database names people, computers and addresses.
+When the database was stolen too, run `remove` and `allow` for each account and tap once for each computer. The hashes cannot be turned back into passes, but the database names people, computers and addresses.
 
 ## Left out
 
@@ -111,7 +118,7 @@ Signing in through the button in the window of Orca, which needs another way thr
 
 ## Prove it
 
-On Linux with Docker, `crates/slop-account/proof/run.sh` fetches the release of Orca that [brand.json](../fork/brand.json) names into a container without any network and runs every part with it. Keys are made for each run. `run.sh <part>` runs one part, such as `round`, `cross` or `kill:renewal`. `run.sh linger:deaf` measures how long an open connection lives on, which takes some minutes. The crate's own tests run without Docker.
+On Linux with Docker, `crates/slop-account/proof/run.sh` runs every part with the release of Orca that [brand.json](../fork/brand.json) names. Orca and the packages are fetched while the image is built. Only then the network is off, and every part runs in a container without any. Keys are made for each run. `run.sh <part>` runs one part, such as `round`, `cross` or `kill:renewal`. `run.sh linger:deaf` measures how long an open connection lives on, which takes some minutes. The crate's own tests run without Docker.
 
 ```sh
 cargo test --locked -p slop-account

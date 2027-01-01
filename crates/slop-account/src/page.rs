@@ -7,7 +7,7 @@ use crate::{
     limits::Budget,
     now,
     server::{Desk, Reply, body, reply, single},
-    store::{Waiting, secret},
+    store::{Name, Waiting, secret},
 };
 use base64::prelude::*;
 use hyper::{Method, Request, StatusCode, body::Incoming, header::HeaderValue};
@@ -190,7 +190,7 @@ impl Page {
         let Some(login) = single(headers, LOGIN).map(str::to_ascii_lowercase) else {
             return no("nobody is signed in on the private network");
         };
-        let asked = login.clone();
+        let asked = Name::network(&login);
         match self.desk.ask(move |store| store.member(&asked)).await {
             Ok(Some(_)) => (),
             Ok(None) => return no("this person is not on the list"),
@@ -267,7 +267,7 @@ impl Page {
     }
 
     async fn answer(&self, login: &str, id: String, yes: bool) -> Reply {
-        let (who, request) = (login.to_owned(), id.clone());
+        let (who, request) = (Name::network(login), id.clone());
         match self
             .desk
             .ask(move |store| store.answer(now(), &who, &request, yes))

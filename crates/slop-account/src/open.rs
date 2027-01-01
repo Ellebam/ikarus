@@ -102,7 +102,7 @@ fn about(account: &Account) -> Value {
         "cloud": {
             "cloudProfileId": profile(account),
             "userId": user(account),
-            "email": account.login,
+            "email": account.shown_as,
             "linkedAt": account.since,
         },
         "organizations": [],

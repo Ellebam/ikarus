@@ -97,21 +97,24 @@ fn serve(args: &ArgMatches, data: &Path) -> Result<()> {
 
 fn show(store: &Store) -> Result<()> {
     for account in store.show()? {
-        println!(
-            "{} {}",
-            account.login,
-            if account.allowed {
-                "allowed"
+        let state = if account.allowed {
+            "allowed"
+        } else {
+            "not allowed"
+        };
+        println!("{} {state}, since {}", account.id, account.since);
+        for (issuer, name) in account.names {
+            if issuer.is_empty() {
+                println!("  name {name}");
             } else {
-                "removed"
+                println!("  sign-in {name} at {issuer}");
             }
-        );
+        }
         for computer in account.computers {
             let label = computer.label.escape_default();
             println!(
-                "  {} {label} since {}",
-                computer.signin,
-                computer.created / 1000
+                "  computer {} {label}, since {}",
+                computer.signin, computer.since
             );
         }
     }
@@ -119,10 +122,21 @@ fn show(store: &Store) -> Result<()> {
 }
 
 fn run() -> Result<()> {
-    let login = || {
-        Arg::new("login")
+    let account = || {
+        Arg::new("account")
+            .value_name("ACCOUNT")
+            .help("Number of the account, or a name on the private network that leads to it")
+    };
+    let name = || {
+        Arg::new("name")
             .required(true)
-            .help("Name of the person on the private network")
+            .help("Name on the private network, or the number of a person at the issuer")
+    };
+    let issuer = || {
+        Arg::new("issuer")
+            .long("issuer")
+            .value_name("URL")
+            .help("Sign-in service that gave the number")
     };
     let url = |name: &'static str, help: &'static str| {
         Arg::new(name)
@@ -155,27 +169,50 @@ fn run() -> Result<()> {
                 .arg(url("page", "Address of the private page")),
         )
         .subcommand(
+            Command::new("connect")
+                .about("Let a name lead to an account, without --account to a new one")
+                .arg(name())
+                .arg(issuer())
+                .arg(account().long("account")),
+        )
+        .subcommand(
+            Command::new("disconnect")
+                .about("Take a name away from its account")
+                .arg(name())
+                .arg(issuer()),
+        )
+        .subcommand(
             Command::new("allow")
-                .about("Put a person on the list")
-                .arg(login()),
+                .about("Let an account use the relay")
+                .arg(account().required(true)),
         )
         .subcommand(
             Command::new("remove")
-                .about("Take a person off the list and end all sign-ins of the account")
-                .arg(login()),
+                .about("Switch an account off and end all its sign-ins")
+                .arg(account().required(true)),
         )
-        .subcommand(Command::new("show").about("Show the list with the signed-in computers"))
+        .subcommand(Command::new("show").about("Show the accounts with their names and computers"))
         .get_matches();
     let data = args
         .get_one::<PathBuf>("data")
         .ok_or("no folder for the data")?;
     let (name, args) = args.subcommand().ok_or("no command")?;
-    let login = || args.get_one::<String>("login").map_or("", String::as_str);
+    let text = |name: &str| args.get_one::<String>(name).map(String::as_str);
+    let named = || store::Name::typed(text("issuer"), text("name").unwrap_or_default());
+    let account = || text("account").unwrap_or_default();
     match name {
         "serve" => serve(args, data),
-        "allow" => open_store(data)?.allow(login(), now()),
-        "remove" if open_store(data)?.remove(login())? => Ok(()),
-        "remove" => Err("nobody with this name is on the list".into()),
+        "connect" => {
+            let name = named()?;
+            println!(
+                "{}",
+                open_store(data)?.connect(&name, text("account"), now())?
+            );
+            Ok(())
+        }
+        "disconnect" => open_store(data)?.disconnect(&named()?),
+        "allow" => open_store(data)?.allow(account()),
+        "remove" => open_store(data)?.remove(account()),
         _ => show(&open_store(data)?),
     }
 }

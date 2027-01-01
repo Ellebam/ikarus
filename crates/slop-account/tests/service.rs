@@ -60,7 +60,8 @@ impl Service {
             address: "192.0.2.1".into(),
         };
         for login in [ANN, BEN] {
-            assert!(service.run(&["allow", login]).status.success());
+            service.done(&["connect", login]);
+            service.done(&["allow", login]);
         }
         service
     }
@@ -77,6 +78,13 @@ impl Service {
 
     fn run(&self, args: &[&str]) -> Output {
         program(&self.data(), args).output().unwrap()
+    }
+
+    /// A command that must go well, and what it printed.
+    fn done(&self, args: &[&str]) -> String {
+        let done = self.run(args);
+        assert!(done.status.success(), "{args:?} {done:?}");
+        String::from_utf8(done.stdout).unwrap()
     }
 
     fn serving(&self) -> Command {
@@ -898,17 +906,64 @@ fn another_account_gets_nowhere_with_passes_and_numbers() {
 fn a_removed_person_is_out_in_a_running_service() {
     let s = Service::new();
     let (ann, ben) = (s.sign_in(ANN, "m1"), s.sign_in(BEN, "m2"));
-    let list = String::from_utf8(s.run(&["show"]).stdout).unwrap();
-    assert!(
-        list.contains("ann@example.invalid allowed\n  ") && list.contains("box "),
-        "{list}"
-    );
+    let list = s.done(&["show"]);
+    assert_eq!(list.matches(" allowed, since 20").count(), 2, "{list}");
+    assert!(list.contains("  name ann@example.invalid\n  computer "));
     assert!(s.run(&["remove", ANN]).status.success());
     assert!(!s.run(&["remove", "eve@example.invalid"]).status.success());
     assert_eq!(s.relay_pass(&ann, "m1").status, 401);
     assert_eq!(s.renew(&ann).json()["error"], "invalid_refresh_token");
     assert_eq!(s.opened(ANN).status, 403);
     assert_eq!(s.relay_pass(&ben, "m2").status, 200);
+}
+
+#[test]
+fn a_new_account_gets_in_only_after_a_word_on_the_server() {
+    let s = Service::new();
+    let (eve, issuer) = ("eve@example.invalid", "https://p.example.invalid/auth/v1");
+    assert!(!s.run(&["allow", eve]).status.success(), "nobody knows eve");
+    let account = s.done(&["connect", eve]);
+    let account = account.trim();
+    assert_eq!(s.opened(eve).status, 403, "known, but not allowed");
+    assert!(
+        s.done(&["show"])
+            .contains(&format!("{account} not allowed, since 20"))
+    );
+    s.done(&["allow", account]);
+    let first = s.sign_in(eve, "m9");
+    assert_eq!(first["cloud"]["email"], eve);
+    assert_eq!(first["cloud"]["userId"], format!("user-{account}"));
+
+    // A second name leads to the same account. A mail address at a sign-in service opens nothing.
+    let again = s.done(&["connect", "eva@example.invalid", "--account", eve]);
+    assert_eq!(again.trim(), account);
+    let second = s.sign_in("eva@example.invalid", "m8");
+    assert_eq!(second["cloud"]["userId"], first["cloud"]["userId"]);
+    s.done(&[
+        "connect",
+        "dan@example.invalid",
+        "--issuer",
+        issuer,
+        "--account",
+        account,
+    ]);
+    assert_eq!(s.opened("dan@example.invalid").status, 403);
+    assert!(
+        s.done(&["show"])
+            .contains(&format!("  sign-in dan@example.invalid at {issuer}\n"))
+    );
+    assert!(!s.run(&["connect", ANN, "--account", eve]).status.success());
+
+    s.done(&["disconnect", eve]);
+    assert_eq!(s.opened(eve).status, 403);
+    assert_eq!(s.opened("eva@example.invalid").status, 200);
+    assert_eq!(s.rights(&first).status, 200, "its computers stay");
+    s.done(&["remove", account]);
+    assert_eq!(s.opened("eva@example.invalid").status, 403);
+    s.done(&["allow", account]);
+    for old in [&first, &second] {
+        assert_eq!(s.rights(old).status, 401, "each computer needs a new tap");
+    }
 }
 
 #[test]
