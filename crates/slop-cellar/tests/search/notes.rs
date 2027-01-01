@@ -85,6 +85,11 @@ pub(super) fn old_copy(dir: &Path) {
         // Its writer was stopped in the middle.
         (".tmpA1b2C3", old("_system")[..50].into()),
         (".tmpA1b2C4", old("fields/garden")),
+        // Stopped in the second note, and the name of the first has a quote in it.
+        (
+            ".tmpA1b2C5",
+            r#"{"notes":{"knowledge/a \"b\".md":["",2,"a"],"knowledge/c.md":["#.into(),
+        ),
     ] {
         put(dir.join(name), text);
     }
@@ -137,7 +142,20 @@ fn the_copy_of_an_older_version_goes_and_nothing_else() {
         (".tmpAb12Cd", "{\"sketches\":{}}".into()),
         (".tmpAb12Ce", "{\"notes\":{\"knowledge/a".into()),
         (".tmpAb12Cf", "{\"notes\":{\"knowledge/a.md\":7,".into()),
+        (".tmpAb12Ci", old("plans")[..40].into()),
+        // Wrong parts, and a whole file with something behind it.
+        (
+            ".tmpAb12Cg",
+            "{\"notes\":{\"knowledge/a.md\":[\"a\",\"b\",".into(),
+        ),
+        (".tmpAb12Ch", old("knowledge") + "x"),
         ("field-plans.json", old("plans")),
+        ("field-up.json", old("fields/up/../pond")),
+        (
+            "field-twice.json",
+            old("fields/twice").replace("\"v\":1", "\"v\":1,\"v\":1"),
+        ),
+        ("field-space.json", old("fields/space") + "\n"),
         // Only a file with another name can be half a copy.
         ("field-half.json", old("fields/half")[..50].into()),
         (

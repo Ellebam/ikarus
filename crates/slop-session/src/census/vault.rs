@@ -82,9 +82,14 @@ fn asks(command: &[String]) -> bool {
             && search == "search")
 }
 
-/// The command works on the notes. Most name no search, so look for the plain word before its parts.
+/// One of the commands asks. Most name no search, so look for the plain word before the parts.
+fn asking(command: &str) -> bool {
+    command.contains("search") && commands(command).iter().any(|c| asks(c))
+}
+
+/// The command works on the notes.
 fn notes(command: &str) -> bool {
-    inside(command) || command.contains("search") && commands(command).iter().any(|c| asks(c))
+    inside(command) || asking(command)
 }
 
 /// Every command is a search, ignoring neutral ones.
@@ -253,7 +258,7 @@ impl Calls {
                 let other = QUOTED.captures_iter(text);
                 let other = other.filter_map(|found| found.get(1).or(found.get(2)));
                 let other = other.map(|m| m.as_str().to_owned());
-                commands.extend(other.filter(|c| !inside(c) && notes(c)));
+                commands.extend(other.filter(|c| asking(c)));
                 if commands.iter().any(|command| notes(command)) {
                     commands.retain(|command| notes(command));
                 } else if !named {

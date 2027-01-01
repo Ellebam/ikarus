@@ -1,7 +1,11 @@
 //! The notes below the open folders, as they are at this moment.
-use serde_json::Value;
+use serde_json::{Deserializer, Value};
 use slop_core::validate::is_slug;
-use std::{fs, io, os::unix::fs::MetadataExt, path::Path};
+use std::{
+    fs, io,
+    os::unix::fs::MetadataExt,
+    path::{Component, Path},
+};
 
 const NOTE: u64 = 16 * 1024 * 1024;
 /// Notes that no cache holds come one after another from the disk, and four at once take a sixth of the time.
@@ -129,7 +133,12 @@ fn unfinished(name: &str) -> bool {
 
 /// Whether an older version wrote this text, with notes of these folders only.
 fn copied(text: &[u8], folders: &[String], unfinished: bool) -> bool {
-    let note = |path: &str| path.ends_with(".md") && folders.iter().any(|f| path.starts_with(f));
+    let note = |path: &str| {
+        let plain = Path::new(path)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)));
+        plain && path.ends_with(".md") && folders.iter().any(|f| path.starts_with(f))
+    };
     match serde_json::from_slice::<Value>(text) {
         Ok(all) => {
             let whole = all.as_object().is_some_and(|a| a.len() == 3);
@@ -142,16 +151,24 @@ fn copied(text: &[u8], folders: &[String], unfinished: bool) -> bool {
                 && all["v"] == 1
                 && all["root"].is_string()
                 && notes.is_some_and(|n| n.iter().all(entry))
+                // Written again it is the same, so the text holds nothing that the reader skipped.
+                && all.to_string().as_bytes() == text
         }
         // Its writer was stopped, so only the first note can tell.
-        Err(_) if unfinished => text
-            .strip_prefix(br#"{"notes":{""#)
-            .and_then(|rest| {
-                let end = rest.iter().position(|b| *b == b'"')?;
-                let path = std::str::from_utf8(&rest[..end]).ok()?;
-                Some(note(path) && rest[end..].starts_with(br#"":[""#))
-            })
-            .unwrap_or(false),
+        Err(e) if unfinished && e.is_eof() => {
+            let Some(rest) = text.strip_prefix(br#"{"notes":{"#) else {
+                return false;
+            };
+            let mut path = Deserializer::from_slice(rest).into_iter::<String>();
+            let named = path.next().is_some_and(|p| p.is_ok_and(|p| note(&p)));
+            let Some(rest) = rest[path.byte_offset()..].strip_prefix(b":") else {
+                return false;
+            };
+            let first = Deserializer::from_slice(rest)
+                .into_iter::<(String, i64, String)>()
+                .next();
+            named && first.is_some_and(|e| e.map_or_else(|e| e.is_eof(), |_| true))
+        }
         Err(_) => false,
     }
 }

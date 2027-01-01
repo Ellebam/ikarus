@@ -308,6 +308,14 @@ fn the_search_command_is_one_vault_call_and_no_read() {
         // Scripts quote a command with quotes in it in another way.
         (r#"run({cmd: 'ikarus mainframe search "a b"'})"#, 4),
         ("run({cmd: `ikarus mainframe search 'it' \"a b\"`})", 8),
+        (
+            "run({cmd: 'cd ~/.slopmeister/vault && ikarus mainframe search a; slop cellar search b'})",
+            16,
+        ),
+        (
+            "run({cmd: `cd ~/.slopmeister/vault && ikarus mainframe search a; slop cellar search b`})",
+            32,
+        ),
         (r#"run({cmd: "rg 'ikarus mainframe search' crates"})"#, 1000),
         ("run({cmd: `rg 'ikarus mainframe search' crates`})", 1000),
     ];
@@ -338,7 +346,7 @@ fn the_search_command_is_one_vault_call_and_no_read() {
         &rows,
     );
     let week = &census(home.path())["vault"]["weeks"]["W1"];
-    for (tool, size) in [("claude", 7), ("codex", 15)] {
+    for (tool, size) in [("claude", 7), ("codex", 63)] {
         let bytes = json!({"tools":{"sessions":1,"p50":size,"p90":size,"total":size}});
         assert_eq!(week[tool]["bytes"], bytes, "{tool}");
         let none = json!({"reads":0,"large":0,"share":null,"no_result":0});

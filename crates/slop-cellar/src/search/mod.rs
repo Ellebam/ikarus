@@ -59,14 +59,18 @@ fn inside(root: &Path, configured: &Path) -> bool {
     })
 }
 
-/// Whether a question may look at this place. Each folder on the way to it counts, because a link below a closed
-/// field leads to other notes but tells what is in the field.
+/// Whether a question may look at this place. Each folder on the way to it counts, from the top, because a link below
+/// a closed field leads to other notes but tells what is in the field.
 fn allowed(place: &Path, configured: &Path) -> bool {
     let configured = crate::repo::resolved(configured);
     let open = |p: &Path| {
         crate::repo::resolved(p).is_ok_and(|p| !inside(&p, configured.as_deref().unwrap_or(&p)))
     };
-    std::path::absolute(place).is_ok_and(|p| p.ancestors().all(open))
+    std::path::absolute(place).is_ok_and(|p| {
+        let mut steps: Vec<_> = p.ancestors().collect();
+        steps.reverse();
+        steps.into_iter().all(open)
+    })
 }
 
 pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
