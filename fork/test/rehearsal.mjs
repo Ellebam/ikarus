@@ -64,7 +64,7 @@ function start(who, log, command, more = {}) {
 }
 const command = (programs) => path.join(programs.server, 'bin/orca-ide')
 async function cli(who, programs, ...args) {
-  const answer = as(who, [command(programs), ...args, '--json'])
+  const answer = as(who, [command(programs), ...args, '--json'], programs === IKARUS ? who.handed : {})
   try {
     return JSON.parse(answer.stdout)
   } catch {
@@ -162,7 +162,7 @@ async function link() {
 async function work(who, kind, launch) {
   const trace = path.join(who.logs, `trace-${kind}`)
   const [line, more] = launch
-  start(who, kind, [...traced(trace), ...line], more)
+  start(who, kind, [...traced(trace), ...line], { ...who.handed, ...more })
   check(`watch, ${kind}: answers`, await ready(who, IKARUS, 45), 'no answer')
   check(`watch, ${kind}: takes a project`, (await cli(who, IKARUS, 'repo', 'add', '--path', `${who.home}/work/demo`)).ok)
   const places = []
@@ -219,6 +219,9 @@ async function watch() {
       if (!(await ready(who, ORCA))) broken('Orca did not start')
       await cli(who, ORCA, 'repo', 'add', '--path', `${who.home}/work/demo`)
       await stop(who)
+      // Its user also keeps a second Orca in a folder of his own, and Ikarus is started from a terminal of that one.
+      as(who, ['cp', '-a', '.config/orca', 'theirs'])
+      who.handed = { ORCA_USER_DATA_PATH: `${who.home}/theirs`, ORCA_USER_DATA: `${who.home}/theirs`, ORCA_TERMINAL_HANDLE: 'term_x', ORCA_PANE_KEY: 'x' }
       const before = snapshot(who)
       const trace = await work(who, 'server', [[command(IKARUS), 'serve', '--port', String(6871 + RUN * 10), '--bind', '127.0.0.1', '--json']])
       await stop(who)
@@ -233,6 +236,8 @@ async function watch() {
       start(who, 'orca', [command(ORCA), 'serve', '--port', RUN ? String(6768 + RUN * 10) : '6768', '--bind', '127.0.0.1', '--json'])
       if (!(await ready(who, ORCA))) broken('Orca did not start')
       const trace = await work(who, 'window', [window(IKARUS), { DISPLAY: shown.display }])
+      const titles = execFileSync('xwininfo', ['-root', '-tree', '-display', shown.display], { encoding: 'utf8' })
+      check('watch, window: has our name', /"Ikarus": \("ikarus-desktop"/.test(titles) && !titles.includes('"Orca"'), titles.match(/"[^"]*": \("ikarus-desktop"/)?.[0])
       check('watch, window: Orca still answers beside it', (await cli(who, ORCA, 'status')).result?.runtime?.reachable === true)
       await stop(who)
       judge(who, 'window', trace)

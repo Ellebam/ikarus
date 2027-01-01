@@ -76,7 +76,7 @@ export function readWatch(prefix, home) {
 export function owner(place, { home, uid }) {
   const below = (folder) => place === folder || place.startsWith(`${folder}/`)
   const mine = ['.config/ikarus-desktop', '.local/share/ikarus-desktop', '.cache/ikarus-desktop', '.ikarus', 'ikarus', 'work', 'seen']
-  const orcas = ['.config/orca', '.config/Orca', '.config/orca-dev', '.local/share/orca', '.local/share/Orca', '.orca', '.orca-remote', 'orca']
+  const orcas = ['.config/orca', '.config/Orca', '.config/orca-dev', '.local/share/orca', '.local/share/Orca', '.orca', '.orca-remote', 'orca', 'theirs']
   const agents = ['.claude', '.codex', '.config/opencode', '.local/share/opencode', '.gemini', '.agents', '.local/bin']
   if (/^\/(dev|proc|sys)\//.test(place) || /^(pipe|socket|anon_inode|\/memfd):/.test(place)) return 'own'
   if (mine.some((name) => below(path.join(home, name))) || below(`/tmp/.ikarus-daemon-${uid}`)) return 'own'

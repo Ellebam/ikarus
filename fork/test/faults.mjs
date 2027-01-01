@@ -80,6 +80,25 @@ const faults = {
     red: [['watch, server: no folder of Orca touched', '/tmp/.orca-daemon-']],
     exact: true
   },
+  'a folder handed down by a terminal counts': {
+    run: ['watch', 'server'],
+    plant: (copy) => {
+      let hits = 0
+      for (const file of filesWith(path.join(copy.server, 'orcad'), 'ORCA_DEV_USER_DATA_PATH')) {
+        hits += replace(file, /\[\s*["']ORCA_USER_DATA_PATH["'],\s*["']ORCA_USER_DATA["'],\s*["']ORCA_DEV_USER_DATA_PATH["']\s*\]/g, '[]', false)
+      }
+      if (hits !== 4) throw new Error(`${hits} files took the fault`)
+    },
+    red: [['watch, server: no folder of Orca touched', '/theirs/'], ['watch, server: the files of Orca have the same checksum', '/theirs/']]
+  },
+  'the window has the name of Orca': {
+    run: ['watch', 'window'],
+    plant: (copy) => {
+      if (!replace(path.join(copy.app, 'resources/app.asar'), /(\?|,)`Ikarus`(:|\]\])/g, '$1`Orca`  $2', true)) throw new Error('no title')
+    },
+    red: [['watch, window: has our name', '"Orca"']],
+    exact: true
+  },
   'the server touches four places when it stops': {
     run: ['watch', 'server'],
     plant: before('orcad-server.js', `process.once("SIGTERM", () => { const fs = require("node:fs"), home = process.env.HOME; fs.symlinkSync(home + "/.orca", home + "/.ikarus/later"); fs.writeFileSync(home + "/stray", ""); fs.writeFileSync(home + "/.config/orca/planted", ""); fs.copyFileSync(home + "/.config/orca/orca-e2ee-keypair.json", home + "/.config/ikarus-desktop/orca-e2ee-keypair.json") })`),

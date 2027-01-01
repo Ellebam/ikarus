@@ -100,16 +100,31 @@ test('a folder handed down by a terminal of Orca is dropped', () => {
   assert.deepEqual(env, { ORCA_CLI_COMMAND: '/opt/Orca/resources/bin/orca-ide', PATH: '/bin' })
 })
 
-test('our own folder and a third one stay as they are set', () => {
+test('an unknown folder handed down may be one that the user chose for Orca, so it is dropped', () => {
   const h = home()
-  const env = { ORCA_USER_DATA_PATH: h.at('elsewhere'), ORCA_USER_DATA: h.at('.ikarus') }
+  const env = { ORCA_USER_DATA_PATH: h.at('elsewhere'), ORCA_USER_DATA: h.at('elsewhere/a'), ORCA_DEV_USER_DATA_PATH: h.at('.ikarusx') }
+  assert.deepEqual(h.run(env).env, {})
+})
+
+test('our own folders stay as they are set', () => {
+  const h = home()
+  const env = { ORCA_USER_DATA_PATH: h.at('.config/ikarus-desktop'), ORCA_USER_DATA: h.at('.ikarus/below') }
   assert.deepEqual(h.run(env).env, env)
+})
+
+test('a folder that the user chose for us wins over one handed down, also in the programs started from there', () => {
+  const h = home()
+  const chosen = { IKARUS_USER_DATA_PATH: h.at('elsewhere'), ORCA_USER_DATA_PATH: h.at('elsewhere') }
+  assert.deepEqual(h.run({ IKARUS_USER_DATA_PATH: h.at('elsewhere'), ORCA_USER_DATA_PATH: h.at('.config/orca') }).env, chosen)
+  assert.deepEqual(h.run(chosen).env, chosen)
+  assert.deepEqual(h.run({ ORCA_USER_DATA_PATH: h.at('theirs') }, [`--user-data-dir=${h.at('elsewhere')}`]).env, chosen)
+  assert.equal(h.run({ IKARUS_USER_DATA_PATH: h.at('.config/orca') }).refused, true)
 })
 
 test('a link below a folder that the start names is refused', () => {
   const h = home()
   fs.symlinkSync(h.at('.orca'), h.at('elsewhere/link'))
-  assert.equal(h.run({ ORCA_USER_DATA_PATH: h.at('elsewhere') }).refused, true)
+  assert.equal(h.run({ IKARUS_USER_DATA_PATH: h.at('elsewhere') }).refused, true)
   assert.equal(h.run({}, [`--user-data-dir=${h.at('elsewhere')}`]).refused, true)
 })
 

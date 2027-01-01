@@ -74,14 +74,6 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
     )
   }
 
-  // A terminal of Orca hands its own folder down. It is not meant for us.
-  for (const name of ['ORCA_USER_DATA_PATH', 'ORCA_USER_DATA', 'ORCA_DEV_USER_DATA_PATH']) {
-    const value = env[name]
-    if (value && foreign(end(path.resolve(value)), state)) {
-      delete env[name]
-    }
-  }
-
   const named = proc.argv.flatMap((word, at) =>
     word.startsWith('--user-data-dir=')
       ? [word.slice('--user-data-dir='.length)]
@@ -89,10 +81,27 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
         ? [proc.argv[at + 1]]
         : []
   )
-  const roots = [
+  const ours = [
     path.join(config, brand.innerName),
     path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), brand.innerName),
-    fromHome(brand.folders.user),
+    fromHome(brand.folders.user)
+  ]
+  // A terminal of Orca hands the folder of Orca down, wherever its user has put it. So only our own folders
+  // count, and one that the user chose for us by the name below or at the start of the app.
+  const chosen = named[0] ?? env.IKARUS_USER_DATA_PATH
+  for (const name of ['ORCA_USER_DATA_PATH', 'ORCA_USER_DATA', 'ORCA_DEV_USER_DATA_PATH']) {
+    const value = env[name]
+    if (value && !ours.some((folder) => fold(path.resolve(value)).startsWith(fold(folder)))) {
+      delete env[name]
+    }
+  }
+  if (chosen) {
+    env.IKARUS_USER_DATA_PATH = path.resolve(chosen)
+    env.ORCA_USER_DATA_PATH = env.IKARUS_USER_DATA_PATH
+  }
+
+  const roots = [
+    ...ours,
     path.join(home, 'Library', 'Caches', brand.id),
     path.join(home, 'Library', 'Logs', brand.name),
     `/tmp/.ikarus-daemon-${uid}`,

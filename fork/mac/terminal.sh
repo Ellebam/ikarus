@@ -141,12 +141,14 @@ if [ "$ready" = 1 ]; then
   mark="mark-$RANDOM$RANDOM"
   for _ in 1 2 3; do
     sleep 3
+    # The full path, because login gives the shell the real home of the account.
     # shellcheck disable=SC2016 # the shell in the terminal fills these in
-    run terminal send --terminal "$handle" --text 'printf "%s %s %s\n" '"$mark"' "$$" "$(tty)" > "$HOME/mark"' --enter --json || bad "nothing could be typed"
+    run terminal send --terminal "$handle" --text 'printf "%s %s %s %s\n" '"$mark"' "$$" "$(tty)" "$HOME" > '"'$home/mark'" --enter --json || bad "nothing could be typed"
     for _ in 1 2 3 4; do [ -s "$home/mark" ] && break 2; sleep 1; done
   done
   if grep -q "^$mark " "$home/mark" 2>/dev/null; then
-    read -r _ shell line <"$home/mark"
+    read -r _ shell line shell_home <"$home/mark"
+    if [ "$shell_home" = "$home" ]; then echo "the shell has the empty home"; else echo "the shell has the real home of the account"; fi
     echo "typed text arrived in a shell on $line, held by:"
     pid=$shell
     while [ "$pid" -gt 1 ]; do
