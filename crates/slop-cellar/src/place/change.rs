@@ -5,7 +5,7 @@ use super::copy;
 use crate::repo::{Repo, Result, date, fail, resolved, usage};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde_json::{Value, json};
-use slop_core::{lock::Lock, paths::Paths};
+use slop_core::{lock::Lock, names::NAMES, paths::Paths};
 use std::{
     env, fs,
     os::unix::fs::{DirBuilderExt, MetadataExt, symlink},
@@ -229,18 +229,24 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
             dir.display()
         )));
     }
-    // Also the folder around the link of the agents, which would then lie inside the notes.
+    // What belongs to Ikarus is no place for notes, and notes around it would take it into their history.
     let agents = resolved(link.parent().ok_or_else(usage)?)?;
-    let (settings, state) = (resolved(&paths.config())?, resolved(&paths.state())?);
-    let own = [&settings, &state].map(|dir| dir.starts_with(&target) || target.starts_with(dir));
-    if own.contains(&true) || agents.starts_with(&target) {
+    let mut own = vec![agents.clone()];
+    for dir in [".config", ".local/state", ".local/share"] {
+        for name in NAMES.into_iter().chain(["slopmeister"]) {
+            own.push(resolved(&home.join(dir).join(name))?);
+        }
+    }
+    let inside = |dir: &PathBuf| dir.starts_with(&target) || target.starts_with(dir);
+    if target != agents.join("vault") && own.iter().any(inside) {
         return Err(fail(&format!(
             "Ikarus keeps its own files in {shown}, so choose another folder"
         )));
     }
-    if new.is_symlink() && !new.exists() {
+    // Every link that leads somewhere is resolved by now.
+    if target.ancestors().any(Path::is_symlink) {
         return Err(fail(&format!(
-            "{shown} is a link to a folder that is not there"
+            "{shown} needs a link to a folder that is not there"
         )));
     }
     if target.exists() && !target.is_dir() {

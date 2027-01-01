@@ -207,23 +207,25 @@ fn a_place_that_cannot_work_is_refused_and_nothing_changes() {
     // The folders of Ikarus itself, also while there are no notes yet.
     let d = Home::new();
     d.config("");
-    let own = [
+    for own in [
         ".slopmeister",
-        ".local/state/slop",
+        ".slopmeister/sub",
+        ".slopmeister/vault/sub",
+        ".slopmeister/.vault.ikarus-move",
         ".config/ikarus",
         ".config/slop",
-    ];
-    for own in own.map(|name| d.path().join(name)) {
-        if own.starts_with(d.path().join(".config")) && !own.is_dir() {
-            continue;
-        }
-        refused(&d, &own, "own files");
+        ".config/slopmeister/op",
+        ".local/state/slop",
+        ".local/share/slop/sub",
+    ] {
+        refused(&d, &d.path().join(own), "own files");
     }
     // A link to a folder that is gone, for a first place and for a move.
     for home in [&a, &d] {
-        let dead = home.path().join("dead");
-        symlink("gone", &dead).unwrap();
-        refused(home, &dead, "not there");
+        symlink("gone", home.path().join("dead")).unwrap();
+        for dead in ["dead", "dead/", "dead/sub"] {
+            refused(home, &home.path().join(dead), "not there");
+        }
     }
     // A sync would take the empty or other folder for deleted notes.
     let units = c.path().join(".config/systemd/user");
