@@ -1,7 +1,7 @@
 //! Makes, takes or moves the notes of this computer. Nothing of a person is ever deleted, and a run
 //! that stops anywhere is finished by the next one.
 
-use super::{copy, settings};
+use super::copy;
 use crate::repo::{Repo, Result, date, fail, resolved, usage};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde_json::{Value, json};
@@ -183,15 +183,16 @@ fn switch(r: &mut Repo, paths: &Paths, link: &Path, place: &Path, pending: &Pend
     if bound {
         r.git(&["config", "--local", "--unset", "core.worktree"])?;
     }
-    settings::write(paths, place)?;
+    let name = place.to_str().filter(|s| !s.contains(char::is_control));
+    let name = name.ok_or_else(|| fail("the name of this folder cannot be kept"))?;
+    slop_core::config::set(paths, "paths", "cellar", name.into())?;
     if r.dir.is_dir()
         && (bound
             || r.output(&["config", "--local", "--get", "core.worktree"])?
                 .code
                 != 0)
     {
-        let place = place.to_str().ok_or_else(usage)?;
-        r.git(&["config", "--local", "core.worktree", place])?;
+        r.git(&["config", "--local", "core.worktree", name])?;
     }
     aim(link, place, pending)
 }

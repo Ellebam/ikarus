@@ -954,7 +954,6 @@ dependencies = [
  "slop-testkit",
  "tempfile",
  "time",
- "toml",
 ]
 
 [[package]]

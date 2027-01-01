@@ -1,6 +1,5 @@
 mod change;
 mod copy;
-mod settings;
 
 use slop_core::{Command, On};
 
