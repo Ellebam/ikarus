@@ -1,9 +1,12 @@
 // Runs the built server as a service in a closed container with systemd, as root: node fork/linux/service.mjs groups|memory
 // Expects the packages /srv/packages/orca.tar.gz and ikarus.tar.gz. Orca runs beside it as a service of the same account.
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { connect } from 'node:net'
 import path from 'node:path'
+import { used } from './commands.mjs'
+import { owner } from './owner.mjs'
+import { changed, SERVER, sha } from './package.mjs'
 
 const brand = JSON.parse(fs.readFileSync(new URL('../brand.json', import.meta.url), 'utf8'))
 const CASE = process.argv[2]
@@ -41,23 +44,25 @@ async function account(name) {
     if (!(await until(() => spawnSync('userdel', ['-r', name]) && spawnSync('id', [name]).status !== 0, 20))) broken('the account of the last run stays')
     fs.rmSync(`/home/${name}`, { recursive: true, force: true })
   }
-  execFileSync('useradd', ['-m', '-s', '/bin/bash', name])
+  // On a busy computer useradd gives up after 15 s behind the accounts of the other cases, so they queue up here.
+  execFileSync('flock', ['-w', '120', '/run/accounts', 'useradd', '-m', '-s', '/bin/bash', name])
   const uid = Number(execFileSync('id', ['-u', name], { encoding: 'utf8' }))
   const who = { name, uid, home: `/home/${name}` }
   execFileSync('loginctl', ['enable-linger', name])
   return who
 }
-function as(who, command, timeout = 60000) {
-  return spawnSync(command[0], command.slice(1), {
-    uid: who.uid, gid: who.uid, cwd: who.home, encoding: 'utf8', timeout,
-    env: { HOME: who.home, USER: who.name, LOGNAME: who.name, SHELL: '/bin/bash', LANG: 'C.UTF-8', PATH: `${who.home}/bin:/usr/local/bin:/usr/bin:/bin`, XDG_RUNTIME_DIR: `/run/user/${who.uid}` }
-  })
-}
+const own = (who) => ({
+  uid: who.uid, gid: who.uid, cwd: who.home,
+  env: { HOME: who.home, USER: who.name, LOGNAME: who.name, SHELL: '/bin/bash', LANG: 'C.UTF-8', PATH: `${who.home}/bin:/usr/local/bin:/usr/bin:/bin`, XDG_RUNTIME_DIR: `/run/user/${who.uid}` }
+})
+const as = (who, command, timeout = 60000, env = {}) => spawnSync(command[0], command.slice(1), { uid: who.uid, gid: who.uid, cwd: who.home, env: { ...own(who).env, ...env }, encoding: 'utf8', timeout })
 const systemctl = (who, ...args) => as(who, ['systemctl', '--user', ...args])
 const show = (who, unit, property) => systemctl(who, 'show', '--value', `--property=${property}`, unit).stdout.trim()
-const program = (who, app) => `${who.home}/programs/${app}/bin/orca-ide`
+const OURS = '.local/share/ikarus-server'
+/** The command sets Ikarus up in its own folder, the older cases unpack it themselves. */
+const program = (who, app) => (app === 'ikarus' && who.command ? `${who.home}/${OURS}/current/bin/orca-ide` : `${who.home}/programs/${app}/bin/orca-ide`)
 function cli(who, app, ...args) {
-  const answer = as(who, [program(who, app), ...args, '--json'])
+  const answer = as(who, [program(who, app), ...args, '--json'], 60000, app === 'ikarus' ? who.agent : {})
   try {
     return JSON.parse(answer.stdout)
   } catch {
@@ -148,7 +153,339 @@ function parents(pid) {
 }
 const some = (list) => list.slice(0, 6).map((one) => `${one.group} ${one.line.slice(0, 70)}`).join(' | ')
 
+/** The command under test, with the address of this account as a person would add it. */
+function onboard(who, ...args) {
+  const run = as(who, ['ikarus', 'onboard', '--step', ...args], 300000)
+  return { ok: run.status === 0, text: `${run.stdout}${run.stderr}`.trim() }
+}
+const from = (file) => ['service', '--from', file, '--checksum', sha(file)]
+async function commanded() {
+  const who = await world()
+  who.command = true
+  who.address = `127.77.${who.uid % 250}.1`
+  const extra = `${who.home}/.config/systemd/user/${UNIT.ikarus}.d`
+  as(who, ['mkdir', '-p', extra])
+  fs.writeFileSync(`${extra}/address.conf`, `[Service]\nEnvironment=IKARUS_BIND_ADDRESS=${who.address}\n`)
+  return who
+}
+async function setUp(who, file = PACKAGES.ikarus) {
+  const made = onboard(who, ...from(file))
+  if (!made.ok) broken(`the command did not set the service up: ${made.text}`)
+  return made
+}
+const main = (who, app = 'ikarus') => show(who, UNIT[app], 'MainPID')
+/** What runs from our folder and where, without numbers, so two starts can be compared. */
+const shape = (who) => groups(who).filter((one) => one.line.includes(`/${OURS}/`) && !one.line.includes(' status ')).map((one) => `${one.group} ${one.line.split(' ').slice(0, 3).join(' ')}`.replace(/versions\/[0-9a-f]{64}/g, 'V').replace(/[0-9a-f]{8}[-_][0-9a-f-_]{27}|\d+/g, 'N')).sort().join('\n')
+/** Ready again and nothing is there twice or missing. */
+async function same(who, wanted, seconds = 90) {
+  const good = await until(() => cli(who, 'ikarus', 'status').result?.runtime?.reachable && shape(who) === wanted, seconds, 1000)
+  return good ? '' : `now ${shape(who)} and wanted ${wanted}`
+}
+const alive = (pid) => fs.existsSync(`/proc/${pid}`)
+/** Files of the account outside of both apps, with their content. */
+const others = (who) => as(who, ['sh', '-c', `find . \\( -path ./${OURS} -o -path ./.config/${brand.innerName} -o -path ./.ikarus -o -path ./ikarus -o -path ./.config/orca -o -path ./.orca -o -path ./orca -o -path './.cache' \\) -prune -o -type f ! -name 'pid-*' -print0 | sort -z | xargs -0 sha256sum`]).stdout
+/** Kills at several moments of one step. Each time the next start must be clean. */
+async function killed(step, moments) {
+  const who = await commanded()
+  await setUp(who)
+  const term = await terminal(who, 'ikarus', 'pid-ikarus')
+  const wanted = shape(who)
+  if (wanted.split('\n').length < 3) broken(`only this runs: ${wanted}`)
+  for (const moment of moments) {
+    // Each moment is a fault of its own. The case restart shows what happens after too many in a short time.
+    systemctl(who, 'reset-failed', UNIT.ikarus)
+    await step(who, moment)
+    const fault = await same(who, wanted)
+    check(`killed after ${moment} ms, the next start is clean`, fault === '', fault)
+    check(`killed after ${moment} ms, the terminal goes on`, alive(term.pid))
+  }
+  return who
+}
+/** When this container started, as its first process knows it. */
+const boots = () => fs.readFileSync('/proc/1/stat', 'utf8').split(') ')[1].split(' ')[19]
+const shoot = (who, whom = 'all') => systemctl(who, 'kill', '--signal=KILL', `--kill-whom=${whom}`, UNIT.ikarus)
+
+/** A kill in the middle of a start and of a restart, once of every process and once of the first one alone. */
+const kills = (whom) => [
+  [`killed-start-${whom}`, () => killed(async (who, moment) => {
+    systemctl(who, 'stop', UNIT.ikarus)
+    systemctl(who, 'start', '--no-block', UNIT.ikarus)
+    await wait(moment)
+    shoot(who, whom)
+  }, [50, 400, 1500, 4000])],
+  [`killed-restart-${whom}`, () => killed(async (who, moment) => {
+    systemctl(who, 'restart', '--no-block', UNIT.ikarus)
+    await wait(moment)
+    shoot(who, whom)
+  }, [20, 200, 1000, 3000])]
+]
+
 const cases = {
+  /** A plain run keeps what a person set up and starts nothing that a person did not want. */
+  async plain() {
+    const who = await commanded()
+    const run = (more = {}) => {
+      const text = as(who, ['ikarus', 'onboard', '--headless'], 300000, more).stdout
+      return /^App: (.*)$/m.exec(text)?.[1] ?? `no line about the app in ${text}`
+    }
+    const off = () => show(who, UNIT.ikarus, 'ActiveState') !== 'active'
+    const never = run()
+    check('a plain run sets no service up', never.startsWith('Ikarus has no app of its own yet') && !fs.existsSync(`${who.home}/${OURS}`) && off(), never)
+    const other = changed('ikarus', `next-${who.name}`, [[SERVER, ' does not listen for other computers, because ', ' does not listen for other computers now, because ']])
+    const pipe = `${who.home}/package`
+    as(who, ['mkfifo', pipe])
+    const swap = spawn('sh', ['-c', 'cat "$1" > "$0"; sleep 2; while cat "$2" > "$0"; do sleep 0.3; done', pipe, PACKAGES.ikarus, other], { ...own(who), detached: true, stdio: 'ignore' })
+    const made = onboard(who, 'service', '--from', pipe, '--checksum', sha(PACKAGES.ikarus))
+    process.kill(-swap.pid, 'SIGKILL')
+    const used = made.ok && fs.readFileSync(`${who.home}/${OURS}/current/${SERVER}`, 'utf8')
+    check('a package that is swapped after its checksum was read is not used', made.ok && !used.includes('other computers now, because '), made.text)
+    const inside = { ORCA_TERMINAL_HANDLE: 'term_made_up' }
+    const here = as(who, ['ikarus', 'onboard', '--step', 'service'], 300000, inside)
+    check('in a terminal of the app the command says where it works', here.status !== 0 && here.stderr.includes('Run it outside of them, for example in a login over SSH.'), here.stderr)
+    check('in a terminal of the app a plain run leaves the service alone', run(inside).startsWith('left alone in a terminal of Orca or Ikarus'), run(inside))
+    const before = main(who)
+    const still = run()
+    check('a plain run finds nothing to do', still.startsWith('ok, nothing changed, limit ') && main(who) === before, still)
+    systemctl(who, 'disable', '--now', UNIT.ikarus)
+    const left = run()
+    check('a service that a person switched off stays off', left.startsWith('the service is switched off and stays so') && off(), left)
+    const on = onboard(who, 'service')
+    check('the command of its own switches it on', on.ok && !off() && show(who, UNIT.ikarus, 'UnitFileState') === 'enabled', on.text)
+    const unit = `.config/systemd/user/${UNIT.ikarus}`
+    as(who, ['sh', '-c', `systemctl --user stop ${UNIT.ikarus}; ln -sf /dev/null ${unit}; systemctl --user daemon-reload`])
+    const masked = run()
+    const asked = onboard(who, 'service')
+    check('a masked service stays masked', masked.startsWith('the service is switched off and stays so') && !asked.ok && asked.text.startsWith(`You masked ${UNIT.ikarus}.`) && off() && fs.readlinkSync(`${who.home}/${unit}`) === '/dev/null', `${masked} | ${asked.text}`)
+  },
+
+  /** Set up, again, updated, taken away, again. Nothing of another app changes. */
+  async twice() {
+    const who = await commanded()
+    await install(who, 'orca')
+    const theirs = await terminal(who, 'orca', 'pid-orca')
+    const [orca, before] = [main(who, 'orca'), others(who)]
+    await setUp(who)
+    const state = () => `${main(who)} ${as(who, ['sh', '-c', `find ${OURS} .config/systemd -printf '%p %T@ %l\\n' | sort`]).stdout}`
+    const first = state()
+    const [again, package_] = [onboard(who, 'service'), onboard(who, ...from(PACKAGES.ikarus))]
+    check('a second run changes nothing', again.text.startsWith('ok, nothing changed') && package_.text.startsWith('ok, nothing changed') && state() === first, `${again.text} | ${package_.text}`)
+    const ours = await terminal(who, 'ikarus', 'pid-ikarus')
+    const next = changed('ikarus', `next-${who.name}`, [[SERVER, ' does not listen for other computers, because ', ' does not listen for other computers now, because ']])
+    const old = main(who)
+    const update = onboard(who, ...from(next))
+    check('an update starts the new program', update.ok && update.text.startsWith('program updated') && main(who) !== old, update.text)
+    ours.type('echo after > after')
+    check('a terminal from before the update takes text after it', alive(ours.pid) && Boolean(await until(() => fs.existsSync(`${who.home}/work/demo/after`), 15)))
+    const refused = onboard(who, 'service-off')
+    check('it is not taken away while a terminal runs', !refused.ok && refused.text.startsWith('Terminals of Ikarus that still run: 1.') && alive(ours.pid) && Boolean(await ready(who, 'ikarus')), refused.text)
+    ours.type('exit')
+    await until(() => !alive(ours.pid), 15)
+    const data = `${who.home}/.config/${brand.innerName}`
+    const gone = await until(() => { const one = onboard(who, 'service-off'); return one.ok && one }, 20, 1000)
+    const left = groups(who).filter((one) => one.line.includes(`/${OURS}/`))
+    check('taken away, no program and no process stays and the data does', Boolean(gone) && !fs.existsSync(`${who.home}/${OURS}`) && left.length === 0 && fs.existsSync(data), `${gone?.text} ${some(left)}`)
+    check('taken away again changes nothing', onboard(who, 'service-off').text === 'no service is set up, nothing changed')
+    check('files outside of both apps are as before', others(who).replace(/.*work\/demo\/after\n/, '') === before)
+    check('Orca and its terminal never stopped', main(who, 'orca') === orca && alive(theirs.pid))
+  },
+
+  /** A taken port is named in one sentence, no other one is taken, and the service comes to it later. */
+  async port() {
+    const who = await commanded()
+    const thief = spawn('python3', ['-c', `import socket, time\ns = socket.socket()\ns.bind(('${who.address}', ${PORT.ikarus}))\ns.listen()\ntime.sleep(600)`])
+    await wait(1000)
+    const made = await setUp(who)
+    const said = `Ikarus does not listen for other computers, because another program uses port ${PORT.ikarus} on ${who.address}, and it tries again every 5 seconds.`
+    check('the command names the taken port in one sentence', made.text.split('\n').filter((line) => line.trim() === said).length === 1, made.text)
+    // By the number of the account, because the container does not show whose process it is.
+    const open = () => execFileSync('ss', ['-ltneH'], { encoding: 'utf8' }).split('\n').filter((line) => line.includes(` uid:${who.uid} `)).map((line) => line.split(/\s+/)[3])
+    if (!open().length) broken('no port of this account is seen')
+    check('it takes no other port for other computers', open().every((place) => place.startsWith('127.0.0.1:') && !place.endsWith(`:${PORT.ikarus}`)), open().join())
+    thief.kill('SIGKILL')
+    check('it takes its port as soon as that is free', Boolean(await until(() => open().includes(`${who.address}:${PORT.ikarus}`), 20)), open().join())
+    check('the command says nothing about it any more', !onboard(who, 'service').text.includes('does not listen'))
+  },
+
+  /** Whatever ends the server, it comes back and the terminal never notices. */
+  async restart() {
+    const who = await commanded()
+    await setUp(who)
+    const term = await terminal(who, 'ikarus', 'pid-ikarus')
+    const wanted = shape(who)
+    const ways = {
+      'its main process is killed': () => systemctl(who, 'kill', '--signal=KILL', '--kill-whom=main', UNIT.ikarus),
+      'the whole service is killed': () => shoot(who),
+      'it is restarted': () => systemctl(who, 'restart', UNIT.ikarus)
+    }
+    for (const [name, way] of Object.entries(ways)) {
+      const before = main(who)
+      way()
+      await until(() => !['0', before].includes(main(who)), 60)
+      const fault = await same(who, wanted)
+      check(`${name}: it is back and nothing is there twice`, fault === '' && main(who) !== before, fault)
+      const file = `after-${Object.keys(ways).indexOf(name)}`
+      term.type(`echo $$ > ${file}`)
+      const pid = await until(() => fs.existsSync(`${who.home}/work/demo/${file}`) && Number(fs.readFileSync(`${who.home}/work/demo/${file}`, 'utf8')), 15)
+      check(`${name}: the same terminal takes text`, pid === term.pid, `${term.pid} became ${pid}`)
+    }
+    const failed = await until(() => show(who, UNIT.ikarus, 'Result') === 'start-limit-hit' || (systemctl(who, 'restart', UNIT.ikarus), false), 60, 100)
+    if (!failed) broken('systemd never refused a start')
+    const again = onboard(who, 'service')
+    const fault = await same(who, wanted)
+    check('after too many faults the command brings it back', again.ok && fault === '' && alive(term.pid), `${again.text} ${fault}`)
+  },
+
+  /** A real login over SSH ends. With lingering the service goes on, without it the command says what to do. */
+  async signout() {
+    const who = await commanded()
+    await setUp(who)
+    const key = `${who.home}/key`
+    as(who, ['sh', '-c', `ssh-keygen -q -t ed25519 -N '' -f ${key} && mkdir -p -m 700 .ssh && cp ${key}.pub .ssh/authorized_keys && chmod 600 .ssh/authorized_keys`])
+    execFileSync('ssh-keygen', ['-A'])
+    const sessions = () => execFileSync('loginctl', ['list-sessions', '--no-legend'], { encoding: 'utf8' }).split('\n').filter((line) => line.includes(` ${who.name} `) && !line.includes('manager')).length
+    const login = async () => {
+      const child = spawn('ssh', ['-tt', '-i', key, '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', `${who.name}@127.0.0.1`, 'sleep 600'], { stdio: 'ignore' })
+      if (!(await until(() => sessions() === 1, 20))) broken('there is no login session')
+      return async () => {
+        child.kill('SIGKILL')
+        if (!(await until(() => sessions() === 0, 20))) broken('the login session does not end')
+      }
+    }
+    const before = main(who)
+    const out = await login()
+    await out()
+    await wait(15000)
+    check('signed out, the service goes on', main(who) === before && Boolean(await ready(who, 'ikarus')))
+    const end = await login()
+    spawnSync('loginctl', ['disable-linger', who.name])
+    const warned = onboard(who, 'service')
+    check('without lingering the command names the line to type', warned.ok && warned.text.includes('sudo loginctl enable-linger "$USER"'), warned.text)
+    check('the command changes no lingering', !fs.existsSync(`/var/lib/systemd/linger/${who.name}`))
+    await end()
+    check('control: without lingering the sign-out ends the service', Boolean(await until(() => !alive(before), 30)))
+  },
+
+  /** First half, then run.sh starts the container again, then the second half. */
+  async reboot() {
+    const who = await commanded()
+    await install(who, 'orca')
+    await setUp(who)
+    await terminal(who, 'ikarus', 'pid-ikarus')
+    fs.writeFileSync('/var/lib/before-reboot.json', JSON.stringify({ who, shape: shape(who), boot: boots() }))
+    check('both servers run before the restart of the computer', main(who) !== '0' && main(who, 'orca') !== '0')
+  },
+  async rebooted() {
+    const { who, shape: wanted, boot } = JSON.parse(fs.readFileSync('/var/lib/before-reboot.json', 'utf8'))
+    if (boots() === boot) broken('the computer did not start again')
+    if (!(await until(() => fs.existsSync(`/run/user/${who.uid}/bus`), 60))) broken('the account has no manager of its own')
+    await ready(who, 'ikarus')
+    // A helper for terminals comes with the first terminal.
+    await terminal(who, 'ikarus', 'pid-rebooted')
+    const fault = await same(who, wanted)
+    check('the service is back by itself, whole and once', fault === '' && main(who) !== '0' && show(who, UNIT.ikarus, 'NRestarts') === '0', `${fault} restarts ${show(who, UNIT.ikarus, 'NRestarts')}`)
+    check('the command finds nothing to do and the limit holds', /^ok, nothing changed, limit [\d.]+ GB/.test(onboard(who, 'service').text), onboard(who, 'service').text)
+    check('Orca is back too', Boolean(await ready(who, 'orca')))
+  },
+
+  ...Object.fromEntries(['all', 'main'].flatMap((whom) => kills(whom))),
+  /** The command and the service die in the middle of an update, then the same command runs again. */
+  async 'killed-update'() {
+    const builds = {}
+    let turn = 0
+    await killed(async (who, moment) => {
+      builds.next ??= changed('ikarus', `next-${who.name}`, [[SERVER, ' does not listen for other computers, because ', ' does not listen for other computers now, because ']])
+      const file = [builds.next, PACKAGES.ikarus][turn++ % 2]
+      const child = spawn('ikarus', ['onboard', '--step', ...from(file)], { ...own(who), detached: true, stdio: 'ignore' })
+      const ended = new Promise((done) => child.on('exit', (code, signal) => done(signal)))
+      await wait(moment)
+      try { process.kill(-child.pid, 'SIGKILL') } catch {}
+      check(`killed after ${moment} ms, the command was in the middle`, (await ended) === 'SIGKILL')
+      shoot(who)
+      const next = onboard(who, ...from(file))
+      const versions = fs.readdirSync(`${who.home}/${OURS}/versions`)
+      check(`killed after ${moment} ms, the same command ends well and leaves one version or the one of the helper`, next.ok && versions.includes(sha(file)) && versions.every((name) => !name.startsWith('.')), `${next.text} ${versions}`)
+    }, [100, 700, 1500, 2500, 4000])
+  },
+
+  /** Each command that agents used on Linux, asked by the agent of a made-up bot. Prints the table for the docs. */
+  async commands() {
+    const who = await commanded()
+    await install(who, 'orca')
+    await setUp(who)
+    await terminal(who, 'ikarus', 'pid-ikarus')
+    // The agent of the bot leaves its environment, so the words below come from the same place as its own.
+    const agent = `${who.home}/bin/claude`
+    const begins = "fs.writeFileSync(file('seen', name), String(process.pid))"
+    const text = fs.readFileSync(agent, 'utf8')
+    if (!text.includes(begins)) broken('the stand-in agent looks different')
+    fs.writeFileSync(agent, text.replace(begins, `fs.writeFileSync(file('seen/env.part'), JSON.stringify(process.env)); fs.renameSync(file('seen/env.part'), file('seen/env'))`))
+    const link = (app) => cli(who, app, 'pair', '--address', who.address).result?.pairingUrl ?? broken(`${app} gives no link`)
+    const asOwner = async (method, params) => {
+      const answer = await owner(link('ikarus'), method, params)
+      if (!answer.ok) broken(`the owner gets no answer to ${method}: ${JSON.stringify(answer.error)}`)
+    }
+    await asOwner('bots.create', { name: 'Helper', agent: 'claude' })
+    await asOwner('aiVault.setSearchEnabled', { enabled: true })
+    const seen = `${who.home}/seen/env`
+    if (!(await until(() => fs.existsSync(seen), 60))) broken('the bot did not start its agent')
+    who.agent = JSON.parse(fs.readFileSync(seen, 'utf8'))
+    cli(who, 'ikarus', 'environment', 'add', '--name', 'second', '--pairing-code', link('orca'))
+    const id = { demo: `${who.home}/work/demo`, other: `${who.home}/work/other`, plugin: `${who.home}/work/plugin`, agent: who.agent.ORCA_AGENT_SESSION_ID }
+    as(who, ['cp', '-r', id.demo, id.other])
+    cli(who, 'ikarus', 'plugin', 'create', id.plugin, '--template', 'hook', '--publisher', 'somebody')
+    const answers = { 'repo add': ['setup', 'repo.id'], 'terminal create': ['terminal', 'terminal.handle'], 'orchestration run-create': ['run', 'runId'], 'orchestration ask': ['question', 'messageId'], 'automations create': ['automation', 'automation.id'], 'bot item add': ['item', 'item.number'] }
+    const bot = who.agent
+    let worker
+    for (let at = 0; at < used(id).length; at++) {
+      const [name, , missing] = used(id)[at]
+      if (name === 'orchestration ask' && !plant.silent) {
+        // A question comes from a worker, so the bot starts one.
+        fs.rmSync(seen)
+        const task = () => cli(who, 'ikarus', 'orchestration', 'task-create', '--spec', 'try', '--run', id.run).result?.taskId
+        id.task = task()
+        id.spare = task()
+        cli(who, 'ikarus', 'orchestration', 'worker-start', '--task', id.task, '--agent', 'claude', '--worktree', `path:${id.demo}`)
+        if (!(await until(() => fs.existsSync(seen), 60))) broken('the bot started no worker')
+        worker = JSON.parse(fs.readFileSync(seen, 'utf8'))
+      }
+      if (plant.silent) systemctl(who, 'stop', UNIT.ikarus)
+      who.agent = ['orchestration ask', 'orchestration send'].includes(name) ? worker : bot
+      const answer = cli(who, 'ikarus', ...name.split(' '), ...used(id)[at][1].map(String))
+      // Two commands also say so in a good answer.
+      const quiet = answer.result?.runtime?.reachable === false ? 'the server does not answer' : answer.result?.kind === 'unavailable' ? answer.result.reason : ''
+      const why = answer.error?.message ?? answer.error ?? quiet
+      const refused = missing && missing[1] !== 'yes'
+      check(missing ? `${name}, ${missing[2]}` : name, refused ? String(why).includes(missing[0]) : !why, `${why || 'it answers'}`)
+      if (process.env.ANSWERS) console.log(`   ${JSON.stringify(answer.result ?? answer).slice(0, 300)}`)
+      const [key, place] = answers[name] ?? []
+      if (key) id[key] = place.split('.').reduce((part, step) => part?.[step], answer.result)
+    }
+  },
+
+  /** An agent in a terminal of Ikarus works with the notes through the command, and the app reads them as files. */
+  async notes() {
+    const who = await commanded()
+    await setUp(who)
+    const notes = `${who.home}/notes`
+    const git = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' }
+    as(who, ['sh', '-c', `umask 077; mkdir -p .config/ikarus notes/_system notes/knowledge; printf '[paths]\\ncellar = "${notes}"\\n' > .config/ikarus/config.toml; printf '# Tea\\n\\nThe blue kettle boils in four minutes.\\n' > notes/knowledge/tea.md; git config --global user.name t; git config --global user.email t@example.invalid`])
+    const begun = as(who, ['ikarus', 'mainframe', 'init'], 60000, git)
+    if (begun.status !== 0) broken(`there is no history of notes: ${begun.stdout}${begun.stderr}`)
+    const term = await terminal(who, 'ikarus', 'pid-ikarus')
+    fs.writeFileSync(`${who.home}/work.sh`, `cd ~/notes\nikarus mainframe search kettle > ~/found 2>&1\nprintf '# Cups\\n\\nSix green cups stand on the shelf.\\n' > knowledge/cups.md\nikarus mainframe commit "Add the cups" -- knowledge/cups.md > ~/committed 2>&1; echo "exit $?" >> ~/committed\n`, { mode: 0o644 })
+    term.type('sh ~/work.sh')
+    const read = (file) => (fs.existsSync(`${who.home}/${file}`) ? fs.readFileSync(`${who.home}/${file}`, 'utf8') : '')
+    await until(() => read('committed').includes('exit '), 60)
+    check('an agent inside finds the note', /tea\.md.*blue kettle/.test(read('found')), read('found'))
+    const log = as(who, ['ikarus', 'mainframe', 'log', '--', 'knowledge/cups.md']).stdout
+    check('it writes one and saves it in the history', read('committed').includes('exit 0') && log.includes('Add the cups'), `${read('committed')} ${log}`)
+    cli(who, 'ikarus', 'repo', 'add', '--path', notes, '--kind', 'folder')
+    const file = await call(who, 'ikarus', 'files.read', { worktree: `path:${notes}`, relativePath: 'knowledge/cups.md' })
+    check('the app reads it', file.includes('Six green cups stand on the shelf.'), file.slice(0, 300))
+    const state = as(who, ['ikarus', 'mainframe', 'status', '--porcelain']).stdout
+    check('the app changes nothing in the notes', state.trim() === '', state)
+  },
+
   /** Whatever Ikarus starts lies below its one group, and nothing of Orca does. */
   async groups() {
     const who = await world()
