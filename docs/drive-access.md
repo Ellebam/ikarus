@@ -43,13 +43,27 @@ The command accepts `DRIVE_SYNC_REMOTE`, `DRIVE_SYNC_DOCUMENTS` and `SLOPMEISTER
 | `too many deletes` | More than 2 percent of one side's files would be deleted, and nothing changed. Recover unintended deletions from verified history before resuming sync. Run an intended deletion once with `--force`. |
 | `Error is retryable` | A temporary failure can retry on the next run. If the diagnostic also names missing prior listings, use the recovery below. |
 | `Duplicate object found ... - ignoring` or `Duplicate directory found ... - ignoring` | The named entry was skipped. The vault run fails even if rclone returns success. Compare the same-name objects in the Drive browser. The operator decides what to keep or merge and authorizes any removal. Once the duplicate is resolved, the next run can pass. The documents run keeps rclone's exit status. |
+| `prior lock file found` | Another run is alive, or the last one was killed, for example by a power cut. Wait five minutes and look at the next run. The documents run then repairs itself. The vault run stands still with the message below. If this message stays and no run is alive, use the recovery below too. |
 | `Must run --resync to recover` or `cannot find prior Path1 or Path2 listings` | rclone no longer trusts its record of the last sync, and every run stops. Move the folder aside, repeat the first sync into the empty folder, then copy back what only the old folder holds. Compare the files both folders hold and merge the ones that differ, because the first sync kept Drive's version of them. |
 
 `--resync` refuses a folder that holds files. Over differing files it keeps only the newer one, with no copy of the other, and it returns files deleted on the other side.
 
-The vault run omits `--recover` to retain [rclone's critical-error halt](https://rclone.org/bisync/#error-handling). Recovery can restore older listings after a failed copy as well as an interruption. Those listings are records, not file backups. They can cause a restored file to be overwritten without a conflict copy. A stop during a download can also trigger a critical error if rclone removes its temporary file before setting its timestamps. This cancellation race remains a known gap. An orderly stop in the middle of a vault run can also leave wrong listings. The next run then brings deleted notes back and in rare cases loses a change. [Issue 704](https://github.com/Ellebam/ikarus/issues/704) tracks this. The doctor reports the failed sync. Use the manual recovery above when later runs require a resync. Keep `--inplace` disabled so downloads preserve the previous note until the final rename.
+The vault run omits `--recover` to retain [rclone's critical-error halt](https://rclone.org/bisync/#error-handling). Recovery can restore older listings after a failed copy as well as an interruption. Those listings are records, not file backups. They can cause a restored file to be overwritten without a conflict copy. A stop during a download can also trigger a critical error if rclone removes its temporary file before setting its timestamps. This cancellation race remains a known gap. The doctor reports the failed sync. Use the manual recovery above when later runs require a resync. Keep `--inplace` disabled so downloads preserve the previous note until the final rename.
 
 When both sides edited one file between two runs, the newer version keeps the name. The older becomes `<name>.sync-conflict-linux1.<ext>` or `<name>.sync-conflict-drive1.<ext>`, named after the side it came from. The number counts up, so a second conflict on the same file keeps the first copy. Every `ikarus mainframe` command except `obsidian` names the copies in the vault on stderr and prints the command to [merge one](vault-version-control.md#merge-a-conflict-copy). `task vault:lint` also reports [numbered Drive copies in the vault](vault-version-control.md#compare-a-numbered-copy). Nothing reports a copy in the documents folder, so compare the two versions when you meet one.
+
+### The notes after a stop
+
+An orderly stop in the middle of a run, such as a restart, can leave wrong listings. They would bring deleted notes back or lose a change. So the helper keeps the listings from before each vault run and puts them back before the next one. It does nothing else, and sometimes rclone leaves nothing to go on from.
+
+After a kill or a power cut the vault run stands still on purpose, until a person has looked at both sides. Then do this.
+
+1. Stop `drive-sync-vault.timer` and wait until `drive-sync-vault.service` no longer runs.
+2. Move the local vault folder aside and run `slopmeister-drive-sync vault --resync`. It fills a new folder from Drive.
+3. Compare the folder you moved aside with the new one. Copy back what only the old one holds, and merge the notes that differ. Leave out a note that you had deleted on Drive.
+4. Run `slopmeister-drive-sync vault` once. When it ends without an error, start the timer again and keep the old folder until you are sure.
+
+`ikarus mainframe drive-sync` does not keep listings. [Issue 704](https://github.com/Ellebam/ikarus/issues/704) tracks it.
 
 ### Documents repair themselves
 

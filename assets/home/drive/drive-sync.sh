@@ -30,7 +30,8 @@ if [ -z "$version" ] || [ "$oldest" != "$MIN_RCLONE" ]; then
 fi
 
 # The vault run has no --recover. It would go on from older listings after a critical error, and a
-# note that was restored meanwhile would be overwritten without a copy. So that run stops there.
+# note that was restored meanwhile would be overwritten without a copy. So that run stops there. It
+# only puts its own listings back when an orderly stop left wrong ones.
 # The documents run has it, because its repair below keeps a private copy first.
 # --resilient lets the run after a failed listing proceed, the failed run still exits nonzero.
 args=(bisync "$folder" "$remote" --workdir "$STATE" --max-delete "$MAX_DELETE"
@@ -118,60 +119,72 @@ repair() {
   args+=(--backup-dir1 "$saved/local-$stamp")
 }
 
+# The name that rclone gives the listings of this pair. Both runs share the state folder.
+name() { printf '%s' "$1" | LC_ALL=C sed -E 's|^[/\\]+||; s|[/\\]+$||; s|[[:space:]\\/:?*]|_|g'; }
+if ! here=$(cd "$folder" 2>/dev/null && pwd); then
+  echo "refused: $folder is missing" >&2
+  exit 2
+fi
+base="$STATE/$(name "$here")..$(name "$remote")"
 if [ "$1" = documents ]; then
-  here=$(cd -P "$folder" 2>/dev/null && pwd) && there=$(cd -P "$STATE" && pwd) || here=
+  here=$(cd -P "$folder" && pwd) && there=$(cd -P "$STATE" && pwd) || exit 1
   case "$here/" in "/" | "$there/"*) here= ;; esac
   case "$there/" in "$here/"*) here= ;; esac
   if [ -z "$here" ]; then
-    echo "refused: $folder is missing or overlaps $STATE" >&2
+    echo "refused: $folder overlaps $STATE" >&2
     exit 2
   fi
-  # The name that rclone gives the listings of this pair. The vault run shares the state folder.
-  name() { printf '%s' "$1" | LC_ALL=C sed -E 's|^[/\\]+||; s|[/\\]+$||; s|[[:space:]\\/:?*]|_|g'; }
-  base="$STATE/$(name "$(cd "$folder" && pwd)")..$(name "$remote")"
-  # rclone inherits this lock, so whoever gets it knows that no earlier run is alive. A run of an
-  # older version has only the lock of rclone, which renews it each minute.
-  exec 9>"$base.running" || exit 1
-  if ! flock -n 9 || { [ ! -e "$base.recovering" ] && [ -n "$(find "$base.lck" -mmin -3 2>/dev/null)" ]; }; then
-    echo "refused: another sync of these folders is running" >&2
-    exit 1
-  fi
-  saved=
-  if [ "${2:-}" = --resync ]; then
-    # After a first sync that is cut off, older listings would make its missing files deleted ones.
-    for side in path1 path2; do rm -f "$base.$side.lst" "$base.$side".lst-{old,start}; done
-    rm -f "$base.recovering" "$base.lck"
-  elif [ -e "$base.recovering" ] || [ -e "$base.lck" ] || ! pair lst; then
-    # Without any listings rclone itself refuses and names the way out.
-    if pair lst-start || pair lst-old || pair lst; then repair || exit 1; fi
-  else
-    listings lst lst-start && : >"$base.recovering" || exit 1
-  fi
-  # A service stop signals the whole group. Let rclone end in order and wait for it. Its exit code
-  # does not always tell of the signal, so this script notes it too.
-  stopped=
-  trap 'stopped=1' TERM INT HUP
-  (exec rclone "${args[@]}")
-  code=$?
-  [ "$code" -lt 128 ] || stopped=1
-  # A run that failed by itself left right listings or none. A stopped one keeps the mark.
-  if [ -z "$stopped" ] && { [ "$code" -eq 0 ] || [ -z "$saved" ]; }; then
+fi
+# rclone inherits this lock, so whoever gets it knows that no earlier run is alive. A run of an
+# older version has only the lock of rclone, which renews it each minute.
+exec 9>"$base.running" || exit 1
+if ! flock -n 9 || { [ ! -e "$base.recovering" ] && [ -n "$(find "$base.lck" -mmin -3 2>/dev/null)" ]; }; then
+  echo "refused: another sync of these folders is running" >&2
+  exit 1
+fi
+saved=
+if [ "${2:-}" = --resync ]; then
+  # After a first sync that is cut off, older listings would make its missing files deleted ones.
+  for side in path1 path2; do rm -f "$base.$side.lst" "$base.$side".lst-{old,start}; done
+  rm -f "$base.recovering" "$base.lck"
+elif [ ! -e "$base.lck" ] && pair lst && { [ "$1" = vault ] || [ ! -e "$base.recovering" ]; }; then
+  # The mark says that the last run was stopped, so its listings can be wrong. The vault run puts
+  # the kept ones back.
+  if [ -e "$base.recovering" ] && pair lst-start; then listings lst-start lst || exit 1; fi
+  listings lst lst-start && : >"$base.recovering" || exit 1
+elif [ "$1" = documents ] && { pair lst-start || pair lst-old || pair lst; }; then
+  repair || exit 1
+fi
+# In all other cases rclone itself refuses and names the way out.
+
+# A service stop signals the whole group. Let rclone end in order and wait for it. Its exit code
+# does not always tell of the signal, so this script notes it too.
+stopped=
+trap 'stopped=1' TERM INT HUP
+# A run that failed by itself left right listings or none. A stopped one keeps the mark.
+ended() {
+  [ "$1" -lt 128 ] || stopped=1
+  if [ -z "$stopped" ] && { [ "$1" -eq 0 ] || [ -z "$saved" ]; }; then
     [ -z "$saved" ] || find "$here" -type f -name "*.????????$half" -delete
     rm -f "$base.recovering"
   fi
+}
+if [ "$1" = documents ]; then
+  (exec rclone "${args[@]}")
+  code=$?
+  ended "$code"
   exit "$code"
 fi
 
 # rclone logs skipped duplicates on stderr but can still return success.
 log=$(mktemp "$STATE/output.XXXXXX") || exit 1
 trap 'rm -f "$log"' EXIT
-# A service stop signals the whole group. Let rclone receive it once and keep its log open.
-# Ignoring signals also keeps Bash 3.2 traps from replacing PIPESTATUS after the pipeline.
-trap '' TERM INT HUP
+# Only rclone receives the signal of a stop, so its log stays open.
 {
-  (trap - TERM INT HUP; exec rclone "${args[@]}") 2>&1 1>&3 | tee -i "$log" >&2
+  (exec rclone "${args[@]}") 2>&1 1>&3 | (trap '' TERM INT HUP; exec tee "$log") >&2
   status=("${PIPESTATUS[@]}")
 } 3>&1
+ended "${status[0]}"
 [ "${status[0]}" -eq 0 ] || exit "${status[0]}"
 [ "${status[1]}" -eq 0 ] || exit "${status[1]}"
 if grep -Eq 'Duplicate (object|directory) found in (source|destination) - ignoring' "$log"; then

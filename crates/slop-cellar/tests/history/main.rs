@@ -280,6 +280,8 @@ fn sync_two_hosts() {
 #[cfg(target_os = "linux")]
 mod documents;
 mod drive;
+#[cfg(target_os = "linux")]
+mod notes;
 
 #[test]
 fn notes_and_read_only_tools() {

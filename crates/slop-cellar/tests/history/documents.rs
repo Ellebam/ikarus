@@ -13,7 +13,7 @@ const SCRIPT: &str = concat!(
     "/../../assets/home/drive/drive-sync.sh"
 );
 /// Enough files that the few deletions of a test stay below the deletion limit.
-const NOTES: usize = 160;
+pub(super) const NOTES: usize = 160;
 
 /// Stands before rclone. `CUT` names a command of rclone and where to cut it off. `start` and `end`
 /// are around the command, a number is a line of its log and any other word is text in that line.
@@ -31,6 +31,7 @@ if [ "$1" != bisync ]; then REAL "$@"; code=$?; cut; exit "$code"; fi
 line=0
 (trap - TERM; exec REAL "$@" --log-level INFO --stats 0 --bwlimit 400K) 2>&1 | while IFS= read -r text; do
     line=$((line + 1))
+    printf '%s\n' "$text" >&2
     if [ "$place" = "$line" ] || [[ $text == *"$place"* && $place != [0-9]* ]]; then cut; fi
 done
 code=${PIPESTATUS[0]}
@@ -38,15 +39,16 @@ code=${PIPESTATUS[0]}
 exit "$code"
 "#;
 
-struct World(Home);
+/// With `true` the two sides are the notes, so `drive` means the notes folder there.
+pub(super) struct World(Home, bool);
 
-fn age(path: &Path, seconds: u64) {
+pub(super) fn age(path: &Path, seconds: u64) {
     let file = fs::File::options().write(true).open(path).unwrap();
     file.set_modified(SystemTime::now() - Duration::from_secs(seconds))
         .unwrap();
 }
 
-fn tree(dir: &Path) -> BTreeMap<String, String> {
+pub(super) fn tree(dir: &Path) -> BTreeMap<String, String> {
     let mut found = BTreeMap::new();
     let mut queue = vec![dir.to_owned()];
     while let Some(folder) = queue.pop() {
@@ -64,10 +66,10 @@ fn tree(dir: &Path) -> BTreeMap<String, String> {
 }
 
 impl World {
-    fn new() -> Self {
-        let world = Self(Home::new());
+    fn new(notes: bool) -> Self {
+        let world = Self(Home::new(), notes);
         for dir in ["bin", "docs", "drive", "empty"] {
-            fs::create_dir(world.path(dir)).unwrap();
+            fs::create_dir_all(world.path(dir)).unwrap();
         }
         let real = std::env::split_paths(&std::env::var_os("PATH").unwrap())
             .map(|dir| dir.join("rclone"))
@@ -85,21 +87,27 @@ impl World {
         }
         world
     }
-    fn synced() -> Self {
-        let world = Self::new();
-        for args in [&["documents", "--resync"][..], &["documents"]] {
+    pub(super) fn synced(notes: bool) -> Self {
+        let world = Self::new(notes);
+        for args in [&[world.kind(), "--resync"][..], &[world.kind()]] {
             world.good(args);
         }
         world
     }
-    fn path(&self, name: &str) -> PathBuf {
-        self.0.path().join(name)
+    pub(super) fn kind(&self) -> &'static str {
+        if self.1 { "vault" } else { "documents" }
     }
-    fn write(&self, name: &str, text: &str) {
+    pub(super) fn path(&self, name: &str) -> PathBuf {
+        match name.strip_prefix("drive") {
+            Some(rest) if self.1 => self.0.path().join(format!("drive/obsidian{rest}")),
+            _ => self.0.path().join(name),
+        }
+    }
+    pub(super) fn write(&self, name: &str, text: &str) {
         fs::create_dir_all(self.path(name).parent().unwrap()).unwrap();
         fs::write(self.path(name), text).unwrap();
     }
-    fn text(&self, name: &str) -> String {
+    pub(super) fn text(&self, name: &str) -> String {
         fs::read_to_string(self.path(name)).unwrap()
     }
     fn rclone(&self, program: &str) -> Command {
@@ -113,17 +121,20 @@ impl World {
                 "RCLONE_CONFIG_DRIVE_UPSTREAMS",
                 format!(
                     "{} {}:ro",
-                    self.path("drive").display(),
+                    self.0.path().join("drive").display(),
                     self.path("empty").display()
                 ),
             )
             .env("DRIVE_SYNC_DOCUMENTS", self.path("docs"))
-            .env("SLOPMEISTER_VAULT", self.path("vault"))
+            .env(
+                "SLOPMEISTER_VAULT",
+                self.path(if self.1 { "docs" } else { "vault" }),
+            )
             .env("DRIVE_SYNC_STATE", self.path("state"))
             .process_group(0);
         cmd
     }
-    fn sync(&self, args: &[&str], cut: &str) -> Output {
+    pub(super) fn sync(&self, args: &[&str], cut: &str) -> Output {
         let _ = fs::remove_file(self.path("calls"));
         let mut cmd = self.rclone("/bin/bash");
         cmd.arg(SCRIPT).args(args).env("CUT", cut).output().unwrap()
@@ -131,13 +142,19 @@ impl World {
     fn good(&self, args: &[&str]) {
         checked(self.sync(args, ""));
     }
-    /// Cuts a documents run off and tells whether it came that far.
-    fn cut(&self, place: &str) -> bool {
+    /// Cuts a run off and tells whether it came that far.
+    pub(super) fn cut(&self, place: &str) -> bool {
         let _ = fs::remove_file(self.path("cut"));
-        self.sync(&["documents"], place);
+        self.sync(&[self.kind()], place);
         self.path("cut").exists()
     }
-    fn state(&self) -> BTreeMap<String, String> {
+    /// Whether the next run is told that this one was stopped.
+    pub(super) fn marked(&self) -> bool {
+        self.state()
+            .keys()
+            .any(|name| name.ends_with(".recovering"))
+    }
+    pub(super) fn state(&self) -> BTreeMap<String, String> {
         tree(&self.path("state"))
     }
     /// The private copies, with the folder of the repair as the first part of each name.
@@ -156,7 +173,7 @@ impl World {
     }
 
     /// Work on both sides that the next run has to carry over.
-    fn edit(&self) {
+    pub(super) fn edit(&self) {
         let long = |letter: &str| letter.repeat(60_000);
         for (name, text, old) in [
             ("docs/local.md", &*long("l"), 0),
@@ -174,8 +191,25 @@ impl World {
         fs::remove_file(self.path("docs/n4.md")).unwrap();
         fs::remove_file(self.path("drive/n5.md")).unwrap();
     }
-    fn settled(&self, place: &str) {
-        let out = self.sync(&["documents"], "");
+    /// Leaves the listings as rclone was seen to do after an orderly stop. Files that still exist
+    /// are missing in both.
+    pub(super) fn spoil(&self) {
+        for (name, text) in self.state() {
+            let Some(pair) = name.strip_suffix(".lst-start") else {
+                continue;
+            };
+            let gone = |line: &&str| !line.ends_with("n4.md\"") && !line.ends_with("n5.md\"");
+            let wrong: String = text
+                .lines()
+                .filter(gone)
+                .map(|l| format!("{l}\n"))
+                .collect();
+            assert!(wrong.len() < text.len());
+            self.write(&format!("state/{pair}.lst"), &wrong);
+        }
+    }
+    pub(super) fn settled(&self, place: &str) {
+        let out = self.sync(&[self.kind()], "");
         let told = String::from_utf8_lossy(&out.stderr).into_owned();
         assert!(out.status.success(), "{place}: {told}");
         let (docs, mut drive) = (tree(&self.path("docs")), tree(&self.path("drive")));
@@ -203,13 +237,13 @@ impl World {
             !self.state().keys().any(|name| name.ends_with("recovering")),
             "{place}"
         );
-        self.good(&["documents"]);
+        self.good(&[self.kind()]);
         assert!(tree(&self.path("docs")) == docs, "{place}");
     }
 }
 
 /// Runs the cases 1, 2, 3 and so on side by side until one says that there is nothing left to cut.
-fn sweep(case: impl Fn(usize) -> bool + Sync) -> usize {
+pub(super) fn sweep(case: impl Fn(usize) -> bool + Sync) -> usize {
     let next = AtomicUsize::new(1);
     std::thread::scope(|scope| {
         for _ in 0..4 {
@@ -222,7 +256,7 @@ fn sweep(case: impl Fn(usize) -> bool + Sync) -> usize {
 #[test]
 fn a_documents_run_cut_off_at_any_step_is_repaired_by_the_next() {
     let steps = sweep(|step| {
-        let world = World::synced();
+        let world = World::synced(false);
         world.edit();
         let cut = world.cut(&format!("bisync:{step}:KILL"));
         world.settled(&format!("line {step}"));
@@ -235,7 +269,7 @@ fn a_documents_run_cut_off_at_any_step_is_repaired_by_the_next() {
 fn a_documents_repair_cut_off_at_any_step_starts_again() {
     let around = ["check:start", "check:end", "copy:start", "copy:end"];
     let steps = sweep(|step| {
-        let world = World::synced();
+        let world = World::synced(false);
         world.edit();
         // A half copy lies there, both conflicts are open and one side has all its files.
         assert!(world.cut("bisync:Do queued copies to:KILL"));
@@ -264,23 +298,12 @@ fn a_stopped_documents_service_is_repaired_too() {
         let Some(place) = places.get((step - 1) / 2) else {
             return false;
         };
-        let world = World::synced();
+        let world = World::synced(false);
         world.edit();
         assert!(world.cut(&format!("bisync:{place}:TERM")), "{place}");
         // rclone often calls its run good, so only the mark tells the next one.
-        let marked = |name: &String| name.ends_with(".recovering");
-        assert!(world.state().keys().any(marked), "{place}");
-        // Seen after such stops, files that still exist are missing in both listings.
-        for (name, text) in world.state() {
-            if let Some(pair) = name.strip_suffix(".lst-start") {
-                let wrong = text
-                    .lines()
-                    .filter(|l| !l.ends_with("n4.md\"") && !l.ends_with("n5.md\""));
-                let wrong = wrong.map(|line| format!("{line}\n")).collect::<String>();
-                assert!(wrong.len() < text.len());
-                world.write(&format!("state/{pair}.lst"), &wrong);
-            }
-        }
+        assert!(world.marked(), "{place}");
+        world.spoil();
         world.settled(place);
         true
     });
@@ -288,7 +311,7 @@ fn a_stopped_documents_service_is_repaired_too() {
 
 #[test]
 fn a_documents_repair_keeps_a_copy_of_all_it_replaces() {
-    let world = World::synced();
+    let world = World::synced(false);
     let changed = |name: &str, text: &str| {
         let path = world.path(name);
         let old = (
@@ -347,7 +370,7 @@ fn a_documents_repair_keeps_a_copy_of_all_it_replaces() {
 
 #[test]
 fn a_documents_repair_without_a_sure_copy_changes_nothing() {
-    let world = World::synced();
+    let world = World::synced(false);
     world.edit();
     world.write("drive/locked/a.md", "text\n");
     assert!(world.cut("bisync:Applying changes:KILL"));
@@ -392,7 +415,7 @@ fn unfinished_files_stay_on_their_side() {
     let finished = ["Backups/vault-head-sample.json", "Backups/done.age"];
     let known = "Backups/.backup-old/part.age";
     for (from, to) in [("docs", "drive"), ("drive", "docs")] {
-        let world = World::new();
+        let world = World::new(false);
         // An earlier version had synced one of them.
         world.write(&format!("drive/{known}"), "half\n");
         let mut first = world.rclone("rclone");
@@ -421,7 +444,7 @@ fn unfinished_files_stay_on_their_side() {
 
 #[test]
 fn only_the_documents_sync_repairs_itself() {
-    let world = World::synced();
+    let world = World::synced(false);
     fs::create_dir(world.path("drive/obsidian")).unwrap();
     for n in 0..NOTES {
         world.write(&format!("drive/obsidian/n{n}.md"), "note\n");
@@ -456,7 +479,7 @@ fn only_the_documents_sync_repairs_itself() {
 
 #[test]
 fn only_one_documents_sync_runs_at_a_time() {
-    let world = World::synced();
+    let world = World::synced(false);
     world.edit();
     let state = world.state();
     // The lock of this script, as a run that is still alive holds it.
@@ -484,7 +507,7 @@ fn only_one_documents_sync_runs_at_a_time() {
 
 #[test]
 fn a_first_documents_sync_forgets_older_listings() {
-    let world = World::synced();
+    let world = World::synced(false);
     world.edit();
     assert!(world.cut("bisync:Do queued copies to:KILL"));
     fs::rename(world.path("docs"), world.path("aside")).unwrap();
