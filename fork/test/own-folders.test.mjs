@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import test from 'node:test'
+import test, { after } from 'node:test'
 import { refuseForeignFolders } from '../own/src/shared/ikarus/own-folders.ts'
 
 const brand = JSON.parse(fs.readFileSync(new URL('../brand.json', import.meta.url), 'utf8'))
 
 function home(platform = 'linux') {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ikarus-own-')))
+  after(() => fs.rmSync(root, { recursive: true }))
   const base = platform === 'darwin' ? 'Library/Application Support' : '.config'
   for (const folder of [`${base}/orca/profiles`, `${base}/ikarus-desktop/a/b`, '.orca', '.ikarus', 'elsewhere']) {
     fs.mkdirSync(path.join(root, folder), { recursive: true })

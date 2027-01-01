@@ -1,0 +1,7 @@
+{
+  "file": "src/main/emulator/serve-sim-execution.ts",
+  "line": "const MAC_OPEN_SHIM_DIR = join(tmpdir(), 'orca-serve-sim-open-shim')",
+  "text": "const MAC_OPEN_SHIM_DIR = join(tmpdir(), '%link%-serve-sim-open-shim')",
+  "reason": "Both apps would replace the same small program.",
+  "test": "fork/test/identity.test.mjs"
+}

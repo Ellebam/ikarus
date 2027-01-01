@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import test from 'node:test'
+import test, { after } from 'node:test'
 import { countTerminalsOfOrca } from '../own/src/shared/ikarus/count-terminals-of-orca.ts'
 
 const now = 1_000_000
@@ -10,6 +10,7 @@ const row = (pid, terminals, updatedAt = now) => JSON.stringify({ schemaVersion:
 
 function folder(files) {
   const dir = mkdtempSync(join(tmpdir(), 'ikarus-count-'))
+  after(() => rmSync(dir, { recursive: true }))
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text)
   return dir
 }
@@ -36,6 +37,7 @@ test('dead, old, foreign and broken files count nothing and stay where they are'
 
 test('without Orca there is nothing to count and no folder is made', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ikarus-count-'))
+  after(() => rmSync(dir, { recursive: true }))
   assert.equal(count(join(dir, 'terminals')), 0)
   assert.deepEqual(readdirSync(dir), [])
   mkdirSync(join(dir, 'terminals'))

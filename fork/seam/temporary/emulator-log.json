@@ -1,0 +1,7 @@
+{
+  "file": "src/main/emulator/emulator-probe.ts",
+  "line": "export const EMULATOR_PROBE_LOG = join(tmpdir(), 'orca-android-emu-probe.log')",
+  "text": "export const EMULATOR_PROBE_LOG = join(tmpdir(), '%link%-android-emu-probe.log')",
+  "reason": "Both apps would write into the same log.",
+  "test": "fork/test/identity.test.mjs"
+}

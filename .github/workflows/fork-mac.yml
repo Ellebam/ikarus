@@ -22,8 +22,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
-      - name: Our own tests
-        run: node --disable-warning=ExperimentalWarning --test "fork/test/*.test.mjs"
       - name: Fetch the release and compare its commit
         run: |
           read -r url tag commit < <(node -p 'const b=require("./fork/brand.json").base; [b.repository,b.tag,b.commit].join(" ")')
@@ -34,6 +32,8 @@ jobs:
           echo "$tag is $commit"
       - name: Put our changes in
         run: node fork/apply.mjs "$RUNNER_TEMP/orca"
+      - name: Our own tests, and no name of Orca is left
+        run: IKARUS_TREE="$RUNNER_TEMP/orca" node --disable-warning=ExperimentalWarning --test "fork/test/*.test.mjs"
       - name: Build and pack
         run: |
           corepack enable
