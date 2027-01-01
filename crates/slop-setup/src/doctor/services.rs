@@ -119,14 +119,9 @@ fn drive_files(home: &Path, pairs: [(&str, bool); 2]) -> String {
     row("drive-sync-files", names.is_empty(), &fix)
 }
 
-pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
-    let timers = [
-        "ikarus-meter",
-        "ikarus-weekly",
-        "ikarus-starlog",
-        "ikarus-mainframe",
-        "ikarus-drive-mainframe",
-    ];
+pub(super) fn rows(home: &Path, serve: bool, mainframe: bool) -> Vec<String> {
+    let timers = ["ikarus-meter", "ikarus-weekly", "ikarus-starlog"];
+    let notes = ["ikarus-mainframe", "ikarus-drive-mainframe"];
     let server = [
         "ikarus-collect",
         "ikarus-board-notify",
@@ -134,6 +129,7 @@ pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
     ];
     let known = timers
         .into_iter()
+        .chain(notes.into_iter().filter(|_| mainframe))
         .chain(server.into_iter().filter(|_| serve))
         .collect::<Vec<_>>();
     let former = known
@@ -274,7 +270,9 @@ pub(super) fn rows(home: &Path, serve: bool) -> Vec<String> {
             ));
         }
     }
-    rows.extend(vault(home, history));
+    if mainframe {
+        rows.extend(vault(home, history));
+    }
     rows
 }
 

@@ -107,9 +107,21 @@ fn private(dir: &Path) -> bool {
     })
 }
 
-/// The planet in the record of the workspace around `cwd`. Words, options and variables have no say, so nothing
-/// here asks Git, whose answer follows its variables.
+/// The planet in the record of the workspace around `cwd`.
 fn workspace(cwd: &Path) -> Option<String> {
+    let record = record(cwd)?;
+    let plot = record["plot"].as_str().filter(|p| is_slug(p, 64))?;
+    Some(plot.to_owned())
+}
+
+/// Whether the worker of the workspace around `cwd` was started without notes.
+pub(crate) fn without_notes(cwd: &Path) -> bool {
+    record(cwd).is_some_and(|record| record["mainframe"] == false)
+}
+
+/// The record of the workspace around `cwd`. Words, options and variables have no say, so nothing here asks Git,
+/// whose answer follows its variables.
+fn record(cwd: &Path) -> Option<Value> {
     let found = |ws: &&Path| {
         [".git", ".slopmeister-config"]
             .iter()
@@ -131,8 +143,7 @@ fn workspace(cwd: &Path) -> Option<String> {
         return None;
     }
     let record: Value = state::load(&dir.join("state.json")).ok()?;
-    let plot = record["plot"].as_str().filter(|p| is_slug(p, 64))?;
-    (record["version"] == 3 && record["worktree"] == json!(ws)).then(|| plot.to_owned())
+    (record["version"] == 3 && record["worktree"] == json!(ws)).then_some(record)
 }
 
 /// The headings of the list of own projects.

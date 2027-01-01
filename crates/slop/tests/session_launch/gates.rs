@@ -145,6 +145,7 @@ fn gate_prepares_slot_and_workspace_dependencies() {
         ),
     );
     let profile = config.join("spine.toml");
+    // `npm ci` runs within this limit, also on a computer that is full of other work.
     put(
         &profile,
         "[plot.slopmeister.gate]\nsetup=['node','prepare.cjs']\ncommand=['node','check.cjs']\ntimeout_s=30\n",

@@ -144,8 +144,14 @@ impl Install {
     }
 }
 
+/// The settings of a bot for this home.
 fn expand_home(home: &Path, text: &str) -> io::Result<Vec<u8>> {
     let value = serde_json::to_string(home)?;
+    let text = if config::load(home)?.mainframe() {
+        text.to_owned()
+    } else {
+        crate::render::bots::without_notes(text)?
+    };
     let text = text.replace("$HOME", &value[1..value.len() - 1]);
     serde_json::from_str::<serde_json::Value>(&text)
         .map_err(|_| io::Error::other("invalid bot settings"))?;
