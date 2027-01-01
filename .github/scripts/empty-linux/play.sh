@@ -276,10 +276,10 @@ bots() {
     answer
     ! grep -qF "$question" "$out.asked" || fail 'the question about bots came twice'
     # A bot later, and a computer with one from the start.
-    ikarus onboard --bot Dispatcher slopmeister >"$out.run"
+    ikarus onboard --bot Dispatcher example-app >"$out.run"
     grep -qx 'bots = true' "$config" || fail 'the bot did not switch the setting on'
     fresh
-    ikarus onboard --bot Dispatcher slopmeister >"$out.run"
+    ikarus onboard --bot Dispatcher example-app >"$out.run"
     grep -q "bot create --offer --name 'Dispatcher'" "$out.run" || fail 'the bot is not in the list of steps'
     ! grep '^bots = ' "$config" || fail 'a computer with a bot got a line about bots'
     answer none
