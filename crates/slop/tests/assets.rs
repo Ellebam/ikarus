@@ -342,6 +342,13 @@ const KEEP: &[(&str, &str, &str)] = &[
     ("docs/home-install.md", "~/.local/bin/slop --version", PATH),
     ("docs/testing-sessions.md", "~/.local/bin/slop worker", PATH),
     ("docs/agy.md", "`slop hook ", HOOK),
+    ("docs/commands.md", "`~/.local/bin/slop hook ", HOOK),
+    ("docs/commands.md", "slop account stop`", HOOK),
+    (
+        "docs/commands.md",
+        "`~/.local/bin/slop workspace check ",
+        HOOK,
+    ),
     ("docs/launcher-recovery.md", "slop hook", HOOK),
     ("docs/permissions.md", "`slop deliver`", RULE),
     ("docs/home-install.md", "`slop install`", FIRST),

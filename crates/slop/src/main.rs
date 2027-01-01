@@ -7,13 +7,12 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
-/// The sentence about the old words that stand in this place.
-fn aliases(at: &[&str]) -> Option<String> {
-    let rows = slop_core::api::OLD.iter().filter(|(path, ..)| *path == at);
-    let lines: Vec<_> = rows
-        .map(|(_, old, new)| format!("{old} is a permanent alias for {new}."))
-        .collect();
-    (!lines.is_empty()).then(|| lines.join("\n"))
+/// The sentence about the old word for the notes in this place. Help names no other old word, the list names all.
+fn alias(at: &[&str]) -> Option<String> {
+    let mut rows = slop_core::api::OLD.iter();
+    let (_, old, new) =
+        rows.find(|(path, old, _)| *path == at && old.trim_start_matches('-') == "cellar")?;
+    Some(format!("{old} is a permanent alias for {new}."))
 }
 
 /// The allocator of musl holds one lock for all threads, which stalls parallel reads.
@@ -86,7 +85,7 @@ fn add(parent: &mut Command, path: &'static [&'static str], from: &slop_core::ap
             .map(|text| &*text.leak()),
         _ => None,
     };
-    if let Some(after) = after.map(str::to_owned).or_else(|| aliases(from.path)) {
+    if let Some(after) = after.map(str::to_owned).or_else(|| alias(from.path)) {
         command = command.after_help(after);
     }
     if from.path == ["launch"] || slot {
@@ -174,13 +173,13 @@ fn cli() -> Command {
         // Existing workspace declarations use the original command and flag IDs.
         for &(_, old, new) in slop_core::api::OLD.iter().filter(|row| row.0.is_empty()) {
             if [old, new].contains(&group.get_name()) {
-                let line = format!("{old} is a permanent alias for {new}.");
-                *group = std::mem::take(group).name(new).alias(old).after_help(line);
+                *group = std::mem::take(group).name(new).alias(old);
             }
         }
         if group.get_name() == "mainframe" {
             *group = std::mem::take(group)
-                .long_about("mainframe manages shared notes and their history.");
+                .long_about("mainframe manages shared notes and their history.")
+                .after_help(alias(&[]).unwrap_or_default());
         }
         if let Some(names) = names(group) {
             let about = match group.get_about() {
@@ -192,7 +191,7 @@ fn cli() -> Command {
     }
     let (remote, help) = list::INNER[0];
     root.subcommand(Command::new(remote).about(help))
-        .after_help(aliases(&[]).unwrap_or_default())
+        .after_help(alias(&[]).unwrap_or_default())
         .name(slop_core::api::names::called())
 }
 

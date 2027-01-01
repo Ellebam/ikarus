@@ -44,6 +44,15 @@ texts = [
 ]
 
 [[keep]]
+name = "The list of all commands"
+reason = "The program prints this page, and it shows each word that installed units call."
+files = '^docs/commands\.md$'
+texts = [
+    '^### `ikarus serve grove`$',
+    '^\| `grove (receive|cleanup)` \| `ikarus hologram (receive|cleanup)` \|$',
+]
+
+[[keep]]
 name = "Error code"
 reason = "Scripts can look for this code in the output of the cleanup."
 texts = ['\bGROVE_UNEXPECTED_ENTRY\b']

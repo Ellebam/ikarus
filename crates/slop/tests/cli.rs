@@ -1,4 +1,4 @@
-use std::process::Command;
+use std::{fs, path::Path, process::Command};
 
 mod build_version {
     include!("../version.rs");
@@ -438,4 +438,19 @@ fn the_first_help_and_a_wrong_command_name_the_commands_of_a_group() {
     let option = run(&["slot", "status", "--foo"]);
     let error = String::from_utf8(option.stderr).unwrap();
     assert!(!error.contains("Commands:"), "{error}");
+}
+
+#[test]
+fn the_guide_with_all_commands_is_what_the_program_prints() {
+    let out = Command::new(env!("CARGO_BIN_EXE_slop"))
+        .env_clear()
+        .arg("commands")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/commands.md");
+    assert!(
+        fs::read(guide).unwrap_or_default() == out.stdout,
+        "docs/commands.md is old, run `cargo run --locked -p slop -- commands >docs/commands.md`"
+    );
 }

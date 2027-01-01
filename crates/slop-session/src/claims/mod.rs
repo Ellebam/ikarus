@@ -25,7 +25,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         path: &["claims", "backlog"],
-        help: "List the issues of a planet that a worker can take.",
+        help: "List the issues of a planet and whether a worker can take them.",
         on: On::Any,
         flags: FLAGS,
     },

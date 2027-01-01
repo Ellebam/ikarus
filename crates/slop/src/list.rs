@@ -210,15 +210,15 @@ fn page(list: &Value) -> Result<String, std::fmt::Error> {
         writeln!(out, "| `ikarus {old}` | `ikarus {now}` |")?;
     }
     out.push_str(
-        "\n## Other names of the program\n\nInstalled links and services start the program under these names.\n\n\
+        "\n## Other names of the program\n\nInstalled links and services start the program under these names. A name alone stands for all words that no other row names.\n\n\
          | Started as | Same as |\n| --- | --- |\n",
     );
     for row in rows("programs") {
         let (name, word) = (text(&row["program"]), text(&row["word"]));
-        let word = if word.is_empty() { "…" } else { &word };
-        let rest = if word == "…" { " …" } else { "" };
+        let word = format!(" {word}");
+        let word = word.trim_end();
         let now = text(&row["now"]);
-        writeln!(out, "| `{name} {word}` | `ikarus {now}{rest}` |")?;
+        writeln!(out, "| `{name}{word}` | `ikarus {now}` |")?;
     }
     out.push_str("\n## Words that the program says to itself\n\n");
     for row in rows("inner") {
