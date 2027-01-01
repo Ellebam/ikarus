@@ -7,7 +7,7 @@ use std::{
 use tempfile::{TempDir, tempdir};
 
 mod closed;
-mod index;
+mod notes;
 
 const INDEX: &str = "# Fields
 
@@ -308,7 +308,7 @@ fn an_answer_stays_short_and_shows_no_control_characters() {
 }
 
 #[test]
-fn off_is_one_line_and_another_place_is_another_index() {
+fn off_is_one_line_and_another_place_has_its_own_notes() {
     let h = Home::new();
     let ws = h.workspace("garden");
     h.note("knowledge/a.md", "first place");

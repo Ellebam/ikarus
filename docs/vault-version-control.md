@@ -34,11 +34,11 @@ With `cellar.sync = "drive"`, run `ikarus mainframe adopt -- note.md` on a chang
 
 Use `SLOP_CELLAR` for a temporary choice or configure permanent paths as described below.
 
-### Search index and off switch
+### Search and off switch
 
-`ikarus mainframe search` answers from the notes as they are at that moment. To save time it keeps a copy of the notes it searched in `~/.local/state/slop/search/`, one file for the shared notes and one for each field. Only your login can read them. Each question compares the copy with the folder and reads what has changed. You can delete the folder at any time, and the next question builds it again. Another place for the notes gets a new copy by itself. [Context and ownership](context-layer.md#search-the-notes) says which notes an agent can find.
+`ikarus mainframe search` reads the notes at each question, four files at a time, and keeps no copy of them. A folder `~/.local/state/slop/search/` from an earlier build is no longer used and can be deleted by hand. [Context and ownership](context-layer.md#search-the-notes) says which notes an agent can find.
 
-To work without notes, turn the search off in `~/.config/ikarus/config.toml`. It then says so in one line and reads nothing. The other commands keep working.
+To work without notes, turn them off in `~/.config/ikarus/config.toml`. It then says so in one line and reads nothing. The other commands keep working.
 
 ```toml
 [features]

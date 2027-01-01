@@ -280,6 +280,81 @@ fn reads_searches_and_bytes_cover_both_tools() {
 }
 
 #[test]
+fn the_search_command_is_one_vault_call_and_no_read() {
+    // Each answer has another length, so the sum names the calls that count.
+    let claude = [
+        ("ikarus mainframe search hose | head -c 3000", 1),
+        (
+            "cd /home/me/.slopmeister/vault && slop --json cellar search hose",
+            2,
+        ),
+        (
+            "A=1 ~/.local/bin/ikarus mainframe search 'a|b'; ikarus mainframe search c",
+            4,
+        ),
+        // The words alone are no search of the notes.
+        ("rg 'ikarus mainframe search' crates", 1000),
+        ("ikarus mainframe status", 1000),
+        ("echo ikarus mainframe search", 1000),
+        ("ikarus mainframe searches", 1000),
+    ];
+    // One script can run several commands. Only those on the notes say what the call is.
+    let codex = [
+        (r#"run({cmd: "ikarus mainframe search hose"})"#, 1),
+        (
+            r#"run({cmd: "ikarus mainframe search hose"}); run({cmd: "cat /work/x"})"#,
+            2,
+        ),
+        // Scripts quote a command with quotes in it in another way.
+        (r#"run({cmd: 'ikarus mainframe search "a b"'})"#, 4),
+        ("run({cmd: `ikarus mainframe search 'it' \"a b\"`})", 8),
+        (
+            "run({cmd: 'cd ~/.slopmeister/vault && ikarus mainframe search a; slop cellar search b'})",
+            16,
+        ),
+        (
+            "run({cmd: `cd ~/.slopmeister/vault && ikarus mainframe search a; slop cellar search b`})",
+            32,
+        ),
+        (r#"run({cmd: "rg 'ikarus mainframe search' crates"})"#, 1000),
+        ("run({cmd: `rg 'ikarus mainframe search' crates`})", 1000),
+    ];
+    let home = tempfile::tempdir().unwrap();
+    let rows = claude.iter().enumerate().flat_map(|(i, (command, size))| {
+        let (row, id) = (format!("a{i}"), format!("t{i}"));
+        let ask = call(&id, "Bash", json!({"command":command}));
+        [
+            answer(&row, "/work/tools-1", ask),
+            output(&id, &"x".repeat(*size)),
+        ]
+    });
+    let rows: Vec<_> = rows.collect();
+    write(&home.path().join(".claude/projects/demo/main.jsonl"), &rows);
+    let start = json!({"type":"session_meta","payload":{"id":"c1","cwd":"/work/tools-1"}});
+    let rows = codex.iter().enumerate().flat_map(|(i, (input, size))| {
+        let id = format!("c{i}");
+        [
+            response(json!({"type":"custom_tool_call","name":"exec","call_id":id,"input":input})),
+            response(json!({"type":"custom_tool_call_output","call_id":id,"output":[{"text":"x".repeat(*size)}]})),
+        ]
+    });
+    let rows: Vec<_> = std::iter::once(start).chain(rows).collect();
+    write(
+        &home
+            .path()
+            .join(".codex/sessions/2026/01/01/rollout-1.jsonl"),
+        &rows,
+    );
+    let week = &census(home.path())["vault"]["weeks"]["W1"];
+    for (tool, size) in [("claude", 7), ("codex", 63)] {
+        let bytes = json!({"tools":{"sessions":1,"p50":size,"p90":size,"total":size}});
+        assert_eq!(week[tool]["bytes"], bytes, "{tool}");
+        let none = json!({"reads":0,"large":0,"share":null,"no_result":0});
+        assert_eq!(week[tool]["reads"]["all"], none, "{tool}");
+    }
+}
+
+#[test]
 fn old_logs_do_not_use_up_the_file_limit_and_left_out_logs_are_counted() {
     let home = tempfile::tempdir().unwrap();
     let logs = home.path().join(".claude/projects/demo");
