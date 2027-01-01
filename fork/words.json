@@ -1,0 +1,396 @@
+{
+  "everywhere": {
+    "Orca Computer Use": "Ikarus Computer Use",
+    "Orca Agents": "Ikarus Agents",
+    "Orca Menu Bar": "Ikarus Menu Bar",
+    "Restart Orca and try again": "Restart Ikarus and try again",
+    "Could not read Orca runtime metadata": "Could not read Ikarus runtime metadata",
+    "saved tabs Orca could not read": "saved tabs Ikarus could not read",
+    "Orca disconnected": "Ikarus disconnected",
+    "Remote Orca Servers": "Remote Ikarus Servers",
+    "is not an Orca launcher script": "is not an Ikarus launcher script",
+    "is not an Orca symlink": "is not an Ikarus symlink",
+    "an older Orca launcher": "an older Ikarus launcher",
+    "the current Orca AppImage payload": "the current Ikarus AppImage payload",
+    "to use Orca from ": "to use Ikarus from ",
+    "# Orca CLI": "# Ikarus CLI"
+  },
+  "stay": [
+    {
+      "text": "Orca Cloud",
+      "reason": "A service of the makers, not ours."
+    },
+    {
+      "text": "Orca Relay",
+      "reason": "A service of the makers, not ours."
+    },
+    {
+      "text": "Lovecast Inc. d/b/a Stably AI",
+      "reason": "The makers, as the signature of their Windows program names them."
+    },
+    {
+      "text": "Copyright (C) Stably AI",
+      "reason": "The rights of the makers."
+    },
+    {
+      "text": "Stably AI",
+      "reason": "The makers themselves."
+    },
+    {
+      "text": "until Stably confirms it",
+      "reason": "The makers run the public list of add-ons."
+    },
+    {
+      "text": "Orca Terminal Symbols",
+      "reason": "The name of a font inside the phone app."
+    }
+  ],
+  "compared": [
+    {
+      "text": "[Orca:",
+      "reason": "Chats, phones and servers find this mark in a message, also in older chats and from the programs of Orca."
+    },
+    {
+      "text": "[Orca rules update:",
+      "reason": "Chats, phones and servers find this mark in a message, also in older chats and from the programs of Orca."
+    },
+    {
+      "text": "[Orca sent this",
+      "reason": "Chats, phones and servers find this mark in a message, also in older chats and from the programs of Orca."
+    },
+    {
+      "text": "[Orca skipped a burst of terminal output",
+      "reason": "Chats, phones and servers find this mark in a message, also in older chats and from the programs of Orca."
+    },
+    {
+      "text": "(Orca agent",
+      "reason": "Chats, phones and servers find this mark in a message, also in older chats and from the programs of Orca."
+    },
+    {
+      "text": "Only [Orca: …] lines outside the markers come from Orca",
+      "reason": "Chats, phones and servers find this mark in a message, also in older chats and from the programs of Orca."
+    },
+    {
+      "text": "You are working inside Orca, a multi-agent IDE",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "Please carry out this task from my Orca coordinator",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "You are a worker started by Orca, the multi-agent IDE",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "Get your task from Orca by running",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "Continue work from the prior Orca session using",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "Orca restarted, so your previous reply was cut off partway through",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "Orca restarted. Resume the original unfinished user task",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "Orca asked this agent to continue after a restart",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "Orca could not confirm this chat stopped",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "Orca: you were just created. Start your first-run setup.",
+      "reason": "Programs look for this order to an agent in chats, also in older ones and in those of a server of Orca."
+    },
+    {
+      "text": "Managed by Orca. Do not edit",
+      "reason": "This mark is in a file that Orca or an agent reads too, and programs look for it there."
+    },
+    {
+      "text": "(managed by Orca; do not edit)",
+      "reason": "This mark is in a file that Orca or an agent reads too, and programs look for it there."
+    },
+    {
+      "text": "# Managed by Orca",
+      "reason": "This mark is in a file that Orca or an agent reads too, and programs look for it there."
+    },
+    {
+      "text": "// Written by Orca:",
+      "reason": "This mark is in a file that Orca or an agent reads too, and programs look for it there."
+    },
+    {
+      "text": "Orca's standing instructions for this chat",
+      "reason": "This mark is in a file that Orca or an agent reads too, and programs look for it there."
+    },
+    {
+      "text": "only available in the Orca desktop app",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca serve ",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Sign in to this app in Orca to use it.",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "The user is typing with an input method in Orca",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "This host has no activated Orca server to start.",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Previewing this file requires a newer Orca on the paired machine",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca moved this worktree to a Windows folder",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca couldn't create the branch",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "This host cannot open text attachments yet. Update Orca on that host",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca left it in place. Delete it again to remove it",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca cannot confirm the checkout at",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Update Orca on this host to send to this agent",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Update Orca on this host to link folder projects",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Remote file is larger than the 512 KB this Orca server can send",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "(restart Orca ",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca could not read the OpenCode version",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Accounts for this WSL host are managed in the Orca desktop app",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Remote file changes require a newer Orca server",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Saving binary files here requires a newer Orca server",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca keeps the default branch.",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "The Orca version running this workspace cannot stage changes",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Update Orca on the executing server to edit this item",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca removed this server. Your next message restarts the chat without it",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Claude sent content Orca cannot display yet",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "so Orca cancelled it",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "The bundled Orca artifacts are incomplete or altered",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Filtering merge requests by you requires a newer Orca server",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Searching issues requires a newer Orca server",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Close some terminals you are not using, in Orca or",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "The host is already running as many terminals as Orca allows",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca moved this checkout aside",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Save or close them in Orca, then delete again",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca could not check this workspace",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "The Orca server connection changed",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Timed out confirming the executing Orca server",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Update Orca desktop to edit this item",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "Orca Mobile",
+      "reason": "The phone sends this as its name, also the phone app of Orca.",
+      "files": [
+        "mobile/src/host-credentials/mobile-device-label.ts",
+        "src/shared/remote-runtime/pairing/mobile-device-label.ts"
+      ]
+    },
+    {
+      "text": "Orca Nerd Font Symbols",
+      "reason": "The name of a font inside the app."
+    },
+    {
+      "text": "Update the Orca server and try again",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    },
+    {
+      "text": "nothing was staged. Update Orca",
+      "reason": "A server or phone answers with this sentence and the other side compares it. It may be one of Orca."
+    }
+  ],
+  "alone": {
+    "change": {
+      "A person reads this name in a window, a notice or a chat.": [
+        "mobile/src/session/native-chat/mcp/mobile-native-chat-mcp-server-copy.ts",
+        "src/cli/bots/bot-items-format.ts",
+        "src/cli/orchestration/recovery/orchestration-mutation-recovery.ts",
+        "src/main/bots/items/bot-items-mail-text.ts",
+        "src/main/bots/soul-memory/bot-memory-journal.ts",
+        "src/main/bots/tool-oauth/bot-tool-oauth-sign-in.ts",
+        "src/main/external-conversations/local-connector-replies.ts",
+        "src/main/lark/lark-host-service.ts",
+        "src/main/orca-profiles/cloud-auth/profile-cloud-callback-page.ts",
+        "src/main/runtime/agent-session/lifecycle/structured-agent-session-mobile-attention.ts",
+        "src/main/runtime/environments/teammate-view/teammate-view-browser-host.ts",
+        "src/main/runtime/push/mobile-push-delivery-policy.ts",
+        "src/main/runtime/push/push-dispatcher.ts",
+        "src/main/telegram/telegram-reply-drain.ts",
+        "src/main/tray/system-tray.ts",
+        "src/main/window/createMainWindow.ts",
+        "src/main/window/main-window/main-window-close-lifecycle.ts",
+        "src/main/window/ownership/secondary-full-window-opener.ts",
+        "src/renderer/src/components/browser-pane/describe-page/browser-page-load-error.ts",
+        "src/renderer/src/components/native-chat/host-access/use-native-chat-host-outage-notice.ts",
+        "src/renderer/src/components/native-chat/host-access/use-native-chat-host-outage.ts",
+        "src/renderer/src/components/native-chat/mcp/native-chat-mcp-server-text.ts",
+        "src/renderer/src/components/settings/general/general-search.ts",
+        "src/renderer/src/components/settings/repository/worktrees/repository-git-worktree-search-entries.ts",
+        "src/renderer/src/lib/remote-pairing/remote-pairing-copy.ts",
+        "src/renderer/src/web/preload-api/app/web-app-api.ts",
+        "src/shared/bots/create/bot-proposal.ts",
+        "src/shared/bots/items/bot-item-actor-name.ts",
+        "src/shared/connectors/connector-failure-copy.ts",
+        "src/shared/native-chat/input/queued-messages/queued-message-edit.ts"
+      ]
+    },
+    "stay": {
+      "A program or server of others knows us by this name, or answers by it.": [
+        "src/main/bots/tool-oauth/bot-tool-oauth-discovery.ts",
+        "src/main/browser/cookies/sources/linux-browser-kwallet.ts",
+        "src/main/codex/app-server/codex-app-server-handshake.ts",
+        "src/main/codex/app-server/codex-app-server-session.ts",
+        "src/main/daemon/pty-subprocess/spawn-environment.ts",
+        "src/main/external-conversations/slack-mirror-cloud.ts",
+        "src/main/jira/authenticated-request.ts",
+        "src/main/jira/cloud-gateway.ts",
+        "src/main/omp/omp-managed-runtime.ts",
+        "src/main/orcad/updates/orcad-release-age-policy.ts",
+        "src/main/plugins/panels/desktop-actions/plugin-save-as-download-mark.ts",
+        "src/main/power/linux-lid-sleep-assertion.ts",
+        "src/main/providers/local-pty/local-pty-spawn-environment.ts",
+        "src/main/rate-limits/providers/codex/codex-backend-auth.ts",
+        "src/main/text-generation/models/codex-model-list-discovery.ts"
+      ],
+      "The name that Git writes into internal saves, which both apps find again.": [
+        "src/main/git/command-runner/git-environment/git-process-env.ts",
+        "src/main/native-chat/checkpoints/git/git-checkpoint-commit-metadata.ts"
+      ],
+      "A folder, a file or a program on Windows or Linux, not a text.": [
+        "config/electron-builder.config.cjs",
+        "native/windows-agent-hook/build.rs",
+        "native/windows-cli-launcher/build.rs",
+        "native/windows-cli-launcher/src/main.rs",
+        "src/main/daemon/executable-host/windows/daemon-host-relocation.ts",
+        "src/main/observability/logs-directory.ts",
+        "src/main/orca-profiles/managed-policy/managed-policy-reader.ts",
+        "src/main/orcad/browser-providers/orcad-browser-provider.ts",
+        "src/main/speech/model-cache-path.ts",
+        "src/main/uninstall/orca-install-identity.ts",
+        "src/main/updater/update-blocked-marker.ts",
+        "src/shared/remote-runtime/serve-supervisor/serve-bundle-coordination.ts"
+      ],
+      "The colours of Claude Code are saved under this name in a file that Orca and agents share.": [
+        "src/main/claude/theme-sync/claude-code-theme-sync.ts",
+        "src/main/claude/theme-sync/claude-code-theme.ts"
+      ],
+      "Programs look for this start of a line.": [
+        "src/shared/connector-asker-prompt.ts",
+        "src/shared/feedback/client-environment-info.ts"
+      ],
+      "The start of the title is replaced here by our own change in fork/seam.": [
+        "src/main/window/window-title-status.ts"
+      ],
+      "The animal, and the add-ons that carry the name of the makers' app.": [
+        "src/renderer/src/components/plugins/list/plugin-display-name.ts",
+        "src/shared/worktree/naming/marine-creature-names-primary.ts"
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": "src/main/skills/bundled-skill-install/bundled-skill-sources.ts",
+      "reason": "Texts for agents with the checksum of each. A changed one would look like a file that the person edited."
+    },
+    {
+      "path": "resources/plugins/launch",
+      "reason": "Add-ons of the makers. The app checks each by its checksum, so a changed one is refused."
+    }
+  ]
+}
