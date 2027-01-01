@@ -4,7 +4,7 @@ import path from 'node:path'
 
 const CALLS =
   'execve,open,openat,openat2,creat,rename,renameat,renameat2,link,linkat,symlink,symlinkat,unlink,unlinkat,mkdir,mkdirat,rmdir,' +
-  'chdir,fchdir,clone,clone3,fork,vfork,mknod,mknodat,chmod,fchmod,fchmodat,chown,fchown,lchown,fchownat,utimensat,truncate,ftruncate,setxattr,lsetxattr,fsetxattr,bind'
+  'chdir,fchdir,clone,clone3,fork,vfork,mknod,mknodat,chmod,fchmod,fchmodat,chown,fchown,lchown,fchownat,utimensat,utime,utimes,futimesat,truncate,ftruncate,fallocate,setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr,bind'
 
 export const traced = (out) => ['strace', '-ff', '-y', '-qq', '-s', '4096', '-e', `trace=${CALLS}`, '-e', 'signal=none', '-o', out]
 
@@ -23,14 +23,14 @@ export function places(line, cwd = '/?') {
     const socket = /sun_path="((?:[^"\\]|\\.)*)"/.exec(line)?.[1]
     return socket ? [path.resolve(cwd, text(socket))] : []
   }
-  if (/^f(chmod|chown|truncate|setxattr)$/.test(call) || call === 'ftruncate') {
+  if (/^f(chmod|chown|truncate|allocate|setxattr|removexattr)$/.test(call) || /^(utimensat|futimesat)\(\d+<[^>]*>, NULL/.test(line)) {
     const handle = /^\w+\(\d+<([^>]*)>/.exec(line)?.[1]
     return handle ? [handle] : []
   }
   const found = []
   const argument = /(?:(?:AT_FDCWD|\d+)<([^>]*)>, )?"((?:[^"\\]|\\.)*)"/g
   for (const [, folder, name] of line.matchAll(argument)) {
-    if (call.startsWith('setxattr') && found.length) break
+    if (/xattr$/.test(call) && found.length) break
     found.push(path.resolve(folder ?? cwd, text(name)))
   }
   // The first text of a symlink is only what it says, not a place it changes.

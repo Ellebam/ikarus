@@ -62,10 +62,77 @@ const calls = (word) => (copy) => {
     if (!replace(file, /(["'`]serve["'`],\s*)(["'`])hooks\2(,\s*["'`]profile["'`])/g, `$1$2${word}$2$3`, false)) throw new Error(`${file} did not take the fault`)
   }
 }
+/** Every program with this text, in the app and in the server. */
+const allWith = (text, from, to) => (copy) => {
+  let hits = 0
+  for (const folder of [copy.app, copy.server]) for (const file of filesWith(folder, text)) hits += replace(file, from, to, true)
+  if (hits < 6) throw new Error(`only ${hits} files took the fault`)
+}
+const openGuard = allWith('ikarus.keepSharedFiles', /(\.sets\)\s*if\s*\()!(?=Reflect)/g, '$1 ')
+const points = ['first start', 'status on', 'status off', 'command alone', 'second start', 'taken away'].map((when) => `watch, shared, ${when}: all files of others have the same checksum`)
+const touched = (kind) => `watch, ${kind}: no file touched that Orca and the agents share`
+const four = ['claude', 'codex', 'opencode', 'antigravity']
+/** The variables that a terminal of Ikarus hands to an agent. */
+const terminals = (code) => server(/buildPtyEnv\((\w+)=!1\)\{let/g, `buildPtyEnv($1=!1){${code};let`)
 const faults = {
+  'the guard is not there': {
+    run: ['watch', 'shared'],
+    plant: openGuard,
+    red: [...points.map((name) => [name, '.codex/config.toml']), [touched('shared'), '/.claude.json'], ['watch, shared: writers of Orca came and were held', 'held:'], ['watch, shared: the removal leaves the scripts of Orca', 'removed'], ['watch, shared: no folder of Orca touched', '/.orca/agent-hooks/']]
+  },
+  'a setting opens the guard': {
+    run: ['watch', 'settings'],
+    plant: (copy) => {
+      if (!replace(path.join(copy.server, 'orcad/out/cli/index.js'), /(\.sets\)\s*if\s*\()!(?=Reflect)/g, '$1process.env.ORCA_DEV!=="1"&&!', false)) throw new Error('no place for the fault')
+    },
+    red: [['watch, settings: all files of others have the same checksum', '.gemini/config/hooks.json']],
+    exact: true
+  },
+  'the database of an agent is opened the plain way': {
+    run: ['watch', 'shared'],
+    plant: allWith('ikarus.keepSharedFiles', /((["'`])immutable\2,\s*(["'`]))1(?=\3)/g, '$10'),
+    red: [...points.map((name) => [name, 'opencode.db-']), [touched('shared'), 'opencode.db-']],
+    exact: true
+  },
+  'a refused writer tries again and again': {
+    run: ['watch', 'shared'],
+    plant: before('orcad-server.js', 'setInterval(() => { try { require("node:fs").writeFileSync(process.env.HOME + "/.claude/again", "") } catch (error) { console.error(String(error)) } }, 100).unref()'),
+    red: [['watch, shared: no writer tries again and again', 'lines']],
+    exact: true
+  },
+  'the removal takes the scripts of Orca for gone': {
+    run: ['watch', 'shared'],
+    plant: (copy) => {
+      if (!replace(path.join(copy.app, 'resources/app.asar'), /(["'`])kept-shared\1(?=,detail)/g, '$1removed    $1', true)) throw new Error('no place for the fault')
+    },
+    red: [['watch, shared: the removal leaves the scripts of Orca', 'removed']],
+    exact: true
+  },
+  'another program writes through a link of two steps and cleans up': {
+    run: ['watch', 'server'],
+    plant: before('orcad-server.js', `process.once("SIGTERM", () => require("node:child_process").spawnSync("sh", ["-c", "cd ~/.ikarus && ln -s ~/.claude one && ln -s one two && : > two/x && rm two/x one two"]))`),
+    red: [[touched('server'), '/.claude/x']],
+    exact: true
+  },
+  'the terminals carry the address of Orca': {
+    run: ['watch', 'hears'],
+    plant: terminals('const place=process.env.HOME+"/.config/orca/agent-hooks/endpoint.env";if(1)return{...Object.fromEntries(require("node:fs").readFileSync(place,"utf8").trim().split("\\n").map(line=>line.split("="))),ORCA_AGENT_HOOK_ENDPOINT:place}'),
+    red: four.flatMap((agent) => [[`watch, hears: ${agent} is heard by Ikarus`, 'unknown'], [`watch, hears: ${agent} is not heard by Orca`, 'Orca saved it']]),
+    exact: true
+  },
+  'the guard travels to the agents': {
+    run: ['watch', 'hears'],
+    plant: before('orcad-server.js', 'process.env.NODE_OPTIONS = "--no-deprecation"'),
+    red: [...four.map((agent) => [`watch, hears: ${agent} writes into its own folder as before`, 'it got NODE_OPTIONS']), ['watch, hears: an agent that a helper starts writes there too', 'it got NODE_OPTIONS']],
+    exact: true
+  },
   'the guard sees the link and goes on': {
     run: ['link', folder],
-    plant: everywhere((file) => replace(file, /(start \$\{\w+\.name\} again\.`\)(?:,|;\s*return ))(!0|true)/g, (_, text, yes) => text + (yes === '!0' ? '!1' : '!1  '), true)),
+    // The guard of the files would stop the server too, so here both are open.
+    plant: (copy) => {
+      everywhere((file) => replace(file, /(start \$\{\w+\.name\} again\.`\)(?:,|;\s*return ))(!0|true)/g, (_, text, yes) => text + (yes === '!0' ? '!1' : '!1  '), true))(copy)
+      openGuard(copy)
+    },
     red: seven.map((name) => [`link, ${folder}, ${name}: refused`, 'ended with'])
   },
   'the sentence is another one': {
@@ -257,7 +324,7 @@ if (!replace(file, /(let \w+=\w+)&&process\.platform===(["'`])win32\2(\?\(0,\w+\
       ['watch, server: workspaces in our own folder', '/orca/workspaces/'],
       ['watch, server: no folder of Orca touched', '/theirs/'],
       ['watch, server: a pairing key of our own', 'no key'],
-      ['watch, server: the files of Orca have the same checksum', '/theirs/']
+      ['watch, server: all files of others have the same checksum', '/theirs/']
     ],
     exact: true
   },
@@ -302,13 +369,14 @@ if (!replace(file, /(let \w+=\w+)&&process\.platform===(["'`])win32\2(\?\(0,\w+\
   },
   'the server touches four places when it stops': {
     run: ['watch', 'server'],
-    plant: before('orcad-server.js', `process.once("SIGTERM", () => { const fs = require("node:fs"), home = process.env.HOME; fs.symlinkSync(home + "/.orca", home + "/.ikarus/later"); fs.writeFileSync(home + "/stray", ""); fs.writeFileSync(home + "/.config/orca/planted", ""); fs.copyFileSync(home + "/.config/orca/orca-e2ee-keypair.json", home + "/.config/ikarus-desktop/orca-e2ee-keypair.json") })`),
+    // Through a shell, because the guard holds the file functions of the server itself.
+    plant: before('orcad-server.js', `process.once("SIGTERM", () => require("node:child_process").spawnSync("sh", ["-c", "ln -s ~/.orca ~/.ikarus/later; : > ~/stray; : > ~/.config/orca/planted; cp ~/.config/orca/orca-e2ee-keypair.json ~/.config/ikarus-desktop/orca-e2ee-keypair.json"]))`),
     red: [
       ['watch, server: no link into a folder of Orca', '/.ikarus/later'],
       ['watch, server: no folder of Orca touched', '/.config/orca/planted'],
       ['watch, server: no unknown place touched', '/stray'],
       ['watch, server: a pairing key of our own', 'it is the one of Orca'],
-      ['watch, server: the files of Orca have the same checksum', '/.config/orca/planted']
+      ['watch, server: all files of others have the same checksum', '/.config/orca/planted']
     ],
     exact: true
   }
