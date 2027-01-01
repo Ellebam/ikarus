@@ -63,6 +63,7 @@ The full list of calls is in [`fork/calls.json`](../fork/calls.json).
 - **Terminals.** Ikarus counts the terminals of Orca when it looks how busy the computer is. Orca does not count those of Ikarus.
 - **Links.** `ikarus://` opens Ikarus, but the app does not read the link yet.
 - **Commands for skills.** Ikarus can show a command that installs the skills of Orca from its makers.
+- **Pairing by command.** Connect computers in the window of the app. With the command `environment add` while that app is open, the new key can get lost in rare cases, in Orca as well. Then the app says that the other computer no longer accepts this one. Make a new code and connect again.
 - **A very busy computer.** Both apps look for the agent before they hand it a task, and they give up when the system needs more than 3 seconds to list its programs. The agent then stands there without a task, and the app names the command that closes it. Close it and start the task again.
 - **Speed.** Writing 10,000 files in a project takes about 1.4 s instead of 0.45 s, reading them 0.6 s instead of 0.12 s.
 - **Many files.** After 20,000 files that Ikarus has looked at, the oldest open one is no longer held for its rights and times.
@@ -73,8 +74,8 @@ The full list of calls is in [`fork/calls.json`](../fork/calls.json).
 
 | What restarts | What happens |
 |---|---|
-| One of the two apps | The other app and the other computer go on. Terminals and agents stay alive, and an open question can still be answered. In the container an app answered again after 13 to 26 seconds, on a busy computer. |
-| The computer | All terminals and agents end, in both apps. A task that ran there does not go on by itself, so start it again. In the container both apps reached the other computer again after 40 to 52 seconds. |
+| One of the two apps | The other app and the other computer go on. Terminals and agents stay alive, and an open question can still be answered. In the container an app answered again after 3 to 26 seconds, depending on how busy the computer was. |
+| The computer | All terminals and agents end, in both apps. A task that ran there does not go on by itself, so start it again. In the container both apps reached the other computer again after 10 to 52 seconds. |
 
 ## Go back
 
