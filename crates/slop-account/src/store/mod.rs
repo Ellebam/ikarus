@@ -80,6 +80,15 @@ pub struct Waiting {
     pub created: i64,
 }
 
+#[derive(Debug, PartialEq)]
+pub enum Answer {
+    Counted,
+    /// The request ended or has its answer, or the account may do nothing any more.
+    Over,
+    /// The two proofs lead to different accounts, or the second one to none.
+    NotTheSame,
+}
+
 pub struct Exchange {
     pub code: String,
     pub verifier: String,
@@ -388,19 +397,35 @@ impl Store {
             .optional()?)
     }
 
-    /// The yes or no of a person. Says whether it counted.
-    pub fn answer(&mut self, now: i64, who: &Name, id: &str, yes: bool) -> Result<bool> {
+    /// The yes or no of a person. When a second proof comes along, both must lead to one account.
+    pub fn answer(
+        &mut self,
+        now: i64,
+        who: &Name,
+        second: Option<&Name>,
+        id: &str,
+        yes: bool,
+    ) -> Result<Answer> {
         let tx = self.write()?;
         let Some(account) = member(&tx, who)? else {
-            return Ok(false);
+            return Ok(Answer::Over);
         };
+        if let Some(second) = second
+            && member(&tx, second)?.is_none_or(|other| other.id != account.id)
+        {
+            return Ok(Answer::NotTheSame);
+        }
         let changed = tx.execute(
             "UPDATE requests SET status = ?, account = ?
              WHERE id = ? AND status = 'pending' AND expires > ?",
             params![if yes { "approved" } else { "denied" }, account.id, id, now],
         )?;
         tx.commit()?;
-        Ok(changed == 1)
+        Ok(if changed == 1 {
+            Answer::Counted
+        } else {
+            Answer::Over
+        })
     }
 
     /// Turns the one-time code into a sign-in.

@@ -45,10 +45,11 @@ impl Bench {
 
     fn approved_code(&mut self, login: &str, now: i64) -> (Started, String) {
         let started = self.started(now);
-        assert!(
+        assert_eq!(
             self.store
-                .answer(now, &Name::network(login), &started.id, true)
-                .unwrap()
+                .answer(now, &Name::network(login), None, &started.id, true)
+                .unwrap(),
+            Answer::Counted
         );
         let code = self.code(&started, now);
         (started, code)
@@ -115,10 +116,17 @@ fn a_code_needs_a_yes_and_works_once() {
     let started = b.started(T0);
     let poll = |b: &mut Bench, at| b.store.poll(at, &started.id, &started.claim).unwrap();
     assert!(matches!(poll(&mut b, T0), Poll::Pending));
-    assert!(
+    assert_eq!(
         b.store
-            .answer(T0, &Name::network("ann@example.invalid"), &started.id, true)
-            .unwrap()
+            .answer(
+                T0,
+                &Name::network("ann@example.invalid"),
+                None,
+                &started.id,
+                true
+            )
+            .unwrap(),
+        Answer::Counted
     );
     let first = b.code(&started, T0);
     let second = b.code(&started, T0 + 1);
@@ -211,35 +219,52 @@ fn a_yes_counts_once_and_not_after_the_end() {
     let mut b = bench();
     let ann = "ann@example.invalid";
     let started = b.started(T0);
-    assert!(
-        !b.store
-            .answer(T0, &Name::network("eve@example.invalid"), &started.id, true)
-            .unwrap()
-    );
-    assert!(
-        !b.store
-            .answer(T0 + 10 * MINUTE, &Name::network(ann), &started.id, true)
-            .unwrap()
-    );
-    assert!(
+    assert_eq!(
         b.store
-            .answer(T0, &Name::network(ann), &started.id, false)
-            .unwrap()
+            .answer(
+                T0,
+                &Name::network("eve@example.invalid"),
+                None,
+                &started.id,
+                true
+            )
+            .unwrap(),
+        Answer::Over
     );
-    assert!(
-        !b.store
-            .answer(T0, &Name::network(ann), &started.id, true)
-            .unwrap()
+    assert_eq!(
+        b.store
+            .answer(
+                T0 + 10 * MINUTE,
+                &Name::network(ann),
+                None,
+                &started.id,
+                true
+            )
+            .unwrap(),
+        Answer::Over
+    );
+    assert_eq!(
+        b.store
+            .answer(T0, &Name::network(ann), None, &started.id, false)
+            .unwrap(),
+        Answer::Counted
+    );
+    assert_eq!(
+        b.store
+            .answer(T0, &Name::network(ann), None, &started.id, true)
+            .unwrap(),
+        Answer::Over
     );
     let poll = b.store.poll(T0, &started.id, &started.claim).unwrap();
     assert!(matches!(poll, Poll::Denied));
 
     let stopped = b.started(T0);
     assert!(b.store.close(&stopped.id, &stopped.claim).unwrap());
-    assert!(
-        !b.store
-            .answer(T0, &Name::network(ann), &stopped.id, true)
-            .unwrap()
+    assert_eq!(
+        b.store
+            .answer(T0, &Name::network(ann), None, &stopped.id, true)
+            .unwrap(),
+        Answer::Over
     );
 }
 
@@ -281,7 +306,13 @@ fn a_page_finds_a_request_only_by_its_code_while_it_waits() {
             .is_none()
     );
     b.store
-        .answer(T0, &Name::network("ann@example.invalid"), &started.id, true)
+        .answer(
+            T0,
+            &Name::network("ann@example.invalid"),
+            None,
+            &started.id,
+            true,
+        )
         .unwrap();
     assert!(b.store.look(T0, &started.user_code).unwrap().is_none());
 }
@@ -562,10 +593,17 @@ fn a_removed_account_is_out_at_once_and_keeps_its_number() {
             .unwrap()
             .is_none()
     );
-    assert!(
-        !b.store
-            .answer(T0, &Name::network("ann@example.invalid"), &waiting.id, true)
-            .unwrap()
+    assert_eq!(
+        b.store
+            .answer(
+                T0,
+                &Name::network("ann@example.invalid"),
+                None,
+                &waiting.id,
+                true
+            )
+            .unwrap(),
+        Answer::Over
     );
     assert!(
         b.store
@@ -616,10 +654,11 @@ fn a_computer_has_one_sign_in_per_account() {
             panic!()
         };
         let ann = "ann@example.invalid";
-        assert!(
+        assert_eq!(
             b.store
-                .answer(T0 + 1, &Name::network(ann), &started.id, true)
-                .unwrap()
+                .answer(T0 + 1, &Name::network(ann), None, &started.id, true)
+                .unwrap(),
+            Answer::Counted
         );
         let mut ask = exchange(&b.code(&started, T0 + 1), Some("m1"));
         ask.profile = "work".into();
@@ -699,10 +738,16 @@ fn a_new_account_may_do_nothing_until_it_is_allowed() {
     let account = b.store.connect(&eve, None, T0).unwrap();
     let waiting = b.started(T0);
     assert!(b.store.member(&eve).unwrap().is_none());
-    assert!(!b.store.answer(T0, &eve, &waiting.id, true).unwrap());
+    assert_eq!(
+        b.store.answer(T0, &eve, None, &waiting.id, true).unwrap(),
+        Answer::Over
+    );
     b.store.allow(&account).unwrap();
     assert_eq!(b.store.member(&eve).unwrap().unwrap().id, account);
-    assert!(b.store.answer(T0, &eve, &waiting.id, true).unwrap());
+    assert_eq!(
+        b.store.answer(T0, &eve, None, &waiting.id, true).unwrap(),
+        Answer::Counted
+    );
 }
 
 #[test]
