@@ -219,13 +219,16 @@ const cases = {
     // This agent has no terminal and lies in the group of the service itself.
     fs.writeFileSync(`${who.home}/bin/claude`, `#!/bin/sh\n[ "$1" = --version ] && echo 2.1.300 && exit\ntouch ${who.home}/agent-ran\nexec python3 ${who.home}/one.py\n`)
     if (!(await ready(who, 'ikarus'))) broken('the server did not come back')
-    const [before, serving] = [stopped(), servers().ikarus]
+    // The entry that systemd writes when it has seen the kill and decided about the service. A fixed time is too short on a busy computer.
+    const seen = () => as(who, ['journalctl', '--user', '-q', '-o', 'cat', 'MESSAGE_ID=fe6faa94e7774663a0da52717891d8ef', `USER_UNIT=${UNIT.ikarus}`]).stdout.split('\n').length
+    const state = () => ['ActiveState', 'InvocationID'].map((name) => show(who, UNIT.ikarus, name)).join(' ')
+    const [before, serving, known, running] = [stopped(), servers().ikarus, seen(), state()]
     as(who, ['sh', '-c', 'cd work/demo && echo a > a && git add a'])
     await call(who, 'ikarus', 'git.generateCommitMessage', { worktree: `path:${who.home}/work/demo`, sourceControlAiResolvedParams: { agentId: 'claude', model: 'haiku' }, defaultTuiAgent: 'claude' })
     if (!fs.existsSync(`${who.home}/agent-ran`)) broken('the server did not run the agent')
-    await until(() => stopped() > before, 15)
-    await wait(1500)
-    check('an agent inside the service is stopped and the service goes on', stopped() > before && servers().ikarus === serving, `${stopped() - before} stopped, ${serving} became ${servers().ikarus}`)
+    const noticed = await until(() => stopped() > before && seen() > known, 30)
+    const [now, after] = [state(), servers().ikarus]
+    check('an agent inside the service is stopped and the service goes on', Boolean(noticed) && now === running && now.startsWith('active ') && after === serving, `${noticed ? '' : 'nothing was stopped, '}${running} became ${now}, ${serving} became ${after}`)
   }
 }
 
