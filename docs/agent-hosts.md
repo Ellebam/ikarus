@@ -87,7 +87,7 @@ The doctor's `agent-browser` result is then `ok`. While the page tool and every 
 
 ## The hosts file
 
-Keep `~/.config/ikarus/hosts.json` and the machine alias in `~/.config/ikarus/host` private. Start from the [example inventory](../examples/hosts.json). Select one host for each enabled service. Review migration from an existing machine with `ikarus onboard --adopt-existing` before using its routes.
+One computer needs no hosts file. `ikarus onboard` writes its name and groups into `[computer]` in `~/.config/ikarus/config.toml`. For several computers keep `~/.config/ikarus/hosts.json` and the machine alias in `~/.config/ikarus/host` private. When they exist, they win over `[computer]`. Start from the [example inventory](../examples/hosts.json). Select one host for each enabled service. Review migration from an existing machine with `ikarus onboard --adopt-existing` before using its routes.
 
 ## The Star Map on one machine or two
 

@@ -4,7 +4,7 @@ use std::io::{self, ErrorKind};
 use std::path::Path;
 use toml::{Table, Value};
 
-const MAX_CONFIG: u64 = 1024 * 1024;
+pub(crate) const MAX_CONFIG: u64 = 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Default,
@@ -123,9 +123,15 @@ impl Config {
             .parse()
             .map_err(|_| invalid())?;
         if source == Source::Overlay
-            && ["secrets", "home_assistant", "authenticator", "board"]
-                .iter()
-                .any(|key| values.contains_key(*key))
+            && [
+                "secrets",
+                "home_assistant",
+                "authenticator",
+                "board",
+                "computer",
+            ]
+            .iter()
+            .any(|key| values.contains_key(*key))
         {
             return Err(io::Error::new(
                 ErrorKind::InvalidData,

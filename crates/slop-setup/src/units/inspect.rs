@@ -1,6 +1,9 @@
 use super::*;
 use std::{collections::BTreeSet, os::unix::fs::MetadataExt};
 
+/// The folder of the jobs of a login on Linux.
+pub(super) const USER: &str = ".config/systemd/user";
+
 pub(super) struct Change {
     pub path: PathBuf,
     pub text: String,
@@ -28,6 +31,40 @@ pub(super) struct Job {
     pub conflict: Option<&'static str>,
     pub continuous: bool,
     pub former: Option<Former>,
+    /// A person switched it off. Its files are renewed, but it does not start.
+    pub off: bool,
+}
+
+impl Job {
+    /// The link through which systemd starts a job at each login.
+    fn link(base: &Path, target: &str) -> PathBuf {
+        let kind = if target.ends_with(".timer") {
+            "timers"
+        } else {
+            "default"
+        };
+        base.join(format!("{kind}.target.wants")).join(target)
+    }
+
+    /// Makes the link of a new job before its file. So a file without a link always means that a person switched it off.
+    pub fn link_first(&self, home: &Path) -> io::Result<Option<PathBuf>> {
+        let base = home.join(USER);
+        let (file, link) = (base.join(&self.target), Self::link(&base, &self.target));
+        if present(&file) || present(&link) {
+            return Ok(None);
+        }
+        install::parents(link.parent().unwrap(), true)?;
+        std::os::unix::fs::symlink(file, &link)?;
+        Ok(Some(link))
+    }
+
+    pub fn is_off(&self, home: &Path) -> bool {
+        let base = home.join(USER);
+        let old = self.former.iter().map(|old| &old.target);
+        let names: Vec<_> = old.chain([&self.target]).collect();
+        names.iter().any(|name| present(&base.join(name)))
+            && !names.iter().any(|name| present(&Self::link(&base, name)))
+    }
 }
 
 pub(super) fn present(path: &Path) -> bool {
@@ -132,7 +169,7 @@ fn folder(home: &Path, unit: &Unit, mac: bool) -> PathBuf {
     } else if mac {
         home.join("Library/LaunchAgents")
     } else {
-        home.join(".config/systemd/user")
+        home.join(USER)
     }
 }
 
@@ -174,11 +211,7 @@ pub(super) fn plan(
     check: bool,
     secondary: bool,
 ) -> io::Result<Vec<Job>> {
-    let user_dir = home.join(if mac {
-        "Library/LaunchAgents"
-    } else {
-        ".config/systemd/user"
-    });
+    let user_dir = home.join(if mac { "Library/LaunchAgents" } else { USER });
     let mut errors = Vec::new();
     let mut jobs = Vec::new();
     let mut names = BTreeSet::new();
@@ -285,6 +318,7 @@ pub(super) fn plan(
             conflict,
             continuous: unit.schedule == Schedule::Continuous,
             former,
+            off: false,
         });
     }
     if errors.is_empty() {
