@@ -27,7 +27,7 @@ tasks:
   lint:shell:
     desc: Check the shell scripts
     cmds:
-      - git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+      - git ls-files -z -- '*.sh' ':(exclude,top)orca' | xargs -0 shellcheck -S warning
 
   quality:
     desc: Check the working tree, outgoing history, renders and sandbox

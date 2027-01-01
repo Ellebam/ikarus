@@ -2,6 +2,7 @@ pub mod api;
 pub mod check;
 pub mod config;
 pub mod doctor;
+pub mod fork;
 pub mod gc;
 pub mod install;
 pub mod onboard;
@@ -21,4 +22,5 @@ pub const COMMANDS: &[&[slop_core::Command]] = &[
     update::COMMANDS,
     units::COMMANDS,
     gc::COMMANDS,
+    fork::COMMANDS,
 ];

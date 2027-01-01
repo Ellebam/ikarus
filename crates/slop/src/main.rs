@@ -27,6 +27,12 @@ fn add(
         ("slop", "quality" | "check") => Some(
             "Scan --root and outgoing history from origin/HEAD. Add --pr-text FILE to scan a PR. Use --inventory for leak checks alone.",
         ),
+        ("fork", "import") => Some(
+            "Bring one release such as v1.2.3 in: untouched on the branch orca-releases and staged as orca/. Runs nothing of it and pushes nothing. --from names another source.",
+        ),
+        ("fork", "verify") => Some(
+            "Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. A moved tag is refused.",
+        ),
         ("mail", "bot-clear-push") => Some(
             "Verify --head (git rev-parse HEAD) and a clean --workspace before sending. --base requires an ancestor. --check-leak scans files and outgoing history from origin/HEAD.",
         ),
