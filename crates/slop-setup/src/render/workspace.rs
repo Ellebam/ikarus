@@ -184,7 +184,10 @@ fn inputs(paths: &Paths, overlay: &Path) -> io::Result<Tree> {
         for parent in [overlay, &paths.config()] {
             let path = parent.join(name);
             if path.is_symlink() {
-                return Err(io::Error::other("unsafe workspace setting"));
+                return Err(io::Error::other(format!(
+                    "unsafe workspace setting {}, it is a link",
+                    path.display()
+                )));
             }
             if path.try_exists()? {
                 let m = path.symlink_metadata()?;
@@ -193,7 +196,10 @@ fn inputs(paths: &Paths, overlay: &Path) -> io::Result<Tree> {
                     || m.uid() != rustix::process::getuid().as_raw()
                     || m.mode() & 0o022 != 0
                 {
-                    return Err(io::Error::other("unsafe workspace settings"));
+                    return Err(io::Error::other(format!(
+                        "unsafe workspace settings {}, take write access from others with chmod go-w",
+                        path.display()
+                    )));
                 }
                 let key = if parent == overlay {
                     target.to_string()
@@ -247,14 +253,6 @@ fn stage_inputs(root: &Path, files: &Tree) -> io::Result<()> {
         if name.starts_with("src") || name.starts_with("plots") {
             write(root, name, bytes, *mode)?;
         }
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-pub(super) fn unpack(root: &Path) -> io::Result<()> {
-    for &(name, bytes, mode) in PUBLIC {
-        write(root, Path::new(name), bytes, mode)?;
     }
     Ok(())
 }
@@ -331,6 +329,14 @@ pub(crate) fn staged(root: &Path) -> io::Result<Tree> {
     render(stage.path(), bots.as_ref())
 }
 
+/// Writes the bundled sources into an empty folder, for a step that reads them like a checkout.
+pub(crate) fn unpack(root: &Path) -> io::Result<()> {
+    for &(name, bytes, mode) in PUBLIC {
+        write(root, Path::new(name), bytes, mode)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn produce(paths: &Paths, release: &Digest) -> io::Result<PathBuf> {
     produce_at(paths, release, &paths.overlay_root()?, false).map(|(dist, _)| dist)
 }
@@ -352,7 +358,10 @@ pub(super) fn produce_at(
     let base = paths.data().join("dist");
     crate::install::parents(&base, true)?;
     private(&base)?;
-    let stage = tempfile::tempdir_in(&base)?;
+    crate::install::sweep(&base, true)?;
+    let stage = crate::install::temporary()
+        .prefix(&crate::install::temporary_name())
+        .tempdir_in(&base)?;
     let root = stage.path();
     let public = || -> io::Result<()> {
         for &(name, bytes, mode) in PUBLIC {
