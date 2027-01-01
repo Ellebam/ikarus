@@ -10,7 +10,14 @@ const args = process.argv.slice(2)
 const option = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.split('=')[1]
 const shard = option('shard')
 const only = option('only')
-const chosen = args.filter((arg) => !arg.startsWith('--'))
+const chosen = args.filter((arg) => !arg.startsWith('-'))
+// An option with a typing mistake would start all tests.
+const [part, parts] = /^--shard=([1-9]\d*)\/([1-9]\d*)$/.exec(args.find((arg) => arg.startsWith('--shard')) ?? '--shard=1/1')?.slice(1).map(Number) ?? []
+const unknown = args.filter((arg) => arg.startsWith('-') && !/^--(shard=\d+\/\d+|only=(base|ours))$/.test(arg))
+if (unknown.length || !(part <= parts)) {
+  console.log(`BROKEN cannot use ${unknown.join(' ') || `part ${shard}`}`)
+  process.exit(2)
+}
 const wanted = JSON.parse(readFileSync(new URL('wanted.json', import.meta.url), 'utf8'))
 const cache = mkdtempSync('/tmp/transforms-')
 
@@ -31,10 +38,10 @@ function run(label, files) {
   const result = `${OUT}/${label}.json`
   const manifest = `${OUT}/${label}-files.json`
   const log = openSync(`${OUT}/${label}.log`, 'w')
-  const part = shard && !files.length ? [`--shard=${shard}`] : []
+  const split = shard && !files.length ? [`--shard=${shard}`] : []
   const { status, signal } = spawnSync('node', [
     'config/scripts/test-runtime/execution-policy/run-vitest.mjs', 'run', '--config', 'config/vitest.config.ts',
-    '--reporter=default', '--reporter=json', `--outputFile.json=${result}`, `--maxWorkers=${process.env.WORKERS ?? 2}`, ...part, ...files
+    '--reporter=default', '--reporter=json', `--outputFile.json=${result}`, `--maxWorkers=${process.env.WORKERS ?? 2}`, ...split, ...files
   ], {
     cwd: TREE, stdio: ['ignore', log, log],
     env: { ...process.env, ORCA_BALANCE_UNIT_SHARDS: '1', ORCA_SHARD_MANIFEST: manifest, ORCA_UNIT_MODULE_CACHE_PATH: cache }
@@ -42,8 +49,8 @@ function run(label, files) {
   closeSync(log)
   if (!existsSync(result)) throw new Error(`${label}: no result, exit ${status ?? signal}, see ${label}.log`)
   const found = read(JSON.parse(readFileSync(result, 'utf8')), TREE)
-  const expected = part.length ? JSON.parse(readFileSync(manifest, 'utf8')).shards[shard.split('/')[0] - 1].files : files
-  const lost = expected.filter((file) => ![...found.keys()].some((one) => one === file || (!part.length && one.includes(file))))
+  const expected = split.length ? JSON.parse(readFileSync(manifest, 'utf8')).shards[part - 1].files : files
+  const lost = expected.filter((file) => ![...found.keys()].some((one) => one === file || (!split.length && one.includes(file))))
   const tests = [...found.values()].reduce((sum, one) => sum + one.size, 0)
   console.log(`${label}: ${found.size} files, ${tests} tests, ${red(found).length} red, ${Math.round((Date.now() - started) / 1000)} s, exit ${status ?? signal}`)
   if (lost.length || tests === 0) throw new Error(`${label}: ${lost.length} files gave no result: ${lost.slice(0, 5).join(', ')}`)
