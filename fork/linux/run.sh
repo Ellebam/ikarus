@@ -40,7 +40,7 @@ try() {
 }
 export -f try
 export name work
-printf '%s\n' memory plain twice signout restart killed-{start,restart}-{all,main} killed-update port groups reboot |
+printf '%s\n' memory plain twice signout restart killed-{start,restart}-{all,main} killed-update commands notes port groups reboot |
     xargs -P "${IKARUS_CASES:-4}" -I{} bash -c 'try {}'
 docker restart -t 20 "$name" >/dev/null
 started

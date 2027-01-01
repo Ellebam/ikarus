@@ -24,7 +24,8 @@ RUN node /src/fork/apply.mjs /src/orca && step names node /src/fork/names.mjs /s
  && step web-pages node config/scripts/development/web-client/project-renderer-web-client.mjs --manifest-only \
  && step server pnpm run build:orcad-template --targets linux-x64-glibc \
  && step pack node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target linux-x64-glibc --expected-runtime node --out-dir out/orca-server \
- && mkdir /srv/version && cp -r --parents config/scripts config/dark-build-switches.cjs src/shared/remote-runtime/orcad-distribution /srv/version
+ && mkdir /srv/version && cp -r --parents config/scripts config/dark-build-switches.cjs src/shared/remote-runtime/orcad-distribution /srv/version \
+ && cp -rL node_modules/tweetnacl /srv/version
 
 FROM ubuntu:26.04
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
@@ -37,7 +38,7 @@ RUN mkdir -p /srv/packages && cd /srv/packages \
  && mv orca-server-linux-x64.tar.gz orca.tar.gz
 COPY --from=build /src/orca/out/orca-server/orca-server-linux-x64.tar.gz /srv/packages/ikarus.tar.gz
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
-# Only for faults.mjs and the update in service.mjs: how a changed package gets its version.
+# Only for the tests: how a changed package gets its version, and how a paired computer talks.
 COPY --from=build /srv/version /srv/version
 COPY . /src/fork
 CMD ["/sbin/init"]

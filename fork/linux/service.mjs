@@ -4,6 +4,8 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { connect } from 'node:net'
 import path from 'node:path'
+import { used } from './commands.mjs'
+import { owner } from './owner.mjs'
 import { changed, SERVER, sha } from './package.mjs'
 
 const brand = JSON.parse(fs.readFileSync(new URL('../brand.json', import.meta.url), 'utf8'))
@@ -52,14 +54,14 @@ const own = (who) => ({
   uid: who.uid, gid: who.uid, cwd: who.home,
   env: { HOME: who.home, USER: who.name, LOGNAME: who.name, SHELL: '/bin/bash', LANG: 'C.UTF-8', PATH: `${who.home}/bin:/usr/local/bin:/usr/bin:/bin`, XDG_RUNTIME_DIR: `/run/user/${who.uid}` }
 })
-const as = (who, command, timeout = 60000) => spawnSync(command[0], command.slice(1), { ...own(who), encoding: 'utf8', timeout })
+const as = (who, command, timeout = 60000, env = {}) => spawnSync(command[0], command.slice(1), { uid: who.uid, gid: who.uid, cwd: who.home, env: { ...own(who).env, ...env }, encoding: 'utf8', timeout })
 const systemctl = (who, ...args) => as(who, ['systemctl', '--user', ...args])
 const show = (who, unit, property) => systemctl(who, 'show', '--value', `--property=${property}`, unit).stdout.trim()
 const OURS = '.local/share/ikarus-server'
 /** The command sets Ikarus up in its own folder, the older cases unpack it themselves. */
 const program = (who, app) => (app === 'ikarus' && who.command ? `${who.home}/${OURS}/current/bin/orca-ide` : `${who.home}/programs/${app}/bin/orca-ide`)
 function cli(who, app, ...args) {
-  const answer = as(who, [program(who, app), ...args, '--json'])
+  const answer = as(who, [program(who, app), ...args, '--json'], 60000, app === 'ikarus' ? who.agent : {})
   try {
     return JSON.parse(answer.stdout)
   } catch {
@@ -391,6 +393,85 @@ const cases = {
       const versions = fs.readdirSync(`${who.home}/${OURS}/versions`)
       check(`killed after ${moment} ms, the same command ends well and leaves one version or the one of the helper`, next.ok && versions.includes(sha(file)) && versions.every((name) => !name.startsWith('.')), `${next.text} ${versions}`)
     }, [100, 700, 1500, 2500, 4000])
+  },
+
+  /** Each command that agents used on Linux, asked by the agent of a made-up bot. Prints the table for the docs. */
+  async commands() {
+    const who = await commanded()
+    await install(who, 'orca')
+    await setUp(who)
+    await terminal(who, 'ikarus', 'pid-ikarus')
+    // The agent of the bot leaves its environment, so the words below come from the same place as its own.
+    const agent = `${who.home}/bin/claude`
+    const begins = "fs.writeFileSync(file('seen', name), String(process.pid))"
+    const text = fs.readFileSync(agent, 'utf8')
+    if (!text.includes(begins)) broken('the stand-in agent looks different')
+    fs.writeFileSync(agent, text.replace(begins, `fs.writeFileSync(file('seen/env.part'), JSON.stringify(process.env)); fs.renameSync(file('seen/env.part'), file('seen/env'))`))
+    const link = (app) => cli(who, app, 'pair', '--address', who.address).result?.pairingUrl ?? broken(`${app} gives no link`)
+    const asOwner = async (method, params) => {
+      const answer = await owner(link('ikarus'), method, params)
+      if (!answer.ok) broken(`the owner gets no answer to ${method}: ${JSON.stringify(answer.error)}`)
+    }
+    await asOwner('bots.create', { name: 'Helper', agent: 'claude' })
+    await asOwner('aiVault.setSearchEnabled', { enabled: true })
+    const seen = `${who.home}/seen/env`
+    if (!(await until(() => fs.existsSync(seen), 60))) broken('the bot did not start its agent')
+    who.agent = JSON.parse(fs.readFileSync(seen, 'utf8'))
+    cli(who, 'ikarus', 'environment', 'add', '--name', 'second', '--pairing-code', link('orca'))
+    const id = { demo: `${who.home}/work/demo`, other: `${who.home}/work/other`, plugin: `${who.home}/work/plugin`, agent: who.agent.ORCA_AGENT_SESSION_ID }
+    as(who, ['cp', '-r', id.demo, id.other])
+    cli(who, 'ikarus', 'plugin', 'create', id.plugin, '--template', 'hook', '--publisher', 'somebody')
+    const answers = { 'repo add': ['setup', 'repo.id'], 'terminal create': ['terminal', 'terminal.handle'], 'orchestration run-create': ['run', 'runId'], 'orchestration ask': ['question', 'messageId'], 'automations create': ['automation', 'automation.id'], 'bot item add': ['item', 'item.number'] }
+    const bot = who.agent
+    let worker
+    for (let at = 0; at < used(id).length; at++) {
+      const [name, , missing] = used(id)[at]
+      if (name === 'orchestration ask' && !plant.silent) {
+        // A question comes from a worker, so the bot starts one.
+        fs.rmSync(seen)
+        const task = () => cli(who, 'ikarus', 'orchestration', 'task-create', '--spec', 'try', '--run', id.run).result?.taskId
+        id.task = task()
+        id.spare = task()
+        cli(who, 'ikarus', 'orchestration', 'worker-start', '--task', id.task, '--agent', 'claude', '--worktree', `path:${id.demo}`)
+        if (!(await until(() => fs.existsSync(seen), 60))) broken('the bot started no worker')
+        worker = JSON.parse(fs.readFileSync(seen, 'utf8'))
+      }
+      if (plant.silent) systemctl(who, 'stop', UNIT.ikarus)
+      who.agent = ['orchestration ask', 'orchestration send'].includes(name) ? worker : bot
+      const answer = cli(who, 'ikarus', ...name.split(' '), ...used(id)[at][1].map(String))
+      // Two commands also say so in a good answer.
+      const quiet = answer.result?.runtime?.reachable === false ? 'the server does not answer' : answer.result?.kind === 'unavailable' ? answer.result.reason : ''
+      const why = answer.error?.message ?? answer.error ?? quiet
+      const refused = missing && missing[1] !== 'yes'
+      check(missing ? `${name}, ${missing[2]}` : name, refused ? String(why).includes(missing[0]) : !why, `${why || 'it answers'}`)
+      if (process.env.ANSWERS) console.log(`   ${JSON.stringify(answer.result ?? answer).slice(0, 300)}`)
+      const [key, place] = answers[name] ?? []
+      if (key) id[key] = place.split('.').reduce((part, step) => part?.[step], answer.result)
+    }
+  },
+
+  /** An agent in a terminal of Ikarus works with the notes through the command, and the app reads them as files. */
+  async notes() {
+    const who = await commanded()
+    await setUp(who)
+    const notes = `${who.home}/notes`
+    const git = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' }
+    as(who, ['sh', '-c', `umask 077; mkdir -p .config/ikarus notes/_system notes/knowledge; printf '[paths]\\ncellar = "${notes}"\\n' > .config/ikarus/config.toml; printf '# Tea\\n\\nThe blue kettle boils in four minutes.\\n' > notes/knowledge/tea.md; git config --global user.name t; git config --global user.email t@example.invalid`])
+    const begun = as(who, ['ikarus', 'mainframe', 'init'], 60000, git)
+    if (begun.status !== 0) broken(`there is no history of notes: ${begun.stdout}${begun.stderr}`)
+    const term = await terminal(who, 'ikarus', 'pid-ikarus')
+    fs.writeFileSync(`${who.home}/work.sh`, `cd ~/notes\nikarus mainframe search kettle > ~/found 2>&1\nprintf '# Cups\\n\\nSix green cups stand on the shelf.\\n' > knowledge/cups.md\nikarus mainframe commit "Add the cups" -- knowledge/cups.md > ~/committed 2>&1; echo "exit $?" >> ~/committed\n`, { mode: 0o644 })
+    term.type('sh ~/work.sh')
+    const read = (file) => (fs.existsSync(`${who.home}/${file}`) ? fs.readFileSync(`${who.home}/${file}`, 'utf8') : '')
+    await until(() => read('committed').includes('exit '), 60)
+    check('an agent inside finds the note', /tea\.md.*blue kettle/.test(read('found')), read('found'))
+    const log = as(who, ['ikarus', 'mainframe', 'log', '--', 'knowledge/cups.md']).stdout
+    check('it writes one and saves it in the history', read('committed').includes('exit 0') && log.includes('Add the cups'), `${read('committed')} ${log}`)
+    cli(who, 'ikarus', 'repo', 'add', '--path', notes, '--kind', 'folder')
+    const file = await call(who, 'ikarus', 'files.read', { worktree: `path:${notes}`, relativePath: 'knowledge/cups.md' })
+    check('the app reads it', file.includes('Six green cups stand on the shelf.'), file.slice(0, 300))
+    const state = as(who, ['ikarus', 'mainframe', 'status', '--porcelain']).stdout
+    check('the app changes nothing in the notes', state.trim() === '', state)
   },
 
   /** Whatever Ikarus starts lies below its one group, and nothing of Orca does. */

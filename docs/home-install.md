@@ -50,7 +50,7 @@ ikarus onboard --step service --from ./orca-server-linux-x64.tar.gz --checksum <
 - **Your own settings** for the service go into a file in `~/.config/systemd/user/ikarus-serve.service.d/`. A changed `ikarus-serve.service` is never overwritten.
 - **Take it away** with `ikarus onboard --step service-off`. It refuses while a terminal is open. Your data and your own settings stay.
 
-The program lives in `~/.local/share/ikarus-server`. Orca can run beside it in the same login, nothing of it changes.
+The program lives in `~/.local/share/ikarus-server`. Orca can run beside it in the same login, nothing of it changes. Which commands agents can use there stands in [Commands of the app on Linux](app-commands.md).
 
 ## The single files
 
