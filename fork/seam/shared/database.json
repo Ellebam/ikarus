@@ -1,0 +1,7 @@
+{
+  "file": "src/main/sqlite/sync-database.ts",
+  "line": "this.db = new DatabaseSync(path, {",
+  "text": "this.db = new DatabaseSync(withoutTrace(path, readOnly), {",
+  "reason": "A read leaves no files beside the database of an agent.",
+  "test": "fork/test/read-without-trace.test.mjs"
+}

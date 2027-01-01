@@ -147,8 +147,9 @@ export function listenLater<Registry>(
       host.metadata.write()
     } catch (failed) {
       if (sentence !== null) {
-        say(failed)
-        plan()
+        if (!say(failed)) {
+          plan()
+        }
       } else {
         console.error('[runtime] The new address is not written down:', failed)
       }

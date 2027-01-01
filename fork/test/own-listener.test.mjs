@@ -1,13 +1,35 @@
 import assert from 'node:assert/strict'
-import { registerHooks } from 'node:module'
+import { registerHooks, stripTypeScriptTypes } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import path from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 
 // The file stands in the source of Orca and uses its list of private addresses, whose name has no ending.
+const source = (name) => (/^\.\.?\/[\w./-]*[\w-]$/.test(name) && !/\.(ts|mjs|js)$/.test(name) ? `${name}.ts` : name)
+/** What the start of Orca takes from its other files, so the test needs no installed packages. */
+const PARTS_OF_THE_START = `data:text/javascript,${encodeURIComponent(`
+  export const daemonSocketDirIsTrusted = () => false
+  export const ensureDaemonSocketDir = () => {}
+  export const loadHostDescriptor = async () => ({})
+  export const isBrowserEngineSidecarLaunch = () => false
+  export class PinnedPortUnavailableError extends Error {}
+  export const createRuntimeTransportMetadata = () => ({ kind: 'named-pipe', endpoint: 'local' })
+  export const runtimeSocketDirs = () => []
+  export const sweepOrphanedRuntimeSockets = () => {}
+  export const startRuntimeSocketTransport = async () => ({ transport: { stop: async () => {} }, endpoint: 'local' })
+`)}`
 registerHooks({
-  resolve: (name, context, next) => next(/^\.\.?\/.*\/[\w-]+$/.test(name) ? `${name}.ts` : name, context)
+  resolve: (name, context, next) => {
+    if (!context.parentURL?.endsWith('.ts')) return next(name, context)
+    if (context.parentURL.endsWith('/runtime-rpc-lifecycle.ts') && name.startsWith('.') && !name.endsWith('/own-listener')) return next(PARTS_OF_THE_START, context)
+    return next(source(name), context)
+  },
+  load: (url, context, next) =>
+    url.endsWith('.ts')
+      ? { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) }
+      : next(url, context)
 })
 const tree = process.env.IKARUS_TREE ?? '/src/ikarus'
 const { assertOwnPlace, listenLater, ownBindHost, stopListeningLater, whyNotListening } = await import(
@@ -126,4 +148,55 @@ test('the same cause is said once, and a wrong address is not tried again', asyn
   await new Promise(setImmediate)
   assert.equal(wrong.seen.starts, 0)
   assert.doesNotMatch(whyNotListening(), /tries again/)
+})
+
+test('a new try that ends with a cause for good is the last one', async (context) => {
+  const parts = app()
+  await begin(context, parts)
+  let asked = 0
+  // While we wait the address of the setting becomes one that we never take.
+  parts.host.listener.bindHost = () => ((asked += 1), '0.0.0.0')
+  for (let i = 0; i < 3; i += 1) {
+    context.mock.timers.tick(5000)
+    for (let n = 0; n < 5; n += 1) await new Promise(setImmediate)
+  }
+  assert.doesNotMatch(whyNotListening(), /tries again/)
+  assert.equal(asked, 1)
+})
+
+test('a start that fails at writing down the address leaves no new try behind', async (context) => {
+  const { RuntimeRpcLifecycle } = await import(pathToFileURL(path.join(tree, 'src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts')).href)
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  context.mock.method(console, 'error', () => {})
+  const port = await freePort()
+  let starts = 0
+  let released = 0
+  const nothing = () => {}
+  const host = {
+    runtime: { parts: { host: { getRuntimeId: () => 'one' }, bots: { notifyBotShareHostKeyReady: nothing } } },
+    transports: { isServing: false, serve: nothing, release: () => (released += 1) },
+    identity: { load: () => ({ ok: true, deviceRegistry: 'registry' }), publishDescriptor: nothing },
+    listener: {
+      bindHost: () => '127.0.0.1',
+      rememberStartedPort: nothing,
+      start: async () => {
+        starts += 1
+        assertOwnPlace('127.0.0.1', port)
+        if (starts === 1) throw taken()
+        return { transport: { stop: async () => {} }, endpoint: 'ws://late' }
+      }
+    },
+    localRequests: { receive: nothing },
+    metadata: { write: () => { throw new Error('disk') }, watchOwnership: nothing },
+    phoneCredentials: { drain: nothing },
+    serverRelay: { queuePhonesChanged: nothing },
+    sockets: { dispose: nothing }
+  }
+  const options = { userDataPath: 'none', pid: process.pid, platform: process.platform, enableWebSocket: true }
+  await assert.rejects(new RuntimeRpcLifecycle(options, host).start(), /disk/)
+  assert.deepEqual([starts, released], [1, 1])
+  context.mock.timers.tick(60000)
+  // The new try opens and closes the place once before it starts, so give it the time for that.
+  for (let n = 0; n < 200; n += 1) await new Promise(setImmediate)
+  assert.equal(starts, 1)
 })

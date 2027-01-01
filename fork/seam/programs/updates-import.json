@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-cli-update/agent-cli-updater-process.ts",
+  "line": "import { createUpdaterLineOrder } from './agent-cli-updater-line-order'",
+  "text": [
+    "import { createUpdaterLineOrder } from './agent-cli-updater-line-order'",
+    "import { leaveToAgents } from '../ikarus/leave-to-agents'"
+  ],
+  "reason": "Both apps start the same agent programs.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}
