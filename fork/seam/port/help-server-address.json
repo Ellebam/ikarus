@@ -1,0 +1,7 @@
+{
+  "file": "src/main/orcad/serve-startup/orcad-command-arguments.ts",
+  "line": "--bind <ip>              Literal IP to bind (default ${ORCAD_LOOPBACK_BIND_HOST}, local only).",
+  "text": "--bind <ip>              One private IP to bind, ${ORCAD_LOOPBACK_BIND_HOST} for local only (default the Tailscale IP).",
+  "reason": "The help says what we do.",
+  "test": "fork/test/rehearsal.mjs port"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts",
+  "line": "if (error instanceof PinnedPortUnavailableError) {",
+  "text": "if (TAKEN_PORT_STOPS_ALL && error instanceof PinnedPortUnavailableError) {",
+  "reason": "A taken port does not stop the local connection.",
+  "test": "fork/test/rehearsal.mjs port"
+}

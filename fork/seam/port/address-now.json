@@ -1,0 +1,13 @@
+{
+  "file": "src/main/runtime/rpc/server/websocket-listener.ts",
+  "line": "forgetSocketAttachment(): void {",
+  "text": [
+    "bindHost(): string {",
+    "  return this.initialBindHost()",
+    "}",
+    "",
+    "forgetSocketAttachment(): void {"
+  ],
+  "reason": "The new try asks for the address of this moment.",
+  "test": "fork/test/rehearsal.mjs port"
+}

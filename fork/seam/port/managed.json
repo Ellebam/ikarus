@@ -1,0 +1,10 @@
+{
+  "file": "src/main/orcad/serve-startup/orcad-ws-port-policy.ts",
+  "line": "wsPort: isDesktopRuntimePort(port) ? MANAGED_ORCAD_PREFERRED_WS_PORT : port,",
+  "text": [
+    "wsPort: port,",
+    "requirePinnedWsPort: true,"
+  ],
+  "reason": "A server that the app puts on another computer keeps the port it was given.",
+  "test": "fork/test/rehearsal.mjs port"
+}

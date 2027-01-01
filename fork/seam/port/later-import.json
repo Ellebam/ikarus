@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts",
+  "line": "import { startRuntimeSocketTransport } from './runtime-rpc-socket-start'",
+  "text": [
+    "import { listenLater, stopListeningLater, TAKEN_PORT_STOPS_ALL } from '../../../ikarus/own-listener'",
+    "import { startRuntimeSocketTransport } from './runtime-rpc-socket-start'"
+  ],
+  "reason": "A taken port or a missing address gives one sentence and a new try.",
+  "test": "fork/test/rehearsal.mjs port"
+}

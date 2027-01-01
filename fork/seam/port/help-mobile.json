@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/remote-runtime/serve-supervisor/serve-option-validation.ts",
+  "line": "return '--mobile-pairing needs a network --bind (0.0.0.0 or an interface address such as a Tailscale IP); a loopback --bind cannot serve the mobile pairing offer.'",
+  "text": "return '--mobile-pairing needs a --bind that a phone can reach, such as a Tailscale address, or none.'",
+  "reason": "The help says what we do.",
+  "test": "fork/test/rehearsal.mjs port"
+}

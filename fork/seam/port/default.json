@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-pairing-types.ts",
+  "line": "export const DEFAULT_WS_PORT = 6768",
+  "text": "export const DEFAULT_WS_PORT = %port%",
+  "reason": "Our own port beside the one of Orca.",
+  "test": "fork/test/rehearsal.mjs port"
+}

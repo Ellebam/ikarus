@@ -1,0 +1,7 @@
+{
+  "file": "src/main/orcad/host-runtime/orcad-runtime-rpc.ts",
+  "line": "pinnedBindHost: bindHost,",
+  "text": "pinnedBindHost: options.bind === undefined ? undefined : bindHost,",
+  "reason": "Without an address the server takes the private one, like the window.",
+  "test": "fork/test/rehearsal.mjs port"
+}

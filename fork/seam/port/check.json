@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/rpc/transports/websocket/ws-transport.ts",
+  "line": "await assertPortNotShadowingListener(this.host, port)",
+  "text": [
+    "assertOwnPlace(this.host, port)",
+    "await assertPortNotShadowingListener(this.host, port)"
+  ],
+  "reason": "The last place before each socket refuses all addresses, public ones and the ports of Orca.",
+  "test": "fork/test/rehearsal.mjs port"
+}

@@ -1,4 +1,4 @@
-// Plants one fault at a time in a copy of the built programs and runs the rehearsal on it: node fork/test/faults.mjs [the one fault]
+// Plants one fault at a time in a copy of the built programs and runs the rehearsal on it: node fork/test/faults.mjs [link, watch or port for one part, or the names of faults]
 // Needs the built source in IKARUS_TREE, because a changed server must carry the version made from its files.
 // A fault counts only when exactly its own checks turn red, each at the place it was planted.
 import { execFileSync, spawn } from 'node:child_process'
@@ -8,7 +8,7 @@ import path from 'node:path'
 
 const tree = process.env.IKARUS_TREE ?? '/src/ikarus'
 const { computeOrcadFullVersion } = await import(path.join(tree, 'config/scripts/orcad-distribution/server-bundle/orcad-artifact-version.mjs'))
-const base = '/opt/ikarus-faults'
+const base = `/opt/ikarus-faults/${process.pid}`
 const serverName = fs.readdirSync('/srv/ikarus').find((name) => name.startsWith('orca-server-'))
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
@@ -50,6 +50,12 @@ const before = (name, code) => (copy) => {
 const seven = ['server', 'command of the server', 'command of the app', 'writing command', 'window', 'terminal helper', 'second terminal helper']
 const folder = 'the data folder'
 const far = 'a folder far below'
+/** Pairs of a place and its fault in the server. Each place must be there. */
+const server = (...pairs) => (copy) => {
+  for (let i = 0; i < pairs.length; i += 2) {
+    if (!replace(path.join(copy.server, 'orcad/orcad-server.js'), pairs[i], pairs[i + 1], false)) throw new Error(`no place for ${pairs[i]}`)
+  }
+}
 /** Changes which calls of the command take the full look. */
 const calls = (word) => (copy) => {
   for (const file of ['server', 'app'].map((kind) => path.join(copy[kind], kind === 'app' ? 'resources/app.asar.unpacked/out/shared/ikarus/own-folders.js' : 'orcad/out/cli/index.js'))) {
@@ -116,6 +122,116 @@ const faults = {
 if (!replace(file, /(let \w+=\w+)&&process\.platform===(["'`])win32\2(\?\(0,\w+\.realpathSync\)\((\w+)\):\4,)/g, '$1$3', false)) throw new Error('no place for the fault')
     },
     red: [['link, control: the server starts again with its own links', 'plugins/one.js leads into']],
+    exact: true
+  },
+  'all addresses and public ones are taken': {
+    run: ['port', 'refused'],
+    plant: server(/if\(\w+==="loopback"\)return;let/g, 'return;let', /\|\|(\w+)==="public"\)throw/g, '||$1==="nobody")throw', /(\w+\.listen\(\w+,)this\.host,/g, '$1this.host==="192.0.2.9"?"0.0.0.0":this.host,'),
+    red: ['all addresses', 'all of the new kind', 'all, written long', 'a public one'].flatMap((name) => [
+      [`port, ${name}: one sentence and no new try`, 'nothing'],
+      [`port, ${name}: nothing for other computers`, ':7']
+    ]),
+    exact: true
+  },
+  'the ports of Orca are free for all': {
+    run: ['port', 'refused'],
+    plant: server(/\{first:6768,last:6831\}/g, '{first:1,last:2}'),
+    red: [
+      ['port, the port of Orca: one sentence and no new try', 'nothing'],
+      ['port, the port of Orca: nothing for other computers', ':6768']
+    ],
+    exact: true
+  },
+  'a taken port leads to the next one': {
+    run: ['port', 'taken'],
+    plant: server(/requirePinnedWsPort:(\w+)=!0/g, 'requirePinnedWsPort:$1=!1'),
+    red: [
+      ['port, taken: one sentence', 'nothing'],
+      ['port, taken: no other port', ':6869'],
+      ['port, taken: the answer to a pairing says why', 'available":true'],
+      ['port, taken, then free: our port', ':6869'],
+      ['port, taken, then free: written down', '']
+    ],
+    exact: true
+  },
+  'a taken --port leads to the next one': {
+    run: ['port', 'strict'],
+    plant: server(/requirePinnedWsPort:!0/g, 'requirePinnedWsPort:!1'),
+    red: [['port, strict: the one of --port or none', ':6878']],
+    exact: true
+  },
+  'a taken port ends the whole start': {
+    run: ['port', 'taken'],
+    plant: server(/(first:6768,last:6831\},\w+=)!1/g, '$1!0'),
+    red: [['port, taken: the local connection works', '']]
+  },
+  'the sentence comes again and again': {
+    run: ['port', 'taken'],
+    plant: server(/return (\w+)!==(\w+)&&\(\2=\1,console\.error/g, 'return ($2=$1,console.error'),
+    red: [['port, taken: one sentence', ' | ']],
+    exact: true
+  },
+  'there is no new try': {
+    run: ['port', 'taken'],
+    plant: server(/\w+\.stopped\|\|\((\w+)\.timer=/g, '!0||($1.timer='),
+    red: [
+      ['port, taken, then free: our port', 'nothing'],
+      ['port, taken, then free: written down', '']
+    ],
+    exact: true
+  },
+  'the new address is not written down': {
+    run: ['port', 'taken'],
+    plant: server(/( listens on \$\{\w+\}\.`\)),\w+\.metadata\.write\(\)/g, '$1'),
+    red: [['port, taken, then free: written down', '']],
+    exact: true
+  },
+  'a stop waits for ever for the new try': {
+    run: ['port', 'strict'],
+    plant: server(/clearTimeout\((\w+)\.timer\),await \1\.running/g, 'await new Promise(()=>{})'),
+    red: [['port, strict: stops while it tries', 'still running']],
+    exact: true
+  },
+  'a server on another computer moves its port': {
+    run: ['port', 'managed'],
+    plant: server(/\{wsPort:(\w+),requirePinnedWsPort:!0,preferPinnedWsPort:!0\}:/g, '{wsPort:$1+32,requirePinnedWsPort:!0,preferPinnedWsPort:!0}:'),
+    red: [['port, managed: the port it was given', ':6900']],
+    exact: true
+  },
+  'the command asks for all addresses': {
+    run: ['port', 'server'],
+    alone: true,
+    plant: (copy) => {
+      if (!replace(path.join(copy.server, 'orcad/out/cli/index.js'), /\[(\w+)\?\?(\w+)\](\.flatMap\(\w+=>\w+\?\["--bind")/g, '[$1??$2??"0.0.0.0"]$3', false)) throw new Error('no place for the fault')
+    },
+    red: [
+      ['port, server, no address: one sentence', '0.0.0.0 is not one private address'],
+      ...['address there', 'paired', 'second start'].map((when) => [`port, server, ${when}: one address and our port`, 'nothing']),
+      ['port, server, paired: the offer names our place', 'websocket_unavailable'],
+      ['port, server, second start: no sentence', '0.0.0.0']
+    ]
+  },
+  'Orca chooses address and port': {
+    run: ['port', 'server'],
+    alone: true,
+    plant: server(/return \w+\(\w+\)\},networkSources/g, 'return null},networkSources', /first:6768,last:6831/g, 'first:1,last:2', /\|\|(\w+)==="public"\)throw/g, '||$1==="nobody")throw', /wsPort:(\w+)=6868/g, 'wsPort:$1=6770', /if\(\w+==="loopback"\)return;let/g, 'return;let'),
+    red: [
+      ['port, server, no address: one sentence', 'nothing'],
+      ['port, server, address there: one address and our port', 'nothing'],
+      ['port, server, paired: one address and our port', '0.0.0.0:6770'],
+      ['port, server: no port of Orca taken', ':6770']
+    ]
+  },
+  'the window has another port': {
+    run: ['port', 'window'],
+    plant: (copy) => {
+      if (!replace(path.join(copy.app, 'resources/app.asar'), /(wsPort:\w+=)6868\b/g, (_, start) => `${start}6867`, true)) throw new Error('no place for the fault')
+    },
+    red: [
+      ...['address there', 'paired', 'second start'].map((when) => [`port, window, ${when}: one address and our port`, ':6867']),
+      ['port, window, address there: written down', ':6868'],
+      ['port, window, paired: the offer names our place', '']
+    ],
     exact: true
   },
   'the terminal helper uses the folder of Orca': {
@@ -198,11 +314,15 @@ if (!replace(file, /(let \w+=\w+)&&process\.platform===(["'`])win32\2(\?\(0,\w+\
   }
 }
 
-if (process.argv[2] && !faults[process.argv[2]]) throw new Error(`no fault has the name ${process.argv[2]}`)
+const wanted = process.argv.slice(2)
+const numbers = { link: 1, watch: 40, port: 80 }
+for (const name of wanted) if (!numbers[name] && !faults[name]) throw new Error(`no fault has the name ${name}`)
 fs.rmSync(base, { recursive: true, force: true })
 let bad = 0
+// Each part has numbers of its own, so the three can run side by side.
+const first = numbers[wanted[0]] ?? 1
 // All are planted before the first one runs, so a fault that finds no place leaves no run behind.
-const ready = Object.entries(faults).filter(([name]) => !process.argv[2] || name === process.argv[2]).map(([name, fault], i) => {
+const ready = Object.entries(faults).filter(([name, fault]) => !wanted.length || wanted.includes(name) || wanted.includes(fault.run[0])).map(([name, fault], i) => {
   const copy = { app: `${base}/${i}/app`, server: `${base}/${i}/server` }
   fs.mkdirSync(`${base}/${i}`, { recursive: true })
   execFileSync('cp', ['-al', '/opt/Ikarus', copy.app])
@@ -211,8 +331,11 @@ const ready = Object.entries(faults).filter(([name]) => !process.argv[2] || name
   seal(copy)
   return { name, fault, copy, i }
 })
-await Promise.all(ready.map(async ({ name, fault, copy, i }) => {
-  const env = { ...process.env, IKARUS_APP: copy.app, IKARUS_SERVER: copy.server, REHEARSAL_RUN: String(i + 1) }
+// Only one run at a time can have the adapter of the private network.
+let turn = Promise.resolve()
+const inTurn = (fault, run) => (fault.alone ? (turn = turn.then(run)) : run())
+await Promise.all(ready.map(({ name, fault, copy, i }) => inTurn(fault, async () => {
+  const env = { ...process.env, IKARUS_APP: copy.app, IKARUS_SERVER: copy.server, REHEARSAL_RUN: String(first + i) }
   const child = spawn(process.execPath, [new URL('rehearsal.mjs', import.meta.url).pathname, ...fault.run], { env, stdio: ['ignore', 'pipe', 'inherit'] })
   let out = ''
   child.stdout.on('data', (part) => (out += part))
@@ -227,6 +350,6 @@ await Promise.all(ready.map(async ({ name, fault, copy, i }) => {
   if (!ok) for (const line of red) console.log(`    was red: ${line.slice(0, 300)}`)
   for (const line of extra) console.log(`    also red: ${line}`)
   if (ok) for (const line of red) console.log(`    ${line.slice(0, 220)}`)
-}))
+})))
 fs.rmSync(base, { recursive: true, force: true })
 process.exit(bad ? 1 : 0)

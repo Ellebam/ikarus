@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime.ts",
+  "line": "export const ORCAD_MANAGED_REMOTE_PORT = 6_768",
+  "text": "export const ORCAD_MANAGED_REMOTE_PORT = %port%",
+  "reason": "A server of ours on another computer stands beside one of Orca there.",
+  "test": "fork/test/rehearsal.mjs port"
+}

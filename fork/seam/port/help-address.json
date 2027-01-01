@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/specs/serve.ts",
+  "line": "'--bind controls the interface the runtime listens on; it accepts a literal IP such as 127.0.0.1, a Tailscale address, or 0.0.0.0. --mobile-pairing needs no --bind, --bind 0.0.0.0, or a network interface address such as a Tailscale IP; it never widens a pinned --bind.',",
+  "text": "'--bind is the one private address the runtime listens on, such as 127.0.0.1 or a Tailscale address. Without it serve takes the Tailscale address of this computer. 0.0.0.0, :: and public addresses are refused. Pairing never changes it.',",
+  "reason": "The help says what we do.",
+  "test": "fork/test/rehearsal.mjs port"
+}

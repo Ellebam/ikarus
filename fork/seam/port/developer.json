@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/rpc/server/desktop-runtime-rpc-options.ts",
+  "line": "const devWsPort = !isPackaged && !isE2E ? 6769 : undefined",
+  "text": "const devWsPort = !isPackaged && !isE2E ? %port% + 1 : undefined",
+  "reason": "A start from the source does not take a port of Orca.",
+  "test": "fork/test/rehearsal.mjs port"
+}

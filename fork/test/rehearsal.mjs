@@ -1,8 +1,10 @@
-// Starts the built programs in a closed container, as root: node fork/test/rehearsal.mjs link|watch [the one case]
-// Expects Orca in /opt/Orca and /srv/orca, Ikarus in /opt/Ikarus and /srv/ikarus. Needs strace, Xvfb and no way out.
+// Starts the built programs in a closed container, as root: node fork/test/rehearsal.mjs link|watch|port [the one case]
+// Expects Orca in /opt/Orca and /srv/orca, Ikarus in /opt/Ikarus and /srv/ikarus. Needs strace, Xvfb and no way out,
+// and for port also the right to add a network adapter (docker exec --privileged).
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
+import { createServer } from 'node:net'
 import path from 'node:path'
 import { owner, readWatch, traced } from './watch.mjs'
 
@@ -11,8 +13,9 @@ const serverIn = (folder) => path.join(folder, fs.readdirSync(folder).find((name
 const ORCA = { server: serverIn('/srv/orca'), app: '/opt/Orca' }
 const IKARUS = { server: process.env.IKARUS_SERVER ?? serverIn('/srv/ikarus'), app: process.env.IKARUS_APP ?? '/opt/Ikarus' }
 const AGENTS = { claude: 'claude', codex: 'codex', opencode: 'opencode', antigravity: 'agy' }
-// Several runs at once need accounts and ports of their own.
+// Several runs at once need accounts and addresses of their own.
 const RUN = Number(process.env.REHEARSAL_RUN ?? 0)
+const HERE = `127.77.${RUN}.10`
 const ONE = process.argv[3]
 const SENTENCE = /^Ikarus did not start, because \S.* leads into \S.*, a folder of Orca\. Remove that link and start Ikarus again\.$/
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -120,7 +123,7 @@ const helper = (name) => [path.join(IKARUS.app, 'orca-ide'), path.join(IKARUS.ap
 
 async function link() {
   const programs = {
-    server: () => [[command(IKARUS), 'serve', '--port', '0', '--bind', '127.0.0.1', '--json']],
+    server: () => [[command(IKARUS), 'serve', '--port', '0', '--bind', HERE, '--json']],
     'command of the server': () => [[command(IKARUS), 'status', '--json']],
     'command of the app': () => [[path.join(IKARUS.app, 'resources/bin/orca-ide'), 'status', '--json']],
     'writing command': () => [[command(IKARUS), 'agent', 'hooks', 'off', '--json']],
@@ -179,7 +182,7 @@ async function link() {
     for place in .claude/skills/one .codex/skills/one; do ln -s "$HOME/.config/orca/skill" $place; done
     ln -s "$HOME/.config/orca/plugins" settings/plugins`])
   who.handed = { OPENCODE_CONFIG_DIR: `${who.home}/settings` }
-  const serve = () => start(who, 'server', [command(IKARUS), 'serve', '--port', String(6899 + RUN * 10), '--bind', '127.0.0.1', '--json'], who.handed)
+  const serve = () => start(who, 'server', [command(IKARUS), 'serve', '--port', '6899', '--bind', HERE, '--json'], who.handed)
   serve()
   check('link, control: the server starts', await ready(who, IKARUS))
   await cli(who, IKARUS, 'repo', 'add', '--path', `${who.home}/work/demo`)
@@ -249,7 +252,7 @@ async function watch() {
     server: async () => {
       // Orca worked here before and is closed, so any changed file is the work of Ikarus.
       const who = account('watch1')
-      start(who, 'orca', [command(ORCA), 'serve', '--port', String(6771 + RUN * 10), '--bind', '127.0.0.1', '--json'])
+      start(who, 'orca', [command(ORCA), 'serve', '--port', '6771', '--bind', HERE, '--json'])
       if (!(await ready(who, ORCA))) broken('Orca did not start')
       await cli(who, ORCA, 'repo', 'add', '--path', `${who.home}/work/demo`)
       await stop(who)
@@ -257,7 +260,7 @@ async function watch() {
       if (as(who, ['cp', '-a', '.config/orca', 'theirs']).status !== 0 || !fs.existsSync(`${who.home}/theirs/orca-e2ee-keypair.json`)) broken('no second folder of Orca')
       who.handed = { ORCA_USER_DATA_PATH: `${who.home}/theirs`, ORCA_USER_DATA: `${who.home}/theirs`, ORCA_TERMINAL_HANDLE: 'term_x', ORCA_PANE_KEY: 'x' }
       const before = snapshot(who)
-      const trace = await work(who, 'server', [[command(IKARUS), 'serve', '--port', String(6871 + RUN * 10), '--bind', '127.0.0.1', '--json']])
+      const trace = await work(who, 'server', [[command(IKARUS), 'serve', '--port', '6871', '--bind', HERE, '--json']])
       await stop(who)
       judge(who, 'server', trace)
       keys(who, 'server')
@@ -267,7 +270,7 @@ async function watch() {
     window: async () => {
       // Here Orca runs the whole time beside the window of Ikarus.
       const who = account('watch2')
-      start(who, 'orca', [command(ORCA), 'serve', '--port', RUN ? String(6768 + RUN * 10) : '6768', '--bind', '127.0.0.1', '--json'])
+      start(who, 'orca', [command(ORCA), 'serve', '--port', '6768', '--bind', HERE, '--json'])
       if (!(await ready(who, ORCA))) broken('Orca did not start')
       // Both apps clean up by name in the folder for all programs. What Orca left there a month ago is not ours to delete.
       const left = [`/tmp/orca-clipboard-file-1700000000000-${randomUUID()}`, `/tmp/orca-launch-${randomUUID().slice(0, 8)}.sh`]
@@ -293,7 +296,7 @@ async function watch() {
       who.handed = { IKARUS_USER_DATA_PATH: `${who.home}/mine` }
       const usual = () => ['.config/ikarus-desktop', '.ikarus/orca-runtime.json', '.ikarus/profiles'].filter((place) => fs.existsSync(path.join(who.home, place)))
       const starts = {
-        server: [[command(IKARUS), 'serve', '--port', String(6872 + RUN * 10), '--bind', '127.0.0.1', '--json'], {}],
+        server: [[command(IKARUS), 'serve', '--port', '6872', '--bind', HERE, '--json'], {}],
         window: [window(IKARUS), { DISPLAY: shown.display }]
       }
       for (const [kind, [line, more]] of Object.entries(starts)) {
@@ -320,11 +323,154 @@ async function watch() {
   shown.close()
 }
 
+/** Every place where a program of this account waits for connections, as the system sees it. */
+const sockets = (who) => execFileSync('ss', ['-Hltne'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter((l) => new RegExp(`uid:${who.uid}\\b`).test(l)).map((l) => l.trim().split(/\s+/)[3])
+const forOthers = (who) => sockets(who).filter((place) => !/^(127\.|\[::1\]|\[::ffff:127\.)/.test(place))
+const answersAt = (place) => spawnSync('curl', ['-s', '-o', '/dev/null', '--max-time', '3', `http://${place}/`]).status === 0
+const ofOrca = (place) => { const port = Number(place.split(':').at(-1)); return port >= 6768 && port <= 6831 }
+async function until(test, seconds = 20) {
+  for (let i = 0; i < seconds * 4; i++) {
+    if (test()) return true
+    await wait(250)
+  }
+  return false
+}
+
+async function port() {
+  const number = brand.port
+  const net = (...words) => spawnSync('ip', words, { encoding: 'utf8' })
+  const lan = `lan${RUN}`
+  const tail = `tailscale${RUN}`
+  const at = { lan: (n) => `10.77.${RUN}.${n}`, tail: (n) => `100.64.${RUN}.${n}`, own: (n) => `127.77.${RUN}.${n}` }
+  const adapter = (name, addresses) => {
+    net('link', 'del', name)
+    const made = [net('link', 'add', name, 'type', 'dummy'), ...addresses.map((one) => net('addr', 'add', `${one}/32`, 'dev', name)), net('link', 'set', name, 'up')]
+    if (made.some((one) => one.status !== 0)) broken(`no adapter ${name}: ${made.map((one) => one.stderr).join(' ')}`)
+  }
+  const blocker = (host, which) => new Promise((done) => {
+    const server = createServer().listen(which, host, () => done(server))
+  })
+  const said = (who) => fs.readFileSync(path.join(who.logs, 'ikarus'), 'utf8').split('\n').map((l) => l.replace(/^\S+Z /, '')).filter((l) => l.startsWith('Ikarus does not listen'))
+  const serve = (...more) => [command(IKARUS), 'serve', '--json', ...more]
+  const run = (who, line, more = {}) => start(who, 'ikarus', line, more)
+  const isWritten = (name, who, place) => {
+    const file = `${who.home}/.config/ikarus-desktop/orca-runtime.json`
+    check(name, fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(place), `no ${place} there`)
+  }
+  const works = async (name, answers) => check(name, await answers, 'no answer')
+  const shown = screen()
+  // No adapter of the private network at the start.
+  net('link', 'del', tail)
+  adapter(lan, [1, 2, 3].map(at.lan))
+
+  /** The address is not there, comes, and everything holds at a second start and after a pairing. */
+  async function comes(name, n, line, more, host) {
+    const who = account(`port${n}`)
+    start(who, 'orca', [command(ORCA), 'serve', '--json', '--bind', at.own(n)])
+    if (!(await ready(who, ORCA))) broken('Orca did not start')
+    const theirs = sockets(who).filter(ofOrca)
+    if (!theirs.length) broken('Orca does not listen')
+    const begin = async () => {
+      run(who, line, more)
+      return ready(who, IKARUS, 45)
+    }
+    await works(`port, ${name}, no address: the local connection works`, begin())
+    await wait(6000)
+    check(`port, ${name}, no address: one sentence`, said(who).length === 1 && /because this computer .* right now, and it tries again/.test(said(who)[0]), said(who).join(' | ') || 'nothing')
+    check(`port, ${name}, no address: nothing for other computers`, forOthers(who).length === 0, forOthers(who).join(', '))
+    return async () => {
+      const place = `${host}:${number}`
+      const holds = (when) => check(`port, ${name}, ${when}: one address and our port`, forOthers(who).join() === place && answersAt(place), forOthers(who).join(', ') || 'nothing')
+      await until(() => forOthers(who).length > 0)
+      holds('address there')
+      isWritten(`port, ${name}, address there: written down`, who, place)
+      const pair = await cli(who, IKARUS, 'pair', '--address', host)
+      check(`port, ${name}, paired: the offer names our place`, pair.result?.available === true && JSON.stringify(pair).includes(place), JSON.stringify(pair).slice(0, 300))
+      await wait(500)
+      holds('paired')
+      check(`port, ${name}: no port of Orca taken`, sockets(who).filter(ofOrca).join() === theirs.join(), sockets(who).filter(ofOrca).join(', '))
+      await stop(who)
+      fs.rmSync(path.join(who.logs, 'ikarus'))
+      await works(`port, ${name}, second start: the local connection works`, begin())
+      await until(() => forOthers(who).length > 0)
+      holds('second start')
+      check(`port, ${name}, second start: no sentence`, said(who).length === 0, said(who).join(' | '))
+      await stop(who)
+    }
+  }
+
+  const cases = {
+    server: async () => {
+      const go = await comes('server', 1, serve(), {}, at.tail(7))
+      adapter(tail, [at.tail(7)])
+      await go()
+      net('link', 'del', tail)
+    },
+    window: async () => {
+      const go = await comes('window', 2, window(IKARUS), { DISPLAY: shown.display, IKARUS_BIND_ADDRESS: at.lan(9) }, at.lan(9))
+      net('addr', 'add', `${at.lan(9)}/32`, 'dev', lan)
+      await go()
+    },
+    taken: async () => {
+      const who = account('port3')
+      const other = await blocker(at.lan(1), number)
+      run(who, serve('--bind', at.lan(1)))
+      await works('port, taken: the local connection works', ready(who, IKARUS))
+      await wait(6000)
+      check('port, taken: one sentence', said(who).length === 1 && said(who)[0].includes(`another program uses port ${number} on ${at.lan(1)}, and it tries again`), said(who).join(' | ') || 'nothing')
+      check('port, taken: no other port', forOthers(who).length === 0, forOthers(who).join(', '))
+      const pair = await cli(who, IKARUS, 'pair')
+      check('port, taken: the answer to a pairing says why', pair.result?.available === false && JSON.stringify(pair).includes('another program uses port'), JSON.stringify(pair).slice(0, 300))
+      await new Promise((done) => other.close(done))
+      await until(() => forOthers(who).length > 0)
+      check('port, taken, then free: our port', forOthers(who).join() === `${at.lan(1)}:${number}` && answersAt(`${at.lan(1)}:${number}`), forOthers(who).join(', ') || 'nothing')
+      isWritten('port, taken, then free: written down', who, `${at.lan(1)}:${number}`)
+      await stop(who)
+    },
+    strict: async () => {
+      const who = account('port4')
+      const other = await blocker(at.lan(2), 6877)
+      const child = run(who, serve('--bind', at.lan(2), '--port', '6877'))
+      await ready(who, IKARUS)
+      await wait(6000)
+      check('port, strict: the one of --port or none', forOthers(who).length === 0 && said(who).some((l) => l.includes('port 6877')), [...forOthers(who), ...said(who)].join(', '))
+      const ended = new Promise((done) => child.on('exit', () => done(true)))
+      process.kill(child.pid, 'SIGTERM')
+      check('port, strict: stops while it tries', await Promise.race([ended, wait(10000).then(() => false)]), 'still running')
+      await new Promise((done) => other.close(done))
+      await stop(who)
+    },
+    managed: async () => {
+      const who = account('port5')
+      run(who, serve('--bind', at.own(5), '--port', String(number)), { ORCA_ORCAD_MANAGED_ACTIVATION_ROOT: `${who.home}/managed` })
+      await ready(who, IKARUS)
+      check('port, managed: the port it was given', sockets(who).includes(`${at.own(5)}:${number}`), sockets(who).join(', '))
+      await stop(who)
+    },
+    refused: async () => {
+      const wrong = { 'all addresses': ['--bind', '0.0.0.0'], 'all of the new kind': ['--bind', '::'], 'all, written long': ['--bind', '::ffff:0.0.0.0'], 'a public one': ['--bind', '192.0.2.9'], 'the port of Orca': ['--bind', at.own(6), '--port', '6768'] }
+      await Promise.all(Object.entries(wrong).map(async ([what, more], n) => {
+        const who = account(`port${10 + n}`)
+        // Each has a number of its own, so that only our refusal keeps it closed.
+        run(who, serve(...(more.includes('--port') ? more : [...more, '--port', String(7000 + RUN * 10 + n)])))
+        await works(`port, ${what}: the local connection works`, ready(who, IKARUS))
+        await wait(1000)
+        check(`port, ${what}: one sentence and no new try`, said(who).length === 1 && !said(who)[0].includes('tries again'), said(who).join(' | ') || 'nothing')
+        check(`port, ${what}: nothing for other computers`, forOthers(who).length === 0 && !sockets(who).some(ofOrca), sockets(who).join(', '))
+        await stop(who)
+      }))
+    }
+  }
+  await Promise.all(chosen(Object.keys(cases)).map((name) => cases[name]()))
+  for (const name of [lan, tail]) net('link', 'del', name)
+  shown.close()
+}
+
 const only = process.argv[2]
-if (!{ link, watch }[only]) broken('usage: node fork/test/rehearsal.mjs link|watch')
+if (!{ link, watch, port }[only]) broken('usage: node fork/test/rehearsal.mjs link|watch|port')
 if (process.getuid() !== 0) broken('runs as root in a container')
 if (spawnSync('curl', ['-sS', '--max-time', '4', 'https://github.com']).status === 0) broken('this container has a way out')
 const begun = Date.now()
-await { link, watch }[only]()
+await { link, watch, port }[only]()
 console.log(`${lines.length - red} of ${lines.length} ok after ${Math.round((Date.now() - begun) / 1000)} s`)
 process.exit(red ? 1 : 0)
