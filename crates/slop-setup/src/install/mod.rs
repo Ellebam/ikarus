@@ -93,6 +93,8 @@ struct Install {
     preview: bool,
     detail: Option<usize>,
     ask_souls: bool,
+    /// The name of the program that the hooks call.
+    hooks: &'static str,
     changes: Vec<String>,
     actions: Vec<Change>,
 }
@@ -253,6 +255,7 @@ fn begin(
         preview,
         detail: matches!(approval, Approval::Diff).then_some(0),
         ask_souls: matches!(approval, Approval::Ask),
+        hooks: "slop",
         changes: vec![],
         actions: vec![],
     };
@@ -483,10 +486,13 @@ fn select(
             found |= session.plan_link(link, !names.is_empty())?;
         }
     }
+    if !files.is_empty() {
+        session.hooks = session.hook_name()?;
+    }
     let config = dist.join("codex/config.toml");
     if selected.is_none() && names.is_empty() && config.is_file() {
         parents(config.parent().unwrap(), false)?;
-        let plan = hooks::plan(home, &config)?;
+        let plan = hooks::plan(home, &config, session.hooks)?;
         files.retain(|(source, _)| source != &config);
         for (path, original, bytes) in plan {
             session.plan_file(path, original, bytes, true)?;
@@ -507,7 +513,7 @@ fn select(
         } else if src == config {
             hooks::settings(&path, &src, vec![])?
         } else if src == dist.join("claude/settings.json") {
-            hooks::claude(&src)?
+            hooks::claude(&src, session.hooks)?
         } else if src.ends_with("settings.json.tmpl") || src.ends_with("bot-settings.json.tmpl") {
             let text = String::from_utf8(read(&src, false)?)
                 .map_err(|_| io::Error::other("invalid settings template"))?;

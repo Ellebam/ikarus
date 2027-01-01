@@ -1,5 +1,5 @@
-//! Known failures of agents, by the exact error text of a tool result. The text never leaves this
-//! module.
+//! Known failures of agents and uses of an old word, by the exact text of a tool result. The text never
+//! leaves this module.
 
 use super::prompts::pattern;
 use regex::Regex;
@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 /// Every tool result is searched for these plain words before the costly patterns.
 static MARKS: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        "no matches found|function based on alias|unrecognized subcommand|unexpected argument|required arguments|unsupported --to",
+        "no matches found|function based on alias|unrecognized subcommand|unexpected argument|required arguments|unsupported --to|is now `ikarus",
     )
 });
 /// An error stands at the start of its own line. A quote in a log, a note or a source file does not.
@@ -36,6 +36,19 @@ static KINDS: LazyLock<[(Regex, &str); 4]> = LazyLock::new(|| {
     .map(|(text, kind)| (pattern(text), kind))
 });
 
+/// The line that names the new word for an old one. It is no failure, so the count keeps it apart.
+static RENAMED: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
+    let going = slop_core::api::GOING.iter();
+    going
+        .map(|(old, _)| {
+            (
+                pattern(&format!(r"(?m)^`ikarus {old}` is now `ikarus [a-z-]+`\r?$")),
+                *old,
+            )
+        })
+        .collect()
+});
+
 /// Codex can pack command output into JSON.
 static PACKED: LazyLock<Regex> = LazyLock::new(|| pattern(r#""output":\s*("(?:[^"\\]|\\.)*")"#));
 
@@ -45,6 +58,8 @@ pub(super) struct Failure {
     pub(super) call: String,
     pub(super) time: Option<i128>,
     pub(super) kind: &'static str,
+    /// The kind is an old word that worked.
+    pub(super) renamed: bool,
 }
 
 /// The known failures of one log, each kind once per tool call.
@@ -90,7 +105,8 @@ impl Failures {
             let inner: Vec<_> = texts.iter().flat_map(packed).collect();
             texts.extend(inner);
         }
-        for (pattern, kind) in KINDS.iter() {
+        let kinds = KINDS.iter().map(|row| (row, false));
+        for ((pattern, kind), renamed) in kinds.chain(RENAMED.iter().map(|row| (row, true))) {
             if texts.iter().any(|text| pattern.is_match(text)) {
                 self.0.push(Failure {
                     call: id.as_str().unwrap_or_default().to_owned(),
@@ -98,6 +114,7 @@ impl Failures {
                         .as_str()
                         .and_then(|t| super::stamp(t, false)),
                     kind,
+                    renamed,
                 });
             }
         }

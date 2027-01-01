@@ -75,8 +75,8 @@ Do this step during onboarding, so agents can use a browser before a task needs 
 
 ```bash
 task browser:install
-ikarus browser start --mode playwright --profile agent https://example.com/
-ikarus browser close <state>
+ikarus login start --mode playwright --profile agent https://example.com/
+ikarus login close <state>
 ```
 
 `start` prints the `state` that `close` takes. On a Linux desktop with no monitor, add `--private-display` before the address. Agents need no Chrome extension for this route, so install none for them.
