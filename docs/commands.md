@@ -857,7 +857,7 @@ Show open tasks of the notes and file new ones.
 
 ### `ikarus mainframe place`
 
-Print the folder of the notes, or that there is none.
+Print the folder of the notes, or make, take or move them into the named one.
 
 ### `ikarus mainframe questions`
 

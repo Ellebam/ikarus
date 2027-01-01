@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/pairing/pairing.ts",
+  "line": "return PairingOfferSchema.parse(readPairingJson(base64url))",
+  "text": "return onlyOwnServers(PairingOfferSchema.parse(readPairingJson(base64url)))",
+  "reason": "Staging and prod refuse a code that leads to a test server. Every code passes here.",
+  "test": "fork/phone/test/servers.test.mjs"
+}

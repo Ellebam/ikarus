@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/pairing/pairing-direct-candidate.ts",
+  "line": "return { candidates: [], lastResort: isLoopbackEndpoint(offer.endpoint) ? candidate : null }",
+  "text": "return { candidates: [], lastResort: mayReachTestServers && isLoopbackEndpoint(offer.endpoint) ? candidate : null }",
+  "reason": "When the relay fails, Orca calls the computer the app runs on. Only the dev build does that here.",
+  "test": "fork/phone/test/servers.test.mjs"
+}

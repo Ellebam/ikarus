@@ -11,5 +11,5 @@ RUN mkdir -p /t/srv /t/dl && cd /t/dl && base="https://github.com/stablyai/orca/
 RUN cd /t/orca/cloud && pnpm install --frozen-lockfile --ignore-scripts --filter @orca-cloud/relay... >/dev/null \
   && for part in postgres-schema relay-contract relay; do pnpm --config.verify-deps-before-run=false --filter "@orca-cloud/$part" build || exit 1; done \
   && mkdir -p ../node_modules && for part in ws zod tweetnacl hono jose; do ln -sfn "$(readlink -f "apps/relay/node_modules/$part")" "../node_modules/$part"; done
-RUN for user in acct fopen fprivate frelay pc1 pc2 pc3; do useradd -m "$user"; done && mkdir -p /t/run /t/pg /t/proof && chown postgres /t/pg
+RUN for user in acct fopen fprivate frelay project pc1 pc2 pc3; do useradd -m "$user"; done && mkdir -p /t/run /t/pg /t/proof && chown postgres /t/pg
 ENTRYPOINT ["bash", "/t/proof/inside.sh"]

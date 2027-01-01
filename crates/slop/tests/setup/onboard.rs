@@ -2,7 +2,7 @@ use super::*;
 use serde_json::Value;
 
 /// An installed release, called from a folder that has nothing to do with Ikarus.
-fn empty() -> Setup {
+pub(super) fn empty() -> Setup {
     let mut t = Setup::new();
     t.release();
     let digest = Digest::of(&t.slop).unwrap();

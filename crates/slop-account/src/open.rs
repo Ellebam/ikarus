@@ -102,7 +102,7 @@ fn about(account: &Account) -> Value {
         "cloud": {
             "cloudProfileId": profile(account),
             "userId": user(account),
-            "email": account.login,
+            "email": account.shown_as,
             "linkedAt": account.since,
         },
         "organizations": [],
@@ -509,7 +509,8 @@ pub fn origin(url: &str) -> Result<String> {
     let host = url
         .strip_prefix("https://")
         .ok_or("an address must start with https://")?;
-    if host.is_empty() || host.contains(['/', '?', '#', '@', ' ']) {
+    let sign = |c: char| c.is_ascii_graphic() && !"/?#@\\".contains(c);
+    if host.is_empty() || !host.chars().all(sign) {
         return Err("give an address as https://name, without a path".into());
     }
     Ok(url.to_ascii_lowercase())
@@ -523,7 +524,9 @@ mod tests {
             super::origin("https://Login.example.invalid").unwrap(),
             "https://login.example.invalid"
         );
-        for wrong in ["", "/", "a/", "a/b", "a?b", "a#b", "me@a", "a b"] {
+        for wrong in [
+            "", "/", "a/", "a/b", "a?b", "a#b", "me@a", "a b", "a\\b", "a\n",
+        ] {
             assert!(
                 super::origin(&format!("https://{wrong}")).is_err(),
                 "{wrong}"

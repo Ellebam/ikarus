@@ -63,8 +63,16 @@ fn describe(cmd: &Command) -> String {
     }
 }
 
+const SECONDS: u64 = 90;
+/// A whole release of Orca has more than 100 MB, and the server checks it before it answers.
+const RELEASE_SECONDS: u64 = 15 * 60;
+
 fn run(cmd: &mut Command, limit: usize) -> Result<Output> {
-    process::run(cmd, Duration::from_secs(90), limit).map_err(|e| {
+    run_for(cmd, limit, SECONDS)
+}
+
+fn run_for(cmd: &mut Command, limit: usize, seconds: u64) -> Result<Output> {
+    process::run(cmd, Duration::from_secs(seconds), limit).map_err(|e| {
         let reason = if e.kind() == std::io::ErrorKind::FileTooLarge {
             format!("output exceeded {limit} bytes")
         } else {
@@ -303,7 +311,16 @@ fn rules(s: &Session, sha: &str, tip: &str, ancestor: &str, baseline: &str) -> R
     }
     Ok(())
 }
-pub fn target(s: &Session, sha: &str) -> Result<(String, String)> {
+/// Where a delivery goes.
+#[derive(PartialEq)]
+pub struct Place {
+    pub branch: String,
+    /// The default branch.
+    pub base: String,
+    /// The newest commit that both share.
+    pub ancestor: String,
+}
+pub fn target(s: &Session, sha: &str) -> Result<Place> {
     let Some(saved) = &s.launch.ship_target else {
         return Err("shipping not allowed".into());
     };
@@ -356,36 +373,68 @@ pub fn target(s: &Session, sha: &str) -> Result<(String, String)> {
     if !s.launch.roots.is_empty() {
         rules(s, sha, &tip, &ancestor, baseline)?;
     }
-    Ok((push.clone(), base.to_string()))
+    Ok(Place {
+        branch: push.clone(),
+        base: base.to_string(),
+        ancestor,
+    })
 }
-pub fn push(s: &Session, id: &str, name: &str) -> Result<()> {
+/// Sends each object to its name. Several go out together or not at all, and get the time for a release.
+pub fn push(s: &Session, refs: &[(&str, &str)]) -> Result<()> {
     workspace(s)?;
     let target = s.launch.ship_target.as_ref();
     let saved = &target.ok_or("shipping not allowed")?.remote;
     // Settings can redirect a plain address, so this push uses a remote name that none can match.
     let once = format!("slop-{:x}", RandomState::new().build_hasher().finish());
-    let sent = output(
-        git_command(s.repo())?
-            .args(["push", "--no-follow-tags", "--no-recurse-submodules"])
-            // A plain hex source can also name a local branch.
-            .args([&once, &format!("{id}^{{object}}:{name}")])
-            .env("GIT_CONFIG_COUNT", "2")
-            .env("GIT_CONFIG_KEY_0", format!("remote.{once}.url"))
-            .env("GIT_CONFIG_VALUE_0", format!("{once}:"))
-            .env("GIT_CONFIG_KEY_1", format!("url.{saved}.pushInsteadOf"))
-            .env("GIT_CONFIG_VALUE_1", format!("{once}:")),
-    );
+    let (more, seconds): (&[_], _) = match refs {
+        [_] => (&[], SECONDS),
+        _ => (&["--atomic"], RELEASE_SECONDS),
+    };
+    let mut cmd = git_command(s.repo())?;
+    cmd.args(["push", "--no-follow-tags", "--no-recurse-submodules"])
+        .args(more)
+        .arg(&once)
+        // A plain hex source can also name a local branch.
+        .args(
+            refs.iter()
+                .map(|(id, name)| format!("{id}^{{object}}:{name}")),
+        )
+        .env("GIT_CONFIG_COUNT", "2")
+        .env("GIT_CONFIG_KEY_0", format!("remote.{once}.url"))
+        .env("GIT_CONFIG_VALUE_0", format!("{once}:"))
+        .env("GIT_CONFIG_KEY_1", format!("url.{saved}.pushInsteadOf"))
+        .env("GIT_CONFIG_VALUE_1", format!("{once}:"));
+    let sent = run_for(&mut cmd, OUTPUT_LIMIT, seconds).and_then(|out| text(&cmd, out));
     // A push can arrive although Git reports an error or its answer gets lost, so the server decides.
-    let cause = sent.err().map_or(String::new(), |e| format!(" ({e})"));
-    match remote(s, name).or_else(|_| remote(s, name)) {
-        Ok(Some(there)) if there == id => Ok(()),
-        Ok(_) => Err(format!(
-            "the push did not arrive, {name} on the server is not at {id}{cause}"
-        )),
-        Err(e) => Err(format!(
-            "it is unknown if the push arrived, {name} could not be read after it: {e}{cause}"
-        )),
+    let mut cause = sent.err().map_or(String::new(), |e| format!(" ({e})"));
+    if refs.len() > 1 {
+        let names: Vec<_> = refs.iter().map(|(_, name)| *name).collect();
+        cause += &format!(
+            ". The server can still be at work on it, so look with git ls-remote origin {} before you repeat it",
+            names.join(" ")
+        );
     }
+    let mut missing = vec![];
+    let mut arrived = vec![];
+    for (id, name) in refs {
+        match remote(s, name).or_else(|_| remote(s, name)) {
+            Ok(Some(there)) if there == *id => arrived.push(format!(", {name} arrived")),
+            Ok(_) => missing.push(format!("{name} on the server is not at {id}")),
+            Err(e) => {
+                return Err(format!(
+                    "it is unknown if the push arrived, {name} could not be read after it: {e}{cause}"
+                ));
+            }
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "the push did not arrive, {}{}{cause}",
+        missing.join(" and "),
+        arrived.concat()
+    ))
 }
 
 #[cfg(test)]

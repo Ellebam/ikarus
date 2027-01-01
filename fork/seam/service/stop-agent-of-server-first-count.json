@@ -1,0 +1,7 @@
+{
+  "file": "src/main/provider-process/provider-process-spawn.ts",
+  "line": "const scoped = relayScope === true && ownerSpec !== spec",
+  "text": "const scoped = relayScope === true && ownerScope !== null && ownerSpec !== spec",
+  "reason": "The line above changes an agent without a group too, and only a start in a group has a shorter time and a second try.",
+  "test": "fork/test/agent-group.test.mjs"
+}

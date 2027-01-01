@@ -15,13 +15,17 @@ const CLICKS = {
 }
 /** Our own list of the calls that are closed. It has to name the makers. */
 const CLOSED = 'src/shared/ikarus/calls.ts'
+/** Without the folders of packages. Their links lead in circles, and a recursive listing follows them. */
+const files = (folder) =>
+  readdirSync(join(tree, folder), { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name)
+    return entry.isDirectory() ? (entry.name === 'node_modules' ? [] : files(path)) : [path]
+  })
 const code = () =>
-  ['src', 'mobile/src', 'mobile/app'].flatMap((top) =>
-    readdirSync(join(tree, top), { recursive: true })
-      .filter((path) => /\.tsx?$/.test(path) && !/\.test\.|fixture/.test(path))
-      .filter((path) => join(top, path) !== CLOSED)
-      .map((path) => ({ path: join(top, path), text: readFileSync(join(tree, top, path), 'utf8') }))
-  )
+  ['src', 'mobile/src', 'mobile/app']
+    .flatMap(files)
+    .filter((path) => /\.tsx?$/.test(path) && !/\.test\.|fixture/.test(path) && path !== CLOSED)
+    .map((path) => ({ path, text: readFileSync(join(tree, path), 'utf8') }))
 
 test('no place that reads or gives a star names the repository of the makers', needs, () => {
   const about = code().filter(({ text }) => /user\/starred|starOrca|checkOrcaStarred|<Star\b|StarNag/.test(text))

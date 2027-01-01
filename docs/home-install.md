@@ -31,7 +31,7 @@ On an empty home it writes these files.
 - **The name of this computer** stands in `[computer]` in `config.toml`. When `host` or `hosts.json` exists beside it, that file wins. The command writes the table only when none of the three files exists, otherwise the list shows what to add. `ikarus doctor` shows the name and the file it came from. Change the name only before you add bots. The groups are `agent_hosts` for a computer that runs agents and `bots` for the one that runs the bots and the weekly jobs.
 - **Timers** need Linux with systemd. On a Mac run `ikarus node units`. A new timer is set up only when it can work. The meter waits until Orca runs, the two weekly jobs wait for [their settings files](#optional-weekly-sessions). A timer that is already there stays. One that you switched off or masked stays off, and the list shows the command that switches it on again.
 - **Bots** are optional. Add one with `ikarus onboard --bot Dispatcher my-project`, where the second word names its planets.
-- **Notes** stay where they are. The command only names their place.
+- **Notes.** The command asks once where they should live, and makes the folder or takes yours without a change. See [where the notes live](vault-version-control.md#where-the-vault-lives).
 
 ## The single files
 
