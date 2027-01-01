@@ -47,8 +47,25 @@ pub(super) fn only(one: &Tree, two: &Tree) -> Vec<PathBuf> {
     missing.map(|(name, _)| name.clone()).collect()
 }
 
+/// Lets this run write in every folder of a copy that it or a stopped run made.
+pub(super) fn open(copy: &Path) -> Result<()> {
+    let meta = copy.symlink_metadata()?;
+    if !meta.is_dir() {
+        return Ok(());
+    }
+    let mode = meta.permissions().mode();
+    if mode & 0o700 != 0o700 {
+        fs::set_permissions(copy, fs::Permissions::from_mode(mode | 0o700))?;
+    }
+    for entry in copy.read_dir()? {
+        open(&entry?.path())?;
+    }
+    Ok(())
+}
+
 /// Makes the copy equal to the notes. It deletes in the copy, so nobody else may use that yet.
 fn bring(from: &Path, to: &Path) -> Result<()> {
+    open(to)?;
     let (notes, have) = (tree(from)?, tree(to)?);
     // The deepest come first, so a folder is empty when its turn comes.
     for name in only(&have, &notes).iter().rev() {
@@ -98,4 +115,25 @@ pub(super) fn settle(from: &Path, to: &Path) -> Result<Tree> {
         "the notes in {} change all the time, close what writes there and run this command again",
         from.display()
     )))
+}
+
+/// A note in a folder that forbids new files changed after the first round.
+#[test]
+fn a_later_round_reaches_a_closed_folder() {
+    let home = tempfile::tempdir().unwrap();
+    let (from, to) = (home.path().join("from"), home.path().join("to"));
+    let closed = |dir: &Path, mode| {
+        fs::set_permissions(dir.join("closed"), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    fs::create_dir_all(from.join("closed")).unwrap();
+    fs::create_dir(&to).unwrap();
+    for text in ["one", "two"] {
+        fs::write(from.join("closed/a.md"), text).unwrap();
+        closed(&from, 0o555);
+        let copied = settle(&from, &to).unwrap();
+        assert_eq!(copied, tree(&from).unwrap());
+        assert_eq!(fs::read_to_string(to.join("closed/a.md")).unwrap(), text);
+        closed(&from, 0o755);
+    }
+    closed(&to, 0o755);
 }

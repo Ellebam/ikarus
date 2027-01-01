@@ -204,12 +204,62 @@ fn a_place_that_cannot_work_is_refused_and_nothing_changes() {
         assert!(!c.path().join("new").exists());
         checked(out);
     }
+    // The folders of Ikarus itself, also while there are no notes yet.
+    let d = Home::new();
+    d.config("");
+    let own = [
+        ".slopmeister",
+        ".local/state/slop",
+        ".config/ikarus",
+        ".config/slop",
+    ];
+    for own in own.map(|name| d.path().join(name)) {
+        if own.starts_with(d.path().join(".config")) && !own.is_dir() {
+            continue;
+        }
+        refused(&d, &own, "own files");
+    }
+    // A link to a folder that is gone, for a first place and for a move.
+    for home in [&a, &d] {
+        let dead = home.path().join("dead");
+        symlink("gone", &dead).unwrap();
+        refused(home, &dead, "not there");
+    }
     // A sync would take the empty or other folder for deleted notes.
     let units = c.path().join(".config/systemd/user");
     fs::create_dir_all(&units).unwrap();
     fs::write(units.join("drive-sync-vault.timer"), "").unwrap();
     notes(&link(&c));
     refused(&c, &c.path().join("new"), "Drive");
+}
+
+/// A folder that forbids new files is in the copy of a run that stopped.
+#[test]
+fn a_stopped_copy_with_a_closed_folder_is_made_again() {
+    let a = Home::new();
+    let closed = |dir: &Path, mode| {
+        let rights = fs::Permissions::from_mode(mode);
+        fs::set_permissions(dir.join("closed"), rights).unwrap();
+    };
+    let (new, stage) = (a.path().join("new"), a.path().join(".new.ikarus-move"));
+    for dir in [&a.root(), &stage] {
+        fs::create_dir_all(dir.join("closed")).unwrap();
+        fs::write(dir.join("closed/a.md"), "one").unwrap();
+        closed(dir, 0o555);
+    }
+    let state = a.path().join(".local/state/slop");
+    fs::create_dir_all(&state).unwrap();
+    let left = format!(
+        "{{\"from\":{:?},\"to\":{new:?},\"stage\":{stage:?}}}",
+        a.root()
+    );
+    fs::write(state.join("mainframe-place.json"), left).unwrap();
+    place(&a, &new, 0);
+    assert!(!stage.exists());
+    same(&a.root(), &new);
+    // So the folder of the test can go.
+    closed(&a.root(), 0o755);
+    closed(&new, 0o755);
 }
 
 #[test]

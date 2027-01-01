@@ -229,6 +229,20 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
             dir.display()
         )));
     }
+    // Also the folder around the link of the agents, which would then lie inside the notes.
+    let agents = resolved(link.parent().ok_or_else(usage)?)?;
+    let (settings, state) = (resolved(&paths.config())?, resolved(&paths.state())?);
+    let own = [&settings, &state].map(|dir| dir.starts_with(&target) || target.starts_with(dir));
+    if own.contains(&true) || agents.starts_with(&target) {
+        return Err(fail(&format!(
+            "Ikarus keeps its own files in {shown}, so choose another folder"
+        )));
+    }
+    if new.is_symlink() && !new.exists() {
+        return Err(fail(&format!(
+            "{shown} is a link to a folder that is not there"
+        )));
+    }
     if target.exists() && !target.is_dir() {
         return Err(fail(&format!("{shown} is no folder")));
     }
@@ -267,6 +281,7 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
     if let Some(stage) = left["stage"].as_str().map(Path::new)
         && stage.symlink_metadata().is_ok()
     {
+        copy::open(stage)?;
         fs::remove_dir_all(stage)?;
     }
     let ours = left["to"] == json!(target);
