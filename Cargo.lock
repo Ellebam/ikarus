@@ -935,12 +935,14 @@ dependencies = [
  "jsonwebtoken",
  "rusqlite",
  "rustix",
+ "rustls",
  "serde",
  "serde_json",
  "serde_urlencoded",
  "sha2",
  "tempfile",
  "tokio",
+ "ureq",
 ]
 
 [[package]]
