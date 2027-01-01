@@ -312,8 +312,14 @@ export async function orcaWithHooks(who, port) {
   if (missing().length) broken(`Orca did not write ${missing().join(', ')}`)
   // It goes on with its own work on these files for a moment.
   for (let i = 0, last; i < 20; i++) {
-    const now = [...snapshot(who)].join()
-    if (now === last) break
+    let now
+    try {
+      now = [...snapshot(who)].join()
+    } catch (error) {
+      // A file that Orca takes away during the look shows that it still works.
+      if (error.code !== 'ENOENT') throw error
+    }
+    if (now && now === last) break
     last = now
     await wait(1000)
   }
