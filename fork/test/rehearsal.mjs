@@ -197,6 +197,18 @@ function judge(who, kind, trace) {
   for (const [place] of by.shared) console.log(`    OPEN ${kind} touched a file both apps share: ${place.replace(who.home, '~')}`)
 }
 
+/** The key of a server opens it for its paired phones, so the two apps must never have the same one. */
+function keys(who, kind) {
+  const [theirs, ours] = ['orca', 'ikarus-desktop'].map((folder) => {
+    try {
+      return fs.readFileSync(path.join(who.home, '.config', folder, 'orca-e2ee-keypair.json'), 'utf8')
+    } catch {
+      return ''
+    }
+  })
+  check(`watch, ${kind}: a pairing key of our own`, theirs !== '' && ours !== '' && theirs !== ours, ours ? 'it is the one of Orca' : 'no key')
+}
+
 async function watch() {
   const shown = screen()
   const cases = {
@@ -211,6 +223,7 @@ async function watch() {
       const trace = await work(who, 'server', [[command(IKARUS), 'serve', '--port', String(6871 + RUN * 10), '--bind', '127.0.0.1', '--json']])
       await stop(who)
       judge(who, 'server', trace)
+      keys(who, 'server')
       const changed = differences(before, snapshot(who)).filter((p) => owner(p, who) !== 'shared' && p !== who.home)
       check('watch, server: the files of Orca have the same checksum', changed.filter((p) => owner(p, who) === 'orca').length === 0, changed.join(', '))
     },
@@ -223,6 +236,7 @@ async function watch() {
       check('watch, window: Orca still answers beside it', (await cli(who, ORCA, 'status')).result?.runtime?.reachable === true)
       await stop(who)
       judge(who, 'window', trace)
+      keys(who, 'window')
     }
   }
   await Promise.all(Object.entries(cases).filter(([kind]) => !ONE || kind === ONE).map(([, run]) => run()))

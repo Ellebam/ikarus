@@ -80,13 +80,14 @@ const faults = {
     red: [['watch, server: no folder of Orca touched', '/tmp/.orca-daemon-']],
     exact: true
   },
-  'the server touches three places when it stops': {
+  'the server touches four places when it stops': {
     run: ['watch', 'server'],
-    plant: before('orcad-server.js', `process.once("SIGTERM", () => { const fs = require("node:fs"), home = process.env.HOME; fs.symlinkSync(home + "/.orca", home + "/.ikarus/later"); fs.writeFileSync(home + "/stray", ""); fs.writeFileSync(home + "/.config/orca/planted", "") })`),
+    plant: before('orcad-server.js', `process.once("SIGTERM", () => { const fs = require("node:fs"), home = process.env.HOME; fs.symlinkSync(home + "/.orca", home + "/.ikarus/later"); fs.writeFileSync(home + "/stray", ""); fs.writeFileSync(home + "/.config/orca/planted", ""); fs.copyFileSync(home + "/.config/orca/orca-e2ee-keypair.json", home + "/.config/ikarus-desktop/orca-e2ee-keypair.json") })`),
     red: [
       ['watch, server: no link into a folder of Orca', '/.ikarus/later'],
       ['watch, server: no folder of Orca touched', '/.config/orca/planted'],
       ['watch, server: no unknown place touched', '/stray'],
+      ['watch, server: a pairing key of our own', 'it is the one of Orca'],
       ['watch, server: the files of Orca have the same checksum', '/.config/orca/planted']
     ],
     exact: true
