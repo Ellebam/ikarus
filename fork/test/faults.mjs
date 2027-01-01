@@ -47,18 +47,25 @@ const before = (name, code) => (copy) => {
   write(file, Buffer.from(`${first ?? ''}${code};\n${rest}`, 'latin1'))
 }
 
-const six = ['server', 'command of the server', 'command of the app', 'window', 'terminal helper', 'second terminal helper']
+const seven = ['server', 'command of the server', 'command of the app', 'writing command', 'window', 'terminal helper', 'second terminal helper']
 const folder = 'the data folder'
+const far = 'a folder far below'
+/** Changes which calls of the command take the full look. */
+const calls = (word) => (copy) => {
+  for (const file of ['server', 'app'].map((kind) => path.join(copy[kind], kind === 'app' ? 'resources/app.asar.unpacked/out/shared/ikarus/own-folders.js' : 'orcad/out/cli/index.js'))) {
+    if (!replace(file, /(["'`]serve["'`],\s*)(["'`])hooks\2(,\s*["'`]profile["'`])/g, `$1$2${word}$2$3`, false)) throw new Error(`${file} did not take the fault`)
+  }
+}
 const faults = {
   'the guard sees the link and goes on': {
     run: ['link', folder],
     plant: everywhere((file) => replace(file, /(start \$\{\w+\.name\} again\.`\)(?:,|;\s*return ))(!0|true)/g, (_, text, yes) => text + (yes === '!0' ? '!1' : '!1  '), true)),
-    red: six.map((name) => [`link, ${folder}, ${name}: refused`, 'ended with'])
+    red: seven.map((name) => [`link, ${folder}, ${name}: refused`, 'ended with'])
   },
   'the sentence is another one': {
     run: ['link', folder],
     plant: everywhere((file) => replace(file, 'Remove that link', 'Remove this link', true)),
-    red: six.map((name) => [`link, ${folder}, ${name}: one sentence`, '0 sentences']),
+    red: seven.map((name) => [`link, ${folder}, ${name}: one sentence`, '0 sentences']),
     exact: true
   },
   'the command starts a program from the folder before it looks': {
@@ -78,9 +85,37 @@ const faults = {
     run: ['link', folder],
     plant: before('out/cli/index.js', 'require("node:fs").writeFileSync(process.env.HOME + "/early", "")'),
     red: [
-      ...['server', 'command of the server'].map((name) => [`link, ${folder}, ${name}: nothing written before`, '/early']),
+      ...['server', 'command of the server', 'writing command'].map((name) => [`link, ${folder}, ${name}: nothing written before`, '/early']),
       [`link, ${folder}: the files of Orca are unchanged`, '/early']
     ],
+    exact: true
+  },
+  'the command walks all folders again': {
+    run: ['link', far],
+    plant: calls('hooks$2,$2status'),
+    red: [
+      ...['server', 'app'].map((name) => [`link, ${far}, command of the ${name}: answers without a walk`, 'ended with 78'])
+    ],
+    exact: true
+  },
+  'a command that writes below looks only at the top': {
+    run: ['link', far],
+    plant: calls('none'),
+    red: [[`link, ${far}, writing command: refused`, 'ended with']]
+  },
+  'our own links to the agents lock us out': {
+    run: ['link', 'control'],
+    plant: everywhere((file) => replace(file, 'skills|plugins?|rules', 'skills|pluginz?|rules', true)),
+    red: [['link, control: the server starts again with its own links', 'plugins/one.js leads into']],
+    exact: true
+  },
+  'our own link goes straight to where the one of the user leads': {
+    run: ['link', 'control'],
+    plant: (copy) => {
+      const file = path.join(copy.server, 'orcad/orcad-server.js')
+if (!replace(file, /(let \w+=\w+)&&process\.platform===(["'`])win32\2(\?\(0,\w+\.realpathSync\)\((\w+)\):\4,)/g, '$1$3', false)) throw new Error('no place for the fault')
+    },
+    red: [['link, control: the server starts again with its own links', 'plugins/one.js leads into']],
     exact: true
   },
   'the terminal helper uses the folder of Orca': {

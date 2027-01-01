@@ -19,7 +19,15 @@ type OwnFoldersHost = {
     getuid?: () => number
   }
   say: (text: string) => void
+  /** Looks at our places and the entries directly in them, no deeper. */
+  quick?: boolean
 }
+
+/** The calls of the command that write below our folders by themselves. All others only ask the app or the server. */
+const WRITING_CALLS = ['serve', 'hooks', 'profile']
+
+export const looksQuickly = (words: readonly string[]): boolean =>
+  !words.some((word) => WRITING_CALLS.includes(word))
 
 /**
  * Says true when a folder of ours leads into a folder of Orca, before anything is written.
@@ -90,9 +98,19 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
   // count, and one that the user chose for us by the name below or at the start of the app.
   const chosen = named[0] ?? env.IKARUS_USER_DATA_PATH
   const mine = chosen ? [...ours, path.resolve(chosen)] : ours
+  const inside = (place: string, folders: readonly string[]): boolean =>
+    folders.some((folder) => fold(path.resolve(place)).startsWith(fold(folder)))
+  const handed = [...state]
   for (const name of ['ORCA_USER_DATA_PATH', 'ORCA_USER_DATA', 'ORCA_DEV_USER_DATA_PATH']) {
     const value = env[name]
-    if (value && !mine.some((folder) => fold(path.resolve(value)).startsWith(fold(folder)))) {
+    if (value && !inside(value, mine)) {
+      handed.push(path.resolve(value))
+      delete env[name]
+    }
+  }
+  // The same terminal hands down the folders that Orca keeps for its agents, such as CODEX_HOME.
+  for (const [name, value] of Object.entries(env)) {
+    if (value && /_(HOME|DIR)$/.test(name) && inside(value, handed) && !inside(value, mine)) {
       delete env[name]
     }
   }
@@ -131,6 +149,17 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
       return refuse(root, found)
     }
   }
+  // Links of the app lead to entries of the user's agents, and such an entry may be a link into Orca. What agents
+  // only read may end there. For all else the link behind ours is named, because the app makes ours again.
+  const onlyRead =
+    /^(skills|plugins?|rules|agents?|commands?|prompts|extensions|themes|(agents|claude|gemini)\.md)$/i
+  const behind = (place: string): string => {
+    try {
+      return path.resolve(end(path.dirname(place)), fs.readlinkSync(place))
+    } catch {
+      return place
+    }
+  }
   while (open.length > 0) {
     const folder = open.pop() ?? ''
     let entries: Fs.Dirent[]
@@ -142,11 +171,21 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
     for (const entry of entries) {
       const place = path.join(folder, entry.name)
       if (entry.isDirectory()) {
-        open.push(place)
+        if (!host.quick) {
+          open.push(place)
+        }
       } else if (entry.isSymbolicLink()) {
         const found = foreign(end(place), state)
-        if (found) {
+        if (!found) {
+          continue
+        }
+        const next = behind(place)
+        if (foreign(next, state)) {
           return refuse(place, found)
+        }
+        const steps = (next.startsWith(home + path.sep) ? next.slice(home.length) : next).split(path.sep)
+        if (!steps.some((step) => onlyRead.test(step))) {
+          return refuse(next, found)
         }
       }
     }

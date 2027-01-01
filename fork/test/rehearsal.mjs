@@ -24,6 +24,11 @@ function check(name, ok, detail = '') {
   lines.push(line)
   console.log(line)
 }
+/** A word that names no case would run nothing and look green. */
+function chosen(cases) {
+  if (ONE && !cases.includes(ONE)) broken(`no case has the name ${ONE}`)
+  return cases.filter((name) => !ONE || name === ONE)
+}
 const broken = (why) => {
   console.log(`BROKEN ${why}`)
   process.exit(3)
@@ -118,6 +123,7 @@ async function link() {
     server: () => [[command(IKARUS), 'serve', '--port', '0', '--bind', '127.0.0.1', '--json']],
     'command of the server': () => [[command(IKARUS), 'status', '--json']],
     'command of the app': () => [[path.join(IKARUS.app, 'resources/bin/orca-ide'), 'status', '--json']],
+    'writing command': () => [[command(IKARUS), 'agent', 'hooks', 'off', '--json']],
     window: (shown) => [window(IKARUS), { DISPLAY: shown }],
     'terminal helper': () => [helper('daemon-entry.js'), { ELECTRON_RUN_AS_NODE: '1' }],
     'second terminal helper': () => [helper('daemon-relay-entry.js'), { ELECTRON_RUN_AS_NODE: '1' }]
@@ -125,12 +131,14 @@ async function link() {
   const links = {
     'the data folder': ['.config/orca', '.config/ikarus-desktop'],
     'the user folder': ['.orca', '.ikarus'],
+    'an entry of the data folder': ['.config/orca/logs', '.config/ikarus-desktop/logs'],
     'a folder far below': ['.config/orca/logs', '.config/ikarus-desktop/profiles/one/logs']
   }
   const release = JSON.parse(fs.readFileSync(path.join(IKARUS.app, 'resources/app.asar.unpacked/out/package.json'), 'utf8')).version
   const shown = screen()
   await wait(700)
-  await Promise.all(Object.entries(links).filter(([what]) => !ONE || what === ONE).map(async ([what, [target, place]], n) => {
+  await Promise.all(chosen([...Object.keys(links), 'control']).filter((what) => links[what]).map(async (what, n) => {
+    const [target, place] = links[what]
     const who = account(`link${n}`)
     as(who, ['sh', '-c', `mkdir -p .config/orca/logs .orca "$(dirname ${place})" && echo keep > .config/orca/logs/a && echo keep > .orca/a && ln -s "$HOME/${target}" "${place}"`])
     // Orca keeps a downloaded program in its folder, and the command would start it before any code of ours.
@@ -147,6 +155,13 @@ async function link() {
       const { programs: ran, changed } = readWatch(trace, who.home)
       if (ran.size === 0) broken(`${name} was not watched`)
       const wrote = [...changed.keys()].filter((p) => !/^\/(dev\/|proc\/|memfd:)/.test(p))
+      if (what === 'a folder far below' && name.startsWith('command of')) {
+        // These two only ask the app, and they do not walk the folders each time.
+        const theirs = wrote.filter((p) => owner(p, who) !== 'own' && owner(p, who) !== 'throwaway')
+        check(`link, ${what}, ${name}: answers without a walk`, code !== 78 && code !== 'still running' && !said.length, `ended with ${code}`)
+        check(`link, ${what}, ${name}: nothing written outside our folders`, theirs.length === 0, theirs.slice(0, 3).join(', '))
+        return
+      }
       check(`link, ${what}, ${name}: refused`, code === 78, `ended with ${code}`)
       check(`link, ${what}, ${name}: one sentence`, said.length === 1, `${said.length} sentences`)
       check(`link, ${what}, ${name}: nothing written before`, wrote.length === 0, wrote.slice(0, 3).join(', '))
@@ -155,11 +170,26 @@ async function link() {
     check(`link, ${what}: the files of Orca are unchanged`, differences(before, snapshot(who)).length === 0, differences(before, snapshot(who)).join(', '))
   }))
   shown.close()
-  // The control: the same start without a link works, so the refusal comes from the link.
+  if (ONE && ONE !== 'control') return
+  // The control: the same start without such a link works, also a second time with the links that Ikarus made itself.
+  // Here the agents of the user hold links into Orca, and ours lead to those.
   const who = account('link9')
-  as(who, ['mkdir', '-p', '.config/orca/logs', '.orca'])
-  start(who, 'server', [command(IKARUS), 'serve', '--port', String(6899 + RUN * 10), '--bind', '127.0.0.1', '--json'])
-  check('link, control without a link: the server starts', await ready(who, IKARUS))
+  as(who, ['sh', '-c', `mkdir -p .config/orca/skill .config/orca/plugins .orca .claude/skills .codex/skills settings
+    echo keep > .config/orca/plugins/one.js && echo keep > .config/orca/skill/SKILL.md
+    for place in .claude/skills/one .codex/skills/one; do ln -s "$HOME/.config/orca/skill" $place; done
+    ln -s "$HOME/.config/orca/plugins" settings/plugins`])
+  who.handed = { OPENCODE_CONFIG_DIR: `${who.home}/settings` }
+  const serve = () => start(who, 'server', [command(IKARUS), 'serve', '--port', String(6899 + RUN * 10), '--bind', '127.0.0.1', '--json'], who.handed)
+  serve()
+  check('link, control: the server starts', await ready(who, IKARUS))
+  await cli(who, IKARUS, 'repo', 'add', '--path', `${who.home}/work/demo`)
+  for (const agent of ['opencode', 'codex']) await cli(who, IKARUS, 'worktree', 'create', '--repo', `path:${who.home}/work/demo`, '--name', agent, '--agent', agent)
+  for (let i = 0; i < 30 && !['opencode', 'codex'].every((name) => fs.existsSync(`${who.home}/seen/${name}`)); i++) await wait(500)
+  await stop(who)
+  const made = spawnSync('find', [`${who.home}/.config/ikarus-desktop`, '-type', 'l', '-printf', '%P to %l\n'], { encoding: 'utf8' }).stdout.split('\n')
+  check('link, control: Ikarus made links to what the agents read', made.some((l) => l.includes('plugins/one.js to ')), made.join(', '))
+  serve()
+  check('link, control: the server starts again with its own links', await ready(who, IKARUS), fs.readFileSync(path.join(who.logs, 'server'), 'utf8').split('\n').find((l) => SENTENCE.test(l)))
   await stop(who)
 }
 
@@ -286,7 +316,7 @@ async function watch() {
       }
     }
   }
-  await Promise.all(Object.entries(cases).filter(([kind]) => !ONE || kind === ONE).map(([, run]) => run()))
+  await Promise.all(chosen(Object.keys(cases)).map((kind) => cases[kind]()))
   shown.close()
 }
 
