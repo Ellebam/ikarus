@@ -247,3 +247,18 @@ pub fn optional(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
         Err(err) => Err(err),
     }
 }
+
+pub const TEMPORARY: &str = ".ikarus-tmp-";
+
+/// Nobody writes a name with this many random letters by hand.
+pub const RANDOM: usize = 24;
+
+/// A temporary name carries the process that made it, so that a later run knows what a stopped one left.
+pub fn temporary() -> tempfile::Builder<'static, 'static> {
+    let mut builder = tempfile::Builder::new();
+    builder.rand_bytes(RANDOM);
+    builder
+}
+pub fn temporary_name() -> String {
+    format!("{TEMPORARY}{}-", std::process::id())
+}

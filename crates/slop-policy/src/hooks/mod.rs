@@ -98,7 +98,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         path: &["hook", "notice"],
-        help: "Tell the manager that a worker waits for an approval.",
+        help: "Tell the manager, if there is one, that a worker waits for an approval.",
         on: On::Any,
         flags: &[],
     },

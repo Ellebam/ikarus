@@ -10,7 +10,13 @@ use std::collections::BTreeMap;
 
 const AGAIN: &str = "ikarus onboard";
 /// The first line of the settings that the set-up itself wrote.
-pub(super) const OURS: &str = "# What is special about this computer. `host` and `hosts.json` win over this table when they exist.";
+const OURS: &str = "# What is special about this computer. `host` and `hosts.json` win over this table when they exist.";
+
+/// The set-up wrote the settings of this computer, so it may add a line there without a question.
+pub(super) fn ours(paths: &Paths) -> bool {
+    std::fs::read_to_string(paths.config().join("config.toml"))
+        .is_ok_and(|text| text.starts_with(OURS))
+}
 
 /// Ikarus writes through no link, and without these folders nothing else can work.
 fn linked(home: &Path, paths: &Paths) -> io::Result<()> {
@@ -301,15 +307,17 @@ pub(super) fn all(
         lines.push(format!("{name}: {text}"));
     };
     note("Computer", describe(home, &paths, &mut steps));
-    // Files and timers follow the answer about the notes.
+    // Files and timers follow the answers about the notes and the bots.
     let notes = notes::set_up(home, &paths, interactive, &mut steps);
     note("Notes", notes);
+    let choice = bots::choice(home, !wanted.is_empty(), interactive);
 
     let mut results = vec![];
     match Source::find(home, &mut results) {
         Err(e) => note("Rules, hooks and skills", Err(e)),
         Ok(mut source) => {
-            let checks = declare(home, &mut source, wanted, interactive);
+            let checks =
+                choice.and_then(|choice| declare(home, &mut source, wanted, choice, interactive));
             if interactive && let Ok(preview) = source.files.preview(home) {
                 eprintln!("{preview}");
             }
@@ -323,9 +331,10 @@ pub(super) fn all(
             );
             note(
                 "Bots",
-                checks.map(|rows| match rows.as_slice() {
-                    [] => "none, add one with ikarus onboard --bot NAME PLANETS".into(),
-                    rows => rows.join("\n  "),
+                checks.map(|bots| match bots {
+                    Ok(rows) if rows.is_empty() => bots::LATER.into(),
+                    Ok(rows) => rows.join("\n  "),
+                    Err(without) => without,
                 }),
             );
         }
