@@ -3,7 +3,7 @@
 name: app-tests
 on:
   pull_request:
-    paths: ["app-tests/**", "fork/**", ".github/workflows/app-tests.yml"]
+    paths: ["orca/**", "fork/**", "app-tests/**", ".github/workflows/app-tests.yml"]
   workflow_dispatch:
 permissions:
   contents: read
