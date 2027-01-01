@@ -240,6 +240,23 @@ test('folders of agents that a terminal of Orca hands down are dropped, those of
   assert.deepEqual(h.run(ours).env, ours)
 })
 
+test('the folder that is checked is the one that is used, also below an account of a terminal', () => {
+  for (const [app, kept] of [['elsewhere', {}], ['.config/orca', {}], ['.config/ikarus-desktop', { ORCA_USER_DATA_PATH: '.config/ikarus-desktop' }]]) {
+    const h = home()
+    const below = h.at(`${app}/data-accounts/1`)
+    fs.mkdirSync(`${below}/config/ikarus-desktop`, { recursive: true })
+    const handed = { ORCA_USER_DATA_PATH: h.at(app), XDG_CONFIG_HOME: `${below}/config`, XDG_DATA_HOME: `${below}/data`, XDG_STATE_HOME: `${below}/state` }
+    const first = h.run(handed)
+    assert.equal(first.refused, false, app)
+    assert.deepEqual(first.env, Object.fromEntries(Object.entries(kept).map(([name, folder]) => [name, h.at(folder)])), app)
+    fs.symlinkSync(h.at('.orca'), h.at('.config/ikarus-desktop/link'))
+    assert.equal(h.run(handed).refused, true, `${app}: our usual folder is looked at`)
+  }
+  const h = home()
+  const own = { XDG_CONFIG_HOME: h.at('settings'), XDG_DATA_HOME: h.at('data') }
+  assert.deepEqual(h.run(own).env, own, 'a folder of the user stays')
+})
+
 test('the check can stand alone in front of a program', () => {
   const h = home()
   fs.symlinkSync(h.at('.orca'), h.at('.ikarus/bots'))

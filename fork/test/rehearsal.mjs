@@ -5,6 +5,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { createServer } from 'node:net'
+import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { owner, readWatch, traced } from './watch.mjs'
 
@@ -13,7 +14,7 @@ const serverIn = (folder) => path.join(folder, fs.readdirSync(folder).find((name
 const ORCA = { server: serverIn('/srv/orca'), app: '/opt/Orca' }
 const IKARUS = { server: process.env.IKARUS_SERVER ?? serverIn('/srv/ikarus'), app: process.env.IKARUS_APP ?? '/opt/Ikarus' }
 const AGENTS = { claude: 'claude', codex: 'codex', opencode: 'opencode', antigravity: 'agy' }
-// Several runs at once need accounts and addresses of their own.
+// Several runs at once need accounts and addresses of their own. A window without one would take that of a port run.
 const RUN = Number(process.env.REHEARSAL_RUN ?? 0)
 const HERE = `127.77.${RUN}.10`
 const ONE = process.argv[3]
@@ -127,7 +128,7 @@ async function link() {
     'command of the server': () => [[command(IKARUS), 'status', '--json']],
     'command of the app': () => [[path.join(IKARUS.app, 'resources/bin/orca-ide'), 'status', '--json']],
     'writing command': () => [[command(IKARUS), 'agent', 'hooks', 'off', '--json']],
-    window: (shown) => [window(IKARUS), { DISPLAY: shown }],
+    window: (shown) => [window(IKARUS), { DISPLAY: shown, IKARUS_BIND_ADDRESS: HERE }],
     'terminal helper': () => [helper('daemon-entry.js'), { ELECTRON_RUN_AS_NODE: '1' }],
     'second terminal helper': () => [helper('daemon-relay-entry.js'), { ELECTRON_RUN_AS_NODE: '1' }]
   }
@@ -275,7 +276,7 @@ async function watch() {
       // Both apps clean up by name in the folder for all programs. What Orca left there a month ago is not ours to delete.
       const left = [`/tmp/orca-clipboard-file-1700000000000-${randomUUID()}`, `/tmp/orca-launch-${randomUUID().slice(0, 8)}.sh`]
       as(who, ['sh', '-c', 'mkdir -m 700 "$0" && echo keep > "$0/a" && echo keep > "$1" && touch -d "30 days ago" "$0/a" "$0" "$1"', ...left])
-      const trace = await work(who, 'window', [window(IKARUS), { DISPLAY: shown.display }])
+      const trace = await work(who, 'window', [window(IKARUS), { DISPLAY: shown.display, IKARUS_BIND_ADDRESS: HERE }])
       const titles = execFileSync('xwininfo', ['-root', '-tree', '-display', shown.display], { encoding: 'utf8' })
       const ours = [...titles.matchAll(/"([^"]*)": \("ikarus-desktop"/g)].map((match) => match[1])
       check('watch, window: has our name', ours.includes('Ikarus') && !ours.includes('Orca'), ours.join(', '))
@@ -297,7 +298,7 @@ async function watch() {
       const usual = () => ['.config/ikarus-desktop', '.ikarus/orca-runtime.json', '.ikarus/profiles'].filter((place) => fs.existsSync(path.join(who.home, place)))
       const starts = {
         server: [[command(IKARUS), 'serve', '--port', '6872', '--bind', HERE, '--json'], {}],
-        window: [window(IKARUS), { DISPLAY: shown.display }]
+        window: [window(IKARUS), { DISPLAY: shown.display, IKARUS_BIND_ADDRESS: HERE }]
       }
       for (const [kind, [line, more]] of Object.entries(starts)) {
         start(who, `chosen-${kind}`, line, { ...who.handed, ...more })
@@ -358,9 +359,13 @@ async function port() {
     check(name, fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(place), `no ${place} there`)
   }
   const works = async (name, answers) => check(name, await answers, 'no answer')
-  const shown = screen()
+  // Also when a run breaks off, because an adapter that stays would spoil the next run.
+  process.on('exit', () => [lan, tail].forEach((name) => net('link', 'del', name)))
   // No adapter of the private network at the start.
   net('link', 'del', tail)
+  const other = Object.keys(networkInterfaces()).filter((name) => /^tailscale/i.test(name))
+  if (other.length && (!ONE || ONE === 'server')) broken(`another run has the adapter ${other.join(', ')}`)
+  const shown = screen()
   adapter(lan, [1, 2, 3].map(at.lan))
 
   /** The address is not there, comes, and everything holds at a second start and after a pairing. */
@@ -462,7 +467,6 @@ async function port() {
     }
   }
   await Promise.all(chosen(Object.keys(cases)).map((name) => cases[name]()))
-  for (const name of [lan, tail]) net('link', 'del', name)
   shown.close()
 }
 

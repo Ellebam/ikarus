@@ -38,6 +38,24 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
   const home = host.homedir()
   const mac = proc.platform === 'darwin'
   const env = proc.env
+  const fold = (place: string): string => (mac ? place.toLowerCase() : place) + path.sep
+  const inside = (place: string, folders: readonly string[]): boolean =>
+    folders.some((folder) => fold(path.resolve(place)).startsWith(fold(folder)))
+  const handedNames = ['ORCA_USER_DATA_PATH', 'ORCA_USER_DATA', 'ORCA_DEV_USER_DATA_PATH']
+
+  // A terminal with an account for its agents hands down XDG folders that lie in the data of its app. They say
+  // nothing about our places, so they go before those are worked out. Else we check one folder and use another.
+  const appData = [
+    ...['.config/orca', '.config/Orca', '.config/orca-dev', '.local/share/orca', '.local/share/Orca'],
+    ...['.orca', 'Library/Application Support/orca', 'Library/Application Support/Orca']
+  ]
+    .map((folder) => path.join(home, folder))
+    .concat(handedNames.flatMap((name) => (env[name] ? [path.resolve(env[name])] : [])))
+  for (const [name, value] of Object.entries(env)) {
+    if (value && /^XDG_\w+_HOME$/.test(name) && inside(value, appData)) {
+      delete env[name]
+    }
+  }
   const config = mac
     ? path.join(home, 'Library', 'Application Support')
     : env.XDG_CONFIG_HOME || path.join(home, '.config')
@@ -61,7 +79,6 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
       }
     }
   }
-  const fold = (place: string): string => (mac ? place.toLowerCase() : place) + path.sep
 
   const state = [
     path.join(config, 'orca'),
@@ -98,10 +115,8 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
   // count, and one that the user chose for us by the name below or at the start of the app.
   const chosen = named[0] ?? env.IKARUS_USER_DATA_PATH
   const mine = chosen ? [...ours, path.resolve(chosen)] : ours
-  const inside = (place: string, folders: readonly string[]): boolean =>
-    folders.some((folder) => fold(path.resolve(place)).startsWith(fold(folder)))
   const handed = [...state]
-  for (const name of ['ORCA_USER_DATA_PATH', 'ORCA_USER_DATA', 'ORCA_DEV_USER_DATA_PATH']) {
+  for (const name of handedNames) {
     const value = env[name]
     if (value && !inside(value, mine)) {
       handed.push(path.resolve(value))

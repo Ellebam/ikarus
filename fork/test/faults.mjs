@@ -317,7 +317,7 @@ if (!replace(file, /(let \w+=\w+)&&process\.platform===(["'`])win32\2(\?\(0,\w+\
 const wanted = process.argv.slice(2)
 const numbers = { link: 1, watch: 40, port: 80 }
 for (const name of wanted) if (!numbers[name] && !faults[name]) throw new Error(`no fault has the name ${name}`)
-fs.rmSync(base, { recursive: true, force: true })
+process.on('exit', () => fs.rmSync(base, { recursive: true, force: true }))
 let bad = 0
 // Each part has numbers of its own, so the three can run side by side.
 const first = numbers[wanted[0]] ?? 1
@@ -351,5 +351,4 @@ await Promise.all(ready.map(({ name, fault, copy, i }) => inTurn(fault, async ()
   for (const line of extra) console.log(`    also red: ${line}`)
   if (ok) for (const line of red) console.log(`    ${line.slice(0, 220)}`)
 })))
-fs.rmSync(base, { recursive: true, force: true })
 process.exit(bad ? 1 : 0)
