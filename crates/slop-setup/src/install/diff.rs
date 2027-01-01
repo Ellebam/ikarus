@@ -58,7 +58,11 @@ fn safe_value(path: &str, value: &Value, trusted_digest: bool) -> String {
             s.clone()
         }
         (
-            "autoMemoryEnabled" | "enableTerminalSandbox" | "useG1Credits" | "showFeedbackSurvey",
+            "autoMemoryEnabled"
+            | "enableTerminalSandbox"
+            | "useG1Credits"
+            | "showFeedbackSurvey"
+            | "search_all_planets",
             Value::Bool(v),
         ) => v.to_string(),
         ("autoCompactWindow", Value::Number(n)) if n.is_u64() => n.to_string(),
@@ -90,7 +94,12 @@ fn fields(
             continue;
         }
         let path = match (manifest, parent, key.as_str()) {
-            (true, "", "release" | "manifest" | "actions" | "name" | "id" | "host" | "tool")
+            (
+                true,
+                "",
+                "release" | "manifest" | "actions" | "name" | "id" | "host" | "tool" | "plots"
+                | "search_all_planets",
+            )
             | (
                 false,
                 "",

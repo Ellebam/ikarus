@@ -158,6 +158,8 @@ impl<'a> Roster<'a> {
                     "actions": actions, "manifest":m.digest,
                     "id": record["id"], "name":spec.name.get_ref(), "host": spec.host,
                     "tool":spec.tool, "release":release,
+                    "plots": spec.plots.iter().map(|p| p.get_ref()).collect::<Vec<_>>(),
+                    "search_all_planets": spec.search_all_planets,
                 });
                 let path = bot.join(".slop/bot.json");
                 generated.insert(path.clone(), serde_json::to_vec(&profile)?);
