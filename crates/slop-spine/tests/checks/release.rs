@@ -116,7 +116,7 @@ fn only_the_release_that_the_branch_shows_goes_out() {
         ok(w.cmd("sh").args(["-c", &tree]).output().unwrap())
     };
     type Change<'a> = &'a dyn Fn(&World);
-    let changes: [(&str, Change); 8] = [
+    let changes: [(&str, Change); 10] = [
         ("another file in the folder", &|w| {
             fs::write(w.repo.join("orca/README.md"), "Changed\n").unwrap()
         }),
@@ -139,6 +139,18 @@ fn only_the_release_that_the_branch_shows_goes_out() {
             let tree = saved(w, "tree");
             let text = "Orca v1.0.0\n\nmore";
             lock(w, &tree, &w.git(&["commit-tree", "-m", text, &tree]))
+        }),
+        ("a hidden line in the commit", &|w| {
+            let plain = w.git(&["cat-file", "commit", &saved(w, "import")]);
+            let file = w.home.join("commit");
+            fs::write(&file, plain.replacen("\n\n", "\nnote hidden\n\n", 1) + "\n").unwrap();
+            let file = file.to_str().unwrap();
+            let id = w.git(&["hash-object", "-t", "commit", "--literally", "-w", file]);
+            lock(w, &saved(w, "tree"), &id)
+        }),
+        ("a tag in the lock", &|w| {
+            w.git(&["tag", "-a", "-m", "Invented", "v1", &saved(w, "import")]);
+            lock(w, &saved(w, "tree"), &w.git(&["rev-parse", "v1"]))
         }),
         ("the name of a branch in the lock", &|w| {
             w.git(&["branch", "orca-releases", &saved(w, "import")]);

@@ -1,9 +1,18 @@
 //! The commit with an untouched release of Orca, which has its own branch beside the folder on `main`.
 //! docs/orca-import.md describes both. No other delivery sends a second branch.
-use crate::{Result, candidate::oid, lock::Session, ship};
+use crate::{Result, lock::Session, ship};
+use regex::Regex;
+use std::sync::LazyLock;
 
-/// Only here. A copy of the repository under another owner gets the files with `main`.
-const REPOSITORY: [&str; 2] = ["ikarus", "Ellebam"];
+/// Only this repository at GitHub, in each spelling that GitHub takes, or a copy in a folder on this computer.
+/// A copy under another owner gets the files with `main`.
+static HERE: LazyLock<Regex> = LazyLock::new(|| {
+    let github = r"(?:(?:https|ssh)://)?(?:[^/@]+@)?(?:www\.|ssh\.)?github\.com(?::[0-9]+)?[:/]/*";
+    Regex::new(&format!(
+        r"(?i)^(?:{github}|/.*/)ellebam/+ikarus(?:\.git)?/*$"
+    ))
+    .unwrap()
+});
 const BRANCH: &str = "orca-releases";
 const FOLDER: &str = "orca";
 const LOCK: &str = "orca.lock";
@@ -18,12 +27,7 @@ pub(super) fn find(
 ) -> Result<Option<(String, String)>> {
     let target = s.launch.ship_target.as_ref();
     let remote = &target.ok_or("shipping not allowed")?.remote;
-    let mut parts = remote.trim_end_matches(".git").rsplit(['/', ':']);
-    if !REPOSITORY
-        .map(Some)
-        .iter()
-        .all(|name| parts.next() == *name)
-    {
+    if !HERE.is_match(remote) {
         return Ok(None);
     }
     if branch == BRANCH {
@@ -43,11 +47,16 @@ pub(super) fn find(
     };
     let (release, tree, id) = (value("release")?, value("tree")?, value("import")?);
     // The checks of this branch read the folder. So the commit may hold nothing that the folder does not show.
-    let message = ["log", "-1", "--no-show-signature", "--format=%B", id];
-    if !oid(id)
+    let commit = s.git(&["cat-file", "commit", id]).unwrap_or_default();
+    let (head, message) = commit.split_once("\n\n").unwrap_or_default();
+    let keys = head.lines().filter_map(|line| line.split(' ').next());
+    if read(format!("{id}^{{commit}}")).as_deref() != Ok(id)
         || read(format!("{sha}:{FOLDER}")).as_deref() != Ok(tree)
         || read(format!("{id}^{{tree}}")).as_deref() != Ok(tree)
-        || s.git(&message)? != format!("Orca {release}")
+        || !keys
+            .filter(|key| *key != "parent")
+            .eq(["tree", "author", "committer"])
+        || message != format!("Orca {release}")
     {
         return Err(format!(
             "{FOLDER}/, {LOCK} and {BRANCH} are not the same release, run ikarus fork verify"
@@ -66,4 +75,32 @@ pub(super) fn find(
         ));
     }
     Ok(Some((id.into(), name)))
+}
+
+#[test]
+fn a_release_goes_only_to_this_repository() {
+    for remote in [
+        "https://github.com/Ellebam/ikarus.git",
+        "https://github.com/ellebam/Ikarus/",
+        "https://GitHub.com/Ellebam/ikarus.git/",
+        "https://me@github.com/Ellebam/ikarus",
+        "git@github.com:Ellebam/ikarus.git",
+        "git@github.com:/Ellebam/ikarus",
+        "ssh://git@github.com/Ellebam/ikarus.git",
+        "ssh://git@ssh.github.com:443/Ellebam/ikarus.git",
+        "/srv/Ellebam/ikarus.git",
+    ] {
+        assert!(HERE.is_match(remote), "{remote}");
+    }
+    for remote in [
+        "https://example.com/Ellebam/ikarus.git",
+        "https://example.com/me@github.com/Ellebam/ikarus.git",
+        "https://github.com.example.com/Ellebam/ikarus.git",
+        "git@example.com:Ellebam/ikarus.git",
+        "https://github.com/other/ikarus.git",
+        "https://github.com/Ellebam/ikarus-old.git",
+        "https://github.com/notEllebam/ikarus.git",
+    ] {
+        assert!(!HERE.is_match(remote), "{remote}");
+    }
 }
