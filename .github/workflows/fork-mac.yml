@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      # The folder orca of this repository is large and no job here reads it. One test reads a page of docs.
+      # The folder orca of this repository is large and no job here reads it. Two tests read a page of docs and the other workflows.
       - &checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -75,6 +75,7 @@ jobs:
           sparse-checkout: |
             fork
             docs
+            .github/workflows
       - &node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
