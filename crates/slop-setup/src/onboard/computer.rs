@@ -343,10 +343,7 @@ pub(super) fn all(
             |()| "ok".into(),
         )),
     );
-    note(
-        "App",
-        Ok("Ikarus has no app of its own yet, it works in Orca".into()),
-    );
+    note("App", service::Service::new(home).keep());
     note(
         "Notes",
         config::load(home).map(|config| {

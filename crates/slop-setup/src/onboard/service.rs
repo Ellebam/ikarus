@@ -1,0 +1,524 @@
+//! The server of Ikarus as a service of this login on Linux.
+//! The app writes and starts its own unit. This part brings the program and the memory limit, and looks whether both hold.
+
+use crate::{install, units};
+use slop_core::{hex, process};
+use std::{
+    fs, io,
+    os::unix::fs::symlink,
+    path::{Component, Path, PathBuf},
+    time::Duration,
+};
+
+const UNIT: &str = "ikarus-serve.service";
+const GROUP: &str = "ikarus.slice";
+const AGAIN: &str = "ikarus onboard --step service";
+/// A quarter of the memory. Without swap the limit is a real end.
+const LIMIT: &str = "# The most memory that the server of Ikarus and all its terminals take together.\n# Change the number, then run systemctl --user daemon-reload. Open terminals stay.\n[Slice]\nMemoryMax=25%\nMemorySwapMax=0\n";
+
+pub(crate) struct Service<'a> {
+    home: &'a Path,
+    root: PathBuf,
+    units: PathBuf,
+}
+
+fn fault(text: impl Into<String>) -> io::Error {
+    io::Error::other(text.into())
+}
+
+impl<'a> Service<'a> {
+    pub(crate) fn new(home: &'a Path) -> Self {
+        Self {
+            home,
+            root: home.join(".local/share/ikarus-server"),
+            units: home.join(".config/systemd/user"),
+        }
+    }
+
+    /// Whether a package was set up here, also when its service is gone.
+    pub(crate) fn known(&self) -> bool {
+        self.root.join("current").symlink_metadata().is_ok()
+    }
+
+    fn launcher(&self) -> PathBuf {
+        self.root.join("current/bin/orca-ide")
+    }
+
+    /// Runs a program with the same few settings each time, so nothing of this terminal gets into the service.
+    fn call(
+        &self,
+        program: &Path,
+        args: &[&str],
+        home: &Path,
+        seconds: u64,
+    ) -> io::Result<process::Output> {
+        let uid = rustix::process::getuid().as_raw();
+        let path = format!("{}/.local/bin:/usr/local/bin:/usr/bin:/bin", home.display());
+        process::run(
+            std::process::Command::new(program)
+                .env_clear()
+                .env("HOME", home)
+                .env("PATH", path)
+                .env("LANG", "C.UTF-8")
+                .env("XDG_RUNTIME_DIR", format!("/run/user/{uid}"))
+                .args(args),
+            Duration::from_secs(seconds),
+            4 * 1024 * 1024,
+        )
+    }
+
+    fn systemctl(&self, args: &[&str]) -> io::Result<String> {
+        let mut all = vec!["--user"];
+        all.extend(args);
+        let out = self.call(Path::new("/usr/bin/systemctl"), &all, self.home, 120)?;
+        if out.code != 0 {
+            return Err(fault(format!(
+                "systemctl {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            )));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().into())
+    }
+
+    fn property(&self, unit: &str, name: &str) -> io::Result<String> {
+        self.systemctl(&["show", "--value", &format!("--property={name}"), unit])
+    }
+
+    /// Unpacks a package beside the others and gives it its place in one step, so a stop in between leaves nothing half done.
+    fn unpack(&self, package: &Path, checksum: &str) -> io::Result<PathBuf> {
+        let data = fs::read(package).map_err(|e| fault(format!("{}: {e}", package.display())))?;
+        let found = hex::sha256(&data);
+        if found != checksum.to_ascii_lowercase() {
+            return Err(fault(format!(
+                "The package has the checksum {found} and not the one you named. Nothing was changed."
+            )));
+        }
+        let versions = self.root.join("versions");
+        install::parents(&versions, true)?;
+        let place = versions.join(&found);
+        for entry in fs::read_dir(&versions)? {
+            let path = entry?.path();
+            if path
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with(".new-"))
+            {
+                fs::remove_dir_all(path)?;
+            }
+        }
+        if place.is_dir() {
+            return place.canonicalize();
+        }
+        let staged = tempfile::Builder::new()
+            .prefix(".new-")
+            .tempdir_in(&versions)?;
+        let (file, folder) = (package.to_string_lossy(), staged.path().to_string_lossy());
+        let tar = Path::new("/usr/bin/tar");
+        let list = self.call(tar, &["-tzf", &file], self.home, 120)?;
+        let names = String::from_utf8_lossy(&list.stdout).into_owned();
+        let safe = |name: &str| {
+            Path::new(name)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        };
+        if list.code != 0 || names.is_empty() || !names.lines().all(safe) {
+            return Err(fault(
+                "The file is no package of the server. Nothing was changed.",
+            ));
+        }
+        let out = self.call(
+            tar,
+            &[
+                "-C",
+                &folder,
+                "--strip-components=1",
+                "--no-same-owner",
+                "-xzf",
+                &file,
+            ],
+            self.home,
+            300,
+        )?;
+        if out.code != 0 {
+            return Err(fault(format!(
+                "The package could not be unpacked: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            )));
+        }
+        // A package of Orca would write into the folders of Orca, so it says its name first, in an empty home.
+        let empty = tempfile::tempdir()?;
+        let program = staged.path().join("bin/orca-ide");
+        let unit = self.wanted(&program, &program, empty.path())?;
+        if unit.name != UNIT {
+            return Err(fault(format!(
+                "The package sets up {} and not {UNIT}. Nothing was changed.",
+                unit.name
+            )));
+        }
+        fs::rename(staged.keep(), &place)?;
+        place.canonicalize()
+    }
+
+    /// What the app would write as its service. It changes nothing.
+    fn wanted(&self, program: &Path, command: &Path, home: &Path) -> io::Result<Unit> {
+        let command = command.to_string_lossy();
+        let args = [
+            "serve",
+            "service",
+            "install",
+            "--dry-run",
+            "--json",
+            "--command",
+            &command,
+        ];
+        let out = self.call(program, &args, home, 60)?;
+        let answer: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+        let field = |name: &str| answer["result"][name].as_str().map(str::to_owned);
+        match (field("name"), field("content")) {
+            (Some(name), Some(content)) => Ok(Unit { name, content }),
+            _ => Err(fault(
+                "The package does not say how it starts as a service.",
+            )),
+        }
+    }
+
+    fn version(&self) -> Option<PathBuf> {
+        self.root.join("current").canonicalize().ok()
+    }
+
+    /// The folder of the version whose server runs now.
+    fn running(&self) -> io::Result<Option<PathBuf>> {
+        if self.property(UNIT, "ActiveState")? != "active" {
+            return Ok(None);
+        }
+        let pid = self.property(UNIT, "MainPID")?;
+        let exe = fs::read_link(format!("/proc/{pid}/exe")).ok();
+        let versions = self.root.join("versions").canonicalize()?;
+        Ok(exe.and_then(|exe| {
+            let name = exe.strip_prefix(&versions).ok()?.components().next()?;
+            Some(versions.join(name))
+        }))
+    }
+
+    fn answers(&self) -> bool {
+        let out = self.call(&self.launcher(), &["status", "--json"], self.home, 20);
+        out.ok()
+            .and_then(|out| serde_json::from_slice::<serde_json::Value>(&out.stdout).ok())
+            .is_some_and(|v| v["result"]["runtime"]["reachable"] == true)
+    }
+
+    fn switch(&self, place: &Path) -> io::Result<()> {
+        let next = self.root.join(".current-new");
+        if next.symlink_metadata().is_ok() {
+            fs::remove_file(&next)?;
+        }
+        symlink(
+            Path::new("versions").join(place.file_name().unwrap_or_default()),
+            &next,
+        )?;
+        fs::rename(next, self.root.join("current"))
+    }
+
+    /// A limit that is only written down holds nothing, so it is read from the system.
+    fn limit(&self) -> io::Result<String> {
+        let group = self.property(GROUP, "ControlGroup")?;
+        let held =
+            fs::read_to_string(format!("/sys/fs/cgroup{group}/memory.max")).unwrap_or_default();
+        match held.trim().parse::<u64>() {
+            Ok(bytes) => Ok(format!("{:.1} GB", bytes as f64 / 1e9)),
+            Err(_) => Err(fault(format!(
+                "The server runs, but no memory limit holds it. Look at MemoryMax in {}, then run {AGAIN}.",
+                self.units.join(GROUP).display()
+            ))),
+        }
+    }
+
+    /// Versions that nothing runs from any more. Terminals from before an update still use theirs.
+    fn tidy(&self) -> io::Result<()> {
+        let versions = self.root.join("versions").canonicalize()?;
+        let mut used: Vec<PathBuf> = self.version().into_iter().collect();
+        for entry in fs::read_dir("/proc")? {
+            let dir = entry?.path();
+            used.extend(fs::read_link(dir.join("exe")).ok());
+            let line = fs::read(dir.join("cmdline")).unwrap_or_default();
+            used.extend(
+                line.split(|b| *b == 0)
+                    .map(|w| PathBuf::from(String::from_utf8_lossy(w).into_owned())),
+            );
+        }
+        for entry in fs::read_dir(&versions)? {
+            let path = entry?.path();
+            if !used.iter().any(|one| one.starts_with(&path)) {
+                fs::remove_dir_all(path)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Nothing here starts for a login that systemd does not serve, for another home or from inside a worker.
+    fn ready(&self) -> io::Result<()> {
+        if !cfg!(target_os = "linux") {
+            return Err(fault("The service needs Linux with systemd."));
+        }
+        if worker() {
+            return Err(fault("A person sets the service up, outside of a worker."));
+        }
+        match units::session(self.home)? {
+            units::Session::Ready => (),
+            units::Session::Foreign => {
+                return Err(fault(format!(
+                    "{} is not the home folder of this login.",
+                    self.home.display()
+                )));
+            }
+            units::Session::Missing => {
+                return Err(fault(
+                    "systemd does not answer for this login. Run sudo loginctl enable-linger \"$USER\" and sign in again.",
+                ));
+            }
+        }
+        if let Some(unit) = self.masked()? {
+            return Err(fault(format!(
+                "You masked {unit}. Run systemctl --user unmask {unit} first."
+            )));
+        }
+        Ok(())
+    }
+
+    fn masked(&self) -> io::Result<Option<&'static str>> {
+        for unit in [UNIT, GROUP] {
+            if self.property(unit, "LoadState")? == "masked" {
+                return Ok(Some(unit));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Without this the service ends with the last sign-out. Only a person with more rights can change it.
+    fn lingers(&self) -> bool {
+        let uid = rustix::process::getuid().as_raw().to_string();
+        let out = self.call(
+            Path::new("/usr/bin/loginctl"),
+            &["show-user", &uid, "--property=Linger", "--value"],
+            self.home,
+            10,
+        );
+        out.is_ok_and(|out| out.stdout.starts_with(b"yes"))
+    }
+
+    /// The sentence of the app when it does not listen for other computers, from this start only.
+    fn silent(&self) -> io::Result<Option<String>> {
+        let start = self.property(UNIT, "InvocationID")?;
+        let wanted = format!("_SYSTEMD_INVOCATION_ID={start}");
+        let out = self.call(
+            Path::new("/usr/bin/journalctl"),
+            &["--user", "--no-pager", "-o", "cat", &wanted],
+            self.home,
+            30,
+        )?;
+        // The app writes the time in front of each line.
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut said = text
+            .lines()
+            .filter_map(|line| line.find("Ikarus ").map(|at| &line[at..]));
+        let silent = |line: &&str| line.starts_with("Ikarus does not listen ");
+        let last = said.rfind(|line| silent(line) || line.starts_with("Ikarus listens on "));
+        Ok(last.filter(silent).map(str::to_owned))
+    }
+
+    /// Terminals of every version, also of a helper whose server is gone.
+    fn terminals(&self) -> io::Result<usize> {
+        let list = self.systemctl(&[
+            "list-units",
+            "--plain",
+            "--no-legend",
+            "--state=active",
+            "--type=scope",
+            "orca_pty_*",
+        ])?;
+        let mut count = 0;
+        for unit in list
+            .lines()
+            .filter_map(|line| line.split_whitespace().next())
+        {
+            count += usize::from(self.property(unit, "Slice")?.starts_with("ikarus-ptys_"));
+        }
+        Ok(count)
+    }
+
+    /// Takes the service and its program away. The data of the app and what a person wrote stay.
+    pub(crate) fn take_away(&self) -> io::Result<String> {
+        self.ready()?;
+        let unit = self.units.join(UNIT).symlink_metadata().is_ok();
+        if !self.known() && !unit {
+            return Ok("no service is set up, nothing changed".into());
+        }
+        let open = self.terminals()?;
+        if open > 0 {
+            return Err(fault(format!(
+                "Terminals of Ikarus that still run: {open}. Close them first. Nothing was changed."
+            )));
+        }
+        if unit {
+            let out = self.call(
+                &self.launcher(),
+                &["serve", "service", "uninstall", "--json"],
+                self.home,
+                180,
+            )?;
+            if out.code != 0 {
+                return Err(fault(format!(
+                    "The app did not take its service away: {}",
+                    reason(&out.stdout)
+                )));
+            }
+        }
+        // The helpers live beside the service and have no terminal any more.
+        self.systemctl(&["stop", GROUP])?;
+        let limit = self.units.join(GROUP);
+        let mut text = String::from("service and program taken away, your data stays");
+        match fs::read(&limit) {
+            Ok(bytes) if bytes == LIMIT.as_bytes() => fs::remove_file(&limit)?,
+            Ok(_) => text.push_str(&format!(
+                "\n  {} stays, because you changed it",
+                limit.display()
+            )),
+            Err(_) => (),
+        }
+        self.systemctl(&["daemon-reload"])?;
+        // The link goes last, so a stop in between is finished by the next run.
+        let versions = self.root.join("versions");
+        if versions.is_dir() {
+            fs::remove_dir_all(versions)?;
+        }
+        fs::remove_dir_all(&self.root)?;
+        Ok(text)
+    }
+
+    /// The part of a plain run. It starts nothing that a person did not set up or switched off.
+    pub(crate) fn keep(&self) -> io::Result<String> {
+        if !self.known() {
+            return Ok("Ikarus has no app of its own yet, it works in Orca".into());
+        }
+        if worker() {
+            return Ok("left alone inside of a worker".into());
+        }
+        if !matches!(units::session(self.home)?, units::Session::Ready) {
+            return Ok("left alone, systemd does not serve this home".into());
+        }
+        let file = self.units.join(UNIT).symlink_metadata().is_ok();
+        if self.masked()?.is_some() || (file && self.property(UNIT, "UnitFileState")? != "enabled")
+        {
+            return Ok(format!(
+                "the service is switched off and stays so, {AGAIN} switches it on"
+            ));
+        }
+        self.set_up(None)
+    }
+
+    pub(crate) fn set_up(&self, package: Option<(&Path, &str)>) -> io::Result<String> {
+        self.ready()?;
+        let fresh = package
+            .map(|(file, sum)| self.unpack(file, sum))
+            .transpose();
+        if fresh.is_err() {
+            // Only folders that are empty go, so a refused package leaves nothing behind.
+            let _ = fs::remove_dir(self.root.join("versions"))
+                .and_then(|()| fs::remove_dir(&self.root));
+        }
+        let fresh = fresh?;
+        let before = self.version();
+        let Some(place) = fresh.or_else(|| before.clone()) else {
+            return Err(fault(format!(
+                "No package was set up yet. Name one with {AGAIN} --from FILE --checksum SHA256."
+            )));
+        };
+        let mut changed = vec![];
+        let limit = self.units.join(GROUP);
+        if limit.symlink_metadata().is_err() {
+            install::atomic(&limit, LIMIT.as_bytes(), None)?;
+            changed.push("memory limit written");
+        }
+        self.systemctl(&["daemon-reload"])?;
+        if before.as_ref() != Some(&place) {
+            self.switch(&place)?;
+            changed.push(if before.is_some() {
+                "program updated"
+            } else {
+                "program set up"
+            });
+        }
+        let wanted = self.wanted(&self.launcher(), &self.launcher(), self.home)?;
+        let written = fs::read_to_string(self.units.join(UNIT)).unwrap_or_default();
+        let enabled = self.property(UNIT, "UnitFileState")? == "enabled";
+        if written != wanted.content || !enabled || self.running()?.as_ref() != Some(&place) {
+            // After several faults systemd refuses each start until this. It fails for a service that systemd does not hold, which has no faults.
+            let _ = self.systemctl(&["reset-failed", UNIT]);
+            let command = self.launcher();
+            let out = self.call(
+                &command,
+                &[
+                    "serve",
+                    "service",
+                    "install",
+                    "--json",
+                    "--command",
+                    &command.to_string_lossy(),
+                ],
+                self.home,
+                180,
+            )?;
+            if out.code != 0 {
+                return Err(fault(format!(
+                    "The app did not set up its service: {}",
+                    reason(&out.stdout)
+                )));
+            }
+            changed.push("service started");
+        }
+        if !(0..60).any(|_| {
+            self.answers() || {
+                std::thread::sleep(Duration::from_secs(1));
+                false
+            }
+        }) {
+            return Err(fault(format!(
+                "The service does not answer. Read journalctl --user -u {UNIT}. The version before is still in {}.",
+                self.root.join("versions").display()
+            )));
+        }
+        self.tidy()?;
+        let state = if changed.is_empty() {
+            "ok, nothing changed".into()
+        } else {
+            changed.join(", ")
+        };
+        let mut text = format!("{state}, limit {}", self.limit()?);
+        if let Some(why) = self.silent()? {
+            text.push_str(&format!("\n  {why}"));
+        }
+        if !self.lingers() {
+            text.push_str("\n  It ends when you sign out. To keep it, run sudo loginctl enable-linger \"$USER\"");
+        }
+        Ok(text)
+    }
+}
+
+/// The sentence in an answer of the app, or the whole answer when it has none.
+fn reason(answer: &[u8]) -> String {
+    serde_json::from_slice::<serde_json::Value>(answer)
+        .ok()
+        .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| String::from_utf8_lossy(answer).trim().into())
+}
+
+fn worker() -> bool {
+    ["SLOPMEISTER_SESSION_WORKSPACE", "ORCA_TERMINAL_HANDLE"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some())
+}
+
+struct Unit {
+    name: String,
+    content: String,
+}

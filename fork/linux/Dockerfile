@@ -11,13 +11,14 @@ RUN read -r url tag commit <<<"$(node -p 'const b=require("/src/brand.json").bas
  && git init -q /src/orca && cd /src/orca && git fetch -q --depth 1 "$url" "refs/tags/$tag" \
  && test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$commit" && git checkout -q --detach FETCH_HEAD
 WORKDIR /src/orca
+COPY steps.sh /usr/local/lib/steps.sh
 COPY linux/step.sh /usr/local/bin/step
 RUN step dependencies pnpm install --frozen-lockfile
 RUN step phone-dependencies pnpm -C mobile install --frozen-lockfile
 RUN step packages pnpm run build:packages && step phone-page pnpm run build:mobile-web \
  && step native node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=linux-x64-glibc
 COPY . /src/fork
-RUN node /src/fork/apply.mjs /src/orca \
+RUN node /src/fork/apply.mjs /src/orca && step names node /src/fork/names.mjs /src/orca \
  && step command sh -c 'node config/scripts/cli-build/build-cli.mjs && pnpm run prepare:cli-output' \
  && step app node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs \
  && step web-pages node config/scripts/development/web-client/project-renderer-web-client.mjs --manifest-only \
@@ -36,7 +37,7 @@ RUN mkdir -p /srv/packages && cd /srv/packages \
  && mv orca-server-linux-x64.tar.gz orca.tar.gz
 COPY --from=build /src/orca/out/orca-server/orca-server-linux-x64.tar.gz /srv/packages/ikarus.tar.gz
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
-# Only for faults.mjs, which gives a changed package its new version.
+# Only for faults.mjs and the update in service.mjs: how a changed package gets its version.
 COPY --from=build /srv/version /srv/version
 COPY . /src/fork
 CMD ["/sbin/init"]
