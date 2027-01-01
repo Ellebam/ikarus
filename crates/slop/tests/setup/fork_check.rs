@@ -203,6 +203,28 @@ fn each_kind_of_fault_is_found_in_a_release() {
             "icon.png: name: may be the logo of Orca",
         ),
         (
+            "orca.gif",
+            b"GIF89a\0".to_vec(),
+            "orca.gif: name: may be the logo",
+        ),
+        (
+            "orca.jpg",
+            b"\xff\xd8\xff\0".to_vec(),
+            "orca.jpg: name: may be the logo",
+        ),
+        ("o.ttf", b"\0\x01\0\0".to_vec(), "o.ttf: licence: is a font"),
+        ("o.otf", b"OTTO\0".to_vec(), "o.otf: licence: is a font"),
+        (
+            "o.mpga",
+            b"\xff\xfb\x90\0".to_vec(),
+            "o.mpga: licence: is a sound",
+        ),
+        (
+            "w.wav",
+            b"RIFF\0\0\0\0WAVE".to_vec(),
+            "w.wav: secret: is packed or built",
+        ),
+        (
             "favicon.ico",
             b"\0\0\x01\0".to_vec(),
             "favicon.ico: name: may be the logo",
