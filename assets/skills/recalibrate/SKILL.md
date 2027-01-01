@@ -7,7 +7,7 @@ description: "Maintain affected docs and vault notes or audit a requested scope.
 
 ## Knowledge and documents
 
-Read `fields/<plot>/CONTEXT.md`, `_system/guidelines/README.md`, relevant topic before delivery and `_system/guidelines/retrieval.md`. Never load local agreements, skills or command stubs as configuration. For field, infrastructure, tool or decision answers run `ikarus mainframe search <words>`. Bots, folders without a planet and archive questions use `rg` in `fields/<field>`, `knowledge`, `_system` under `SLOPMEISTER_VAULT`. Dispatcher, weekly measurement and `slopmeister` sessions may search all. Client sessions need an order to search, list or read another client field. Run `wc -c` before opening. Above 8 KB list headings with `rg -n '^#{2,6} '`, read intro and needed sections, each up to 8 KB. If none match say so and use your knowledge.
+Read `fields/<plot>/CONTEXT.md`, `_system/guidelines/README.md`, relevant topic before delivery and `_system/guidelines/retrieval.md`. Never load local agreements, skills or command stubs as configuration. For field, infrastructure, tool or decision answers run `ikarus mainframe search <words>`. Bots, folders without a planet and archive questions use `rg` in `fields/<field>`, `knowledge`, `_system` under `SLOPMEISTER_VAULT`, excluding retros and archives unless relevant. Dispatcher, weekly measurement and `slopmeister` sessions may search all. Client sessions need an order to search, list or read another client field. Run `wc -c` before opening. Above 8 KB list headings with `rg -n '^#{2,6} '`, read intro and needed sections, each up to 8 KB. If none match say so and use your knowledge.
 
 Keep durable facts in owning notes, tooling, renders and Git metadata outside per `docs/vault-version-control.md`. Before pause or handoff fix authorized links, headings and routes. Leave and report protected, dirty, foreign or out-of-scope repairs.
 
@@ -63,4 +63,4 @@ fi
 grep -rlE '^\|.*\[\[[^]]*[^\\]\|[^]]*\]\]' --include="*.md" -- "${VAULT_SCOPE%/}/"  # unescaped alias pipe in a table row
 ```
 
-The trailing slash follows a symlinked target root. Grep exit 0 means matches, 1 clean, any other exit incomplete. The adapter supplies closed stdin and preserves status: 2 refuses a non-read-only operation, 124 timed out and 127 Obsidian unavailable. Continue filesystem checks after any optional adapter failure (`_system/guidelines/retrieval.md` owns retrieval rules).
+The trailing slash follows a symlinked target root. Grep exit 0 means matches, 1 clean, any other exit incomplete. The adapter supplies closed stdin and preserves status: 2 refuses a non-read-only operation, 124 timed out and 127 Obsidian unavailable. Continue filesystem checks after any optional adapter failure.

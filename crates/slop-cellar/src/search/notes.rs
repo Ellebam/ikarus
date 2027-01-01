@@ -1,6 +1,11 @@
 //! The notes below the open folders, as they are at this moment.
 use slop_core::validate::is_slug;
-use std::{fs, io, os::unix::fs::MetadataExt, path::Path};
+use std::{
+    fs,
+    io::{self, Read},
+    os::unix::fs::MetadataExt,
+    path::Path,
+};
 
 const NOTE: u64 = 16 * 1024 * 1024;
 /// Notes that no cache holds come one after another from the disk, and four at once take a sixth of the time.
@@ -87,7 +92,7 @@ pub(super) fn read(root: &Path, dirs: &[String]) -> (Vec<Note>, usize) {
 }
 
 /// Removes the copy of the notes that older versions kept in `dir`, unless `dir` leads into one of `places`.
-/// Only files with the names that they gave go, and the folder when nothing else is in it.
+/// Only files with their names and their text go, and the folder when nothing else is in it.
 pub(super) fn forget(dir: &Path, places: [&Path; 2]) -> io::Result<()> {
     match gone(remove(dir, places)) {
         Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(()),
@@ -103,9 +108,30 @@ fn gone(done: io::Result<()>) -> io::Result<()> {
     }
 }
 
+/// The ways in which older versions began a file with this name. None when the name is not theirs.
+fn beginnings(name: &str) -> Vec<String> {
+    let shared = super::SHARED.iter().map(|d| format!("{d}/"));
+    let field = name
+        .strip_prefix("field-")
+        .and_then(|n| n.strip_suffix(".json"));
+    let part = name.strip_prefix(".tmp");
+    let dirs: Vec<_> = if name == "shared.json" {
+        shared.collect()
+    } else if let Some(f) = field.filter(|f| is_slug(f, 64)) {
+        vec![format!("fields/{f}/")]
+    } else if part.is_some_and(|p| p.len() == 6 && p.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        shared.chain(["fields/".into()]).collect()
+    } else {
+        return Vec::new();
+    };
+    let first = dirs.iter().map(|d| format!(r#"{{"notes":{{"{d}"#));
+    first.chain([r#"{"notes":{},"root":""#.into()]).collect()
+}
+
 fn remove(dir: &Path, places: [&Path; 2]) -> io::Result<()> {
-    let Ok(m) = dir.symlink_metadata() else {
-        return Ok(());
+    let m = match dir.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotADirectory => return Ok(()),
+        m => m?,
     };
     // Older versions used no other folder than a private one of their own.
     if !m.is_dir() || m.uid() != rustix::process::getuid().as_raw() || m.mode() & 0o077 != 0 {
@@ -118,21 +144,26 @@ fn remove(dir: &Path, places: [&Path; 2]) -> io::Result<()> {
             return Ok(());
         }
     }
-    for entry in dir.read_dir()? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let name = name.to_str().unwrap_or_default();
-        let field = name
-            .strip_prefix("field-")
-            .and_then(|n| n.strip_suffix(".json"));
-        let part = name.strip_prefix(".tmp");
-        let theirs = name == "shared.json"
-            || field.is_some_and(|f| is_slug(f, 64))
-            || part.is_some_and(|p| p.len() == 6 && p.bytes().all(|b| b.is_ascii_alphanumeric()));
-        if theirs && entry.file_type()?.is_file() {
-            gone(fs::remove_file(entry.path()))?;
+    let file = |entry: fs::DirEntry| {
+        let begin = beginnings(entry.file_name().to_str().unwrap_or_default());
+        if begin.is_empty() || !entry.file_type()?.is_file() {
+            return Ok(());
         }
+        let mut text = Vec::new();
+        fs::File::open(entry.path())?
+            .take(128)
+            .read_to_end(&mut text)?;
+        if begin.iter().any(|b| text.starts_with(b.as_bytes())) {
+            fs::remove_file(entry.path())?;
+        }
+        Ok(())
+    };
+    // One file that stays does not keep the others.
+    let mut done = Ok(());
+    for entry in dir.read_dir()? {
+        done = done.and(gone(file(entry?)));
     }
+    done?;
     fs::remove_dir(dir)
 }
 
