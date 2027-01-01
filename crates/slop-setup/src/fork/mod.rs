@@ -12,13 +12,13 @@ const FLAGS: &[slop_core::Flag] = &[
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["fork", "import"],
-        help: "Bring one release such as v1.2.3 in: untouched on the branch orca-releases and staged as orca/. Runs nothing of it and pushes nothing. --from names another source.",
+        help: "Bring one release such as v1.2.3 in: untouched on the branch orca-releases and staged as orca/, also in the place of an older one. Runs nothing of it and pushes nothing. --from names another source.",
         on: On::Any,
         flags: FLAGS,
     },
     Command {
         path: &["fork", "verify"],
-        help: "Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. A moved tag is refused.",
+        help: "Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. Takes no release, it reads the one in orca.lock. A moved tag is refused.",
         on: On::Any,
         flags: FLAGS,
     },
@@ -129,7 +129,13 @@ fn fetch(source: &str, release: &str, files: bool) -> io::Result<(tempfile::Temp
     let name = format!("refs/tags/{release}");
     let refs = format!("{name}:{name}");
     args.extend(["--", source, &refs]);
-    git(dir.path(), &args)?;
+    git(dir.path(), &args).map_err(|e| {
+        // GitHub asks for a name when there is no such repository.
+        if e.to_string().contains("could not read Username") {
+            return bad("the source wants a login, or has no such repository");
+        }
+        e
+    })?;
     let commit = format!("{name}^{{commit}}");
     let read = |format: &str| {
         git(
@@ -357,10 +363,9 @@ fn load(root: &Path) -> io::Result<Lock> {
 }
 
 fn moved(old: &Lock, new: &Lock) -> String {
-    let (release, was, is) = (&old.release, &old.commit, &new.commit);
     format!(
-        "the tag {release} moved, {LOCK} names commit {was} and the source names {is} (tag {} and {})",
-        old.tag, new.tag
+        "the tag {} moved, or somebody changed {LOCK}\n{LOCK} names tag {} with commit {}\nthe source names tag {} with commit {}",
+        old.release, old.tag, old.commit, new.tag, new.commit
     )
 }
 
@@ -490,7 +495,16 @@ fn compare(
                 (None, Some(_)) => "not in the release",
                 _ => continue,
             };
-            wrong.push(format!("{what} in {place}: {}", name.escape_debug()));
+            // The branch holds the release alone, the others hold it as a folder.
+            let folder = if place == BRANCH {
+                String::new()
+            } else {
+                format!("{FOLDER}/")
+            };
+            wrong.push(format!(
+                "{what} in {place}: {folder}{}",
+                name.escape_debug()
+            ));
         }
     }
     disk(root, wrong)
@@ -548,12 +562,17 @@ pub(crate) fn run(matches: &clap::ArgMatches, command: &str) -> io::Result<Strin
             .get_many::<String>(name)
             .and_then(|mut v| v.next_back())
     };
-    let root = one("root")
-        .map_or_else(|| ".".into(), PathBuf::from)
-        .canonicalize()?;
-    if git(&root, &["rev-parse", "--show-toplevel"])? != root.to_string_lossy() {
-        return Err(bad("--root is not the top of a repository"));
-    }
+    let top = ["rev-parse", "--show-toplevel"];
+    let root = match one("root") {
+        None => PathBuf::from(git(Path::new("."), &top)?),
+        Some(root) => {
+            let root = PathBuf::from(root).canonicalize()?;
+            if git(&root, &top)? != root.to_string_lossy() {
+                return Err(bad("--root is not the top of a repository"));
+            }
+            root
+        }
+    };
     let words: Vec<_> = matches
         .get_many::<std::ffi::OsString>("operands")
         .into_iter()
@@ -571,16 +590,21 @@ pub(crate) fn run(matches: &clap::ArgMatches, command: &str) -> io::Result<Strin
     let source = match one("from").map(String::as_str).unwrap_or(SOURCE) {
         // Git would repeat a login in its errors.
         text if text.starts_with("https://") && !text.contains(['@', '?', '#']) => text.to_owned(),
-        text if text.contains("://") => {
-            return Err(bad("give a folder or an https address without a login"));
-        }
-        text => fs::canonicalize(text)?.to_string_lossy().into_owned(),
+        text => fs::canonicalize(text)
+            .ok()
+            .filter(|path| path.is_dir())
+            .ok_or_else(|| {
+                bad("--from is neither a folder on this computer nor an https address without a login")
+            })?
+            .to_string_lossy()
+            .into_owned(),
     };
     match words[..] {
         [release] if command == "import" => import(&root, &source, release),
         [] if command == "verify" => verify(&root, &source),
-        _ => Err(bad(
-            "use `ikarus fork import <release>` or `ikarus fork verify`",
-        )),
+        _ if command == "verify" => Err(bad(format!(
+            "`ikarus fork verify` takes no release, it reads the one in {LOCK}"
+        ))),
+        _ => Err(bad("use `ikarus fork import <release>`")),
     }
 }
