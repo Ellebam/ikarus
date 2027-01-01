@@ -126,4 +126,6 @@ On Linux, workspace tests also need bubblewrap, Node and jq. See [Contributing](
 
 ## License
 
-[MIT](LICENSE).
+Ikarus is under the [MIT license](LICENSE).
+
+The folder `orca/` holds a release of [Orca](https://github.com/stablyai/orca), unchanged, by Lovecast Inc. and also under the [MIT license](orca/LICENSE). Some files in it come from others and have their own licence. [NOTICE](NOTICE) says more. The makers of Orca have no part in Ikarus.
