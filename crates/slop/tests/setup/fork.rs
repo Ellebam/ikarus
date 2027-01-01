@@ -59,7 +59,7 @@ fn a_release_comes_in_whole_and_alone() {
     t.git(&["config", "filter.trap.smudge", &command]);
     put(
         from.join(".gitattributes"),
-        "*.txt text eol=lf\nREADME.md filter=trap\n",
+        "*.txt text eol=lf\nREADME.md filter=trap\nkept.log text eol=crlf\n",
     );
     t.git(&[
         "-C",
@@ -289,6 +289,9 @@ fn a_failed_import_takes_back_only_its_own_files() {
         );
     };
 
+    // A checkout that leaves the folder out gets the whole release too.
+    t.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/orca/"]);
+
     // Somebody works in the same folder while the release is on its way.
     meanwhile("mkdir orca; echo mine > orca/README.md; echo mine > orca/draft");
     t.check(&import, "orca/ came up during the import");
@@ -300,23 +303,12 @@ fn a_failed_import_takes_back_only_its_own_files() {
     fs::remove_dir_all(t.cwd.join("orca")).unwrap();
 
     // Git stops in the middle of the files.
-    fs::remove_file(&tool).unwrap();
-    let rules = t.cwd.join(".git/info/attributes");
-    put(&rules, "orca/lines.txt filter=broken\n");
-    for (key, value) in [("smudge", "false"), ("required", "true")] {
-        t.git(&["config", &format!("filter.broken.{key}"), value]);
-    }
+    meanwhile(
+        "mkdir \"$GIT_WORK_TREE/orca\"; echo half > \"$GIT_WORK_TREE/orca/lines.txt\"; exit 1",
+    );
     t.check(&import, "git read-tree failed");
     alone();
     assert!(!t.cwd.join("orca").exists());
-    fs::remove_file(rules).unwrap();
-
-    // A checkout that leaves the folder out cannot hold the release.
-    t.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/orca/"]);
-    t.check(&import, "this checkout leaves out orca/");
-    alone();
-    assert_eq!(t.git(&["status", "--porcelain"]), "");
-    t.git(&["sparse-checkout", "disable"]);
 
     // Another Git holds the index, so nothing can be taken back there.
     meanwhile("touch .git/index.lock");
@@ -328,6 +320,7 @@ fn a_failed_import_takes_back_only_its_own_files() {
     t.git(&[
         "rm",
         "-rfq",
+        "--sparse",
         "--cached",
         "--ignore-unmatch",
         "orca",

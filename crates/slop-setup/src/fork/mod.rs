@@ -48,8 +48,12 @@ fn bad(text: impl Into<String>) -> io::Error {
     io::Error::other(text.into())
 }
 
-/// Runs Git without hooks and without the file rules of the release, which could change or start something.
+/// Runs Git without hooks.
 fn git(dir: &Path, args: &[&str]) -> io::Result<String> {
+    git_with(dir, &[], args)
+}
+
+fn git_with(dir: &Path, place: &[(&str, &Path)], args: &[&str]) -> io::Result<String> {
     let mut cmd = slop_spine::ship::child(dir, "git").map_err(bad)?;
     cmd.env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
@@ -58,15 +62,12 @@ fn git(dir: &Path, args: &[&str]) -> io::Result<String> {
         .args(["-c", "core.fsmonitor=false", "-c", "core.autocrlf=false"])
         .args(["-c", "core.symlinks=true", "-c", "core.quotePath=true"])
         .args(args);
-    if !dir.join(".git").exists() {
+    if !place.is_empty() || !dir.join(".git").exists() {
         // In the temporary repository a setting of the computer could send the fetch elsewhere.
         cmd.env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null");
     }
-    if !args.contains(&"hash-object") {
-        let empty = git(dir, &["hash-object", "-t", "tree", "/dev/null"])?;
-        cmd.env("GIT_ATTR_SOURCE", empty);
-    }
+    cmd.envs(place.iter().copied());
     let out = process::run(&mut cmd, Duration::from_secs(60 * MINUTES), LIMIT)?;
     if out.code != 0 {
         let text = String::from_utf8_lossy(&out.stderr);
@@ -182,9 +183,6 @@ fn safe(dir: &Path, files: &BTreeMap<String, Entry>) -> io::Result<()> {
 }
 
 fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
-    if !git(root, &["status", "--porcelain"])?.is_empty() {
-        return Err(bad("commit or remove your changes first"));
-    }
     if root.join(LOCK).symlink_metadata().is_ok() {
         let old = load(root)?;
         let (_, new) = fetch(source, release, false)?;
@@ -192,6 +190,9 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
             return Err(bad(moved(&old, &new)));
         }
         return Err(bad(format!("{FOLDER}/ holds {} already", old.release)));
+    }
+    if !git(root, &["status", "--porcelain"])?.is_empty() {
+        return Err(bad("commit or remove your changes first"));
     }
     let branch = format!("refs/heads/{BRANCH}");
     if root.join(FOLDER).symlink_metadata().is_ok() || git(root, &["rev-parse", &branch]).is_ok() {
@@ -225,7 +226,7 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
     )?;
     lock.import = git(root, &["commit-tree", "-m", &text, &lock.tree])?;
     git(root, &["update-ref", &branch, &lock.import, ""])?;
-    if let Err(e) = place(root, &lock) {
+    if let Err(e) = place(root, dir.path(), &lock) {
         // Only the index can hold something now. Another Git can keep it locked.
         let index = ["rm", "-rqf", "--sparse", "--cached", "--ignore-unmatch"];
         let _ = git(root, &[&index[..], &["--", FOLDER, LOCK]].concat());
@@ -247,23 +248,34 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
 
 /// Stages the release and puts it on the disk. After an error nothing of it is on the disk, and nothing that
 /// somebody else put there in the meantime is gone.
-fn place(root: &Path, lock: &Lock) -> io::Result<()> {
+fn place(root: &Path, from: &Path, lock: &Lock) -> io::Result<()> {
     let text = toml::to_string(lock).map_err(|e| bad(e.to_string()))?;
     let path = root.join(LOCK);
     fs::File::create_new(&path)?.write_all(text.as_bytes())?;
     let staged = || {
         git(root, &["add", "-f", "--", LOCK])?;
+        // A rule of the release could change a file or start a filter of this computer. So the temporary
+        // repository writes the files, where our rule stands above all others and no filter is set up.
+        fs::create_dir_all(from.join("info"))?;
+        let rule = "* -text -eol -crlf -ident -filter -working-tree-encoding\n";
+        fs::write(from.join("info/attributes"), rule)?;
+        let ours = |name: &str| {
+            let args = ["rev-parse", "--path-format=absolute", "--git-path", name];
+            git(root, &args).map(PathBuf::from)
+        };
+        let (index, objects) = (ours("index")?, ours("objects")?);
         // The files come into a folder of our own, which then moves to its place in one step.
         let dir = tempfile::Builder::new().prefix(".orca-").tempdir_in(root)?;
-        let tree = format!("--work-tree={}", dir.path().display());
+        let place = [
+            ("GIT_DIR", from),
+            ("GIT_WORK_TREE", dir.path()),
+            ("GIT_INDEX_FILE", &index),
+            ("GIT_OBJECT_DIRECTORY", &objects),
+        ];
         let prefix = format!("--prefix={FOLDER}/");
-        git(root, &[&tree, "read-tree", &prefix, "-u", &lock.tree])?;
-        let files = dir.path().join(FOLDER);
-        if !files.is_dir() {
-            return Err(bad(format!("this checkout leaves out {FOLDER}/")));
-        }
+        git_with(root, &place, &["read-tree", &prefix, "-u", &lock.tree])?;
         // This never replaces a folder that holds something.
-        fs::rename(files, root.join(FOLDER)).map_err(|e| {
+        fs::rename(dir.path().join(FOLDER), root.join(FOLDER)).map_err(|e| {
             if root.join(FOLDER).symlink_metadata().is_ok() {
                 bad(format!("{FOLDER}/ came up during the import"))
             } else {
