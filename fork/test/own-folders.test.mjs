@@ -225,6 +225,34 @@ for (const theirs of ['.claude/history.jsonl', '.codex/sessions', '.gemini/setti
   })
 }
 
+// The name of a settings folder says nothing. Only what lies in it can be something that an agent just reads.
+for (const [ours, theirs, passes] of [
+  ['a/link', '.pi/agent/extensions', true],
+  ['a/link', '.config/opencode/agent/x', true],
+  ['a/link', '.omp/agent/skills/one', true],
+  ['a/link', '.claude/agents/one.md', true],
+  ['a/link', '.pi/agent/sessions', false],
+  ['a/link', '.pi/agent/auth.json', false],
+  ['a/link', '.pi/agent/settings.json', false],
+  ['a/link', '.omp/agent/sessions', false],
+  ['a/link', '.omp/profiles/one/agent/sessions', false],
+  ['a/link', '.prime/agent/sessions', false],
+  ['a/link', '.config/agents/auth.json', false],
+  ['overlays/1/skills/one', 'elsewhere/agent/skills/one', true],
+  ['overlays/1/agent/one.md', 'elsewhere/opencode/agent/one.md', true],
+  ['overlays/1/sessions', 'elsewhere/agent/sessions', false],
+  ['codex/1/sessions', 'elsewhere/plugins/codex/sessions', false]
+]) {
+  test(`${passes ? 'only read, so it may end in Orca' : 'written by an agent, so it may not end in Orca'}: ${theirs}`, () => {
+    const h = home()
+    const from = h.at('.config/ikarus-desktop', ours)
+    for (const file of [from, h.at(theirs)]) fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.symlinkSync(h.at(theirs), from)
+    fs.symlinkSync(h.at('.orca/theirs'), h.at(theirs))
+    assert.equal(h.run().refused, !passes)
+  })
+}
+
 test('folders of agents that a terminal of Orca hands down are dropped, those of the user stay', () => {
   const h = home()
   const kept = { CLAUDE_CONFIG_DIR: h.at('.claude-work'), PATH: h.at('.config/orca/bin'), ZDOTDIR: h.at('.config/orca/zsh') }

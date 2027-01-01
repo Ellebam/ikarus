@@ -166,8 +166,25 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
   }
   // Links of the app lead to entries of the user's agents, and such an entry may be a link into Orca. What agents
   // only read may end there. For all else the link behind ours is named, because the app makes ours again.
-  const onlyRead =
+  const readWord =
     /^(skills|plugins?|rules|agents?|commands?|prompts|extensions|themes|(agents|claude|gemini)\.md)$/i
+  const below = (place: string, folders: readonly string[]): string[] | undefined => {
+    const folder = folders.find((one) => fold(place).startsWith(fold(one)))
+    return folder === undefined ? undefined : place.slice(folder.length).split(path.sep).filter(Boolean)
+  }
+  // The name of a settings folder does not count, only what lies in it. Pi, OMP and Prime call theirs "agent".
+  // Elsewhere nobody knows where the settings folder begins, so our own link must say the same as the one behind it.
+  const onlyRead = (place: string, next: string): boolean => {
+    const steps = below(next, [home, end(home)]) ?? next.split(path.sep)
+    if (steps[0] === '.config') {
+      return steps.slice(2).some((step) => readWord.test(step))
+    }
+    if (steps[0]?.startsWith('.')) {
+      return steps.slice(1).some((step) => step !== 'agent' && readWord.test(step))
+    }
+    const own = below(place, roots) ?? []
+    return [steps, own].every((some) => some.some((step) => readWord.test(step)))
+  }
   const behind = (place: string): string => {
     try {
       return path.resolve(end(path.dirname(place)), fs.readlinkSync(place))
@@ -198,8 +215,7 @@ export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHos
         if (foreign(next, state)) {
           return refuse(place, found)
         }
-        const steps = (next.startsWith(home + path.sep) ? next.slice(home.length) : next).split(path.sep)
-        if (!steps.some((step) => onlyRead.test(step))) {
+        if (!onlyRead(place, next)) {
           return refuse(next, found)
         }
       }
