@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-hooks/installation/remote/hook-sftp-operations.ts",
+  "line": "return new Promise<T>((resolve, reject) => {",
+  "text": [
+    "return new Promise<T>((resolve, reject) => {",
+    "  onlyReads(label)"
+  ],
+  "reason": "On another computer Ikarus changes no file of the agents, and a writer that nobody knows yet is refused too.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

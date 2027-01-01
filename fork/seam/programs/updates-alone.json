@@ -1,0 +1,9 @@
+{
+  "file": "src/main/runtime/host-runtime-capabilities.ts",
+  "line": "return (platform === 'darwin' || platform === 'linux') && getDesktopCoreOwner() === 'main'",
+  "text": [
+    "return false && (platform === 'darwin' || platform === 'linux') && getDesktopCoreOwner() === 'main'"
+  ],
+  "reason": "No update of an agent program starts by itself.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

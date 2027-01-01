@@ -15,7 +15,7 @@ use clap::ArgMatches;
 use serde_json::{Value, json};
 use slop_transcripts::{
     api::Usage,
-    reader::{self, Details},
+    reader::{self, Binding, Details},
 };
 use std::collections::BTreeSet;
 use std::fs;
@@ -100,23 +100,32 @@ pub(crate) fn paths(
     Ok(files)
 }
 
-/// The logs written since a time, and how many of them exceed the file limit.
+/// When a file was written last.
+fn written(path: &Path) -> Option<i128> {
+    let m = path.metadata().ok()?;
+    Some(i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec()))
+}
+
+/// The logs written since a time, and how many of them exceed the file limit `most`.
 /// Helper logs go first, so that they never push out a main log. Then those written first stay,
 /// because a later log can lie wholly after the asked interval.
-fn recent(root: &Path, tool: &str, since: i128) -> Result<(Vec<PathBuf>, usize), String> {
+fn recent(
+    root: &Path,
+    tool: &str,
+    since: i128,
+    most: usize,
+) -> Result<(Vec<PathBuf>, usize), String> {
     let mut files: Vec<_> = inventory(root, tool, true, MAX_CENSUS_ENTRIES, |_| true)?
         .into_iter()
         .filter_map(|p| {
             // A log without a readable time stays, so the reader reports it.
-            let time = p.metadata().map_or(since, |m| {
-                i128::from(m.mtime()) * 1_000_000_000 + i128::from(m.mtime_nsec())
-            });
+            let time = written(&p).unwrap_or(since);
             (time >= since).then(|| (reader::helper_of(&p).is_some(), time, p))
         })
         .collect();
     files.sort();
-    let left_out = files.len().saturating_sub(MAX_FILES);
-    files.truncate(MAX_FILES);
+    let left_out = files.len().saturating_sub(most);
+    files.truncate(most);
     let mut files: Vec<_> = files.into_iter().map(|(_, _, p)| p).collect();
     files.sort();
     Ok((files, left_out))
@@ -179,7 +188,7 @@ fn settled<T, E: PartialEq>(busy: E, mut read: impl FnMut() -> Result<T, E>) -> 
 }
 
 /// Only an absent path is missing. A broken link and a closed folder are not.
-fn missing(path: &Path) -> bool {
+pub(crate) fn missing(path: &Path) -> bool {
     path.symlink_metadata()
         .is_err_and(|e| e.kind() == ErrorKind::NotFound)
 }
@@ -243,22 +252,38 @@ fn inventory(
     Ok(files)
 }
 
-/// Read each log once, for a census only those written since its start.
-/// `each` sees every row with the state of its log, `visit` the finished log.
-pub(crate) fn scan<S: Default>(
-    home: &Path,
-    census: Option<i128>,
-    each: impl Fn(&mut S, &str, &Value, &Details),
-    mut visit: impl FnMut(&str, &Path, Usage, Details, S),
-) -> Value {
-    let measure = |tool: &str, path: &Path| {
-        let mut state = S::default();
-        reader::measure_rows(path, &mut |row, d| each(&mut state, tool, row, d))
-            .map(|(report, d)| (report, d, state))
-    };
-    let mut unreadable = 0;
+/// One log of an agent program.
+pub(crate) struct Source {
+    pub(crate) tool: &'static str,
+    pub(crate) path: PathBuf,
+    /// The conversation of agy, which names its own folder and parent.
+    binding: Option<Binding>,
+}
+
+impl Source {
+    /// Another session started this one.
+    pub(crate) fn helper(&self) -> bool {
+        let child = self.binding.as_ref().is_some_and(|binding| binding.child);
+        child || self.tool == "claude" && reader::helper_of(&self.path).is_some()
+    }
+}
+
+/// Which logs a reader asks for.
+#[derive(Clone, Copy)]
+pub(crate) enum Scope {
+    /// Every main log and direct helper.
+    Lookup,
+    /// The logs of the weekly report, written since this time.
+    Census(i128),
+    /// Every log written since this time.
+    Whole(i128),
+}
+
+/// The logs, the state of each place and the number of logs over the limit.
+pub(crate) fn sources(home: &Path, scope: Scope) -> (Vec<Source>, Value, usize) {
     let mut left_out = 0;
     let mut roots = json!({});
+    let mut sources = Vec::new();
     for (tool, folder) in ROOTS {
         let root = home.join(folder);
         let key = if folder.starts_with(".orca") {
@@ -270,11 +295,12 @@ pub(crate) fn scan<S: Default>(
             roots[key] = "missing".into();
             continue;
         }
-        let found = settled(MOVED.into(), || match census {
-            Some(since) => recent(&root, tool, since),
+        let found = settled(MOVED.into(), || match scope {
+            Scope::Census(since) => recent(&root, tool, since, MAX_FILES),
+            Scope::Whole(since) => recent(&root, tool, since, usize::MAX),
             // A helper log carries the session number of its parent. The usage of one session
             // stays unknown with direct helpers, those of a workflow stay out.
-            None => paths(&root, tool, |_| true).map(|logs| (logs, 0)),
+            Scope::Lookup => paths(&root, tool, |_| true).map(|logs| (logs, 0)),
         });
         let Ok((logs, over)) = found else {
             roots[key] = "unreadable".into();
@@ -282,51 +308,76 @@ pub(crate) fn scan<S: Default>(
         };
         left_out += over;
         roots[key] = "present".into();
-        for path in logs {
-            match measure(tool, &path) {
-                Ok((report, d, state)) if !report.batch.truncated => {
-                    visit(tool, &path, report.batch.usage, d, state)
-                }
-                _ => unreadable += 1,
-            }
-        }
+        sources.extend(logs.into_iter().map(|path| Source {
+            tool,
+            path,
+            binding: None,
+        }));
     }
     let root = home.join(".gemini/antigravity-cli");
     let db = root.join("conversation_summaries.db");
     roots["agy"] = match settled(ErrorKind::ResourceBusy, || reader::agy_bindings(&db)) {
         Ok(bindings) => {
-            for binding in bindings {
-                if census.is_some() && !binding.child {
-                    continue;
+            let name = match scope {
+                Scope::Lookup => "transcript.jsonl",
+                _ => "transcript_full.jsonl",
+            };
+            let found = bindings.into_iter().map(|binding| {
+                let folder = root.join("brain").join(&binding.id);
+                (folder.join(".system_generated/logs").join(name), binding)
+            });
+            let asked = found.filter(|(path, binding)| match scope {
+                Scope::Lookup => true,
+                Scope::Census(_) => binding.child,
+                // An old conversation can be without its log.
+                Scope::Whole(since) => {
+                    let changed = crate::census::stamp(&binding.modified, true);
+                    changed.is_none_or(|time| time >= since)
+                        || written(path).is_some_and(|time| time >= since)
                 }
-                let name = if census.is_some() {
-                    "transcript_full.jsonl"
-                } else {
-                    "transcript.jsonl"
-                };
-                let path = root
-                    .join("brain")
-                    .join(&binding.id)
-                    .join(".system_generated/logs")
-                    .join(name);
-                match measure("agy", &path) {
-                    Ok((report, mut d, state)) if !report.batch.truncated => {
-                        d.session = Some(binding.id);
-                        d.cwd = binding.workspaces.first().map(PathBuf::from);
-                        if binding.child {
-                            d.role = Some("subagent")
-                        }
-                        visit("agy", &path, report.batch.usage, d, state)
-                    }
-                    _ => unreadable += 1,
-                }
-            }
+            });
+            sources.extend(asked.map(|(path, binding)| Source {
+                tool: "agy",
+                path,
+                binding: Some(binding),
+            }));
             "present"
         }
         Err(_) if missing(&db) => "missing",
         _ => "unreadable",
     }
     .into();
+    (sources, roots, left_out)
+}
+
+/// Read each log once, for a census only those written since its start.
+/// `each` sees every row with the state of its log, `visit` the finished log.
+pub(crate) fn scan<S: Default>(
+    home: &Path,
+    census: Option<i128>,
+    each: impl Fn(&mut S, &str, &Value, &Details),
+    mut visit: impl FnMut(&str, &Path, Usage, Details, S),
+) -> Value {
+    let mut unreadable = 0;
+    let scope = census.map_or(Scope::Lookup, Scope::Census);
+    let (sources, roots, left_out) = sources(home, scope);
+    for source in sources {
+        let (tool, path) = (source.tool, &source.path);
+        let mut state = S::default();
+        match reader::measure_rows(path, &mut |row, d| each(&mut state, tool, row, d)) {
+            Ok((report, mut d)) if !report.batch.truncated => {
+                if let Some(binding) = source.binding {
+                    d.session = Some(binding.id);
+                    d.cwd = binding.workspaces.first().map(PathBuf::from);
+                    if binding.child {
+                        d.role = Some("subagent")
+                    }
+                }
+                visit(tool, path, report.batch.usage, d, state)
+            }
+            _ => unreadable += 1,
+        }
+    }
     let mut coverage = json!({"source_roots":roots,"unreadable_files":unreadable});
     if census.is_some() {
         coverage["left_out_files"] = left_out.into();

@@ -1,0 +1,10 @@
+{
+  "file": "src/main/claude-accounts/runtime-auth/keychain-mutations.ts",
+  "line": "const services = new Set(",
+  "text": [
+    "leaveSignInOf(configDir)",
+    "const services = new Set("
+  ],
+  "reason": "Ikarus does not remove the sign-in of Claude that Orca uses too.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

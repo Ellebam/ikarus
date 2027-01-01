@@ -8,6 +8,8 @@ pub struct Binding {
     pub id: String,
     pub child: bool,
     pub workspaces: Vec<String>,
+    /// The time of the last change as the store writes it.
+    pub modified: String,
 }
 
 fn workspace(uri: &str) -> Option<String> {
@@ -165,18 +167,16 @@ pub fn agy_bindings(db: &Path) -> Result<Vec<Binding>, io::ErrorKind> {
             .iter()
             .filter_map(|v| workspace(v.as_str()?))
             .collect();
-        result.push((
+        result.push(Binding {
+            id,
+            child,
+            workspaces,
             modified,
-            Binding {
-                id,
-                child,
-                workspaces,
-            },
-        ));
+        });
     }
     // The bot reads the newest conversation. Sort only after enforcing the scan budget.
-    result.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(result.into_iter().map(|(_, binding)| binding).collect())
+    result.sort_by(|a, b| a.modified.cmp(&b.modified));
+    Ok(result)
 }
 
 #[test]

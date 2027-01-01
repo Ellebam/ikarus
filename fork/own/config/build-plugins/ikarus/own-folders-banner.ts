@@ -1,5 +1,6 @@
 import { BRAND } from '../../../src/shared/ikarus/brand'
 import { refuseForeignFolders } from '../../../src/shared/ikarus/own-folders'
+import { sharedFilesBanner } from './shared-files-banner.cjs'
 
 /** Text in front of the window app. An import would run after thousands of other files. */
 export function ownFoldersBanner(): string {
@@ -18,5 +19,5 @@ export function ownFoldersBanner(): string {
   // The browser engine reads only the word at the start, so a folder chosen by name is set before its lock.
   if (process.env.IKARUS_USER_DATA_PATH) require('electron').app.setPath('userData', process.env.IKARUS_USER_DATA_PATH)
 })();
-`
+${sharedFilesBanner()}`
 }

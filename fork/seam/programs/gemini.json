@@ -1,0 +1,10 @@
+{
+  "file": "src/main/rate-limits/providers/gemini/gemini-oauth-sources.ts",
+  "line": "const published = await writeCredentialFileAtomic(",
+  "text": [
+    "const published = await savedOrLeft(",
+    "  writeCredentialFileAtomic,"
+  ],
+  "reason": "Ikarus goes on with the renewed sign-in in its memory and leaves the file as it is.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}
