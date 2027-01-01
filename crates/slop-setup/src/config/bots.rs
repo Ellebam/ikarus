@@ -42,6 +42,9 @@ pub(crate) struct Bot {
     pub effort: Option<String>,
     #[serde(default)]
     pub worktrees: Vec<String>,
+    /// Lets it search the notes of each planet, and nothing else.
+    #[serde(default)]
+    pub search_all_planets: bool,
     job: Field,
     #[serde(skip)]
     pub soul: String,
