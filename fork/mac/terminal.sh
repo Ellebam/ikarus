@@ -17,7 +17,7 @@ bad() { echo "FAULT $*"; fault=1; }
 outside() { curl -sS -o /dev/null --max-time 8 https://github.com 2>/dev/null; }
 
 say "signature"
-codesign --verify --deep --strict "$app" && echo "the signature is whole"
+if codesign --verify --deep --strict "$app"; then echo "the signature is whole"; else bad "the signature is broken"; fi
 codesign -dv "$app" 2>&1 | grep -E '^(Identifier|Signature|TeamIdentifier)='
 codesign -d -r- "$app" 2>&1 | grep -E 'designated' | sed -E 's/H"[0-9a-f]{8}[0-9a-f]*"/its own checksum/'
 [ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "$id" ] || bad "the app has another id"
@@ -161,9 +161,9 @@ if [ "$ready" = 1 ]; then
     echo "  launchd"
   else
     bad "typed text did not arrive"
-    echo "the terminal shows:"
+    # Not the screen itself, because everybody can read this log.
     run terminal read --terminal "$handle" --screen --limit 12 || true
-    sed -e "s#$home#HOME#g" -e 's/^/  | /' "$work/answer" | cut -c1-160 | head -n 16
+    echo "the terminal shows $(wc -l <"$work/answer" | tr -d ' ') lines, the mark in $(grep -c "$mark" "$work/answer" || true) of them"
     echo "programs with a terminal, and programs of the app:"
     ps -axo pid=,ppid=,tty=,stat=,comm= | awk -v name="$name" -v app="$app" '
       $3 != "??" || index($0, name ".app/Contents") { at = index($0, app); if (at) $0 = substr($0, 1, at - 1) name ".app" substr($0, at + length(app)); print }' | head -n 25

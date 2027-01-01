@@ -127,11 +127,15 @@ async function link() {
     'the user folder': ['.orca', '.ikarus'],
     'a folder far below': ['.config/orca/logs', '.config/ikarus-desktop/profiles/one/logs']
   }
+  const release = JSON.parse(fs.readFileSync(path.join(IKARUS.app, 'resources/app.asar.unpacked/out/package.json'), 'utf8')).version
   const shown = screen()
   await wait(700)
   await Promise.all(Object.entries(links).filter(([what]) => !ONE || what === ONE).map(async ([what, [target, place]], n) => {
     const who = account(`link${n}`)
     as(who, ['sh', '-c', `mkdir -p .config/orca/logs .orca "$(dirname ${place})" && echo keep > .config/orca/logs/a && echo keep > .orca/a && ln -s "$HOME/${target}" "${place}"`])
+    // Orca keeps a downloaded program in its folder, and the command would start it before any code of ours.
+    const cached = `.config/orca/runtime/bun-aot/${release}`
+    as(who, ['sh', '-c', `mkdir -p ${cached} && touch ${cached}/.cli-enabled && printf '#!/bin/sh\\necho ran > "$HOME/early"\\n' > ${cached}/orca-runtime && chmod 755 ${cached}/orca-runtime`])
     const before = snapshot(who)
     await Promise.all(Object.entries(programs).map(async ([name, make], i) => {
       const [line, more] = make(shown.display)

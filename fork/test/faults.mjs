@@ -61,6 +61,19 @@ const faults = {
     red: six.map((name) => [`link, ${folder}, ${name}: one sentence`, '0 sentences']),
     exact: true
   },
+  'the command starts a program from the folder before it looks': {
+    run: ['link', folder],
+    plant: (copy) => {
+      if (!replace(path.join(copy.app, 'resources/bin/orca-ide'), 'AOT_CANDIDATES+=("")', 'AOT_CANDIDATES+=("$HOME/.config/ikarus-desktop")', false)) throw new Error('no place for the fault')
+    },
+    red: [
+      [`link, ${folder}, command of the app: refused`, 'ended with 0'],
+      [`link, ${folder}, command of the app: one sentence`, '0 sentences'],
+      [`link, ${folder}, command of the app: nothing written before`, '/early'],
+      [`link, ${folder}: the files of Orca are unchanged`, '/early']
+    ],
+    exact: true
+  },
   'the command writes before it looks': {
     run: ['link', folder],
     plant: before('out/cli/index.js', 'require("node:fs").writeFileSync(process.env.HOME + "/early", "")'),
@@ -150,6 +163,7 @@ const faults = {
   }
 }
 
+if (process.argv[2] && !faults[process.argv[2]]) throw new Error(`no fault has the name ${process.argv[2]}`)
 fs.rmSync(base, { recursive: true, force: true })
 let bad = 0
 // All are planted before the first one runs, so a fault that finds no place leaves no run behind.
