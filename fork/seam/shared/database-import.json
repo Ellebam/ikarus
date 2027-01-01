@@ -1,0 +1,10 @@
+{
+  "file": "src/main/sqlite/sync-database.ts",
+  "line": "import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'",
+  "text": [
+    "import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'",
+    "import { withoutTrace } from '../ikarus/read-without-trace'"
+  ],
+  "reason": "A read leaves no files beside the database of an agent.",
+  "test": "fork/test/read-without-trace.test.mjs"
+}

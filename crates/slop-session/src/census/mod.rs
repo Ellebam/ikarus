@@ -2,7 +2,7 @@ use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["meter", "census"],
-    help: "Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. Status 1 with counts means that a named source exists but could not be read.",
+    help: "Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. The old_words field counts calls with an old word that goes. Status 1 with counts means that a named source exists but could not be read.",
     on: On::Any,
     flags: &[
         ("since", 1, "Start of the period"),
@@ -208,6 +208,7 @@ fn count(m: &ArgMatches, client_ids: Option<BTreeSet<String>>) -> Result<Value, 
     let mut vault = vault::Vault::new(client_ids.clone());
     let mut stops = BTreeMap::<_, BTreeMap<_, BTreeMap<_, usize>>>::new();
     let mut failures = BTreeMap::<_, BTreeMap<_, BTreeMap<_, BTreeMap<_, usize>>>>::new();
+    let mut old_words = failures.clone();
     let mut failed = BTreeSet::new();
     let mut limited = BTreeMap::<_, Limited>::new();
     let mut decisions = policy::Decisions::default();
@@ -239,10 +240,14 @@ fn count(m: &ArgMatches, client_ids: Option<BTreeSet<String>>) -> Result<Value, 
         }
         for failure in log.failures.0 {
             let (week, kind) = (interval.week(failure.time), failure.kind);
+            let counts = match failure.renamed {
+                true => &mut old_words,
+                false => &mut failures,
+            };
             if let Some(week) = week
                 && failed.insert((tool.to_owned(), failure))
             {
-                let tools = failures.entry(week).or_default();
+                let tools = counts.entry(week).or_default();
                 let plots = tools.entry(tool.to_owned()).or_default();
                 let kinds = plots.entry(plot).or_default();
                 *kinds.entry(kind).or_default() += 1;
@@ -326,6 +331,6 @@ fn count(m: &ArgMatches, client_ids: Option<BTreeSet<String>>) -> Result<Value, 
     }
     Ok(
         json!({"schema":2,"host":host,"interval":[arg("since"),arg("until")],"cells":cells,"coverage":coverage,"files":files,"decisions":decisions.report(limits),"notes_bytes":notes,
-            "stops":stops,"failures":failures,"limit_only_runs":limited,"messages":messages.report(),"vault":vault.report()}),
+            "stops":stops,"failures":failures,"old_words":old_words,"limit_only_runs":limited,"messages":messages.report(),"vault":vault.report()}),
     )
 }

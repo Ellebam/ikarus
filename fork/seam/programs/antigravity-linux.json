@@ -1,0 +1,10 @@
+{
+  "file": "src/main/antigravity/credentials/native-linux-credentials.ts",
+  "line": "const { attributes, label } = linuxCredentialSpec(slot)",
+  "text": [
+    "const { attributes, label } = linuxCredentialSpec(slot)",
+    "leaveToAgents('the sign-in of Antigravity')"
+  ],
+  "reason": "Ikarus does not replace the sign-in of Antigravity.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

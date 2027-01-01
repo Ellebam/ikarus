@@ -1,5 +1,5 @@
 // Puts our changes into a clean release of Orca: node fork/apply.mjs <folder of the release>
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -56,6 +56,21 @@ function files(folder, below = '') {
   })
 }
 
+/** The hidden folders of a home and the variables for folders that this release names, so nobody keeps a list of agents. */
+function namesOfOrca(tree) {
+  const folders = new Set()
+  const variables = new Set()
+  for (const path of files(join(tree, 'src'))) {
+    if (!/\.(ts|tsx|cjs|mjs|js)$/.test(path) || /\.test\.|fixture|(^|\/)(ikarus|node_modules)\//.test(path)) continue
+    if (!statSync(join(tree, 'src', path)).isFile()) continue
+    const text = readFileSync(join(tree, 'src', path), 'utf8')
+    for (const [, name] of text.matchAll(/(?:~|HOME\}?|[hH]ome\w*(?:\(\))?\}?)['"`]?\s*(?:,\s*['"`]|[\\/]+)(\.[a-z][\w-]*)/g)) folders.add(name)
+    for (const [name] of text.matchAll(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:HOME|CONFIG_DIR|DATA_DIR|STATE_DIR|PATH_ROOT|CONFIG(?:_[A-Z]+)?)\b/g)) variables.add(name)
+  }
+  const list = (names) => JSON.stringify([...names].sort())
+  return `// What the release names in its source.\nexport const NAMES_OF_ORCA = {\n  folders: ${list(folders)},\n  variables: ${list(variables)}\n} as const\n`
+}
+
 function main() {
   const tree = resolve(process.argv[2] ?? '')
   if (!process.argv[2] || !existsSync(tree)) throw new Error('usage: node fork/apply.mjs <folder of the release>')
@@ -89,7 +104,8 @@ function main() {
   mkdirSync(join(tree, 'src/shared/ikarus'), { recursive: true })
   writeFileSync(
     join(tree, 'src/shared/ikarus/brand.ts'),
-    `// Made from fork/brand.json.\nexport const BRAND = ${JSON.stringify(brand, null, 2)} as const\n`
+    `// Made from fork/brand.json.\nexport const BRAND = ${JSON.stringify(brand, null, 2)} as const
+${namesOfOrca(tree)}`
   )
   const off = calls.filter((call) => call.word === 'off' && !call.closed).flatMap((call) => call.to)
   const ours = Object.fromEntries(calls.filter((call) => call.word === 'ours').map((call) => [call.variable, `https://${call.to[0]}`]))

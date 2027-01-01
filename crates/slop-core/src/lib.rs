@@ -28,13 +28,17 @@ pub enum On {
 pub type Flag = (&'static str, usize, &'static str);
 
 /// Old words that still work beside the one used now, as the group or command they stand in, the old and the new word.
-/// Settings files and installed services hold them.
+/// Settings files and installed services hold them, so they stay unless `GOING` names them.
 pub const OLD: &[(&[&str], &str, &str)] = &[
     (&[], "cellar", "mainframe"),
     (&[], "bloom", "hologram"),
     (&["doctor"], "--cellar", "--mainframe"),
     (&["meter", "usage"], "--client", "--tool"),
+    (&[], "browser", "login"),
 ];
+
+/// Old groups that go at some time, with the release that came before the new word. Each use names the new word.
+pub const GOING: &[(&str, &str)] = &[("browser", "2.0.0")];
 
 /// One command. The program runs, explains and lists its commands from these tables alone.
 pub struct Command {

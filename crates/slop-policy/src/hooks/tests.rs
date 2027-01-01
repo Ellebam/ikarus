@@ -252,10 +252,11 @@ fn recorded_events_enforce_private_memory_and_command_rules() {
 
 #[test]
 fn registrations_block_when_the_guard_cannot_run() {
-    use super::{AGY_GUARD, CODEX_GUARD};
+    use super::{agy_guard, codex_guard, home_program};
     use std::process::Command;
 
     let home = tempfile::tempdir().unwrap();
+    let program = home_program("ikarus");
     let run = |hook: &str| {
         Command::new("/bin/sh")
             .args(["-c", hook])
@@ -265,16 +266,16 @@ fn registrations_block_when_the_guard_cannot_run() {
             .unwrap()
     };
     let failed = || {
-        let codex = run(CODEX_GUARD);
+        let codex = run(&codex_guard(&program));
         assert_eq!(codex.status.code(), Some(2));
         assert!(codex.stdout.is_empty());
-        let agy = run(AGY_GUARD);
+        let agy = run(&agy_guard(&program));
         assert!(agy.status.success());
         let reply: serde_json::Value = serde_json::from_slice(&agy.stdout).unwrap();
         assert_eq!(reply["decision"], "deny");
     };
     failed();
-    let binary = home.path().join(".local/bin/slop");
+    let binary = home.path().join(".local/bin/ikarus");
     fs::create_dir_all(binary.parent().unwrap()).unwrap();
     slop_testkit::api::write_program(&binary, "#!/bin/sh\nprintf partial\nexit 1\n", 0o700);
     failed();
@@ -289,12 +290,20 @@ esac
 "#,
         0o700,
     );
-    let codex = run(CODEX_GUARD);
-    assert!(codex.status.success());
-    assert!(codex.stdout.is_empty());
-    let agy = run(AGY_GUARD);
-    assert!(agy.status.success());
-    assert_eq!(agy.stdout, b"{\"decision\":\"allow\"}\n");
+    let works = || {
+        let codex = run(&codex_guard(&program));
+        assert!(codex.status.success());
+        assert!(codex.stdout.is_empty());
+        let agy = run(&agy_guard(&program));
+        assert!(agy.status.success());
+        assert_eq!(agy.stdout, b"{\"decision\":\"allow\"}\n");
+    };
+    works();
+    // A way back to an older release takes the second name away, and a broken one leaves no half answer.
+    fs::rename(&binary, binary.with_file_name("slop")).unwrap();
+    works();
+    slop_testkit::api::write_program(&binary, "#!/bin/sh\nprintf partial\nexit 1\n", 0o700);
+    works();
 }
 
 #[test]

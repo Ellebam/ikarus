@@ -4,16 +4,19 @@ set -eu
 
 dir="${CLAUDE_PROJECT_DIR:-$PWD}"
 slop="$HOME/.local/bin/slop"
-[ -x "$slop" ] || exit 0
+ikarus="$HOME/.local/bin/ikarus"
+# When another program has this name, or none, the first name still leads to ours.
+[ "$slop" -ef "$ikarus" ] || ikarus="$slop"
+[ -x "$ikarus" ] || exit 0
 cd "$dir" || exit 0
 case "${1:-}" in
   watch)
     [ -f .slopmeister-tmp/worker-watch/roster.json ] || exit 0
-    "$slop" worker watch-ensure >/dev/null 2>&1 || true
+    "$ikarus" worker watch-ensure >/dev/null 2>&1 || true
     ;;
   compact)
     # A protected bot returns status 1 with the reason on stdout.
-    out="$("$slop" redispatch bot --workspace "$PWD" 2>/dev/null)" || [ "$?" -eq 1 ] || exit 0
+    out="$("$ikarus" redispatch bot --workspace "$PWD" 2>/dev/null)" || [ "$?" -eq 1 ] || exit 0
     case "$out" in
       *'"action": "protected"'*|*'"action":"protected"'*)
         retry='run slop redispatch bot'

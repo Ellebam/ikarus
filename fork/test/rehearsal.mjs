@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import { createServer } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
-import { owner, readWatch, traced } from './watch.mjs'
+import { DatabaseSync } from 'node:sqlite'
+import { names, owner, readWatch, traced } from './watch.mjs'
 
 const brand = JSON.parse(fs.readFileSync(new URL('../brand.json', import.meta.url), 'utf8'))
 const serverIn = (folder) => path.join(folder, fs.readdirSync(folder).find((name) => name.startsWith('orca-server-')))
@@ -49,8 +50,8 @@ function account(kind) {
   fs.writeFileSync(`${home}/.claude/settings.json`, '{}\n')
   for (const file of ['.bashrc', '.profile']) fs.writeFileSync(path.join(home, file), 'PATH=$HOME/bin:$PATH\n')
   for (const program of Object.values(AGENTS)) {
-    const script = `#!/bin/sh\n[ "$1" = --version ] && { echo "2.1.300"; exit 0; }\necho "$$" > "$HOME/seen/${program}"\nexec sleep 600\n`
-    fs.writeFileSync(`${home}/bin/${program}`, script, { mode: 0o755 })
+    fs.copyFileSync(new URL('agent.cjs', import.meta.url), `${home}/bin/${program}`)
+    fs.chmodSync(`${home}/bin/${program}`, 0o755)
   }
   execFileSync('chown', ['-R', `${name}:`, home])
   const who = { name, home, uid, logs: fs.mkdtempSync('/tmp/rehearsal-') }
@@ -73,7 +74,11 @@ function start(who, log, command, more = {}) {
 }
 const command = (programs) => path.join(programs.server, 'bin/orca-ide')
 async function cli(who, programs, ...args) {
-  const answer = as(who, [command(programs), ...args, '--json'], programs === IKARUS ? who.handed : {})
+  const line = [command(programs), ...args, '--json']
+  // The command writes by itself too. Only the calls that wait for a start are not watched.
+  const watched = programs === IKARUS && who.traces && args[0] !== 'status'
+  if (watched) who.traces.push(path.join(who.logs, `command${who.traces.length}`))
+  const answer = as(who, watched ? [...traced(who.traces.at(-1)), ...line] : line, programs === IKARUS ? who.handed : {})
   try {
     return JSON.parse(answer.stdout)
   } catch {
@@ -88,7 +93,9 @@ async function ready(who, programs, seconds = 30) {
   return false
 }
 async function stop(who) {
-  spawnSync('pkill', ['-TERM', '-u', who.name])
+  // The helpers of a window end with it. Without its helper for graphics it would crash and leave a file in the home.
+  const running = spawnSync('pgrep', ['-u', who.name, '-a'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line && !line.includes(' --type='))
+  for (const line of running) spawnSync('kill', ['-TERM', line.split(' ')[0]])
   for (let i = 0; i < 20; i++) {
     if (spawnSync('pgrep', ['-u', who.name]).status !== 0) return
     await wait(250)
@@ -197,10 +204,15 @@ async function link() {
   await stop(who)
 }
 
+/** Starts a program of Ikarus under watch. All traces of an account are judged together. */
+function startWatched(who, kind, [line, more]) {
+  who.traces ??= []
+  who.traces.push(path.join(who.logs, `trace-${kind}-${who.traces.length}`))
+  return start(who, kind, [...traced(who.traces.at(-1)), ...line], { ...who.handed, ...more })
+}
+
 async function work(who, kind, launch) {
-  const trace = path.join(who.logs, `trace-${kind}`)
-  const [line, more] = launch
-  start(who, kind, [...traced(trace), ...line], { ...who.handed, ...more })
+  startWatched(who, kind, launch)
   check(`watch, ${kind}: answers`, await ready(who, IKARUS, 45), 'no answer')
   check(`watch, ${kind}: takes a project`, (await cli(who, IKARUS, 'repo', 'add', '--path', `${who.home}/work/demo`)).ok)
   const places = []
@@ -218,21 +230,90 @@ async function work(who, kind, launch) {
   await cli(who, IKARUS, 'terminal', 'send', '--terminal', String(handle), '--text', 'echo typed > "$HOME/seen/typed"', '--enter')
   for (let i = 0; i < 20 && !fs.existsSync(`${who.home}/seen/typed`); i++) await wait(250)
   check(`watch, ${kind}: a terminal takes text`, fs.existsSync(`${who.home}/seen/typed`), JSON.stringify(term.error ?? handle))
-  return trace
 }
 
-function judge(who, kind, trace) {
-  const { programs, changed, links, lost } = readWatch(trace, who.home)
-  if (programs.size < 5 || lost) broken(`${kind}: ${programs.size} programs were watched and ${lost} processes lost`)
-  const leading = [...links].filter(([, target]) => owner(target, who) === 'orca')
-  check(`watch, ${kind}: no link into a folder of Orca`, leading.length === 0, leading.map((l) => l.join(' to ')).join(', '))
+function judge(who, kind) {
   const by = { orca: [], other: [], shared: [], throwaway: [], desktop: [], own: [] }
-  for (const [place, line] of changed) by[owner(place, who)].push([place, line])
-  check(`watch, ${kind}: no folder of Orca touched`, by.orca.length === 0, by.orca.slice(0, 6).map(([p]) => p).join(', '))
-  check(`watch, ${kind}: no unknown place touched`, by.other.length === 0, by.other.slice(0, 12).map(([p]) => p).join(', '))
-  console.log(`    ${kind}: ${programs.size} programs, ${by.own.length} own places, ${by.throwaway.length} throwaway`)
-  // Files of the agents are the next part of the work. They are named here and do not count as proven.
-  for (const [place] of by.shared) console.log(`    OPEN ${kind} touched a file both apps share: ${place.replace(who.home, '~')}`)
+  const leading = []
+  let programs = 0
+  for (const trace of who.traces) {
+    const seen = readWatch(trace, who.home)
+    if (!seen.programs.size || seen.lost) broken(`${kind}: ${seen.programs.size} programs were watched and ${seen.lost} processes lost in ${path.basename(trace)}`)
+    programs += seen.programs.size
+    for (const [link, target] of seen.links) if (names(target, seen.links).some((one) => owner(one, who) === 'orca')) leading.push(`${link} to ${target}`)
+    for (const [place, line] of seen.changed) {
+      // A call that works on a link itself changes nothing behind it.
+      const all = /^(unlink|rename|symlink|link|lchown|lsetxattr|rmdir)|AT_SYMLINK_NOFOLLOW/.test(line) ? [...new Set([place, ...names(path.dirname(place), seen.links).map((folder) => path.join(folder, path.basename(place)))])] : names(place, seen.links)
+      const owners = all.map((one) => [owner(one, who), one])
+      const [whose, one] = ['orca', 'shared', 'other'].map((word) => owners.find(([found]) => found === word)).find(Boolean) ?? owners[0]
+      by[whose].push(one === place ? place : `${place} (${one})`)
+    }
+  }
+  if (programs < 5) broken(`${kind}: only ${programs} programs were watched`)
+  const some = (places) => [...new Set(places)].slice(0, 12).join(', ')
+  check(`watch, ${kind}: no link into a folder of Orca`, leading.length === 0, some(leading))
+  check(`watch, ${kind}: no folder of Orca touched`, by.orca.length === 0, some(by.orca))
+  check(`watch, ${kind}: no file touched that Orca and the agents share`, by.shared.length === 0, some(by.shared))
+  check(`watch, ${kind}: no unknown place touched`, by.other.length === 0, some(by.other))
+  console.log(`    ${kind}: ${programs} programs in ${who.traces.length} watches, ${by.own.length} own places, ${by.throwaway.length} throwaway`)
+}
+
+/** What changed outside our own folders, without the two bytes of the desktop library. */
+const ofOthers = (who, first) => differences(first, snapshot(who)).filter((place) => owner(place, who) !== 'desktop')
+
+/** The agents whose status an app has heard and saved. */
+function savedStatus(file) {
+  const db = new DatabaseSync(file, { readOnly: true })
+  const rows = db.prepare('select value from rows').all()
+  db.close()
+  return new Set(rows.map((row) => /"source":"(\w+)"/.exec(row.value)?.[1]).filter(Boolean))
+}
+
+/** What the page in the window of the app answers. */
+async function inWindow(port, question) {
+  let page
+  for (let i = 0; i < 80 && !page; i++) {
+    page = await fetch(`http://127.0.0.1:${port}/json`).then((reply) => reply.json()).then((all) => all.find((one) => one.type === 'page'), () => undefined)
+    if (!page) await wait(250)
+  }
+  if (!page) return 'no window'
+  const line = new WebSocket(page.webSocketDebuggerUrl)
+  await new Promise((open) => line.addEventListener('open', open))
+  let id = 0
+  const ask = async (expression) => {
+    const mine = (id += 1)
+    const answer = new Promise((done) => line.addEventListener('message', (message) => {
+      const said = JSON.parse(message.data)
+      if (said.id === mine) done(said)
+    }))
+    line.send(JSON.stringify({ id: mine, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }))
+    return Promise.race([answer, wait(60000).then(() => ({}))])
+  }
+  // The page is there before its own functions are.
+  for (let i = 0; i < 160 && (await ask('typeof window.api')).result?.result?.value !== 'object'; i++) await wait(250)
+  const { result } = await ask(question)
+  line.close()
+  return result?.exceptionDetails?.exception?.description ?? result?.result?.value ?? 'no answer'
+}
+
+/** Orca puts the hooks for all four agents into their files, as on a computer where it is in use. */
+async function orcaWithHooks(who, port) {
+  start(who, 'orca', [command(ORCA), 'serve', '--port', String(port), '--bind', HERE, '--json'])
+  if (!(await ready(who, ORCA))) broken('Orca did not start')
+  await cli(who, ORCA, 'repo', 'add', '--path', `${who.home}/work/demo`)
+  const on = await cli(who, ORCA, 'agent', 'hooks', 'on')
+  if (!on.ok) broken(`Orca did not switch the hooks on: ${JSON.stringify(on.error).slice(0, 200)}`)
+  const files = ['.claude/settings.json', '.codex/hooks.json', '.gemini/config/hooks.json', '.config/opencode/plugins/orca-opencode-status.js']
+  const missing = () => files.filter((file) => !(fs.existsSync(path.join(who.home, file)) && /agent.hook/i.test(fs.readFileSync(path.join(who.home, file), 'utf8'))))
+  for (let i = 0; i < 40 && missing().length; i++) await wait(250)
+  if (missing().length) broken(`Orca did not write ${missing().join(', ')}`)
+  // It goes on with its own work on these files for a moment.
+  for (let i = 0, last; i < 20; i++) {
+    const now = [...snapshot(who)].join()
+    if (now === last) break
+    last = now
+    await wait(1000)
+  }
 }
 
 /** The key of a server opens it for its paired phones, so the two apps must never have the same one. */
@@ -261,12 +342,12 @@ async function watch() {
       if (as(who, ['cp', '-a', '.config/orca', 'theirs']).status !== 0 || !fs.existsSync(`${who.home}/theirs/orca-e2ee-keypair.json`)) broken('no second folder of Orca')
       who.handed = { ORCA_USER_DATA_PATH: `${who.home}/theirs`, ORCA_USER_DATA: `${who.home}/theirs`, ORCA_TERMINAL_HANDLE: 'term_x', ORCA_PANE_KEY: 'x' }
       const before = snapshot(who)
-      const trace = await work(who, 'server', [[command(IKARUS), 'serve', '--port', '6871', '--bind', HERE, '--json']])
+      await work(who, 'server', [[command(IKARUS), 'serve', '--port', '6871', '--bind', HERE, '--json']])
       await stop(who)
-      judge(who, 'server', trace)
+      judge(who, 'server')
       keys(who, 'server')
-      const changed = differences(before, snapshot(who)).filter((p) => owner(p, who) !== 'shared' && p !== who.home)
-      check('watch, server: the files of Orca have the same checksum', changed.filter((p) => owner(p, who) === 'orca').length === 0, changed.join(', '))
+      const changed = differences(before, snapshot(who))
+      check('watch, server: all files of others have the same checksum', changed.length === 0, changed.join(', '))
     },
     window: async () => {
       // Here Orca runs the whole time beside the window of Ikarus.
@@ -276,7 +357,7 @@ async function watch() {
       // Both apps clean up by name in the folder for all programs. What Orca left there a month ago is not ours to delete.
       const left = [`/tmp/orca-clipboard-file-1700000000000-${randomUUID()}`, `/tmp/orca-launch-${randomUUID().slice(0, 8)}.sh`]
       as(who, ['sh', '-c', 'mkdir -m 700 "$0" && echo keep > "$0/a" && echo keep > "$1" && touch -d "30 days ago" "$0/a" "$0" "$1"', ...left])
-      const trace = await work(who, 'window', [window(IKARUS), { DISPLAY: shown.display, IKARUS_BIND_ADDRESS: HERE }])
+      await work(who, 'window', [window(IKARUS), { DISPLAY: shown.display, IKARUS_BIND_ADDRESS: HERE }])
       const titles = execFileSync('xwininfo', ['-root', '-tree', '-display', shown.display], { encoding: 'utf8' })
       const ours = [...titles.matchAll(/"([^"]*)": \("ikarus-desktop"/g)].map((match) => match[1])
       check('watch, window: has our name', ours.includes('Ikarus') && !ours.includes('Orca'), ours.join(', '))
@@ -288,8 +369,139 @@ async function watch() {
       for (const place of left) fs.rmSync(place, { recursive: true, force: true })
       check('watch, window: Orca still answers beside it', (await cli(who, ORCA, 'status')).result?.runtime?.reachable === true)
       await stop(who)
-      judge(who, 'window', trace)
+      judge(who, 'window')
       keys(who, 'window')
+    },
+    shared: async () => {
+      // Orca has its hooks in the files of the agents and is closed, so any changed file is the work of Ikarus.
+      const who = account('watch4')
+      await orcaWithHooks(who, 6772)
+      await stop(who)
+      // SQLite writes files beside a database that it only reads.
+      const database = '.local/share/opencode/opencode.db'
+      const make = `const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('${database}'); db.exec("pragma journal_mode=wal; create table session(id text primary key, project_id text, parent_id text, slug text, directory text, title text, version text, time_created integer, time_updated integer); create table message(id text primary key, session_id text, time_created integer, time_updated integer, data text); create table part(id text primary key, message_id text, session_id text, time_created integer, time_updated integer, data text); insert into session values ('ses_a','p',null,'a','${who.home}/work/demo','rehearsal','1',1,1)"); db.close()`
+      if (as(who, ['sh', '-c', 'mkdir -p .local/share/opencode && node -e "$0"', make]).status !== 0) broken('no database of an agent')
+      const first = snapshot(who)
+      const point = (when) => {
+        const changed = ofOthers(who, first)
+        check(`watch, shared, ${when}: all files of others have the same checksum`, changed.length === 0, changed.map((place) => place.replace(who.home, '~')).join(', '))
+      }
+      const line = [[command(IKARUS), 'serve', '--port', '6873', '--bind', HERE, '--json'], {}]
+      await work(who, 'shared', line)
+      await cli(who, IKARUS, 'search', 'rehearsal')
+      await wait(3000)
+      point('first start')
+      for (const word of ['on', 'off']) {
+        const answer = await cli(who, IKARUS, 'agent', 'hooks', word)
+        if (answer.result?.enabled !== (word === 'on')) broken(`the status of agents did not go ${word}: ${JSON.stringify(answer.error ?? answer.result).slice(0, 200)}`)
+        await wait(2500)
+        point(`status ${word}`)
+      }
+      await stop(who)
+      // Without an app the command does the same work by itself.
+      for (const word of ['on', 'off', 'on']) await cli(who, IKARUS, 'agent', 'hooks', word)
+      point('command alone')
+      startWatched(who, 'shared', line)
+      if (!(await ready(who, IKARUS, 45))) broken('it did not start again')
+      await wait(5000)
+      point('second start')
+      const log = fs.readFileSync(path.join(who.logs, 'shared'), 'utf8')
+      const held = [...log.matchAll(/^Ikarus leaves (\S+) as it is/gm)].map((match) => path.basename(match[1]))
+      check('watch, shared: writers of Orca came and were held', ['.claude', '.codex', '.gemini'].every((name) => held.some((one) => one.startsWith(name))), `held: ${held.join(', ')}`)
+      const refused = log.split('\n').filter((l) => l.includes('EROFS: Ikarus')).length
+      check('watch, shared: no writer tries again and again', refused < 60, `${refused} lines`)
+      await stop(who)
+      // The same step as the button that takes the app away, and then its folders go. It asks again while its terminals end.
+      startWatched(who, 'removal', [[...window(IKARUS), `--remote-debugging-port=${9300 + RUN}`], { DISPLAY: shown.display, IKARUS_BIND_ADDRESS: HERE }])
+      const away = await inWindow(9300 + RUN, `(async () => { const { getPlan, commitPlan } = window.api.orcaUninstall; let answer = { plan: await getPlan() }; for (let i = 0; i < 4 && answer.status !== 'committed'; i++) answer = await commitPlan(answer.plan.planId); return answer })()`)
+      if (away?.status !== 'committed') broken(`the app did not take itself away: ${JSON.stringify(away).slice(0, 300)}`)
+      check('watch, shared: the removal leaves the scripts of Orca', away.plan.hookScripts?.state === 'kept-shared', JSON.stringify(away.plan.hookScripts))
+      await stop(who)
+      for (const folder of ['.config/ikarus-desktop', '.local/share/ikarus-desktop', '.cache/ikarus-desktop', '.ikarus', 'ikarus']) fs.rmSync(path.join(who.home, folder), { recursive: true, force: true })
+      point('taken away')
+      judge(who, 'shared')
+    },
+    settings: async () => {
+      // Nothing that a user or an agent can set opens the folders of the others.
+      const who = account('watch6')
+      await orcaWithHooks(who, 6776)
+      await stop(who)
+      const first = snapshot(who)
+      who.traces = []
+      for (const folder of ['.ikarus-try', '.claude']) {
+        who.traces.push(path.join(who.logs, `settings${who.traces.length}`))
+        as(who, [...traced(who.traces.at(-1)), command(IKARUS), 'agent', 'hooks', 'on', '--json'], { ...who.handed, NODE_ENV: 'development', ORCA_DEV: '1', IKARUS_USER_DATA_PATH: path.join(who.home, folder) })
+      }
+      if (!fs.existsSync(path.join(who.home, '.ikarus-try'))) broken('the command did no work with the other settings')
+      fs.rmSync(path.join(who.home, '.ikarus-try'), { recursive: true })
+      const changed = ofOthers(who, first)
+      check('watch, settings: all files of others have the same checksum', changed.length === 0, changed.join(', '))
+      await stop(who)
+    },
+    dotfiles: async () => {
+      // The user keeps settings of agents in a project and links to them. Writers of Orca look up the real place and write there.
+      const who = account('watch7')
+      await orcaWithHooks(who, 6777)
+      await stop(who)
+      const kept = [['.claude/settings.json', 'dotfiles/claude-settings.json'], ['.claude.json', 'dotfiles/claude.json'], ['.gemini/config/hooks.json', 'dotfiles/gemini-hooks.json'], ['.codex', 'dotfiles/codex']]
+      as(who, ['sh', '-c', `touch .claude.json && [ -s .claude.json ] || echo '{}' > .claude.json; mkdir dotfiles; ${kept.map(([from, to]) => `mv ${from} ${to} && ln -s "$HOME/${to}" ${from}`).join(' && ')}`])
+      if (!kept.every(([from, to]) => fs.existsSync(path.join(who.home, to)) && fs.lstatSync(path.join(who.home, from)).isSymbolicLink())) broken('no settings behind links')
+      const first = snapshot(who)
+      const point = (when) => {
+        const changed = ofOthers(who, first)
+        check(`watch, dotfiles, ${when}: all files of others have the same checksum`, changed.length === 0, changed.map((place) => place.replace(who.home, '~')).join(', '))
+      }
+      startWatched(who, 'dotfiles', [[command(IKARUS), 'serve', '--port', '6877', '--bind', HERE, '--json'], {}])
+      if (!(await ready(who, IKARUS, 45))) broken('Ikarus did not start')
+      await cli(who, IKARUS, 'repo', 'add', '--path', `${who.home}/work/demo`)
+      await cli(who, IKARUS, 'worktree', 'create', '--repo', `path:${who.home}/work/demo`, '--name', 'dotfiles-claude', '--agent', 'claude')
+      await wait(3000)
+      point('first start')
+      for (const word of ['on', 'off']) {
+        await cli(who, IKARUS, 'agent', 'hooks', word)
+        await wait(2500)
+        point(`status ${word}`)
+      }
+      await stop(who)
+      for (const word of ['on', 'off']) await cli(who, IKARUS, 'agent', 'hooks', word)
+      point('command alone')
+      const touched = who.traces
+        .flatMap((trace) => [...readWatch(trace, who.home).changed.keys()])
+        .filter((place) => place.startsWith(`${who.home}/dotfiles/`))
+        // A writer makes a short-lived file beside the settings before it is refused, and takes it away again.
+        .filter((place) => !/\/\.[^/]*\.tmp$/.test(place) || fs.existsSync(place))
+      check('watch, dotfiles: no file there was opened to write', touched.length === 0, [...new Set(touched)].slice(0, 12).join(', '))
+    },
+    hears: async () => {
+      // Both apps run. Each agent reports through the scripts that Orca wrote, and only the app of its terminal hears it.
+      const who = account('watch5')
+      await orcaWithHooks(who, 6774)
+      as(who, ['touch', 'seen/free'])
+      start(who, 'ikarus', [command(IKARUS), 'serve', '--port', '6875', '--bind', HERE, '--json'])
+      if (!(await ready(who, IKARUS, 45))) broken('Ikarus did not start')
+      await cli(who, IKARUS, 'repo', 'add', '--path', `${who.home}/work/demo`)
+      await cli(who, IKARUS, 'agent', 'hooks', 'on')
+      for (const agent of Object.keys(AGENTS)) await cli(who, IKARUS, 'worktree', 'create', '--repo', `path:${who.home}/work/demo`, '--name', `hears-${agent}`, '--agent', agent)
+      const all = (test) => Object.values(AGENTS).every(test)
+      for (let i = 0; i < 40 && !all((program) => fs.existsSync(`${who.home}/seen/${program}`)); i++) await wait(250)
+      as(who, ['touch', 'seen/report'])
+      for (let i = 0; i < 40 && !all((program) => fs.existsSync(`${who.home}/seen/${program}-reported`)); i++) await wait(250)
+      const states = async (programs) => new Map(((await cli(who, programs, 'worktree', 'ps')).result?.worktrees ?? []).flatMap((one) => (one.agents ?? []).map((agent) => [agent.agentType, agent.state])))
+      for (let i = 0; i < 20 && (await states(IKARUS)).size < 4; i++) await wait(250)
+      const ours = await states(IKARUS)
+      await stop(who)
+      // Orca shows only terminals that it knows, but it saves every status that reaches it.
+      const theirs = savedStatus(path.join(who.home, '.config/orca/agent-hooks/last-status.db'))
+      if (savedStatus(path.join(who.home, '.config/ikarus-desktop/agent-hooks/last-status.db')).size + theirs.size === 0) broken('no app saved a status')
+      for (const [agent, program] of Object.entries(AGENTS)) {
+        const note = fs.existsSync(`${who.home}/seen/${program}-reported`) ? fs.readFileSync(`${who.home}/seen/${program}-reported`, 'utf8').slice(0, 200) : 'no report'
+        check(`watch, hears: ${agent} is heard by Ikarus`, ours.get(agent) === 'working', `${ours.get(agent) ?? 'unknown'}, ${note}`)
+        check(`watch, hears: ${agent} is not heard by Orca`, !theirs.has(agent), 'Orca saved it')
+        const place = path.join(who.home, { claude: '.claude', codex: '.codex', opencode: '.config/opencode', antigravity: '.gemini' }[agent], 'by-agent')
+        check(`watch, hears: ${agent} writes into its own folder as before`, fs.existsSync(place) && fs.readFileSync(place, 'utf8') === '', fs.existsSync(place) ? 'it got NODE_OPTIONS' : 'no file')
+      }
+      const helped = `${who.home}/.codex/by-agent-of-a-helper`
+      check('watch, hears: an agent that a helper starts writes there too', fs.existsSync(helped) && fs.readFileSync(helped, 'utf8') === '', fs.existsSync(helped) ? 'it got NODE_OPTIONS' : 'no file')
     },
     chosen: async () => {
       // The user chooses another folder for Ikarus. Program and command must meet there, and the usual one stays away.

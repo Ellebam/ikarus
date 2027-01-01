@@ -116,18 +116,31 @@ fn json(path: &Path) -> Value {
         .unwrap_or_default()
 }
 
-fn orca() -> [String; 2] {
+fn orca_program() -> String {
     let set = app::stand_in().and_then(|p| p.into_string().ok());
-    let cli = set.unwrap_or_else(|| app::orca().program().into());
-    let ask = |args: &[&str]| {
-        super::ask(&cli, args)
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .filter(|v| v["ok"] == true)
-            .map(|v| v["result"].clone())
-            .unwrap_or_default()
-    };
-    let status = ask(&["status", "--json"]);
-    let up = status["app"]["running"] == true && status["runtime"]["reachable"] == true;
+    set.unwrap_or_else(|| app::orca().program().into())
+}
+
+fn ask_orca(args: &[&str]) -> Value {
+    super::ask(&orca_program(), args)
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .filter(|v| v["ok"] == true)
+        .map(|v| v["result"].clone())
+        .unwrap_or_default()
+}
+
+pub(super) fn orca_installed() -> bool {
+    let cli = orca_program();
+    super::executable(&cli) || Path::new(&cli).is_file()
+}
+
+pub(crate) fn orca_runs() -> bool {
+    let status = ask_orca(&["status", "--json"]);
+    status["app"]["running"] == true && status["runtime"]["reachable"] == true
+}
+
+fn orca() -> [String; 2] {
+    let (cli, ask, up) = (orca_program(), ask_orca, orca_runs());
     let hooks = if up {
         ask(&["agent", "hooks", "status", "--json"])
     } else {

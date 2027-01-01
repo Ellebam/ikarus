@@ -1,0 +1,7 @@
+{
+  "file": "config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs",
+  "line": "js: 'var __orcadModuleUrl = require(\"node:url\").pathToFileURL(__filename).href;'",
+  "text": "js: `${require('../../../build-plugins/ikarus/shared-files-banner.cjs').sharedFilesBanner()}var __orcadModuleUrl = require(\"node:url\").pathToFileURL(__filename).href;`",
+  "reason": "Every program of the app and the server starts with the guard, so no writer, also none of a later release, changes a file that Orca uses too.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

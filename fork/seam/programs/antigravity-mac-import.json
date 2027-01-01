@@ -1,0 +1,10 @@
+{
+  "file": "src/main/antigravity/credentials/native-macos-credentials.ts",
+  "line": "import { createHash } from 'node:crypto'",
+  "text": [
+    "import { createHash } from 'node:crypto'",
+    "import { leaveToAgents } from '../../ikarus/leave-to-agents'"
+  ],
+  "reason": "The sign-in of Antigravity in the key store belongs to both apps.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

@@ -1,0 +1,10 @@
+{
+  "file": "src/main/antigravity/credentials/native-linux-credentials.ts",
+  "line": "import { runProcess } from '@orca/process-host'",
+  "text": [
+    "import { runProcess } from '@orca/process-host'",
+    "import { leaveToAgents } from '../../ikarus/leave-to-agents'"
+  ],
+  "reason": "The sign-in of Antigravity in the key store belongs to both apps.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}
