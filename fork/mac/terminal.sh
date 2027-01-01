@@ -27,6 +27,8 @@ git -C "$home/work/demo" -c user.name=t -c user.email=t@example.invalid commit -
 
 # Every account on a Mac has a keychain. Without one the system opens a window at the first start and the app waits for it.
 say "keychain of the empty home"
+# Without this file the shell asks a new user its first questions and takes the typed text as an answer.
+touch "$home/.zshrc"
 chain="$home/Library/Keychains/login.keychain-db"
 mkdir -p "$home/Library/Keychains" "$home/Library/Preferences"
 keychain() { python3 -I "$here/start.py" "$home" "$work/keychain.log" /usr/bin/security "$@"; }
@@ -67,8 +69,8 @@ sudo pfctl -q -e >/dev/null 2>&1 || true
 if outside; then echo "BROKEN the block lets calls out"; exit 3; else echo "closed now"; fi
 closed=$SECONDS
 python3 -I -m http.server 18080 --bind 127.0.0.1 --directory "$work" >/dev/null 2>&1 & pids+=($!)
-sleep 1
-curl -sS -o /dev/null --max-time 5 http://127.0.0.1:18080/ && echo "this computer itself stays open"
+for _ in $(seq 8); do curl -s -o /dev/null --max-time 2 http://127.0.0.1:18080/ && break; sleep 1; done
+curl -sS -o /dev/null --max-time 2 http://127.0.0.1:18080/ && echo "this computer itself stays open"
 
 run() {
   : >"$work/answer"
@@ -137,32 +139,50 @@ if [ "$ready" = 1 ]; then
   handle=$(field result.terminal.handle)
   [ -n "$handle" ] || handle=$(field result.handle)
   mark="mark-$RANDOM$RANDOM"
-  sleep 3
-  # shellcheck disable=SC2016 # the shell in the terminal fills these in
-  run terminal send --terminal "$handle" --text 'printf "%s %s %s\n" '"$mark"' "$$" "$(tty)" > "$HOME/mark"' --enter --json || bad "nothing could be typed"
-  for _ in $(seq 20); do [ -s "$home/mark" ] && break; sleep 1; done
+  for _ in 1 2 3; do
+    sleep 3
+    # shellcheck disable=SC2016 # the shell in the terminal fills these in
+    run terminal send --terminal "$handle" --text 'printf "%s %s %s\n" '"$mark"' "$$" "$(tty)" > "$HOME/mark"' --enter --json || bad "nothing could be typed"
+    for _ in 1 2 3 4; do [ -s "$home/mark" ] && break 2; sleep 1; done
+  done
   if grep -q "^$mark " "$home/mark" 2>/dev/null; then
     read -r _ shell line <"$home/mark"
     echo "typed text arrived in a shell on $line, held by:"
     pid=$shell
     while [ "$pid" -gt 1 ]; do
       program=$(ps -o comm= -p "$pid" | sed -e "s#$app#$name.app#" -e "s#$home#HOME#")
-      echo "  $program"
+      script=$(ps -ww -o args= -p "$pid" | grep -oE '[a-z-]+-entry\.js|orca-terminal-host' | head -n 1 || true)
+      echo "  $program${script:+ with $script}"
       [ "$pid" = "$shell" ] || holder="$holder$program|"
       pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
     done
     echo "  launchd"
   else
     bad "typed text did not arrive"
+    echo "the terminal shows:"
+    run terminal read --terminal "$handle" --screen --limit 12 || true
+    sed -e "s#$home#HOME#g" -e 's/^/  | /' "$work/answer" | cut -c1-160 | head -n 16
+    echo "programs with a terminal, and programs of the app:"
+    ps -axo pid=,ppid=,tty=,stat=,comm= | awk -v name="$name" -v app="$app" '
+      $3 != "??" || index($0, name ".app/Contents") { at = index($0, app); if (at) $0 = substr($0, 1, at - 1) name ".app" substr($0, at + length(app)); print }' | head -n 25
   fi
   case "$holder" in
-    *"$name.app/Contents/MacOS/$name|"*) echo "ANSWER a child of the app holds the terminal" ;;
     "") bad "no program holds the terminal" ;;
-    *) echo "ANSWER a program of its own holds the terminal, started by the system" ;;
+    "$name.app/Contents/MacOS/$name|") echo "ANSWER the app itself holds the terminal" ;;
+    *"$name.app/Contents/MacOS/$name|"*) echo "ANSWER a separate program of the app holds the terminal" ;;
+    *) echo "ANSWER a separate program holds the terminal, started by the system" ;;
   esac
 fi
 grep -oE 'terminal host fallback reason=[a-z-]+' "$work/app.log" | sort | uniq -c || echo "the app names no reason to fall back"
 launchctl list | awk '{print $3}' | grep -F "$id" || echo "no job of ours at launchd"
+
+if [ -n "$holder" ]; then
+  say "the app ends"
+  kill -TERM "$main" 2>/dev/null || true
+  for _ in 1 2 3 4 5 6; do kill -0 "$main" 2>/dev/null || break; sleep 1; done
+  if kill -0 "$main" 2>/dev/null; then echo "the app is still there after 6 s"; else echo "the app is gone"; fi
+  if kill -0 "$shell" 2>/dev/null; then echo "the terminal lives on"; else echo "the terminal ended with it"; fi
+fi
 
 say "places"
 for folder in "$home/Library/Application Support/orca" "$home/Library/Application Support/Orca" "$home/orca"; do
