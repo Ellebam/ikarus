@@ -1,0 +1,9 @@
+[
+  {
+    "name": "Orca",
+    "program": {"darwin": "/Applications/Orca.app/Contents/Resources/bin/orca", "linux": "/usr/bin/orca-ide"},
+    "command": {"darwin": "orca", "linux": "orca-ide"},
+    "data": "orca",
+    "bots": ".orca/bots"
+  }
+]

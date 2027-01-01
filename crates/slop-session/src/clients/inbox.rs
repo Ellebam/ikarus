@@ -71,7 +71,7 @@ pub fn bootstrap() -> Result<(), String> {
                 let code = error.code();
                 retry = args[1] != "run-create"
                     && matches!(code, "stable_pane_required" | "terminal_handle_stale");
-                format!("Orca {call}: {code}")
+                format!("Orca {call}: {}", error.reason())
             })
         });
         if !retry || retries == 2 {

@@ -325,6 +325,133 @@ fn answered_failures_report_what_orca_knows() {
 }
 
 #[test]
+fn a_too_old_app_is_named_but_never_a_word_of_the_mail() {
+    for (subject, unknown, names) in [
+        ("plain", "--retry-request", true),
+        // A word of the command as subject hides nothing.
+        ("send", "--retry-request", true),
+        ("--private", "--private", false),
+        // Looks like an option of ours, but it can just as well be the subject.
+        ("--full", "--full", false),
+    ] {
+        let w = World::new();
+        save_manager(&w);
+        let orca = w.home.join("bin/old-orca");
+        let reply = json!({"ok":false,"error":{"code":"invalid_argument","message":format!("Unknown flag {unknown} for command: orchestration send")}});
+        // An app without our request number does not know the question about it either.
+        let asked = if names { "orca" } else { "request-show" };
+        let script = format!(
+            r#"#!/bin/sh
+echo "$1" >>"$HOME/asked"
+case "$1 $2" in
+    "--version "*) echo 1.4.290; exit ;;
+    *" {asked}") echo '{{"ok":true,"result":{{"state":"absent"}}}}'; exit ;;
+esac
+echo '{reply}'
+exit 1
+"#
+        );
+        write_file(&orca, script, 0o700);
+        let mut cmd = w.slop(&["mail", "send", "--workspace"]);
+        cmd.arg(&w.home)
+            .arg(format!("--subject={subject}"))
+            .args(["--body", "ping", "--wait-ms", "0", "--to", "run:run_other"])
+            .env("PLOT_SESSION_ORCA", &orca)
+            .env("ORCA_TERMINAL_HANDLE", "term_test");
+        let receipt = result(&mut cmd, 1);
+        let error = receipt["error"].as_str().unwrap();
+        let asked = fs::read_to_string(w.home.join("asked")).unwrap();
+        let versions = asked.lines().filter(|l| *l == "--version").count();
+        let sentence =
+            "Orca 1.4.290 does not know `orchestration send --retry-request`, which Ikarus needs";
+        assert_eq!(error.contains(sentence), names, "{subject}: {error}");
+        assert!(!error.contains("--private"), "{error}");
+        assert_eq!(versions, names as usize, "{subject}: {asked}");
+    }
+}
+
+/// A reply that looks like one of a too old app, but says that the mail went out or may have.
+#[test]
+fn a_mail_that_may_be_out_is_looked_up_first() {
+    for data in [
+        json!({"requestSent":true}),
+        json!({"committed":true}),
+        json!({"recovery":"look"}),
+    ] {
+        let w = World::new();
+        save_manager(&w);
+        let orca = w.home.join("bin/odd-orca");
+        let error = json!({"code":"invalid_argument","message":"Unknown flag --retry-request for command: orchestration send","data":data});
+        let reply = json!({"ok":false,"error":error});
+        let receipt =
+            json!({"ok":true,"result":{"state":"completed","receipt":{"messageId":"msg_demo"}}});
+        let script = format!(
+            "#!/bin/sh\n[ \"$2\" = request-show ] && echo '{receipt}' && exit\necho '{reply}'\nexit 1\n"
+        );
+        write_file(&orca, script, 0o700);
+        let mut cmd = w.slop(&["mail", "send", "--workspace"]);
+        cmd.arg(&w.home)
+            .args([
+                "--subject",
+                "plain",
+                "--body",
+                "ping",
+                "--wait-ms",
+                "0",
+                "--to",
+                "run:run_other",
+            ])
+            .env("PLOT_SESSION_ORCA", &orca)
+            .env("ORCA_TERMINAL_HANDLE", "term_test");
+        let receipt = result(&mut cmd, 0);
+        assert_eq!(receipt["sent"], true, "{data} {receipt}");
+    }
+}
+
+#[test]
+fn a_command_names_what_a_too_old_app_lacks() {
+    let w = World::new();
+    save_manager(&w);
+    let orca = w.home.join("bin/old-orca");
+    let script = r#"#!/bin/sh
+echo "$1" >>"$HOME/asked"
+[ "$1" = --version ] && echo 1.4.290 && exit
+echo '{"ok":false,"error":{"code":"invalid_argument","message":"Unknown command: word"}}'
+exit 1
+"#;
+    write_file(&orca, script, 0o700);
+    let home = w.home.to_str().unwrap();
+    for (args, lacks) in [
+        (&["worker", "status"][..], "worktree ps"),
+        (
+            &[
+                "mail",
+                "send",
+                "--workspace",
+                home,
+                "--subject",
+                "x",
+                "--body",
+                "ping",
+            ],
+            "orchestration run-current",
+        ),
+    ] {
+        let _ = fs::remove_file(w.home.join("asked"));
+        let mut cmd = w.slop(args);
+        cmd.env("PLOT_SESSION_ORCA", &orca)
+            .env("ORCA_TERMINAL_HANDLE", "term_test");
+        let receipt = result(&mut cmd, 1);
+        let error = receipt["error"].as_str().unwrap();
+        let sentence = format!("Orca 1.4.290 does not know `{lacks}`, which Ikarus needs");
+        assert!(error.contains(&sentence), "{error}");
+        assert!(!error.contains("hosts.json"), "{error}");
+        let asked = fs::read_to_string(w.home.join("asked")).unwrap();
+        assert_eq!(asked.matches("--version").count(), 1, "{asked}");
+    }
+}
+
+#[test]
 fn success_needs_a_message_number_of_this_mail() {
     let to = ["--to", "run:run_other"];
     let (receipt, calls, _) = settle("no-number", &to, 0);

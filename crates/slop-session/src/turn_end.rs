@@ -1,7 +1,7 @@
 //! The check at the end of a worker's turn. It looks at mail, notes and context and gives the worker one text at most.
 //! It takes no mail, writes no file and restarts nothing.
 use crate::{
-    clients::{OrcaError, orca_program, orca_raw, quote},
+    clients::{OrcaError, orca_raw, quote},
     mail,
     meter::{self, identity::Identity},
     redispatch,
@@ -9,7 +9,10 @@ use crate::{
     workspace,
 };
 use serde_json::{Value, json};
-use slop_core::{Command, api::state};
+use slop_core::{
+    Command,
+    api::{app, state},
+};
 use std::{
     io::{IsTerminal, Read},
     path::{Path, PathBuf},
@@ -63,16 +66,20 @@ fn unread(i: &Identity) -> Text {
         "--run",
         run,
     ];
+    let start = Instant::now();
     let result =
         orca_raw(&[&check[..], &["--peek", "--full"]].concat(), ORCA).map_err(|e| match e {
             OrcaError::Timeout => late(ORCA),
-            e => e.code().to_owned(),
+            OrcaError::TooOld { lacks } => {
+                app::too_old_within(&lacks, ORCA.saturating_sub(start.elapsed()))
+            }
+            e => e.reason(),
         })?;
     let count = result["messages"]
         .as_array()
         .ok_or("invalid Orca response")?
         .len();
-    let program = quote(&orca_program().to_string_lossy());
+    let program = quote(&app::program().to_string_lossy());
     Ok((count > 0).then(|| {
         format!(
             "You have {count} unread mail. Read it with `{program} {} --json --full`.",

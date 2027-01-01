@@ -4,7 +4,7 @@ use crate::receive::{
     snapshot::{STAGES, iso, now, rank},
 };
 use serde_json::{Value, json};
-use slop_core::api::process;
+use slop_core::api::{app, process};
 use std::{
     env,
     ffi::{OsStr, OsString},
@@ -56,13 +56,9 @@ pub(super) fn agents(trees: &[Value]) -> (Vec<Value>, Vec<&str>) {
 
 /// Runs one Orca command. Orca prints its answer also when it refuses, and the error is then its code.
 pub(super) fn orca(args: &[&str], timeout: Duration) -> Result<Value> {
-    let program = if cfg!(target_os = "macos") {
-        "/Applications/Orca.app/Contents/Resources/bin/orca"
-    } else {
-        "/usr/bin/orca-ide"
-    };
+    let app = app::current();
     let out = process::run(
-        Command::new(program)
+        app.start(app.program())
             .args(args)
             .arg("--json")
             .env_remove("ORCA_PAIRING_CODE")

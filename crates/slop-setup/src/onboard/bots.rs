@@ -206,7 +206,7 @@ pub(super) fn instructions(home: &Path, root: &Path, interactive: bool) -> io::R
             .join(", ");
         rows.push(format!(
             "{} on {}. To reset to roster defaults, run {} bot set --bot '{}' {}. In a new chat verify its job ({}) and planets [{}].",
-            bot.name, bot.host, install::bots::ORCA, bot.name, install::bots::defaults(&bot, true), bot.role, plots
+            bot.name, bot.host, slop_core::app::orca().command(), bot.name, install::bots::defaults(&bot, true), bot.role, plots
         ));
     }
     Ok(rows)

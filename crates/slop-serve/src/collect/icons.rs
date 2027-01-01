@@ -13,8 +13,9 @@ pub(super) fn load(home: &Path, name: &str, id: &str) -> Option<String> {
     if super::receive::handle(id) {
         folders.push(format!("{name}-{id}"))
     }
+    let bots = slop_core::api::app::current().bots(home);
     let bytes = folders.iter().find_map(|folder| {
-        let file = home.join(".orca/bots").join(folder).join("avatar.png");
+        let file = bots.join(folder).join("avatar.png");
         small(&file, 4 * 1024 * 1024, false).ok()
     })?;
     let image = resize(&bytes)?;

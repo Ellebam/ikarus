@@ -22,7 +22,7 @@ pub(crate) type Refused = Vec<(PathBuf, String)>;
 
 /// All bot homes and the refused folders.
 pub(crate) fn bots(home: &Path) -> io::Result<(Vec<PathBuf>, Refused)> {
-    let base = home.join(".orca/bots");
+    let base = app::orca().bots(home);
     parents(&base, false)?;
     let (mut bots, mut refused) = (vec![], vec![]);
     if !base.try_exists()? {

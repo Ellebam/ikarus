@@ -1,4 +1,5 @@
 import {runChild} from './progress.mjs';
+import {orca} from './apps.mjs';
 import {basename} from 'node:path';
 import {readMetadata} from './metadata.mjs';
 import {readActivities, READ_LIMIT} from './native-reader.mjs';
@@ -30,7 +31,7 @@ export function commandFor(host, source, platform = process.platform, bot) {
   if (source === 'messages') args.push('--full');
   if (source === 'chats') { if (!BOT_NAME.test(bot ?? '')) throw Error('Unsupported read'); args.push('--bot', bot); }
   if (source === 'runs' || source === 'messages') args.push('--limit', '100');
-  return [platform === 'linux' ? '/usr/bin/orca-ide' : '/Applications/Orca.app/Contents/Resources/bin/orca', args];
+  return [orca.program[platform], args];
 }
 
 export async function query(host, source, runner=runChild, signal, bot) {
@@ -100,7 +101,7 @@ export async function readHost(host, cursors = {}, options = {}) {
       observedAt: sampledAt};
   });
   const scanSessions = buildSessions(scanTerminals);
-  // Keep the last good terminal list across transient orca-ide failures for the existing 90 s retain window; host.sources.terminals still reports false.
+  // Keep the last good terminal list across transient Orca failures for the existing 90 s retain window; host.sources.terminals still reports false.
   const sessions = t || options.retainedTerminals ? scanSessions : [];
   const ownedRuns = rows(r?.runs).filter(run => typeof run.coordinator_handle === 'string' && run.coordinator_handle);
   const aliases = Object.fromEntries(ownedRuns.map(run => [`${host}:run:${text(run.id)}`, `${host}:${text(run.coordinator_handle)}`]));

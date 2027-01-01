@@ -10,7 +10,7 @@ mod host;
 mod planets;
 mod services;
 use crate::{api::Module, config, install, quality::read};
-use slop_core::{doctor::Status, paths::Paths, process};
+use slop_core::{app, doctor::Status, paths::Paths, process};
 use std::{
     io,
     os::unix::fs::MetadataExt,
@@ -19,12 +19,16 @@ use std::{
 };
 
 pub(crate) fn probe(program: &str, args: &[&str]) -> Option<Vec<u8>> {
-    let result = process::run(
-        std::process::Command::new(program).args(args),
-        Duration::from_secs(5),
-        2 * 1024 * 1024,
-    )
-    .ok()?;
+    answer(std::process::Command::new(program).args(args))
+}
+
+/// Asks Orca, which owns the files of the setup.
+pub(crate) fn ask(program: &str, args: &[&str]) -> Option<Vec<u8>> {
+    answer(app::orca().start(program).args(args))
+}
+
+fn answer(cmd: &mut std::process::Command) -> Option<Vec<u8>> {
+    let result = process::run(cmd, Duration::from_secs(5), 2 * 1024 * 1024).ok()?;
     (result.code == 0).then_some(result.stdout)
 }
 
