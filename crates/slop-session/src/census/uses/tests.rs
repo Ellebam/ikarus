@@ -32,7 +32,7 @@ fn lists() -> Lists {
         "programs": [
             {"program":"op","word":"","now":"op"},
             {"program":"slop-cellar","word":"","now":"cellar"},
-            {"program":"grove","word":"build","now":"hologram build"},
+            {"program":"printer","word":"build","now":"hologram build"},
         ],
         "hooks": [{"calls":["~/.local/bin/ikarus hook guard"]},{"calls":["~/.claude/state.sh end"]}],
     });
@@ -79,10 +79,10 @@ fn the_shell_reader_finds_each_command_and_no_text() {
             "slop-cellar search a",
             vec!["mainframe search (slop-cellar)"],
         ),
-        ("grove build a", vec!["hologram build (grove)"]),
+        ("printer build a", vec!["hologram build (printer)"]),
         (
-            "grove private-canary; grove",
-            vec!["unknown Ikarus (grove)", "unknown Ikarus (grove)"],
+            "printer private-canary; printer",
+            vec!["unknown Ikarus (printer)", "unknown Ikarus (printer)"],
         ),
         // The program of 1Password has the same name.
         ("op item get; op --version", vec![]),

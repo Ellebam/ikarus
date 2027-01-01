@@ -13,7 +13,7 @@ use std::{collections::HashMap, ops::Range, sync::LazyLock};
 /// A delivered skill that an agent opens as a file. The source of a skill in a repository is none.
 static OPENED: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"/?\.(?:claude|agents|codex|gemini|orca/bots/[^/\s]+|slopmeister)(?:/[\w.-]+)?/skills/([\w.-]+)/SKILL\.md",
+        r"/?\.(?:claude|agents|codex|gemini|orca/bots/[^/\s]+)(?:/[\w.-]+)?/skills/([\w.-]+)/SKILL\.md",
     )
 });
 /// A skill that somebody typed. Without the slash the row belongs to a call of the tool.
