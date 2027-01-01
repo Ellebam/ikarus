@@ -171,6 +171,8 @@ fn late(old: &Path, place: &Path, since: &fs::Metadata) -> Result<String> {
 
 /// The commands and the agents both use the new place from here on.
 fn switch(r: &mut Repo, paths: &Paths, link: &Path, place: &Path, pending: &Pending) -> Result<()> {
+    let set = r.config.get("paths.cellar").and_then(|v| v.as_str());
+    let named = set.is_some_and(|set| Path::new(set) == place);
     r.root = place.to_owned();
     let bound = if r.dir.is_dir() {
         let bound = r.output(&["config", "--local", "--get", "core.worktree"])?;
@@ -185,7 +187,10 @@ fn switch(r: &mut Repo, paths: &Paths, link: &Path, place: &Path, pending: &Pend
     }
     let name = place.to_str().filter(|s| !s.contains(char::is_control));
     let name = name.ok_or_else(|| fail("the name of this folder cannot be kept"))?;
-    slop_core::config::set(paths, "paths", "cellar", name.into())?;
+    // A place that the settings give already needs no line in the file of a person.
+    if !named {
+        slop_core::config::set(paths, "paths", "cellar", name.into())?;
+    }
     if r.dir.is_dir()
         && (bound
             || r.output(&["config", "--local", "--get", "core.worktree"])?
@@ -288,6 +293,10 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
             if history && !settled && !known(&r)? {
                 return Err(missing(&lost));
             }
+            // Until the history is there too, the next run has something to finish.
+            if !ours && !(settled && history) {
+                pending.write(&json!({"to": target}))?;
+            }
             told = format!("The notes are in {shown}, as they were.");
         }
         ([], false) => {
@@ -385,21 +394,21 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
         ));
         told.push_str(&late(&old, &target, &pending.0.metadata()?)?);
     }
+    told.push('\n');
+    if !history {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            return Ok(format!(
+                "{told}Their history waits for Git. Install it, {AGAIN}\n"
+            ));
+        }
+        told.push_str(&r.init(None)?);
+    }
     if pending.0.exists() {
         fs::remove_file(&pending.0)?;
     }
-    told.push('\n');
-    if history {
-        return Ok(told);
-    }
-    if std::process::Command::new("git")
-        .arg("--version")
-        .output()
-        .is_err()
-    {
-        return Ok(format!(
-            "{told}Their history waits for Git. Install it, {AGAIN}\n"
-        ));
-    }
-    Ok(told + &r.init(None)?)
+    Ok(told)
 }

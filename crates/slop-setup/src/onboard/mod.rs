@@ -96,6 +96,7 @@ pub(crate) fn browser(home: &Path, apply: bool) -> io::Result<()> {
 mod adopt;
 mod bots;
 mod computer;
+mod notes;
 use bots::job;
 
 pub(crate) fn ask(text: &str) -> io::Result<String> {
