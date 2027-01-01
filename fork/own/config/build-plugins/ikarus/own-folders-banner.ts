@@ -19,5 +19,5 @@ export function ownFoldersBanner(): string {
   // The browser engine reads only the word at the start, so a folder chosen by name is set before its lock.
   if (process.env.IKARUS_USER_DATA_PATH) require('electron').app.setPath('userData', process.env.IKARUS_USER_DATA_PATH)
 })();
-${sharedFilesBanner()}`
+${sharedFilesBanner(true)}`
 }

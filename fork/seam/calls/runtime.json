@@ -1,0 +1,7 @@
+{
+  "file": "src/main/bun-runtime/bun-aot-runtime-download.ts",
+  "line": "if (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32') {",
+  "text": "if (platform || arch) {",
+  "reason": "The faster runtime is a program from the releases of Orca. It is not fetched, and one from an old data folder is not started.",
+  "test": "fork/test/calls.mjs"
+}
