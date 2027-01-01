@@ -95,6 +95,9 @@ fn checked(
     if occupants(ws)? != caller.into_iter().cloned().collect::<Vec<_>>() {
         return Err("workspace occupied".into());
     }
+    // Git ignores most delivered files, so its status misses an edit there. The status comes last,
+    // because this comparison takes longer.
+    inspect(ws, finish)?;
     if git_tree
         && !force
         && !git(
@@ -1177,7 +1180,7 @@ pub(super) fn execute(
         pin::retire(companion)?;
     }
     if let Some((worker, handle, _)) = retiring {
-        super::retire::disconnect(ws, handle, worker)?;
+        super::retire::disconnect(ws, handle, worker, stop)?;
         let home = PathBuf::from(std::env::var_os("HOME").ok_or("missing home")?);
         clients::stop(ws, &home, name, Some(handle))?;
         if stop {
@@ -1189,6 +1192,10 @@ pub(super) fn execute(
     }
     // The worker could still commit until it stopped.
     let goes = nested(ws, &paths, Some(&repos))?;
+    // Every member passes before the first one goes.
+    for path in &paths {
+        inspect(path, partial)?;
+    }
     announce(&goes);
     let finishing = |e: String| {
         let Some(slot) = &allocation else { return e };

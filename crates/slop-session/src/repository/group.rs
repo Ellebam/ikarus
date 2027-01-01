@@ -132,17 +132,23 @@ pub(crate) fn plan(
     Ok(result)
 }
 
-fn record(ws: &Path, s: &Value) -> Result<Value, String> {
+/// An older version saved no task. Then the branch has the name in `fallback`.
+fn record(ws: &Path, s: &Value, fallback: Option<&str>) -> Result<Value, String> {
     let common = common(ws)?;
     let repo = common.parent().ok_or("missing repository")?;
-    let name = s["task"]
-        .as_str()
-        .or_else(|| ws.file_name()?.to_str())
-        .ok_or("missing task")?;
+    let name = match s.get("task") {
+        None => fallback,
+        Some(task) => task.as_str(),
+    }
+    .ok_or("missing task")?;
     registered(repo, ws, name)?;
     Ok(
         json!({"worktree":ws,"repository":repo,"common":common,"branch":name,"commit":s["commit"],"shipping":s["shipping"],"plot":s["plot"],"status":"ready"}),
     )
+}
+
+fn primary(ws: &Path, s: &Value) -> Result<Value, String> {
+    record(ws, s, ws.file_name().and_then(|name| name.to_str()))
 }
 
 pub(crate) fn members(ws: &Path, s: &Value) -> Result<Vec<Value>, String> {
@@ -195,7 +201,7 @@ pub(crate) fn verified_members(
     if s["directory"] == true || !s["session"].is_null() {
         return Err("expected primary worktree".into());
     }
-    let first = record(ws, s)?;
+    let first = primary(ws, s)?;
     if s["repositories"].is_null() {
         return Ok(vec![first]);
     }
@@ -219,7 +225,7 @@ pub(crate) fn verified_members(
         } else {
             workspace::verify(path)?
         };
-        let mut found = record(path, &state)?;
+        let mut found = record(path, &state, first["branch"].as_str())?;
         if ordering {
             // A stopped order can leave the old value in a companion. The repeat replaces it.
             found["shipping"] = row["shipping"].clone();
@@ -253,7 +259,7 @@ pub(crate) fn removable_members(
     if s["directory"] == true || !s["session"].is_null() {
         return Err("expected primary worktree".into());
     }
-    let first = record(ws, s)?;
+    let first = primary(ws, s)?;
     if s["repositories"].is_null() {
         return Ok((vec![first], vec![]));
     }
@@ -304,7 +310,8 @@ pub(crate) fn removable_members(
             return Err("duplicate or foreign repository".into());
         }
         let state = workspace::inspect(path, finish)?;
-        if state["session"] != json!(ws) || record(path, &state)? != *row {
+        if state["session"] != json!(ws) || record(path, &state, first["branch"].as_str())? != *row
+        {
             return Err("companion changed".into());
         }
         live.push(row.clone());
@@ -396,7 +403,7 @@ impl Delivery<'_> {
             state::save(&dir.join("state.json"), &child).map_err(|_| "cannot persist companion")?;
             workspace::payload::write(path, &payload)?;
             workspace::verify(path)?;
-            record(path, &child)
+            record(path, &child, None)
         };
         rows.push(
             add().map_err(|e| match workspace::take_back(&member.repo, path, &task) {
