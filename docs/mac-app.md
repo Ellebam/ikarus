@@ -14,7 +14,7 @@ Ikarus for the Mac is built from a public release of Orca and our own changes in
 | Merge to `main` | The checks on Linux |
 | Start by hand | Everything |
 
-A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with the trial certificate. With `-f sign=real` on `main` it takes the real key, and with `-f release=1.2.3` it also tries a release. Nothing gets public without `-f public=true`.
+A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with the trial certificate. With `-f sign=real` on `main` it takes the real key, and with `-f release=1.2.3` it also tries a release. No release gets public without `-f public=true`. One thing does also in a try of a release: the proof of GitHub that names the file, its checksum and the commit goes into a public record.
 
 ## The jobs
 
@@ -23,13 +23,13 @@ A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with 
 | `scope` | Says whether the change needs a Mac |
 | `names` | Puts our name and our pictures in and runs the checks of the release |
 | `common` | Builds the part that is the same on every computer, on Linux |
-| `mac` | Builds the helpers for the Mac and packs the app, without a signature |
+| `mac-app` | Builds the helpers for the Mac and packs the app, without a signature |
 | `sign-trial` | Signs the app with a certificate that it makes and throws away, and looks at each signature |
-| `sign` | Signs with the real key and lets Apple check the app. Only for a start by hand from `main`, and a person says yes each time |
+| `sign-real` | Signs with the real key and lets Apple check the app. Only for a start by hand from `main`, and a person says yes each time |
 | `try` | Starts the signed app with the outside closed and opens a terminal |
-| `beside` | Starts two builds after each other beside the untouched Orca and writes down what the Mac asks |
+| `beside` | Starts two builds after each other beside the untouched Orca and writes down what the Mac asks. A pull request gets it only when it changes `fork/mac`, `fork/brand.json` or the workflow |
 | `release` | Packs the app, lets GitHub prove where it comes from and keeps the release a draft until all files are there |
-| `clean-up` | Deletes what the jobs handed to each other |
+| `clean-up` | Deletes what the jobs handed to each other. After a fault the builds stay for one repeat |
 
 ## When a run stops
 
@@ -39,7 +39,12 @@ A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with 
 | A picture is new or has moved | Say in `fork/pictures.mjs` what it shows |
 | A file is not in `fork/handover.json` | Look at what made the file. Add it to the list only when the app needs it |
 | A program is not in `fork/mac/sign.json` | Look at what made it. Add it with the rights it needs, before the program that holds it |
-| A build is gone or changed on its way | Start the whole run again. One job alone cannot go on, because the builds are deleted after each run |
+| A job was dropped because GitHub had no Mac, or failed by chance | Start the failed jobs again, once. They take the builds of the first try |
+| A build is gone or changed on its way | Start the whole run again. The builds are deleted after that one repeat, by the next run of the same branch, after a day, and always when the real key was used |
+
+## When a new release of Orca comes in
+
+`fork/mac/orca.json` names Orca's own app for the Mac, its file and its checksum. It belongs to one release, so each new release changes it. `fork/mac/sign.json` changes only when a program of the app is new or gone, and a person looks at its rights.
 
 ## Change the icon
 

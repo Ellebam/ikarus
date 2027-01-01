@@ -1,18 +1,18 @@
 # Builds Ikarus from Orca's public release and our changes, and starts it on a throwaway Mac.
 # Nobody gets the build: no artifact. Between the jobs it goes through the cache of GitHub, in a form of our own (fork/handover.mjs),
-# and the last job deletes it again. The log holds our own lines and no text of Orca's files.
+# and the last job deletes it again, after a fault only once the failed jobs were repeated. The log holds our own lines and no text of Orca's files.
 #
-# What each job may read and hold. Only the job sign has a secret, and only for a start by hand from main.
-#   scope     our files                 no code of others. Says whether a Mac is needed.
+# What each job may read and hold. Only the job sign-real has a secret, and only for a start by hand from main.
+#   scope     our files                 no code of others. Says which Macs are needed.
 #   names     our files, the release    runs code of others, holds nothing. The only one that runs for a pull request from outside.
 #   common    our files, the release    runs code of others, gives the common part
-#   mac       our files, the release    runs code of others, takes the common part, gives the packed app
+#   mac-app   our files, the release    runs code of others, takes the common part, gives the packed app
 #   sign-trial  only fork/              runs no code of others, signs with a certificate that it makes and throws away
-#   sign      only fork/                runs no code of others, signs with the real key and lets Apple check the app
+#   sign-real only fork/                runs no code of others, signs with the real key and lets Apple check the app
 #   try       only fork/                takes the signed app and starts it, without any key
 #   beside    only fork/                takes two signed builds, fetches Orca and starts them beside it
 #   release   only fork/                packs the app, lets GitHub prove it and keeps it a draft until all is there. The only one that may make a release
-#   clean-up  nothing                   no code but its own two lines. The only one that may delete a cache.
+#   clean-up  nothing                   no code but its own lines. The only one that may delete a cache.
 # Settings of the repository behind this: runs from outside wait for a yes, and the token may only read unless a job says more.
 # The environment mac-signing holds the real key, allows only the branch main and asks a person each time. fork/mac/protected.sh reads that before each use.
 name: fork-mac
@@ -49,6 +49,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.look.outputs.build }}
+      beside: ${{ steps.look.outputs.beside }}
     steps:
       # For a pull request this is the change merged into main, so its first parent is main.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -118,7 +119,7 @@ jobs:
           key: fork-common-${{ github.run_id }}-${{ github.run_attempt }}
 
   # It waits for the checks on Linux and then goes on also after a red one, so one run shows all faults. The real key and a release need all of them green.
-  mac:
+  mac-app:
     needs: [names, common]
     if: ${{ !cancelled() && needs.common.result == 'success' }}
     runs-on: macos-15
@@ -154,8 +155,8 @@ jobs:
           key: fork-app-${{ github.run_id }}-${{ github.run_attempt }}
 
   sign-trial:
-    needs: mac
-    if: ${{ !cancelled() && needs.mac.outputs.list != '' && inputs.sign != 'real' }}
+    needs: mac-app
+    if: ${{ !cancelled() && needs.mac-app.outputs.list != '' && inputs.sign != 'real' }}
     runs-on: macos-15
     timeout-minutes: 20
     outputs:
@@ -175,12 +176,12 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: box/app
-          key: ${{ needs.mac.outputs.key }}
+          key: ${{ needs.mac-app.outputs.key }}
       - &take
         name: Take the app
         env:
-          FILES: ${{ needs.mac.outputs.files }}
-          LIST: ${{ needs.mac.outputs.list }}
+          FILES: ${{ needs.mac-app.outputs.files }}
+          LIST: ${{ needs.mac-app.outputs.list }}
         run: node fork/handover.mjs take app box/app "$RUNNER_TEMP/app" "$FILES" "$LIST"
       - name: Sign with a certificate of this run
         id: sign
@@ -220,8 +221,8 @@ jobs:
           path: box/signed
           key: fork-signed-${{ github.run_id }}-${{ github.run_attempt }}
 
-  sign:
-    needs: [names, mac]
+  sign-real:
+    needs: [names, mac-app]
     if: github.event_name == 'workflow_dispatch' && inputs.sign == 'real' && github.ref == 'refs/heads/main' && github.repository_id == '1413165074'
     runs-on: macos-15
     timeout-minutes: 60
@@ -256,8 +257,8 @@ jobs:
 
   # Starts what was signed, also the helper that the app compares with its own signature. No key is here.
   try:
-    needs: [sign-trial, sign]
-    if: ${{ !cancelled() && (needs.sign-trial.outputs.list != '' || needs.sign.result == 'success') }}
+    needs: [sign-trial, sign-real]
+    if: ${{ !cancelled() && (needs.sign-trial.outputs.list != '' || needs.sign-real.result == 'success') }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -266,11 +267,11 @@ jobs:
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: box/signed
-          key: ${{ needs.sign.outputs.key || needs.sign-trial.outputs.key }}
+          key: ${{ needs.sign-real.outputs.key || needs.sign-trial.outputs.key }}
       - name: Take the signed app
         env:
-          FILES: ${{ needs.sign.outputs.files || needs.sign-trial.outputs.files }}
-          LIST: ${{ needs.sign.outputs.list || needs.sign-trial.outputs.list }}
+          FILES: ${{ needs.sign-real.outputs.files || needs.sign-trial.outputs.files }}
+          LIST: ${{ needs.sign-real.outputs.list || needs.sign-trial.outputs.list }}
         run: node fork/handover.mjs take app box/signed/first "$RUNNER_TEMP/app" "$FILES" "$LIST"
       - name: The signature survived the way here
         run: codesign --verify --deep --strict "$RUNNER_TEMP/app/Ikarus.app"
@@ -280,8 +281,8 @@ jobs:
 
   # Two builds beside the untouched Orca, as on the computer of a person. No key is here.
   beside:
-    needs: sign-trial
-    if: ${{ !cancelled() && needs.sign-trial.outputs.second_list != '' }}
+    needs: [scope, sign-trial]
+    if: ${{ !cancelled() && needs.scope.outputs.beside == 'yes' && needs.sign-trial.outputs.second_list != '' }}
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -306,8 +307,8 @@ jobs:
 
   # The normal and the urgent release go this one way, so each is signed. Nothing of others runs here apart from the proof of GitHub.
   release:
-    needs: [sign, try]
-    if: ${{ !cancelled() && needs.sign.result == 'success' && needs.try.result == 'success' && inputs.release != '' }}
+    needs: [sign-real, try]
+    if: ${{ !cancelled() && needs.sign-real.result == 'success' && needs.try.result == 'success' && inputs.release != '' }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
@@ -319,11 +320,11 @@ jobs:
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: box/signed
-          key: ${{ needs.sign.outputs.key }}
+          key: ${{ needs.sign-real.outputs.key }}
       - name: Take the signed app and pack it
         env:
-          FILES: ${{ needs.sign.outputs.files }}
-          LIST: ${{ needs.sign.outputs.list }}
+          FILES: ${{ needs.sign-real.outputs.files }}
+          LIST: ${{ needs.sign-real.outputs.list }}
           VERSION: ${{ inputs.release }}
         run: |
           node fork/handover.mjs take app box/signed/first "$RUNNER_TEMP/app" "$FILES" "$LIST"
@@ -342,21 +343,39 @@ jobs:
           node fork/release.mjs "ikarus-v$VERSION" "$GITHUB_SHA" files ${dry[@]+"${dry[@]}"}
 
   # Runs also after a fault or a stop. It takes no file of ours or of others, because it may delete.
+  # GitHub often drops a job for want of a Mac. Only the failed jobs start again then, and they need the builds of the first try.
+  # So these stay after a fault, until the repeat ends, the next run of the same branch ends or a day is over. What the real key signed never stays.
   clean-up:
-    needs: [common, mac, sign-trial, sign, try, beside, release]
-    if: always() && needs.common.result != 'skipped'
+    needs: [names, common, mac-app, sign-trial, sign-real, try, beside, release]
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - name: Delete the builds of this run
+      - name: Delete the builds that nobody needs any more
         env:
           GH_TOKEN: ${{ github.token }}
+          ATTEMPT: ${{ github.run_attempt }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          SIGN: ${{ inputs.sign }}
         run: |
-          caches() { gh api "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&key=$1" --jq '.actions_caches[].id'; }
-          for key in "fork-common-$GITHUB_RUN_ID-" "fork-app-$GITHUB_RUN_ID-" "fork-signed-$GITHUB_RUN_ID-"; do
-            for id in $(caches "$key"); do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"; done
-            test -z "$(caches "$key")"
+          set -euo pipefail
+          keep=false
+          if [ "$ATTEMPT" = 1 ] && [ "$SIGN" != real ] && grep -qE 'failure|cancelled' <<<"$RESULTS"; then keep=true; fi
+          old() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&key=fork-" |
+              jq -r --argjson keep "$keep" --argjson run "$GITHUB_RUN_ID" --arg ref "$GITHUB_REF" '
+                (now - 86400 | todate) as $day | .actions_caches[]
+                | (.key | capture("^fork-(common|app|signed)-(?<run>[0-9]+)-[0-9]+$").run | tonumber) as $of
+                | select(if $of == $run then ($keep | not) else (.ref == $ref and $of < $run) or .created_at < $day end) | .id'
+          }
+          for try in 1 2 3; do
+            ids=$(old)
+            [ -n "$ids" ] || break
+            for id in $ids; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" || echo "try $try: one build could not be deleted"; done
+            sleep 3
           done
-          echo "no build of this run is left"
+          ids=$(old)
+          test -z "$ids"
+          if [ "$keep" = true ]; then echo "the builds of this run stay for one repeat of the failed jobs"; else echo "no build of this run is left"; fi
