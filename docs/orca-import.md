@@ -11,7 +11,7 @@ Three commands look at a release of Orca, copy it untouched into this repository
 
 | Place | What it holds |
 |---|---|
-| Branch `orca-releases` | One commit for the release, with exactly its files |
+| Branch `orca-releases` | One commit for each release, with exactly its files |
 | Folder `orca/` | The same files on the branch where you ran the import |
 | `orca.lock` | The release, its tag, commit, tree and date, and our commit on the branch |
 
@@ -68,7 +68,28 @@ Delivery stops when `orca/`, `orca.lock` and the commit are not the same release
 
 Never open a pull request from that branch, and look into `.github/workflows` of the release first. GitHub would start its workflows from there, those for pull requests and those for a push to any branch. Inside the folder `orca/` it starts none. `--from <folder or https address>` reads another source than the public Orca repository. Give it to `verify` too.
 
-The import stops before it changes anything when the release holds a part of another repository, a link that could leave the release, a control character in a name, or two names of files or folders that differ only in upper and lower case. It also stops when `orca/` is there already. A newer release over an older one is not built yet.
+The import stops before it changes anything when the release holds a part of another repository, a link that could leave the release, a control character in a name, or two names of files or folders that differ only in upper and lower case. It also stops when `orca/` is there already with the same or a newer release.
+
+### A newer release
+
+The same command puts a newer release in the place of the older one. Start on a task branch without open changes.
+
+```sh
+ikarus fork import v1.4.330
+git commit -m "Bring Orca v1.4.330 in"
+ikarus fork verify
+```
+
+The branch `orca-releases` gets one new commit on top of the one that `orca.lock` names. The folder `orca/`, `orca.lock` and the release in `fork/brand.json` change together. The names of the release in `fork/brand.json` follow `orca.lock`, so never change one of them by hand. The command does not look whether our changes still fit. See [below](#see-whether-our-changes-fit-another-release) for that.
+
+It stops before it changes anything in these cases.
+
+- `orca/` differs from the older release, in the last commit or on the disk.
+- A file lies in `orca/` that is not part of the release, also one that Git ignores, such as a build result. The change of the folder would delete it, so move it away.
+- The branch `orca-releases`, here or as the server had it last, does not end with the commit that `orca.lock` names. Run `git fetch origin orca-releases:orca-releases` when only yours is old.
+- `fork/brand.json` and `orca.lock` name different releases.
+
+When a later step fails, the older release comes back with its files, its index and its branch. Only when the computer goes off in the middle can a half changed folder stay. Then run `git restore orca orca.lock fork/brand.json`, set the branch back with `git update-ref refs/heads/orca-releases <import in orca.lock>`, and delete the folder `.orca-` with its random ending.
 
 ## Verify
 

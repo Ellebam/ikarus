@@ -2,7 +2,7 @@ use super::*;
 
 /// An invented release with everything that a copy can lose: a program, a link, a file that Git ignores and line
 /// ends that a rule of the release would change.
-fn release(t: &Setup) -> PathBuf {
+pub(super) fn release(t: &Setup) -> PathBuf {
     let dir = t.root.join("release");
     let git = |args: &[&str]| t.git(&[&["-C", dir.to_str().unwrap()], args].concat());
     fs::create_dir(&dir).unwrap();
@@ -31,7 +31,7 @@ fn imported() -> (Setup, PathBuf) {
     (t, from)
 }
 
-fn ours() -> Setup {
+pub(super) fn ours() -> Setup {
     let mut t = Setup::new();
     t.cwd = t.root.join("ours");
     fs::create_dir(&t.cwd).unwrap();
@@ -45,7 +45,7 @@ fn ours() -> Setup {
     t
 }
 
-fn path(p: &Path) -> &str {
+pub(super) fn path(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 

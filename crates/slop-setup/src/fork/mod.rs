@@ -1,5 +1,6 @@
 //! Brings one untouched release of another project into this repository and proves that it is still the same.
 pub(crate) mod check;
+mod newer;
 
 use slop_core::{Command, On, process};
 
@@ -103,13 +104,21 @@ fn git_with(dir: &Path, place: &[(&str, &Path)], args: &[&str]) -> io::Result<St
     })
 }
 
+/// The three numbers of a release, in an order in which ten is more than nine.
+fn numbers(release: &str) -> io::Result<[u32; 3]> {
+    let parts = release.trim_start_matches('v').split('.');
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let parts: Option<Vec<_>> = parts
+        .map(|s| s.parse().ok().filter(|_| digits(s)))
+        .collect();
+    parts
+        .and_then(|parts| parts.try_into().ok())
+        .ok_or_else(|| bad("give a release such as v1.2.3"))
+}
+
 /// Asks the source for the tag as it is now. Without `files` only the names of commit and tree come over.
 fn fetch(source: &str, release: &str, files: bool) -> io::Result<(tempfile::TempDir, Lock)> {
-    let parts: Vec<_> = release.trim_start_matches('v').split('.').collect();
-    let number = |s: &&str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    if parts.len() != 3 || !parts.iter().all(number) {
-        return Err(bad("give a release such as v1.2.3"));
-    }
+    numbers(release)?;
     let private = fs::Permissions::from_mode(0o700);
     let dir = tempfile::Builder::new().permissions(private).tempdir()?;
     git(dir.path(), &["init", "-q", "--bare"])?;
@@ -199,17 +208,58 @@ fn safe(dir: &Path, files: &BTreeMap<String, Entry>) -> io::Result<()> {
     Ok(())
 }
 
+/// Brings the files of the release into our repository, without its tag and its history.
+fn carry(root: &Path, from: &Path, lock: &Lock) -> io::Result<()> {
+    // A commit without parents brings the files alone. The release itself would leave its tag, and
+    // its cut history would make this repository a shallow one.
+    let carrier = "refs/heads/carrier";
+    let name = format!("user.name={FOLDER}");
+    let text = format!("Orca {}", lock.release);
+    let commit = [
+        "-c",
+        &name,
+        "-c",
+        "user.email=import@example.invalid",
+        "commit-tree",
+        "-m",
+    ];
+    let id = git(from, &[&commit[..], &[&text, &lock.tree]].concat())?;
+    git(from, &["update-ref", carrier, &id])?;
+    let path = from.to_str().ok_or_else(|| bad("invalid path"))?;
+    let strict = ["-c", "fetch.fsckObjects=true", "fetch", "-q", "--no-tags"];
+    git(
+        root,
+        &[&strict[..], &["--no-write-fetch-head", "--", path, carrier]].concat(),
+    )?;
+    Ok(())
+}
+
 fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
-    if root.join(LOCK).symlink_metadata().is_ok() {
-        let old = load(root)?;
-        let (_, new) = fetch(source, release, false)?;
-        if old.release == new.release && (&old.tag, &old.commit) != (&new.tag, &new.commit) {
-            return Err(bad(moved(&old, &new)));
+    let old = match root.join(LOCK).symlink_metadata() {
+        Ok(_) => Some(load(root)?),
+        Err(_) => None,
+    };
+    if let Some(old) = &old {
+        let (new, was) = (numbers(release)?, numbers(&old.release)?);
+        if new < was {
+            return Err(bad(format!("{release} is older than {}", old.release)));
         }
-        return Err(bad(format!("{FOLDER}/ holds {} already", old.release)));
+        if new == was {
+            let (_, new) = fetch(source, release, false)?;
+            if (&old.tag, &old.commit) != (&new.tag, &new.commit) {
+                return Err(bad(moved(old, &new)));
+            }
+            return Err(bad(format!("{FOLDER}/ holds {} already", old.release)));
+        }
     }
-    if !git(root, &["status", "--porcelain"])?.is_empty() {
+    let open = git(root, &["status", "--porcelain", "-z", "--no-renames"])?;
+    // Git also names a file whose line ends differ from a rule of the release. `compare` reads that folder itself.
+    let inside = |row: &str| old.is_some() && row[3..].starts_with(&format!("{FOLDER}/"));
+    if !open.split_terminator('\0').all(inside) {
         return Err(bad("commit or remove your changes first"));
+    }
+    if let Some(old) = &old {
+        return newer::import(root, source, release, old);
     }
     let branch = format!("refs/heads/{BRANCH}");
     if root.join(FOLDER).symlink_metadata().is_ok() || git(root, &["rev-parse", &branch]).is_ok() {
@@ -220,27 +270,8 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
     let (dir, mut lock) = fetch(source, release, true)?;
     let files = entries(dir.path(), &lock.tree)?;
     safe(dir.path(), &files)?;
-    // A commit without parents brings the files alone. The release itself would leave its tag, and
-    // its cut history would make this repository a shallow one.
-    let carrier = "refs/heads/carrier";
-    let name = format!("user.name={FOLDER}");
+    carry(root, dir.path(), &lock)?;
     let text = format!("Orca {release}");
-    let commit = [
-        "-c",
-        &name,
-        "-c",
-        "user.email=import@example.invalid",
-        "commit-tree",
-        "-m",
-    ];
-    let id = git(dir.path(), &[&commit[..], &[&text, &lock.tree]].concat())?;
-    git(dir.path(), &["update-ref", carrier, &id])?;
-    let from = dir.path().to_str().ok_or_else(|| bad("invalid path"))?;
-    let strict = ["-c", "fetch.fsckObjects=true", "fetch", "-q", "--no-tags"];
-    git(
-        root,
-        &[&strict[..], &["--no-write-fetch-head", "--", from, carrier]].concat(),
-    )?;
     lock.import = git(root, &["commit-tree", "-m", &text, &lock.tree])?;
     git(root, &["update-ref", &branch, &lock.import, ""])?;
     if let Err(e) = place(root, dir.path(), &lock) {
@@ -263,6 +294,31 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
     ))
 }
 
+/// The place of a part of Git, which is somewhere else in a worktree.
+fn ours(root: &Path, name: &str) -> io::Result<PathBuf> {
+    let args = ["rev-parse", "--path-format=absolute", "--git-path", name];
+    git(root, &args).map(PathBuf::from)
+}
+
+/// Writes the files of the release below `dir` and names them in `index`.
+fn write(root: &Path, from: &Path, lock: &Lock, index: &Path, dir: &Path) -> io::Result<()> {
+    // A rule of the release could change a file or start a filter of this computer. So the temporary
+    // repository writes the files, where our rule stands above all others and no filter is set up.
+    fs::create_dir_all(from.join("info"))?;
+    let rule = "* -text -eol -crlf -ident -filter -working-tree-encoding\n";
+    fs::write(from.join("info/attributes"), rule)?;
+    let objects = ours(root, "objects")?;
+    let place = [
+        ("GIT_DIR", from),
+        ("GIT_WORK_TREE", dir),
+        ("GIT_INDEX_FILE", index),
+        ("GIT_OBJECT_DIRECTORY", &objects),
+    ];
+    let prefix = format!("--prefix={FOLDER}/");
+    git_with(root, &place, &["read-tree", &prefix, "-u", &lock.tree])?;
+    Ok(())
+}
+
 /// Stages the release and puts it on the disk. After an error nothing of it is on the disk, and nothing that
 /// somebody else put there in the meantime is gone.
 fn place(root: &Path, from: &Path, lock: &Lock) -> io::Result<()> {
@@ -271,26 +327,9 @@ fn place(root: &Path, from: &Path, lock: &Lock) -> io::Result<()> {
     fs::File::create_new(&path)?.write_all(text.as_bytes())?;
     let staged = || {
         git(root, &["add", "-f", "--", LOCK])?;
-        // A rule of the release could change a file or start a filter of this computer. So the temporary
-        // repository writes the files, where our rule stands above all others and no filter is set up.
-        fs::create_dir_all(from.join("info"))?;
-        let rule = "* -text -eol -crlf -ident -filter -working-tree-encoding\n";
-        fs::write(from.join("info/attributes"), rule)?;
-        let ours = |name: &str| {
-            let args = ["rev-parse", "--path-format=absolute", "--git-path", name];
-            git(root, &args).map(PathBuf::from)
-        };
-        let (index, objects) = (ours("index")?, ours("objects")?);
         // The files come into a folder of our own, which then moves to its place in one step.
         let dir = tempfile::Builder::new().prefix(".orca-").tempdir_in(root)?;
-        let place = [
-            ("GIT_DIR", from),
-            ("GIT_WORK_TREE", dir.path()),
-            ("GIT_INDEX_FILE", &index),
-            ("GIT_OBJECT_DIRECTORY", &objects),
-        ];
-        let prefix = format!("--prefix={FOLDER}/");
-        git_with(root, &place, &["read-tree", &prefix, "-u", &lock.tree])?;
+        write(root, from, lock, &ours(root, "index")?, dir.path())?;
         // This never replaces a folder that holds something.
         fs::rename(dir.path().join(FOLDER), root.join(FOLDER)).map_err(|e| {
             if root.join(FOLDER).symlink_metadata().is_ok() {
@@ -399,49 +438,49 @@ fn disk(root: &Path, wrong: &mut Vec<String>) -> io::Result<[usize; 4]> {
     Ok([files, programs, links, hidden])
 }
 
-fn verify(root: &Path, source: &str) -> io::Result<String> {
-    let lock = load(root)?;
-    let (_, now) = fetch(source, &lock.release, false)?;
-    if (&lock.tag, &lock.commit) != (&now.tag, &now.commit) {
-        return Err(bad(moved(&lock, &now)));
+/// The branch of the releases here and as the server had it last, as far as they exist.
+fn tips(root: &Path) -> Vec<String> {
+    let names = ["heads", "remotes/origin"].map(|place| format!("refs/{place}/{BRANCH}"));
+    let tip = |name: &String| git(root, &["rev-parse", "-q", "--verify", name]).ok();
+    names.iter().filter_map(tip).collect()
+}
+
+/// Names what differs from the release in the branch, the commit, the index and on the disk, and counts the files.
+fn compare(
+    root: &Path,
+    lock: &Lock,
+    release: &str,
+    tips: &[String],
+    wrong: &mut Vec<String>,
+) -> io::Result<[usize; 4]> {
+    if tips.is_empty() {
+        return Err(bad(format!("no branch {BRANCH}, fetch it from origin")));
     }
-    let mut wrong = vec![];
-    if (&lock.tree, &lock.date) != (&now.tree, &now.date) {
-        wrong.push(format!(
-            "{LOCK} names another tree or date than the release"
-        ));
-    }
-    let tip = [
-        format!("refs/heads/{BRANCH}"),
-        format!("refs/remotes/origin/{BRANCH}"),
-    ]
-    .iter()
-    .find_map(|name| git(root, &["rev-parse", "-q", "--verify", name]).ok())
-    .ok_or_else(|| bad(format!("no branch {BRANCH}, fetch it from origin")))?;
-    if tip != lock.import {
+    if tips.iter().any(|tip| *tip != lock.import) {
         wrong.push(format!(
             "the branch {BRANCH} ends with another commit than {LOCK} names"
         ));
     }
-    let branch = git(root, &["rev-parse", &format!("{tip}^{{tree}}")])?;
+    let mut places = vec![];
+    for tip in tips {
+        let tree = git(root, &["rev-parse", &format!("{tip}^{{tree}}")])?;
+        places.push((BRANCH, tree));
+    }
     let index = git(root, &["write-tree", &format!("--prefix={FOLDER}/")])?;
     let commit = git(root, &["rev-parse", &format!("HEAD:{FOLDER}")])?;
-    for (place, tree) in [
-        (BRANCH, &branch),
-        ("the commit", &commit),
-        ("the index", &index),
-    ] {
-        if *tree == now.tree {
+    places.extend([("the commit", commit), ("the index", index)]);
+    for (place, tree) in places {
+        if tree == release {
             continue;
         }
         // The branch can be the wrong side, so the release is read by its own name.
-        if git(root, &["cat-file", "-e", &now.tree]).is_err() {
+        if git(root, &["cat-file", "-e", release]).is_err() {
             wrong.push(format!(
                 "{place} differs, and the files of the release are not here"
             ));
             continue;
         }
-        let (release, ours) = (entries(root, &now.tree)?, entries(root, tree)?);
+        let (release, ours) = (entries(root, release)?, entries(root, &tree)?);
         wrong.push(format!("another tree in {place}: {tree}"));
         for name in release.keys().chain(ours.keys()).collect::<BTreeSet<_>>() {
             let what = match (release.get(name), ours.get(name)) {
@@ -454,19 +493,44 @@ fn verify(root: &Path, source: &str) -> io::Result<String> {
             wrong.push(format!("{what} in {place}: {}", name.escape_debug()));
         }
     }
-    let [files, programs, links, hidden] = disk(root, &mut wrong)?;
-    if !wrong.is_empty() {
-        let more = match wrong.len() {
-            0..=20 => String::new(),
-            n => format!("\nand {} more", n - 20),
-        };
-        wrong.truncate(20);
-        return Err(bad(format!(
-            "{} is changed\n{}{more}",
-            lock.release,
-            wrong.join("\n")
-        )));
+    disk(root, wrong)
+}
+
+/// Makes one error of all differences.
+fn changed(lock: &Lock, mut wrong: Vec<String>) -> io::Result<()> {
+    if wrong.is_empty() {
+        return Ok(());
     }
+    let more = match wrong.len() {
+        0..=20 => String::new(),
+        n => format!("\nand {} more", n - 20),
+    };
+    wrong.truncate(20);
+    Err(bad(format!(
+        "{} is changed\n{}{more}",
+        lock.release,
+        wrong.join("\n")
+    )))
+}
+
+fn verify(root: &Path, source: &str) -> io::Result<String> {
+    let lock = load(root)?;
+    let (_, now) = fetch(source, &lock.release, false)?;
+    if (&lock.tag, &lock.commit) != (&now.tag, &now.commit) {
+        return Err(bad(moved(&lock, &now)));
+    }
+    let mut wrong = vec![];
+    if (&lock.tree, &lock.date) != (&now.tree, &now.date) {
+        wrong.push(format!(
+            "{LOCK} names another tree or date than the release"
+        ));
+    }
+    let tips = tips(root);
+    let tip = tips.first();
+    let tip = tip.ok_or_else(|| bad(format!("no branch {BRANCH}, fetch it from origin")))?;
+    let tip = std::slice::from_ref(tip);
+    let [files, programs, links, hidden] = compare(root, &lock, &now.tree, tip, &mut wrong)?;
+    changed(&lock, wrong)?;
     let ignored = git(
         root,
         &["ls-files", "-ciz", "--exclude-standard", "--", FOLDER],
