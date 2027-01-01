@@ -229,10 +229,25 @@ fn a_place_inside_the_notes_is_refused_alike_whether_it_exists_or_not() {
         notes::old_copy(&h.state());
         let a = h.answer(c.output().unwrap());
         assert_eq!((a.code, a.out.as_str()), (1, ""), "{place}");
+        // What is left of it would tell, so a refused question removes nothing.
+        assert!(h.state().join("shared.json").exists(), "{place}");
         a.err
     };
     let refusal = asked("fields/pond/zanzibar.md");
+    // Links in a closed field to other notes and a folder that nobody can look into.
+    let other = h.path.join("other");
+    fs::create_dir_all(other.join("knowledge")).unwrap();
+    fs::write(other.join("knowledge/a.md"), WORD).unwrap();
+    symlink(&other, h.root().join("fields/pond/link")).unwrap();
+    let locked = h.root().join("fields/pond/locked");
+    fs::create_dir(&locked).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     for place in [
+        "fields/pond/link",
+        "fields/pond/link/.",
+        "fields/pond/locked/x",
+        "fields/pond/../..",
+        "fields/missing/../..",
         "fields/pond/missing.md",
         "fields/pond/zanzibar.md/x",
         "fields/missing/x",

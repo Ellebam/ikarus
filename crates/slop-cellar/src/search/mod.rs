@@ -59,6 +59,16 @@ fn inside(root: &Path, configured: &Path) -> bool {
     })
 }
 
+/// Whether a question may look at this place. Each folder on the way to it counts, because a link below a closed
+/// field leads to other notes but tells what is in the field.
+fn allowed(place: &Path, configured: &Path) -> bool {
+    let configured = crate::repo::resolved(configured);
+    let open = |p: &Path| {
+        crate::repo::resolved(p).is_ok_and(|p| !inside(&p, configured.as_deref().unwrap_or(&p)))
+    };
+    std::path::absolute(place).is_ok_and(|p| p.ancestors().all(open))
+}
+
 pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     let (field, terms) = words(args)?;
     let place = std::env::var("SLOP_CELLAR").ok();
@@ -69,10 +79,12 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     let configured = Config::load(paths, None::<(&str, &str)>)?;
     let configured = configured.get("paths.cellar").and_then(|v| v.as_str());
     let configured = PathBuf::from(configured.ok_or_else(usage)?);
-    // Before the next line, so that no old text stays behind when the notes are off.
+    let allowed = allowed(&root, &configured);
+    // Before the next line, so that no old text stays behind when the notes are off. A refused place changes nothing,
+    // or the files that are left would tell whether it exists.
     let old = paths.state().join("search");
     let mut err = std::io::stderr();
-    if let Err(cause) = notes::forget(&old, [&root, &configured]) {
+    if allowed && let Err(cause) = notes::forget(&old, [&root, &configured]) {
         let old = old.display();
         let _ = writeln!(
             err,
@@ -83,11 +95,8 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     if off || unset && !root.try_exists()? {
         return Ok("the mainframe is off, go on without notes\n".into());
     }
-    let configured = crate::repo::resolved(&configured);
     // The same words whether such a place exists or not, so this comes before the look at it.
-    if !crate::repo::resolved(&root)
-        .is_ok_and(|root| !inside(&root, configured.as_deref().unwrap_or(&root)))
-    {
+    if !allowed {
         return Err(fail(
             "this place cannot be searched, give the main folder of the notes",
         ));

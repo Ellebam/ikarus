@@ -1,11 +1,7 @@
 //! The notes below the open folders, as they are at this moment.
+use serde_json::Value;
 use slop_core::validate::is_slug;
-use std::{
-    fs,
-    io::{self, Read},
-    os::unix::fs::MetadataExt,
-    path::Path,
-};
+use std::{fs, io, os::unix::fs::MetadataExt, path::Path};
 
 const NOTE: u64 = 16 * 1024 * 1024;
 /// Notes that no cache holds come one after another from the disk, and four at once take a sixth of the time.
@@ -108,24 +104,56 @@ fn gone(done: io::Result<()>) -> io::Result<()> {
     }
 }
 
-/// The ways in which older versions began a file with this name. None when the name is not theirs.
-fn beginnings(name: &str) -> Vec<String> {
+/// The folders whose notes older versions put into a file with this name. None when the name is not theirs.
+fn folders(name: &str) -> Vec<String> {
     let shared = super::SHARED.iter().map(|d| format!("{d}/"));
     let field = name
         .strip_prefix("field-")
         .and_then(|n| n.strip_suffix(".json"));
-    let part = name.strip_prefix(".tmp");
-    let dirs: Vec<_> = if name == "shared.json" {
+    if name == "shared.json" {
         shared.collect()
     } else if let Some(f) = field.filter(|f| is_slug(f, 64)) {
         vec![format!("fields/{f}/")]
-    } else if part.is_some_and(|p| p.len() == 6 && p.bytes().all(|b| b.is_ascii_alphanumeric())) {
+    } else if unfinished(name) {
         shared.chain(["fields/".into()]).collect()
     } else {
-        return Vec::new();
-    };
-    let first = dirs.iter().map(|d| format!(r#"{{"notes":{{"{d}"#));
-    first.chain([r#"{"notes":{},"root":""#.into()]).collect()
+        Vec::new()
+    }
+}
+
+/// The name of a file that was still being written.
+fn unfinished(name: &str) -> bool {
+    let end = name.strip_prefix(".tmp");
+    end.is_some_and(|e| e.len() == 6 && e.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+/// Whether an older version wrote this text, with notes of these folders only.
+fn copied(text: &[u8], folders: &[String], unfinished: bool) -> bool {
+    let note = |path: &str| path.ends_with(".md") && folders.iter().any(|f| path.starts_with(f));
+    match serde_json::from_slice::<Value>(text) {
+        Ok(all) => {
+            let whole = all.as_object().is_some_and(|a| a.len() == 3);
+            let entry = |(path, v): (&String, &Value)| {
+                let parts = v.as_array().is_some_and(|v| v.len() == 3);
+                note(path) && parts && v[0].is_string() && v[1].is_i64() && v[2].is_string()
+            };
+            let notes = all["notes"].as_object();
+            whole
+                && all["v"] == 1
+                && all["root"].is_string()
+                && notes.is_some_and(|n| n.iter().all(entry))
+        }
+        // Its writer was stopped, so only the first note can tell.
+        Err(_) if unfinished => text
+            .strip_prefix(br#"{"notes":{""#)
+            .and_then(|rest| {
+                let end = rest.iter().position(|b| *b == b'"')?;
+                let path = std::str::from_utf8(&rest[..end]).ok()?;
+                Some(note(path) && rest[end..].starts_with(br#"":[""#))
+            })
+            .unwrap_or(false),
+        Err(_) => false,
+    }
 }
 
 fn remove(dir: &Path, places: [&Path; 2]) -> io::Result<()> {
@@ -145,15 +173,14 @@ fn remove(dir: &Path, places: [&Path; 2]) -> io::Result<()> {
         }
     }
     let file = |entry: fs::DirEntry| {
-        let begin = beginnings(entry.file_name().to_str().unwrap_or_default());
-        if begin.is_empty() || !entry.file_type()?.is_file() {
+        let name = entry.file_name();
+        let name = name.to_str().unwrap_or_default();
+        let folders = folders(name);
+        let m = entry.metadata()?;
+        if folders.is_empty() || !m.is_file() || m.mode() & 0o077 != 0 {
             return Ok(());
         }
-        let mut text = Vec::new();
-        fs::File::open(entry.path())?
-            .take(128)
-            .read_to_end(&mut text)?;
-        if begin.iter().any(|b| text.starts_with(b.as_bytes())) {
+        if copied(&fs::read(entry.path())?, &folders, unfinished(name)) {
             fs::remove_file(entry.path())?;
         }
         Ok(())

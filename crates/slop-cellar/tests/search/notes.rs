@@ -65,6 +65,12 @@ fn old(dir: &str) -> String {
     format!(r#"{{"notes":{{"{dir}/a.md":["1-2.3-4.5-6",2,"a red barrow"]}},"root":"/n","v":1}}"#)
 }
 
+/// Writes a file that only its owner can read, as the older versions did.
+fn put(path: PathBuf, text: impl AsRef<[u8]>) {
+    fs::write(&path, text).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+}
+
 /// The copy that older versions kept, as they wrote it.
 pub(super) fn old_copy(dir: &Path) {
     fs::create_dir_all(dir).unwrap();
@@ -77,10 +83,10 @@ pub(super) fn old_copy(dir: &Path) {
             r#"{"notes":{},"root":"/n","v":1}"#.into(),
         ),
         // Its writer was stopped in the middle.
-        (".tmpA1b2C3", old("_system")[..40].into()),
+        (".tmpA1b2C3", old("_system")[..50].into()),
         (".tmpA1b2C4", old("fields/garden")),
     ] {
-        fs::write(dir.join(name), text).unwrap();
+        put(dir.join(name), text);
     }
 }
 
@@ -106,7 +112,7 @@ fn the_copy_of_an_older_version_goes_and_nothing_else() {
     // What the old version did not write stays, and so does its folder.
     old_copy(&h.state());
     let outside = h.path.join("outside");
-    fs::write(&outside, old("fields/pond")).unwrap();
+    put(outside.clone(), old("fields/pond"));
     let mine = [
         "notes.json",
         "field-.json",
@@ -122,14 +128,47 @@ fn the_copy_of_an_older_version_goes_and_nothing_else() {
             .strip_prefix("field-")
             .and_then(|n| n.split('.').next());
         let text = field.map_or(old("knowledge"), |f| old(&format!("fields/{f}")));
-        fs::write(h.state().join(name), text).unwrap();
+        put(h.state().join(name), text);
     }
     // A name of the old version with the text of somebody else, also with a similar one.
-    let others = ["field-sketches.json", ".tmpAb12Cd", "field-plans.json"];
-    for name in others {
-        fs::write(h.state().join(name), "{\"sketches\":{}}").unwrap();
+    let like = |from, to| old("fields/like").replace(from, to);
+    let others = [
+        ("field-sketches.json", "{\"sketches\":{}}".into()),
+        (".tmpAb12Cd", "{\"sketches\":{}}".into()),
+        (".tmpAb12Ce", "{\"notes\":{\"knowledge/a".into()),
+        (".tmpAb12Cf", "{\"notes\":{\"knowledge/a.md\":7,".into()),
+        ("field-plans.json", old("plans")),
+        // Only a file with another name can be half a copy.
+        ("field-half.json", old("fields/half")[..50].into()),
+        (
+            "field-empty2.json",
+            "{\"notes\":{},\"root\":\"mine\"}".into(),
+        ),
+        (
+            "field-like.json",
+            like("[\"1-2.3-4.5-6\",2,\"a red barrow\"]", "\"mine\""),
+        ),
+        (
+            "field-more.json",
+            old("fields/more").replace("]}", "],\"b\":[\"\",1,\"\"]}"),
+        ),
+        (
+            "field-new.json",
+            old("fields/new").replace("\"v\":1", "\"v\":2"),
+        ),
+        ("field-note.json", old("fields/note").replace("\"/n\"", "7")),
+        (
+            "field-added.json",
+            old("fields/added").replace("\"v\":1", "\"v\":1,\"w\":1"),
+        ),
+    ];
+    for (name, text) in &others {
+        put(h.state().join(name), text);
     }
-    fs::write(h.state().join("field-plans.json"), old("plans")).unwrap();
+    // Others can read it, so the old version did not write it.
+    fs::write(h.state().join("field-open.json"), old("fields/open")).unwrap();
+    let wide = fs::Permissions::from_mode(0o644);
+    fs::set_permissions(h.state().join("field-open.json"), wide).unwrap();
     symlink(&outside, h.state().join("field-pond.json")).unwrap();
     fs::create_dir(h.state().join("field-kitchen.json")).unwrap();
     assert_eq!(h.ask(&ws, &["barrow"]).out, a.out);
@@ -142,8 +181,8 @@ fn the_copy_of_an_older_version_goes_and_nothing_else() {
     left.sort();
     let mut kept = [
         &mine[..],
-        &others,
-        &["field-pond.json", "field-kitchen.json"],
+        &others.each_ref().map(|o| o.0),
+        &["field-pond.json", "field-kitchen.json", "field-open.json"],
     ]
     .concat();
     kept.sort();
@@ -160,7 +199,7 @@ fn sessions_that_remove_the_old_copy_together_say_nothing() {
         old_copy(&h.state());
         for i in 0..200 {
             let text = old(&format!("fields/f{i}"));
-            fs::write(h.state().join(format!("field-f{i}.json")), text).unwrap();
+            put(h.state().join(format!("field-f{i}.json")), text);
         }
         let asked: Vec<_> = (0..8)
             .map(|_| {
@@ -234,7 +273,7 @@ fn the_answer_comes_also_when_the_old_copy_cannot_be_removed() {
     old_copy(&h.state());
     for i in 0..30 {
         let text = old(&format!("fields/f{i}"));
-        fs::write(h.state().join(format!("field-f{i}.json")), text).unwrap();
+        put(h.state().join(format!("field-f{i}.json")), text);
     }
     // Its folder is locked, the one around it or a file in it.
     let state = h.state();

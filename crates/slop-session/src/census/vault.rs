@@ -34,6 +34,9 @@ static LISTED: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?m)^[ \t]*(?:\S*/)?(?:fields|_archived)/([a-z0-9][a-z0-9-]*)/"));
 /// A double-quoted literal in a Codex script or JSON argument.
 static LITERAL: LazyLock<Regex> = LazyLock::new(|| pattern(r#""((?:[^"\\]|\\.)*)""#));
+/// A literal of a Codex script in any quotes. A quote inside another literal starts none.
+static QUOTED: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r#"(?s)"(?:[^"\\]|\\.)*"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`"#));
 
 fn inside(text: &str) -> bool {
     MARKS.is_match(text)
@@ -246,6 +249,11 @@ impl Calls {
                     .filter(|found| found[1].contains(' '))
                     .map(|found| decoded(&found[1]))
                     .collect();
+                // Only the search command is looked for in the other quotes.
+                let other = QUOTED.captures_iter(text);
+                let other = other.filter_map(|found| found.get(1).or(found.get(2)));
+                let other = other.map(|m| m.as_str().to_owned());
+                commands.extend(other.filter(|c| !inside(c) && notes(c)));
                 if commands.iter().any(|command| notes(command)) {
                     commands.retain(|command| notes(command));
                 } else if !named {
