@@ -13,7 +13,8 @@
     "an older Orca launcher": "an older Ikarus launcher",
     "the current Orca AppImage payload": "the current Ikarus AppImage payload",
     "to use Orca from ": "to use Ikarus from ",
-    "# Orca CLI": "# Ikarus CLI"
+    "# Orca CLI": "# Ikarus CLI",
+    "<title>Orca</title>": "<title>Ikarus</title>"
   },
   "stay": [
     {

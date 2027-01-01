@@ -95,6 +95,20 @@ test('a listed text stays, also where it is made, and a name for everywhere chan
   assert.match(w.read('resources/darwin/bin/orca'), /Ikarus Helper\.app/)
 })
 
+test('a visible text gets our name beside an escape, in capitals and in the German genitive, and a header in it stays', { skip }, () => {
+  const w = changed({
+    'src/a.ts': "say('Sorry.\\nOrca stops. Ask \\'Orca\\' again')\nt('auto.a', 'ORCA')\nt('auto.b', 'Send X-Orca-Token to Orca')\n",
+    'src/renderer/src/i18n/locales/de.json': '{\n  "a": "In \\"Orca\\" und\\nOrca",\n  "b": "Orcas Server",\n  "c": "ORCA hier",\n  "d": "X-Orca-Token: 1",\n  "e": "ein ws://-Orca-Server",\n  "f": "ORCA_HOME"\n}\n'
+  })
+  assert.equal(w.read('src/a.ts'), "say('Sorry.\\nIkarus stops. Ask \\'Ikarus\\' again')\nt('auto.a', 'IKARUS')\nt('auto.b', 'Send X-Orca-Token to Ikarus')\n")
+  assert.equal(w.read('src/renderer/src/i18n/locales/de.json'), '{\n  "a": "In \\"Ikarus\\" und\\nIkarus",\n  "b": "Ikarus’ Server",\n  "c": "IKARUS hier",\n  "d": "X-Orca-Token: 1",\n  "e": "ein ws://-Ikarus-Server",\n  "f": "ORCA_HOME"\n}\n')
+})
+
+test('a script inside a page is no text', { skip }, () => {
+  const page = '<title>Hi</title><script>if (x === "Orca") go()</script><style>/* Orca */</style>\n'
+  assert.equal(changed({ 'src/a.html': page }).read('src/a.html'), page)
+})
+
 test('a file that stays is left whole', { skip }, () => {
   const text = "say('Hello Orca, open Orca Helper.app')\n"
   const w = changed({ 'src/kept/a.ts': text }, { files: [{ path: 'src/kept', reason: 'it has a checksum' }] })
@@ -108,11 +122,16 @@ test('a second run changes nothing', { skip }, () => {
   assert.equal(second.status, 0, second.stderr)
   assert.match(second.stdout, /^0 files/)
   assert.equal(w.read('src/a.ts'), once)
+  w.put('tree/src/new.ts', "say('Hello Orca')\n")
+  const third = w.run()
+  assert.equal(third.status, 0, third.stderr)
+  assert.match(third.stdout, /^1 files/)
 })
 
 test('an undecided word stops and names its place', { skip }, () => {
   refused({ 'src/a.ts': "\nconst name = 'Orca'\n" }, /src\/a\.ts:2: .*stands alone/)
   refused({ 'src/a.ts': "say('Made by Stably')\n" }, /src\/a\.ts:1: .*makers/)
+  for (const text of ['Buy OrcaPlus', 'Ask LovecastAI']) refused({ 'src/a.ts': `t('auto.a', '${text}')\n` }, /src\/a\.ts:1: .*new form/)
 })
 
 test('a text that programs compare stops until it is listed', { skip }, () => {

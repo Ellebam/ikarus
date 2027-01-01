@@ -19,11 +19,14 @@ const TEXT = /\.(json|html|plist|sh|ps1|cmd|xml|strings|kt|java|cc|podspec|manif
 const COMMENT = /^\s*(\/\/|\/?\*|#(?![!"])|;|rem )/i
 /** The scripts that build the app hold names of files, and only these hold texts that the system shows. */
 const BUILD = ['config/electron-builder.config.cjs', 'config/scripts/desktop-distribution/macos/macos-folder-usage-descriptions.cjs', 'config/scripts/native-build/macos/build-computer-macos.mjs']
-const WORD = /(?<!\w)(Orca|Stably|Lovecast)(?!\w)/g
+// In a source file the letter of \n stands right before the word and is no part of it.
+const WORD = /(?:(?<!\w)|(?<=\\[nrt]))(Orca|Stably|Lovecast)(?!\w)/g
+// Other forms of the names. In a text that only a person reads, each of them changes or stops the build.
+const FORM = /(?<![\w./@:$-])(?:(?:Orca|Stably|Lovecast)[A-Za-z0-9]+|ORCA)(?![\w./-])/g
 // Part of a name that programs use: a file, an address, a header or a variable.
-const ADDRESS = /\b[a-z][a-z+.-]*:\/\/[^\s"'<>)]+/gi
-const JOINED_BEFORE = /[/\\_@$#.]$|(?<!\b[Nn]on)-$/
-const JOINED_AFTER = /^([/\\_@#]|[.:](?=\w)|-[\w.-]*\.[a-zA-Z]{2,})/
+const ADDRESS = /\b[a-z][a-z+.-]*:\/\/(?!-)[^\s"'<>)]+/gi
+const JOINED_BEFORE = /[/\\_@$#.]$|\bX-$|(?<!\b[Nn]on)-$/
+const JOINED_AFTER = /^([/_@#]|\\(?!["'`nrt])|[.:](?=\w)|-[\w.-]*\.[a-zA-Z]{2,})/
 const SEEN = new Set(['aria-label', 'alt', 'title', 'placeholder', 'label', 'tooltip', 'description'])
 const SAID = new Set(['t', 'translate', 'translateMain', 'translateMobile'])
 const COMPARES = new Set(['includes', 'startsWith', 'endsWith', 'indexOf', 'lastIndexOf', 'split', 'replace', 'replaceAll', 'match', 'matchAll', 'test', 'search', 'has', 'localeCompare'])
@@ -67,9 +70,21 @@ const spans = (text, entries) => entries.flatMap((entry) => {
   return out
 })
 
+/** The name in capitals, and as the owner of something in German. Any other form is new to us. */
+function forms(path, line, text) {
+  return text.replace(FORM, (word) => {
+    if (word === 'ORCA') return name.toUpperCase()
+    if (word === 'Orcas' && path.endsWith('/de.json')) return `${name}’`
+    stop(path, line, `a new form of a name of the makers: ${short(text)}`)
+    return word
+  })
+}
+
 /** One text of one file. `kind` says who reads it: seen, text, compared or key. `whole` is the text with the parts around it. */
 function decide(path, line, text, kind, whole = text) {
-  if (!new RegExp(WORD).test(text) || kind === 'key') return text
+  if (kind === 'key') return text
+  if (kind === 'seen') text = forms(path, line, text)
+  if (!new RegExp(WORD).test(text)) return text
   text = everywhere(text)
   const plain = kind === 'compared' ? text.replace(/\\(.)/g, '$1') : text
   const alone = () => {
@@ -82,7 +97,7 @@ function decide(path, line, text, kind, whole = text) {
   }
   const kept = (where) => {
     const spared = [...spans(where, listed(words.stay, path, where)), ...Array.from(where.matchAll(ADDRESS), (m) => [m.index, m.index + m[0].length])]
-    return (word, at) => spared.some(([from, to]) => at >= from && at < to) || (JOINED_BEFORE.test(where.slice(0, at)) && !(kind === 'seen' && where[at - 1] === '-')) || JOINED_AFTER.test(where.slice(at + word.length))
+    return (word, at) => spared.some(([from, to]) => at >= from && at < to) || (JOINED_BEFORE.test(where.slice(0, at)) && !(kind === 'seen' && /(?<!\bX)-$/.test(where.slice(0, at)))) || JOINED_AFTER.test(where.slice(at + word.length))
   }
   if (kind === 'compared') {
     const marks = spans(plain, listed(words.compared, path, plain))
@@ -250,7 +265,7 @@ const lineOf = (text, at) => text.slice(0, at).split('\n').length
 function native(path, text) {
   return text.split('\n').map((line, i) => {
     if (COMMENT.test(line)) return line
-    return line.replace(/"((?:[^"\\]|\\.)*)"/g, (_, inner) => `"${decide(path, i + 1, inner, /[!=]=\s*$|contains\($|hasPrefix\($|starts_with\($/.test(line.slice(0, line.indexOf(`"${inner}"`))) ? 'compared' : 'text')}"`)
+    return line.replace(/"((?:[^"\\]|\\.)*)"/g, (_, inner, at) => `"${decide(path, i + 1, inner, /[!=]=\s*$|contains\($|hasPrefix\($|starts_with\($/.test(line.slice(0, at)) ? 'compared' : 'text')}"`)
   }).join('\n')
 }
 function locale(path, text) {
@@ -259,7 +274,7 @@ function locale(path, text) {
 /** Every other kind of file, line by line. */
 const lines = (path, text) => text.split('\n').map((line, i) => (COMMENT.test(line) ? line : decide(path, i + 1, line, 'text'))).join('\n')
 function html(path, text) {
-  return text.replace(/<!--[^]*?-->|[^<>]+|<[^>]*>/g, (part, at) => (part.startsWith('<') ? part : decide(path, () => lineOf(text, at), part, 'seen')))
+  return text.replace(/<!--[^]*?-->|<(script|style)\b[^]*?<\/\1>|[^<>]+|<[^>]*>/g, (part, _, at) => (part.startsWith('<') ? part : decide(path, () => lineOf(text, at), part, 'seen')))
 }
 
 function main() {
@@ -282,7 +297,7 @@ function main() {
     }
     let fresh = text
     if (path.startsWith('config/') && !BUILD.includes(path)) fresh = text
-    else if (CODE.test(path)) fresh = new RegExp(WORD).test(text) ? code(path, text, parsed(path), constants) : text
+    else if (CODE.test(path)) fresh = /Orca|ORCA|Stably|Lovecast/.test(text) ? code(path, text, parsed(path), constants) : text
     else if (NATIVE.test(path)) fresh = native(path, text)
     else if (LOCALE.test(path)) fresh = locale(path, text)
     else if (path.endsWith('.html')) fresh = html(path, text)
@@ -297,8 +312,8 @@ function main() {
     ...words.files.map((entry) => [entry, entry.path]),
     ...['change', 'stay'].flatMap((what) => Object.values(words.alone[what]).flat().map((path) => [`${what} ${path}`, path]))
   ].filter(([key]) => !used.has(key))
-  // The second run finds no word that changes, so only the first one can say that nothing uses such an entry.
-  const first = !check && changes.size > 0
+  // A name for everywhere is found only in the first run, so only that one can say that nothing uses such an entry.
+  const first = !check && Object.keys(words.everywhere).some((from) => used.has(from))
   for (const [key, label] of entries) if (first || typeof key !== 'string') problems.push(`${label}: nothing uses this entry of fork/words.json any more, take it off`)
   if (problems.length > 0) throw new Error(`${problems.length} places are undecided\n${problems.join('\n')}`)
   if (!check) for (const [path, text] of changes) writeFileSync(join(root, path), text)
