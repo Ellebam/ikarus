@@ -315,11 +315,11 @@ test('what is older than the rule allows is marked as missed', async () => {
 })
 
 test('a kind or a place that Ikarus does not hear is named once and not silent', async () => {
-  const seen = look([automation([rule('issue_closed')]), automation([rule('comment', { in: undefined })]), automation([rule('issue_opened', { in: ['github:900'] })]), automation([rule('pr_opened', { label: 'x' })])])
+  const seen = look([automation([rule('issue_closed')]), automation([rule('comment', { in: undefined })]), automation([rule('issue_opened', { in: ['github:900'] })]), automation([rule('pr_opened', { label: 'x' })]), automation([rule('pr_merged', { in: ['acme/..'] })])])
   await seen.look()
   seen.restart()
   await seen.look()
-  assert.deepEqual(says(seen), ['issue_closed not heard: Ikarus does not hear this kind yet', 'comment not heard: the rule names no project', 'issue_opened not heard: Ikarus does not know this place: github:900', 'pr_opened not heard: Ikarus does not know this filter: label'])
+  assert.deepEqual(says(seen), ['issue_closed not heard: Ikarus does not hear this kind yet', 'comment not heard: the rule names no project', 'issue_opened not heard: Ikarus does not know this place: github:900', 'pr_opened not heard: Ikarus does not know this filter: label', 'pr_merged not heard: Ikarus does not know this place: acme/..'])
   assert.equal(seen.world.calls.filter((words) => words[4].includes('?')).length, 0)
 })
 
@@ -351,6 +351,33 @@ test('a project with a new name is still the same one', async () => {
   seen.world.comment(seen.now + 1000)
   await seen.look()
   assert.equal(seen.starts()[0].subject, 'acme/renamed#5')
+})
+
+test('an entry with a time in the future does not hide the news after it', async () => {
+  const seen = look([automation([rule('issue_opened')])])
+  await seen.look()
+  seen.world.issue(seen.now + 5 * 60 * MINUTE)
+  await seen.look()
+  const real = seen.world.issue(seen.now + 1000)
+  await seen.look()
+  assert.equal(seen.rows.filter((row) => row.key === `issue:${real.id}:opened`).length, 1)
+})
+
+test('the answers that are kept for the next question stay few', async () => {
+  const world = gitHub()
+  const questions = new GitHubQuestions(async () => `HTTP/2.0 200 OK\r\nEtag: "1"\r\n\r\n[]`)
+  for (let i = 1; i < 2000; i += 1) {
+    await questions.ask(`repositories/77/pulls/${i}`)
+    await questions.ask(`repositories/${i}/issues?page=1`)
+  }
+  assert.ok(questions.kept <= 300, `${questions.kept} kept`)
+  // One that is asked each minute is not pushed out by others.
+  const own = new GitHubQuestions(world.run)
+  for (let i = 1; i < 700; i += 1) {
+    await own.ask('repos/acme/tool')
+    await own.ask(`repositories/77/issues?sort=created&direction=desc&per_page=1&page=${i}`)
+  }
+  assert.equal(own.paid, 700)
 })
 
 test('a question that fails in the middle of a list starts nothing twice and loses nothing', async () => {
@@ -468,5 +495,11 @@ test('the minute of the app drives the look, and its files survive a new start',
   fs.writeFileSync(state, '{"rules": ')
   await tick()
   assert.match(rows().at(-1).reason, /could not be read/)
+  for (const other of ['{"rules": null, "projects": {}, "heard": {}}', '[]', 'null', '{"rules": {}, "projects": {}, "heard": {}, "looked": "x"}']) {
+    const before = rows().length
+    fs.writeFileSync(state, other)
+    await tick()
+    assert.deepEqual([rows().length, rows().at(-1).outcome], [before + 1, 'missed'], other)
+  }
   assert.equal(fs.statSync(list).mode & 0o077, 0)
 })

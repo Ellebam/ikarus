@@ -82,7 +82,7 @@ type Place = { question: string; number?: number }
 /** `github:<installation>:<project>[:<number>]`, or `owner/name[#number]` from older rules. */
 function placeOf(text: string): Place | null {
   const [, id, thread] = /^github:\d+:(\d+)(?::(\d+))?$/.exec(text) ?? []
-  const [, name, number] = /^([\w.-]+\/[\w.-]+)(?:#(\d+))?$/.exec(text) ?? []
+  const [, name, number] = /^([\w-]+\/(?!\.\.?(?:#|$))[\w.-]+)(?:#(\d+))?$/.exec(text) ?? []
   const found = thread ?? number
   return id || name
     ? { question: id ? `repositories/${id}` : `repos/${name}`, ...(found ? { number: Number(found) } : {}) }
@@ -303,7 +303,8 @@ export class HearGitHub {
         place: project.place
       })
     }
-    const upTo = Math.max(from, ...items.map(list.movedAt))
+    // Never beyond now, so a wrong time in one entry hides no later news.
+    const upTo = Math.min(Math.max(from, ...items.map(list.movedAt)), this.deps.now()) || from
     for (const { listening } of project.ears) {
       listening.upTo[key] = Math.max(listening.upTo[key] ?? 0, upTo)
     }

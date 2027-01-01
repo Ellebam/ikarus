@@ -2,6 +2,8 @@
 // GitHub counts no question whose answer is the same as last time, so each one carries the mark of the last answer.
 
 type Answer = { mark: string; body: unknown }
+/** So many answers are kept for the next question. Those that were not asked for the longest time go first. */
+const KEPT = 300
 
 const QUESTIONS =
   /^(?:user|repos\/[\w-]+\/(?!\.\.?$)[\w.-]+|repositories\/\d+(?:\/pulls\/\d+|\/(?:issues|pulls)(?:\/comments)?\?[\w=&]+)?)$/
@@ -23,6 +25,10 @@ export class GitHubQuestions {
   paid = 0
   private readonly last = new Map<string, Answer>()
 
+  get kept(): number {
+    return this.last.size
+  }
+
   /** `run` gives back what gh prints. For an unchanged answer gh fails, and its text stands at the error. */
   constructor(private readonly run: (words: string[]) => Promise<string>) {}
 
@@ -41,6 +47,7 @@ export class GitHubQuestions {
       if (!last || !/^HTTP\/\S+ 304\b/.test(text)) {
         throw error
       }
+      this.keep(path, last)
       return last.body
     }
     this.paid += 1
@@ -50,11 +57,18 @@ export class GitHubQuestions {
     }
     const body: unknown = JSON.parse(text.slice(end.index + end[0].length))
     const mark = /^etag:\s*(\S.*?)\s*$/im.exec(text.slice(0, end.index))?.[1]
-    if (mark) {
-      this.last.set(path, { mark, body })
-    } else {
-      this.last.delete(path)
+    // A single pull request is asked once, so its answer is not kept.
+    if (mark && !/\/pulls\/\d+$/.test(path)) {
+      this.keep(path, { mark, body })
     }
     return body
+  }
+
+  private keep(path: string, answer: Answer): void {
+    this.last.delete(path)
+    this.last.set(path, answer)
+    if (this.last.size > KEPT) {
+      this.last.delete(this.last.keys().next().value ?? '')
+    }
   }
 }

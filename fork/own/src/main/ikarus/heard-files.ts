@@ -9,6 +9,7 @@ const LONGEST_LIST = 4 * 1024 * 1024
 export function heardFiles(folder: string): Pick<HearGitHubDeps, 'readState' | 'writeState' | 'note'> {
   const look = join(folder, 'ikarus-github-look.json')
   const list = join(folder, 'ikarus-heard.jsonl')
+  fs.mkdirSync(folder, { recursive: true })
   const note = (row: HeardRow): void => {
     if ((fs.statSync(list, { throwIfNoEntry: false })?.size ?? 0) > LONGEST_LIST) {
       // The older half stays beside it until the next time.
@@ -30,14 +31,17 @@ export function heardFiles(folder: string): Pick<HearGitHubDeps, 'readState' | '
       }
       try {
         const saved: LookState = JSON.parse(text)
-        return { ...structuredClone(EMPTY_STATE), ...saved }
+        const whole = [saved.rules, saved.projects, saved.heard].every((one) => one && typeof one === 'object')
+        if (!whole || typeof (saved.looked ?? 0) !== 'number') {
+          throw new Error('another form')
+        }
+        return saved
       } catch {
         note({ at: Date.now(), kind: 'look', outcome: 'missed', reason: 'the place where the last look ended could not be read, so Ikarus listens from now on' })
         return structuredClone(EMPTY_STATE)
       }
     },
     writeState: (state) => {
-      fs.mkdirSync(folder, { recursive: true })
       fs.writeFileSync(`${look}.new`, JSON.stringify(state), { mode: 0o600 })
       fs.renameSync(`${look}.new`, look)
     }
