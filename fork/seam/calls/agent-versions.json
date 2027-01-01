@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-cli-update/agent-cli-latest-release.ts",
+  "line": "const unavailable = { value: null, fresh: false }",
+  "text": [
+    "const unavailable = { value: null, fresh: false }",
+    "if (String(source.kind)) return unavailable"
+  ],
+  "reason": "Ikarus does not update the agent programs of the user, so it does not ask for their newest versions every hour.",
+  "test": "fork/test/calls.mjs"
+}

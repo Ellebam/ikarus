@@ -52,6 +52,8 @@ mod older;
 mod recovery;
 #[path = "session_launch/service.rs"]
 mod service;
+#[path = "session_launch/sheet.rs"]
+mod sheet;
 #[path = "session_launch/shipping.rs"]
 mod shipping;
 #[path = "session_launch/signing.rs"]
