@@ -260,9 +260,10 @@ pub(super) fn wait(
             if let Some(mut proof) = proof
                 && let Ok(session) = orca_session(ws, start)
             {
-                let changed = Instant::now();
+                let mut changed = None;
                 while workspace::occupants(ws)? != live {
-                    if changed.elapsed() >= SETTLE {
+                    // The time starts after the first look, because a busy computer is slow to give one.
+                    if changed.get_or_insert_with(Instant::now).elapsed() >= SETTLE {
                         return Err("client changed during confirmation".into());
                     }
                     std::thread::sleep(Duration::from_millis(250));

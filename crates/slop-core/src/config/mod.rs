@@ -1,3 +1,6 @@
+mod edit;
+pub use edit::set;
+
 use crate::paths::{self, Paths};
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};

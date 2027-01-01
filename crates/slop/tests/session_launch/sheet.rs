@@ -2,6 +2,9 @@ use super::*;
 
 pub(super) const TOOL: [&str; 4] = ["--tool", "codex", "--model", "fixture-model"];
 
+/// Somebody switches the notes of this computer off.
+const OFF: &str = "(umask 077; printf '\\n[features]\\nmainframe = false\\n' >>\"$HOME/.config/slop/config.toml\")";
+
 pub(super) fn world(name: &str) -> World {
     let mut t = World::new(name);
     t.env.insert("TEST_TOOL", "codex".into());
@@ -214,6 +217,7 @@ fn a_change_between_the_sheet_and_the_start_is_refused() {
     let program = "file=$(echo \"$HOME\"/.local/share/slop/releases/*/slop); cp -p \"$file\" \"$HOME/kept\"; echo '#' >>\"$file\"";
     for (script, words, back) in [
         (rule.to_owned(), "a rule changed", ""),
+        (OFF.to_owned(), "the switch for the notes changed", ""),
         (
             edit("\"commit\":\"allow\"", "\"commit\":\"deny\""),
             "a right changed",
@@ -330,6 +334,11 @@ fn the_pane_refuses_what_changed_after_the_terminal_opened() {
     let kickoff = "echo more >>\"$PLOT_SESSION_STATE_DIR/slopmeister-pane.md\"";
     for (script, words, way) in [
         (rule, "a rule changed", "Go on with ikarus launch"),
+        (
+            OFF,
+            "the switch for the notes changed",
+            "Go on with ikarus launch",
+        ),
         (kickoff, "the kickoff changed", "--redispatch"),
         (&model, "the agent or its model changed", "--redispatch"),
         (&right, "a right changed", "Go on with ikarus launch"),

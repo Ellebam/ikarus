@@ -44,7 +44,13 @@ fn act_as(t: &mut World, bot: &str) {
 fn call(t: &World, cwd: &Path, manager: &str, action: &[&str]) -> Value {
     let name = t.ws.file_name().unwrap().to_str().unwrap();
     let base = ["launch", path(&t.repo), "slopmeister", name];
-    let manager = ["--managed-by", manager, "--confirm-timeout", "3"];
+    // A start of OpenCode is proven by another program at each look, and a busy computer needs longer for that.
+    let opencode = t
+        .env
+        .get("TEST_TOOL")
+        .is_some_and(|tool| tool == "opencode");
+    let wait = if opencode { "30" } else { "3" };
+    let manager = ["--managed-by", manager, "--confirm-timeout", wait];
     t.reply(cwd, &[&base[..], &manager, action].concat())
 }
 

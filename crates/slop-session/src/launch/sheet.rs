@@ -4,7 +4,10 @@
 //! release keeps the key but does not renew it, and then its try does not name it.
 use crate::{clients, repository, workspace};
 use serde_json::{Value, json};
-use slop_core::api::{release::Digest, state, validate};
+use slop_core::{
+    api::{release::Digest, state, validate},
+    config::Config,
+};
 use slop_spine::profile::Choice;
 use std::{fs, path::Path};
 
@@ -86,6 +89,19 @@ fn kickoff(state: &Value, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The rights of a new worker were made for the switch as it was at the check.
+fn switch(notes: Option<bool>) -> Result<(), String> {
+    let now = || {
+        let paths = workspace::home()?;
+        let config = Config::load(&paths, []).map_err(|e| e.to_string())?;
+        Ok::<_, String>(config.mainframe())
+    };
+    if notes.is_some_and(|was| now() != Ok(was)) {
+        return Err(changed("the switch for the notes", ""));
+    }
+    Ok(())
+}
+
 /// The delivered files of the workspace and of its companions.
 fn rules(ws: &Path) -> Result<(), String> {
     let check = || {
@@ -109,14 +125,19 @@ fn same(saved: &Value, state: &Value, keys: &[&str]) -> bool {
 }
 
 /// Whether a restart can go on. It needs the delivered files, rights, tool and release as they were.
-pub(crate) fn restarts(ws: &Path, state: &Value) -> bool {
+pub(crate) fn restarts(ws: &Path, state: &Value, notes: Option<bool>) -> bool {
     let fixed =
         |saved: &Value| same(saved, state, RIGHTS) && same(saved, state, &["/tool", "/release"]);
-    rules(ws).is_ok() && saved(ws).is_ok_and(|saved| fixed(&saved))
+    rules(ws).is_ok() && switch(notes).is_ok() && saved(ws).is_ok_and(|saved| fixed(&saved))
 }
 
 /// The last look before a terminal opens. Only the fixed copies count, because the worker runs those.
-pub(crate) fn look(ws: &Path, state: &Value, file: &Path) -> Result<(), String> {
+pub(crate) fn look(
+    ws: &Path,
+    state: &Value,
+    notes: Option<bool>,
+    file: &Path,
+) -> Result<(), String> {
     let saved = saved(ws)?;
     for (what, keys) in CHECKED {
         if !same(&saved, state, keys) {
@@ -124,6 +145,7 @@ pub(crate) fn look(ws: &Path, state: &Value, file: &Path) -> Result<(), String> 
         }
     }
     rules(ws)?;
+    switch(notes)?;
     let release = state["release"].as_str().ok_or("missing release")?;
     workspace::pinned(&Digest::try_from(release.to_owned())?)
         .map_err(|e| changed("the Ikarus release", &format!(". {e}")))?;
@@ -159,6 +181,7 @@ pub(crate) fn pane(ws: &Path, text: &str) -> Result<(), String> {
         }
         of(&state, &pending).ok_or_else(record)?;
         rules(ws)?;
+        switch(pending["notes"].as_bool())?;
         kickoff(&state, text)
     };
     look().inspect_err(|cause| {
