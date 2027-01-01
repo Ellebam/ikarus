@@ -32,7 +32,7 @@ On an empty home it writes these files.
 - **Timers** need Linux with systemd. On a Mac run `ikarus node units`. A new timer is set up only when it can work. The meter waits until Orca runs, the two weekly jobs wait for [their settings files](#optional-weekly-sessions). A timer that is already there stays. One that you switched off or masked stays off, and the list shows the command that switches it on again.
 - **Bots** are optional. Add one with `ikarus onboard --bot Dispatcher my-project`, where the second word names its planets.
 - **The server of the app** is left alone until you set it up, see [below](#the-server-of-the-app-on-linux). After that the command keeps it running and its memory limit in place. A service that you switched off stays off.
-- **Notes** stay where they are. The command only names their place.
+- **Notes.** The command asks once where they should live, and makes the folder or takes yours without a change. See [where the notes live](vault-version-control.md#where-the-vault-lives).
 
 ## The server of the app on Linux
 

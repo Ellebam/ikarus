@@ -106,6 +106,7 @@ pub(crate) fn browser(home: &Path, apply: bool) -> io::Result<()> {
 mod adopt;
 mod bots;
 mod computer;
+mod notes;
 mod service;
 use bots::job;
 
