@@ -147,6 +147,8 @@ fn a_worker_of_one_app_is_seen_restarted_and_stopped_from_the_other() {
     assert_eq!(second["ok"], false, "{second}");
     let seen = launch(&t, "second", &["--confirm"]);
     assert_eq!(seen["result"]["terminal"], "term_orca", "{seen}");
+    let session = "00000000-0000-4000-8000-000000000001";
+    assert_eq!(seen["result"]["orca_session"], session, "{seen}");
     assert_eq!(count(&t, "second", "terminal create"), 0);
 
     // Without its app nobody knows whether the worker runs, so nothing starts and nothing stops.

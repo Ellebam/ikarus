@@ -633,3 +633,101 @@ fn a_tab_that_comes_after_the_next_start_starts_no_agent() {
     assert!(!ran && error.contains("an older start"), "{error}");
     assert!(!t.config(&t.ws).join("refused.json").exists());
 }
+
+/// A finished worker and the command of its tab.
+fn finished(name: &str) -> (World, String) {
+    let t = world(name);
+    during(&t, "terminal create", NOTE, false);
+    let reply = t.launch(&TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+    plain(&t);
+    let tab = text(t.home.join("tabs")).trim().to_owned();
+    (t, tab)
+}
+
+/// Another start writes its record.
+fn next_start(t: &World) -> String {
+    let pending = t.config(&t.ws).join("pending.json");
+    format!(
+        "sed 's/\"time\":[0-9]*/\"time\":1/' '{0}' >\"$HOME/next\"; cat \"$HOME/next\" >'{0}'",
+        path(&pending)
+    )
+}
+
+/// Opens the tab again and again and runs `script` one step later each time. The tab asks Git before each look at a
+/// record, so each call of Git is a step. No agent may start in any of them. The answer is how many there were.
+fn at_each_step(t: &World, tab: &str, handle: &str, script: &str) -> usize {
+    let mut find = t.cmd(&t.ws, "/bin/sh");
+    let real = find.args(["-c", "command -v git"]).output().unwrap().stdout;
+    let real = String::from_utf8(real).unwrap();
+    let (git, steps) = (t.tools.join("git"), t.home.join("steps"));
+    let pending = t.config(&t.ws).join("pending.json");
+    let saved = text(&pending);
+    let mut step = 0;
+    loop {
+        step += 1;
+        for file in ["steps", "agent"] {
+            put(t.home.join(file), "");
+        }
+        let text = format!(
+            "#!/bin/sh\necho >>\"$HOME/steps\"\nif [ $(grep -c '' \"$HOME/steps\") -eq {step} ]; then\n{script}\nfi\n\
+             exec {} \"$@\"\n",
+            real.trim()
+        );
+        executable(&git, text);
+        let mut cmd = t.cmd(&t.ws, "/bin/sh");
+        let cmd = cmd.args(["-c", tab]).env("ORCA_TERMINAL_HANDLE", handle);
+        let error = String::from_utf8(cmd.output().unwrap().stderr).unwrap();
+        fs::remove_file(&git).unwrap();
+        put(&pending, &saved);
+        if fs::read(&steps).unwrap().len() < step {
+            return step - 1;
+        }
+        let agent = fs::read_to_string(t.home.join("agent")).unwrap();
+        assert_eq!(agent, "", "step {step} {error}");
+    }
+}
+
+/// The next start comes at any step of a tab, also at the last one. A new record is never the one of this tab.
+#[test]
+fn a_tab_starts_no_agent_when_the_next_start_comes_at_any_step() {
+    let (t, tab) = finished("slopmeister-steps");
+    let steps = at_each_step(&t, &tab, "term_fixture", &next_start(&t));
+    assert!(steps > 10, "{steps}");
+}
+
+/// A look that fails once says nothing about the start, so a tab without a handle still starts no agent.
+#[test]
+fn a_tab_without_a_handle_starts_no_agent_when_a_look_fails() {
+    let (t, tab) = finished("slopmeister-look");
+    assert!(at_each_step(&t, &tab, "", "exit 1") > 1);
+}
+
+/// The app answers slowly, and the next start comes in the meantime. The inbox then belongs to that one.
+#[test]
+fn a_tab_leaves_the_inbox_alone_when_the_next_start_comes() {
+    let (t, tab) = finished("slopmeister-slow");
+    let pending = t.config(&t.ws).join("pending.json");
+    let saved = text(&pending);
+    let run = t.state.join("slopmeister-slow.run");
+    let all = [
+        "terminal list",
+        "orchestration run-current",
+        "orchestration run-create",
+    ];
+    for (i, call) in all.iter().enumerate() {
+        let _ = fs::remove_file(&run);
+        put(t.state.join("calls"), "");
+        during(&t, call, &next_start(&t), false);
+        let mut cmd = t.cmd(&t.ws, "/bin/sh");
+        let cmd = cmd
+            .args(["-c", &tab])
+            .env("ORCA_TERMINAL_HANDLE", "term_fixture");
+        let error = String::from_utf8(cmd.output().unwrap().stderr).unwrap();
+        assert!(error.contains("an older start"), "{call} {error}");
+        assert!(!run.exists(), "{call}");
+        let asked = text(t.state.join("calls"));
+        assert_eq!(asked.lines().collect::<Vec<_>>(), all[..=i], "{call}");
+        put(&pending, &saved);
+    }
+}

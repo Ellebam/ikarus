@@ -61,7 +61,7 @@ pub fn bootstrap() -> Result<(), (u8, String)> {
     if kickoff.is_some() {
         own(&ws, &records).map_err(|e| (REFUSED, format!("{e}. Ikarus starts no worker then")))?;
     }
-    let inbox = inbox(&ws, &records);
+    let inbox = inbox(&ws, &records, kickoff.is_some());
     // The look comes last, because the inbox can take seconds.
     if let Some(kickoff) = kickoff {
         sheet::pane(&ws, &kickoff).map_err(|e| (REFUSED, e))?;
@@ -72,25 +72,23 @@ pub fn bootstrap() -> Result<(), (u8, String)> {
 /// The first step of a tab. It saves its own handle, because the launcher can end before it knows it. A tab whose start
 /// has a terminal already, or whose sheet is another one, takes nothing.
 fn own(ws: &Path, records: &Path) -> Result<(), String> {
-    let load = |name: &str| {
-        let dir = workspace::location(ws).ok()?;
-        state::load::<Value>(&dir.join(name)).ok()
-    };
-    let (Some(state), Some(start)) = (load("state.json"), load("pending.json")) else {
-        return Ok(());
-    };
+    let start = sheet::newest(ws)?;
     if start["app"].is_null() {
         return Ok(());
     }
     if start["app"] != app::current().name {
         return Err("this start belongs to another app".into());
     }
-    sheet::newest(&start)?;
     let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
     if !valid(&handle, "term_") {
         return Err("this tab has no handle. Use --redispatch or a tab of the app".into());
     }
-    if !open(&start) || sheet::of(&state, &start).is_none() {
+    if !open(&start) {
+        return Ok(());
+    }
+    let state: Value = state::load(&workspace::location(ws)?.join("state.json"))
+        .map_err(|_| "the saved state cannot be read")?;
+    if sheet::of(&state, &start).is_none() {
         return Ok(());
     }
     let task = state["task"].as_str().ok_or("missing task")?;
@@ -100,7 +98,9 @@ fn own(ws: &Path, records: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn inbox(ws: &Path, records: &Path) -> Result<(), String> {
+/// With `look` it asks before each step whether the next start came, because the app can be slow to answer.
+fn inbox(ws: &Path, records: &Path, look: bool) -> Result<(), String> {
+    let newest = || look.then(|| sheet::newest(ws)).transpose().map(|_| ());
     let state = workspace::verify(ws)?;
     let task = state["task"].as_str().ok_or("missing task")?;
     let path = records.join(format!("{task}.run"));
@@ -114,6 +114,7 @@ fn inbox(ws: &Path, records: &Path) -> Result<(), String> {
     let binding = loop {
         let mut retry = false;
         let result = bind(&state, &handle, previous.as_deref(), task, |args| {
+            newest()?;
             let timeout = match deadline {
                 Some(end) => end.saturating_duration_since(Instant::now()),
                 None => Duration::from_secs(30),
@@ -153,6 +154,7 @@ fn inbox(ws: &Path, records: &Path) -> Result<(), String> {
     {
         return Err("foreign inbox binding".into());
     }
+    newest()?;
     write(&path, &format!("{id}\n"), 0o600)
 }
 
