@@ -166,6 +166,8 @@ Startup prepares local inboxes and delivers the configuration of the installed r
 - Taskfiles, Makefiles, scripts, ordinary documents and nested instruction files stay editable. Native launch controls keep nested instruction files from being loaded.
 - Original configuration stays in Git history and the upstream checkout. Installation excludes the upstream checkout and vault.
 
+What the launcher decides is in the workspace's `state.json` before anything starts. Its key `sheet` is the start sheet, with the number of the worker, the chosen tool, model and effort and a hash of the kickoff. The rest of that file names the task, planet, workspace, rules, rights and release. A restart, an upgrade and a re-pin write a new sheet and keep the number, companions carry only the number, and a removal ends it. Right before the terminal opens Ikarus compares all of this with what it checked. In the new pane it looks at the delivered files and the kickoff once more before the tool starts. After a change it starts no tool and [names what changed](launcher-recovery.md#a-change-before-the-start). A change of the planet or an update of Ikarus during a start counts for the next one.
+
 New worktrees exclude root `*-NOTES.md` files. Ikarus's `.gitignore` covers clones. Planet ignore rules can override exclusion, and `git add -f` can stage notes.
 
 The home layer installs Claude's skill hooks and status line from `assets/home/claude/`.

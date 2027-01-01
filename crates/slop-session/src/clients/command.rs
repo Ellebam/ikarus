@@ -1,7 +1,7 @@
 use super::{Policy, binary, quote};
 use crate::{launch::Options, workspace};
 use serde_json::Value;
-use slop_spine::profile::Resolved;
+use slop_spine::profile::Choice;
 use std::{fs, path::Path};
 
 /// Zsh drops a command whose file pattern matches nothing or whose function has the name of an alias.
@@ -87,7 +87,7 @@ pub(crate) fn script(
     policy: Policy,
     home: &Path,
     s: &Value,
-    settings: &Resolved,
+    choice: &Choice,
     kickoff: &Path,
     session: &str,
 ) -> Result<String, String> {
@@ -95,7 +95,6 @@ pub(crate) fn script(
     let dispatcher = s["run"] == "dispatcher";
     let tool = o.tool();
     let program = binary(tool, home).ok_or("missing tool")?;
-    let choice = &settings.roles["worker"];
     let release = slop_core::api::release::Digest::try_from(
         s["release"].as_str().ok_or("missing release")?.to_owned(),
     )?;
@@ -321,7 +320,8 @@ pub(crate) fn script(
     let records = quote(&kickoff.parent().unwrap().to_string_lossy());
     let slop = quote(&slop);
     let notice = quote(super::NOTICE);
+    let refused = super::inbox::REFUSED;
     Ok(format!(
-        "{enter}{vault}\nnotice=''\nPLOT_SESSION_STATE_DIR={records} {slop} __inbox || notice={notice}\ntext=$(cat {file}) || exit 1\n{op}exec env SLOPMEISTER_SESSION_WORKSPACE={ws} TMPDIR={scratch} CLAUDE_CODE_TMPDIR={scratch} {command} {prompt} \"$text$notice\"\n"
+        "{enter}{vault}\nnotice=''\nPLOT_SESSION_STATE_DIR={records} {slop} __inbox\ncase $? in\n0) ;;\n{refused}) exit 1 ;;\n*) notice={notice} ;;\nesac\ntext=$(cat {file}) || exit 1\n{op}exec env SLOPMEISTER_SESSION_WORKSPACE={ws} TMPDIR={scratch} CLAUDE_CODE_TMPDIR={scratch} {command} {prompt} \"$text$notice\"\n"
     ))
 }

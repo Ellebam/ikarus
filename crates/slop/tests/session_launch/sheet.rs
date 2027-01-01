@@ -1,0 +1,433 @@
+use super::*;
+
+const TOOL: [&str; 4] = ["--tool", "codex", "--model", "fixture-model"];
+
+fn world(name: &str) -> World {
+    let mut t = World::new(name);
+    t.env.insert("TEST_TOOL", "codex".into());
+    let agent = t.home.join(".local/bin/codex");
+    executable(agent, "#!/bin/sh\necho \"$*\" >>\"$HOME/agent\"\n");
+    t
+}
+
+/// Runs `script` inside this call to Orca. With `apart` the tab runs the worker after Orca answered,
+/// as a real one does, and keeps its output and exit code in the home.
+fn during(t: &World, call: &str, script: &str, apart: bool) {
+    let node = "node \"$TEST_ORCA\" \"$@\"";
+    let create = if apart {
+        format!(
+            "TEST_SILENT=1 {node}\nORCA_TERMINAL_HANDLE=term_fixture \
+             \"$PLOT_SESSION_STATE_DIR/$(basename \"$TEST_WS\").command\" >\"$HOME/pane\" 2>&1\n\
+             echo $? >>\"$HOME/pane\"\nexit 0"
+        )
+    } else {
+        format!("exec {node}")
+    };
+    let text = format!(
+        "#!/bin/sh\nif [ \"$1 $2\" = \"{call}\" ]; then\n{script}\nfi\n\
+         if [ \"$1 $2\" = \"terminal create\" ]; then\n{create}\nfi\nexec {node}\n"
+    );
+    executable(t.tools.join("orca"), text);
+}
+
+fn plain(t: &World) {
+    during(t, "none", ":", false);
+}
+
+fn state(t: &World) -> Value {
+    read(t.config(&t.ws).join("state.json"))
+}
+
+fn number(t: &World) -> String {
+    state(t)["sheet"]["number"].as_str().unwrap().into()
+}
+
+/// The hash of the text that the worker got. It ends with the standing orders of the planet.
+fn delivered(t: &World) -> String {
+    let name = t.ws.file_name().unwrap().to_str().unwrap();
+    let text = text(t.state.join(format!("{name}.md")));
+    assert!(text.contains(t.kickoff), "{text}");
+    sha256(text.trim_end().as_bytes())
+}
+
+fn restart(t: &World, more: &[&str]) -> Value {
+    let _ = fs::remove_file(t.state.join("live"));
+    let reply = t.launch(&[&TOOL[..], &["--redispatch"], more].concat());
+    assert_eq!(reply["ok"], true, "{reply}");
+    reply
+}
+
+fn update(t: &World, mark: &str) -> String {
+    fs::remove_file(t.home.join(".local/share/slop/current")).unwrap();
+    let program = format!("#!/bin/sh\n# {mark}\nexec \"$TEST_SLOP\" \"$@\"\n");
+    release(&t.home, program.as_bytes(), true)
+}
+
+#[test]
+fn the_sheet_is_complete_before_the_terminal_opens() {
+    let mut t = world("slopmeister-sheet");
+    t.kickoff = "Mode: freeform\n\nCheck it with password=made-up-secret.";
+    during(
+        &t,
+        "terminal create",
+        "cp \"$(git -C \"$TEST_WS\" rev-parse --absolute-git-dir)/slopmeister-config/state.json\" \"$HOME/seen\"",
+        false,
+    );
+    let reply = t.launch(&TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let seen = read(t.home.join("seen"));
+    for key in [
+        "task", "plot", "worktree", "tool", "release", "files", "grants",
+    ] {
+        assert!(!seen[key].is_null(), "{key} {seen}");
+    }
+    let sheet = &seen["sheet"];
+    assert!(slop_core::api::validate::is_uuid_lower(
+        sheet["number"].as_str().unwrap()
+    ));
+    assert_eq!(
+        sheet,
+        &json!({
+            "number": sheet["number"],
+            "kickoff_sha256": delivered(&t),
+            "worker": {"tool":"codex","model":"fixture-model","effort":sheet["worker"]["effort"],"tier":"default"},
+        })
+    );
+    // A confirmation changes nothing in it, and no command says more than before.
+    assert_eq!(state(&t)["sheet"], *sheet);
+    assert!(
+        !reply
+            .to_string()
+            .contains(sheet["number"].as_str().unwrap())
+    );
+    let config = t.config(&t.ws);
+    assert!(!text(config.join("state.json")).contains("made-up-secret"));
+    for (file, mode) in [(config.join("state.json"), 0o600), (config, 0o700)] {
+        let found = file.metadata().unwrap().permissions().mode() & 0o777;
+        assert_eq!(found, mode, "{file:?}");
+    }
+}
+
+#[test]
+fn a_worker_keeps_its_number_until_it_is_removed() {
+    let fail = "TEST_ORCA_ADD_FAIL";
+    let mut t = world("slopmeister-number");
+    let second = t.target("companion");
+    let args = [&TOOL[..], &["--repository", path(&second)]].concat();
+    t.env.insert(fail, "1".into());
+    t.launch(&args);
+    let first = number(&t);
+    // The repeat is stopped too, after it deleted the saved state of the first try.
+    let real = t.cmd(&t.home, "sh").args(["-c", "command -v git"]).output();
+    let real = String::from_utf8(real.unwrap().stdout).unwrap();
+    let git = format!(
+        "#!/bin/sh\ncase \"$*\" in *\"worktree add\"*) kill -9 $PPID; exit 1;; esac\nexec {} \"$@\"\n",
+        real.trim()
+    );
+    executable(t.tools.join("git"), git);
+    let name = t.ws.file_name().unwrap().to_str().unwrap();
+    let command = ["launch", path(&t.repo), "slopmeister", name];
+    let killed = run_with_input(t.cmd(&t.home, SLOP).args(command).args(&args), t.kickoff);
+    assert_eq!(killed.status.code(), None, "{killed:?}");
+    assert!(!t.ws.exists());
+    fs::remove_file(t.tools.join("git")).unwrap();
+    t.env.remove(fail);
+    let reply = t.launch(&args);
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(number(&t), first);
+    let companion = t.config(&t.ws.join(".slopmeister-repos/companion"));
+    let companion = companion.join("state.json");
+    assert_eq!(read(&companion)["sheet"], json!({"number": first}));
+
+    // A restart renews the rest of the sheet, and an older release left the whole sheet in a companion.
+    let mut row = read(&companion);
+    row["sheet"] = state(&t)["sheet"].clone();
+    put(&companion, row.to_string());
+    t.kickoff = "Mode: freeform\n\nGo on.";
+    restart(&t, &[]);
+    assert_eq!(number(&t), first);
+    assert_eq!(state(&t)["sheet"]["kickoff_sha256"], delivered(&t));
+    assert_eq!(read(&companion)["sheet"], json!({"number": first}));
+    update(&t, "next");
+    restart(&t, &["--upgrade"]);
+    t.ok(&t.home, &[&command[..], &["--reload"]].concat());
+    assert_eq!(number(&t), first);
+    t.env.insert("TEST_MODEL", "other-model".into());
+    fs::remove_file(t.state.join("live")).unwrap();
+    let repin = ["--tool", "codex", "--model", "other-model"];
+    let reply = t.launch(&[&repin[..], &["--redispatch", "--repin"]].concat());
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(number(&t), first);
+    assert_eq!(state(&t)["sheet"]["worker"]["model"], "other-model");
+    t.env.remove("TEST_MODEL");
+
+    fs::remove_file(t.state.join("live")).unwrap();
+    t.ok(&t.home, &["workspace", "remove", path(&t.ws)]);
+    t.git(&t.repo, &["branch", "-D", name]);
+    let reply = t.launch(&TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_ne!(number(&t), first);
+}
+
+#[test]
+fn two_computers_never_make_the_same_number() {
+    let worlds = [world("slopmeister-both"), world("slopmeister-both")];
+    let numbers = std::thread::scope(|s| {
+        let starts = worlds.each_ref().map(|t| {
+            s.spawn(|| {
+                let reply = t.launch(&TOOL);
+                assert_eq!(reply["ok"], true, "{reply}");
+                number(t)
+            })
+        });
+        starts.map(|start| start.join().unwrap())
+    });
+    assert_ne!(numbers[0], numbers[1]);
+    // The fixed bits of a random number. The other 122 come from the system.
+    for number in numbers {
+        assert_eq!(&number[14..15], "4", "{number}");
+        assert!("89ab".contains(&number[19..20]), "{number}");
+    }
+}
+
+/// The way out after a changed rule. The refused start leaves nothing that blocks a new worker.
+fn another(mut t: World) {
+    let name = format!("{}-again", t.ws.file_name().unwrap().to_str().unwrap());
+    t.ws = t.repo.join(".worktrees").join(&name);
+    t.env.insert("TEST_WS", path(&t.ws).into());
+    let _ = fs::remove_file(t.state.join("live"));
+    let reply = t.launch(&TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+}
+
+/// Each change comes after the sheet and before the terminal. The next start goes on after it.
+#[test]
+fn a_change_between_the_sheet_and_the_start_is_refused() {
+    let config =
+        "state=$(git -C \"$TEST_WS\" rev-parse --absolute-git-dir)/slopmeister-config/state.json";
+    let edit = |from: &str, to: &str| {
+        format!(
+            "{config}; cp \"$state\" \"$HOME/kept\"; sed 's/{from}/{to}/' \"$HOME/kept\" >\"$state\""
+        )
+    };
+    let rule = "echo more >>\"$TEST_WS/AGENTS.md\"";
+    let program = "file=$(echo \"$HOME\"/.local/share/slop/releases/*/slop); cp -p \"$file\" \"$HOME/kept\"; echo '#' >>\"$file\"";
+    for (script, words, back) in [
+        (rule.to_owned(), "a rule changed", "AGENTS.md"),
+        (
+            edit("\"commit\":\"allow\"", "\"commit\":\"deny\""),
+            "a right changed",
+            "state.json",
+        ),
+        (
+            edit(
+                "\"kickoff_sha256\":\"[0-9a-f]*\"",
+                "\"kickoff_sha256\":\"0\"",
+            ),
+            "the kickoff changed",
+            "state.json",
+        ),
+        (
+            edit("\"model\":\"fixture-model\"", "\"model\":\"other\""),
+            "the agent or its model changed",
+            "state.json",
+        ),
+        (program.to_owned(), "the Ikarus release changed", "slop"),
+    ] {
+        let t = world("slopmeister-change");
+        let id = fs::read_link(t.home.join(".local/share/slop/current")).unwrap();
+        during(&t, "repo add", &script, false);
+        let refused = t.launch(&TOOL);
+        let error = refused["error"].as_str().unwrap_or_default();
+        for part in [
+            words,
+            "Ikarus starts no worker then",
+            "no terminal started",
+            if words == "a rule changed" {
+                "Go on with ikarus launch"
+            } else {
+                "--redispatch"
+            },
+        ] {
+            assert!(error.contains(part), "{part} {refused}");
+        }
+        assert!(!t.state.join("live").exists(), "{words}");
+        for file in ["pending.json", "issue.json"] {
+            assert!(!t.config(&t.ws).join(file).exists(), "{words} {file}");
+        }
+        plain(&t);
+        if words == "a rule changed" {
+            another(t);
+            continue;
+        }
+        let first = number(&t);
+        let to = match back {
+            "slop" => t.home.join(".local/share/slop").join(id).join(back),
+            _ => t.config(&t.ws).join(back),
+        };
+        fs::copy(t.home.join("kept"), to).unwrap();
+        restart(&t, &[]);
+        assert_eq!(number(&t), first, "{words}");
+    }
+}
+
+#[test]
+fn a_changed_rule_of_a_companion_is_refused() {
+    let t = world("slopmeister-member");
+    let second = t.target("companion");
+    let script = "echo more >>\"$TEST_WS/.slopmeister-repos/companion/AGENTS.md\"";
+    during(&t, "repo add", script, false);
+    let refused = t.launch(&[&TOOL[..], &["--repository", path(&second)]].concat());
+    let error = refused["error"].as_str().unwrap_or_default();
+    assert!(
+        error.contains("a rule changed") && error.contains("Go on with ikarus launch"),
+        "{refused}"
+    );
+    assert!(!t.state.join("live").exists());
+    plain(&t);
+    another(t);
+}
+
+/// The tab can open late. What changed by then starts no agent program either.
+#[test]
+fn the_pane_refuses_what_changed_after_the_terminal_opened() {
+    let rule = "echo more >>\"$TEST_WS/AGENTS.md\"";
+    let sheet = "state=$(git -C \"$TEST_WS\" rev-parse --absolute-git-dir)/slopmeister-config/state.json; cp \"$state\" \"$HOME/kept\"; sed 's/\"model\":\"fixture-model\"/\"model\":\"other\"/' \"$HOME/kept\" >\"$state\"";
+    let kickoff = "echo more >>\"$PLOT_SESSION_STATE_DIR/slopmeister-pane.md\"";
+    for (script, words, way) in [
+        (rule, "a rule changed", "Go on with ikarus launch"),
+        (kickoff, "the kickoff changed", "--redispatch"),
+        (sheet, "the start sheet changed", "--redispatch"),
+    ] {
+        let t = world("slopmeister-pane");
+        during(&t, "terminal create", script, true);
+        let refused = t.launch(&TOOL);
+        let error = refused["error"].as_str().unwrap_or_default();
+        assert!(error.contains(words) && error.contains(way), "{refused}");
+        let pane = text(t.home.join("pane"));
+        assert!(pane.contains(words) && pane.ends_with("\n1\n"), "{pane}");
+        let agent = fs::read_to_string(t.home.join("agent")).unwrap_or_default();
+        assert!(!agent.contains("Check it."), "{agent}");
+
+        plain(&t);
+        if script == rule {
+            another(t);
+            continue;
+        }
+        // The launcher closes the tab of the refused start by itself.
+        let again = t.launch(&[&TOOL[..], &["--redispatch"]].concat());
+        assert_eq!(again["ok"], true, "{again}");
+        assert!(text(t.home.join("agent")).contains("Check it."));
+    }
+}
+
+/// The new worker can take the issue of a start that the pane refused.
+#[test]
+fn a_refused_start_gives_its_issue_back() {
+    let t = world("slopmeister-issue");
+    fs::remove_file(t.tools.join("gh")).unwrap();
+    executable(t.tools.join("gh"), super::claims::GH);
+    let origin = "https://github.com/example/demo.git";
+    t.git(&t.repo, &["remote", "add", "origin", origin]);
+    let args = [&TOOL[..], &["--issue-id", "17"]].concat();
+    let script = "cp \"$TEST_WS/AGENTS.md\" \"$HOME/kept\"; echo more >>\"$TEST_WS/AGENTS.md\"";
+    during(&t, "terminal create", script, true);
+    let refused = t.launch(&args);
+    let error = refused["error"].as_str().unwrap_or_default();
+    assert!(error.contains("a rule changed"), "{refused}");
+    plain(&t);
+    let first = t.config(&t.ws).join("issue.json");
+    let mut t = t;
+    let name = "slopmeister-issue-again";
+    t.ws = t.repo.join(".worktrees").join(name);
+    t.env.insert("TEST_WS", path(&t.ws).into());
+    fs::remove_file(t.state.join("live")).unwrap();
+    let reply = t.launch(&args);
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(read(t.config(&t.ws).join("issue.json"))["phase"], "claimed");
+    assert_eq!(read(&first)["phase"], "released");
+
+    // Once nobody else has the issue and the file is back, the worker of that start takes it again.
+    fs::remove_file(t.state.join("live")).unwrap();
+    fs::remove_file(t.state.join("claimed")).unwrap();
+    fs::remove_file(t.config(&t.ws).join("issue.json")).unwrap();
+    t.ws = t.repo.join(".worktrees/slopmeister-issue");
+    t.env.insert("TEST_WS", path(&t.ws).into());
+    fs::copy(t.home.join("kept"), t.ws.join("AGENTS.md")).unwrap();
+    let reply = t.launch(&[&args[..], &["--redispatch"]].concat());
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(read(first)["phase"], "claimed");
+}
+
+/// The pane looks at nothing else, so a failed inbox still gives the notice of before.
+#[test]
+fn a_worker_without_a_current_sheet_starts_as_before() {
+    let t = world("slopmeister-before");
+    let reply = t.launch(&TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let config = t.config(&t.ws);
+    let (state_file, pending) = (config.join("state.json"), config.join("pending.json"));
+    let first = number(&t);
+    // An older release restarted the worker with another kickoff. It kept the sheet and named none.
+    let mut row = read(&pending);
+    row.as_object_mut().unwrap().remove("sheet");
+    put(&pending, row.to_string());
+    let mut row = read(&state_file);
+    row["sheet"]["kickoff_sha256"] = json!("0");
+    row["sheet"]["worker"]["model"] = json!("older");
+    put(&state_file, row.to_string());
+    let confirm = t.launch(&["--confirm"]);
+    assert_eq!(confirm["ok"], true, "{confirm}");
+    let command = t.state.join("slopmeister-before.command");
+    let run = |t: &World| {
+        let mut cmd = t.cmd(&t.ws, path(&command));
+        let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_other").output();
+        out.unwrap()
+    };
+    let out = run(&t);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        text(t.home.join("agent")).contains("Launcher notice"),
+        "{out:?}"
+    );
+    restart(&t, &[]);
+    assert_eq!(number(&t), first);
+    assert_eq!(state(&t)["sheet"]["worker"]["model"], "fixture-model");
+
+    // A worker from before this part has no sheet at all. Its next restart makes one.
+    let mut row = read(&state_file);
+    row.as_object_mut().unwrap().remove("sheet");
+    put(&state_file, row.to_string());
+    let mut row = read(&pending);
+    row.as_object_mut().unwrap().remove("sheet");
+    put(&pending, row.to_string());
+    let confirm = t.launch(&["--confirm"]);
+    assert_eq!(confirm["ok"], true, "{confirm}");
+    assert!(state(&t)["sheet"].is_null());
+    restart(&t, &[]);
+    assert_ne!(number(&t), first);
+}
+
+#[test]
+fn an_update_during_a_start_refuses_nothing() {
+    let t = world("slopmeister-update");
+    let data = t.home.join(".local/share/slop");
+    let next = release(
+        &t.home,
+        b"#!/bin/sh\n# next\nexec \"$TEST_SLOP\" \"$@\"\n",
+        false,
+    );
+    let script = format!("ln -sfn releases/{next} '{}'", path(&data.join("current")));
+    during(&t, "repo add", &script, true);
+    let started = t.launch(&TOOL);
+    // The tab ran the worker, which leaves no transcript in this test.
+    let error = started["error"].as_str().unwrap_or_default();
+    assert!(error.contains("delivery unconfirmed"), "{started}");
+    assert!(text(t.home.join("agent")).contains("Check it."));
+    assert_ne!(state(&t)["release"], json!(next));
+    plain(&t);
+    restart(&t, &[]);
+    assert_ne!(state(&t)["release"], json!(next));
+    restart(&t, &["--upgrade"]);
+    assert_eq!(state(&t)["release"], json!(next));
+}

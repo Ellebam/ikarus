@@ -1,7 +1,7 @@
 use super::{orca, quote};
 use crate::{
     claims::Claim,
-    launch::{Options, pin::ensure},
+    launch::{Options, pin::ensure, sheet},
     repository, workspace,
 };
 use serde_json::{Value, json};
@@ -753,6 +753,21 @@ pub(crate) fn start(
             format_post_write(o, ws, &cause, terminal_note, phase, remote)
         }
     };
+    // A restart needs the delivered files as they were, so after a changed one a new worker goes on.
+    let stale = |cause: String, terminal_note: &str| {
+        if remote || sheet::rules(ws).is_ok() {
+            return wrap(cause, terminal_note, RetryPhase::Redispatch);
+        }
+        let given = claim.map_or(Ok(()), |claim| claim.give_back(ws));
+        let cause = given.map_or_else(|e| format!("{cause}. {e}"), |()| cause.clone());
+        let repo = ws.ancestors().nth(2).filter(|_| s["directory"] == false);
+        let next = new_worker(o, &o.name, repo, s);
+        wrap(
+            format!("{cause}. Go on with {next}"),
+            terminal_note,
+            RetryPhase::Inspect,
+        )
+    };
     let dir = workspace::location(ws)?;
     let path = identity(ws).map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
     check_identity(ws).map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
@@ -809,7 +824,8 @@ pub(crate) fn start(
             }
             None => super::confirm::uuid(),
         };
-        let line = super::command::script(o, policy, &home, s, settings, &file("md"), &session)
+        let chosen = &settings.roles["worker"];
+        let line = super::command::script(o, policy, &home, s, chosen, &file("md"), &session)
             .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
         // Without a pending record no terminal of this workspace ever used the saved inbox. Only the
         // Python launcher wrote none, and its workspace keeps the inbox.
@@ -832,18 +848,19 @@ pub(crate) fn start(
             .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
         write(&file("command"), &line, 0o700)
             .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
+        // A refusal here leaves no claim, no record of a try and no terminal.
+        sheet::look(ws, s, &file("md")).map_err(|e| stale(e, "no terminal started"))?;
         if let Some(claim) = claim {
             claim
                 .pending(ws, &o.plot, &file("md"))
                 .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
         }
-        start = json!({"workspace":ws,"task":o.name,"session":session,"tool":o.tool(),"kickoff_sha256":workspace::hash(kickoff.as_bytes()),"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
+        start = json!({"workspace":ws,"task":o.name,"session":session,"tool":o.tool(),"kickoff_sha256":s["sheet"]["kickoff_sha256"],"sheet":sheet::digest(s),"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
         if let Some(branches) = branches {
             if o.has("redispatch") {
-                start["worker"] = json!(settings.roles["worker"]);
+                start["worker"] = json!(chosen);
             }
-            start["tier"] =
-                crate::launch::tier::entry(o, &settings.roles["worker"], branches, &file("tier"));
+            start["tier"] = crate::launch::tier::entry(o, chosen, branches, &file("tier"));
         }
         state::save(&pending, &start).map_err(|_| {
             wrap(
@@ -901,22 +918,29 @@ pub(crate) fn start(
     let text = fs::read_to_string(file("md"))
         .map_err(|_| wrap("missing kickoff".into(), &bound, RetryPhase::Confirm))?;
     let text = text.trim_end_matches('\n');
+    // The pane refuses what changed, so no later look can confirm such a start.
+    let refused = |cause: String| match sheet::pane(ws, &file("md")) {
+        Some(Err(changed)) if !o.has("confirm") => stale(changed, &bound),
+        _ => wrap(cause, &bound, RetryPhase::Confirm),
+    };
     if workspace::hash(text.as_bytes()) != start["kickoff_sha256"] {
-        return Err(wrap("kickoff changed".into(), &bound, RetryPhase::Confirm));
+        return Err(refused("kickoff changed".into()));
     }
-    // A replacement may differ from the last delivered worker until confirmation succeeds.
-    let replacement = start
-        .get("worker")
-        .map(|w| crate::launch::input::saved_worker(o, settings, w))
-        .transpose()
-        .map_err(|e| wrap(e, &bound, RetryPhase::Confirm))?;
-    let worker = replacement.as_ref().unwrap_or(&settings.roles["worker"]);
+    // A replacement may differ from the last delivered worker until confirmation succeeds. A try of an
+    // older release names no sheet.
+    let worker = match (sheet::of(s, &start), start.get("worker")) {
+        (Some(sheet), _) => serde_json::from_value(sheet["worker"].clone())
+            .map_err(|_| wrap("invalid start sheet".into(), &bound, RetryPhase::Redispatch))?,
+        (None, Some(saved)) => crate::launch::input::saved_worker(o, settings, saved)
+            .map_err(|e| wrap(e, &bound, RetryPhase::Confirm))?,
+        (None, None) => settings.roles["worker"].clone(),
+    };
     // Only the launch that has just opened the tab may press Enter there.
     let unsent = (o.tool() == "opencode" && !o.has("confirm"))
         .then(|| super::unsent::Unsent::new(ws, &start, text))
         .flatten();
     let proof = super::confirm::wait(&root, ws, &start, text, &worker.model, o.wait()?, unsent)
-        .map_err(|e| wrap(e, &bound, RetryPhase::Confirm))?;
+        .map_err(refused)?;
     let confirmed_note = start["terminal"]
         .as_str()
         .map(|h| format!("terminal {h} confirmed"))
@@ -937,9 +961,9 @@ pub(crate) fn start(
         )
     })?;
     if let Some(entry) = start.get("tier") {
-        crate::launch::tier::save(&file("tier"), entry, worker)
+        crate::launch::tier::save(&file("tier"), entry, &worker)
             .map_err(|e| wrap(e, &confirmed_note, RetryPhase::Confirm))?;
-        if replacement.is_some() {
+        if start.get("worker").is_some() {
             let mut delivered = s.clone();
             delivered["worker"] = json!(worker);
             state::save(&dir.join("state.json"), &delivered).map_err(|_| {
