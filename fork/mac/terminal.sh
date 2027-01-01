@@ -129,7 +129,7 @@ start_app() {
 }
 
 say "a private address"
-sudo ifconfig lo0 alias "$private/32" && sudo ifconfig lo0 inet6 fd7a:115c:a1e0::7/128 alias || bad "no private address was made"
+if ! { sudo ifconfig lo0 alias "$private/32" && sudo ifconfig lo0 inet6 fd7a:115c:a1e0::7/128 alias; }; then bad "no private address was made"; fi
 if nc -z -w 1 "$private" "$port"; then bad "something answers on our port before the start"; else echo "nothing answers there yet"; fi
 
 say "start"
