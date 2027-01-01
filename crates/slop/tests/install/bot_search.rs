@@ -4,6 +4,10 @@ use serde_json::{Value, json};
 
 const WORD: &str = "zanzibar";
 
+fn install(s: &Sandbox, args: &[&str]) -> String {
+    run_install(s.command(binary::slop(s)), args)
+}
+
 fn list(h: &Path, mark: &str) {
     let bot = |name: &str, plots: &str, more: &str| {
         format!(
@@ -50,7 +54,7 @@ fn setup() -> Sandbox {
 
 /// The fields whose notes are in the answer, or none when it is refused.
 fn search(s: &Sandbox, bot: &str, field: &str) -> Option<Vec<String>> {
-    let mut cmd = s.command(env!("CARGO_BIN_EXE_slop"));
+    let mut cmd = s.command(binary::slop(s));
     cmd.current_dir(s.home().join(".orca/bots").join(bot))
         .args(["mainframe", "search", WORD]);
     if !field.is_empty() {
@@ -120,7 +124,7 @@ fn an_edited_record_opens_nothing_until_it_is_put_back() {
     assert_eq!(search(&s, "Otter", "lake"), Some(vec!["lake".into()]));
 
     // The command in the answer, as a shell reads it, brings the bot back.
-    let mut cmd = s.command(env!("CARGO_BIN_EXE_slop"));
+    let mut cmd = s.command(binary::slop(&s));
     cmd.current_dir(s.home().join(".orca/bots/Heron"));
     let out = cmd.args(["mainframe", "search", WORD]).output().unwrap();
     let text = String::from_utf8(out.stdout).unwrap();
@@ -130,7 +134,7 @@ fn an_edited_record_opens_nothing_until_it_is_put_back() {
         .unwrap();
     let script = format!("\"$SLOP\" {}", args.1);
     let mut cmd = s.command("/bin/sh");
-    cmd.env("SLOP", env!("CARGO_BIN_EXE_slop"));
+    cmd.env("SLOP", binary::slop(&s));
     assert!(cmd.args(["-c", &script]).status().unwrap().success());
     assert_eq!(search(&s, "Heron", ""), Some(vec!["pond".into()]));
 }
