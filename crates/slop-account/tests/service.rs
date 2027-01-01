@@ -558,15 +558,22 @@ fn every_call_without_a_good_pass_counts_before_anything_else() {
     let all: Vec<_> = (0..6).map(|n| s.sign_in(ANN, &format!("m{n}"))).collect();
     s.address = "192.0.2.3".into();
     for session in &all {
-        for _ in 0..59 {
+        for _ in 0..40 {
             assert_eq!(s.rights(session).status, 200);
         }
     }
     let mut last = s.renew(&all[0]);
-    assert_eq!(last.status, 200);
-    last = s.renew(&last.json());
-    assert_eq!(last.status, 429, "renewals count with the other calls");
-    assert_eq!(s.renew(&json!({ "refreshToken": "junk" })).status, 401);
+    for _ in 1..20 {
+        last = s.renew(&last.json());
+        assert_eq!(last.status, 200);
+    }
+    for n in 1..=3 {
+        for _ in 0..20 {
+            assert_eq!(s.renew(&all[n]).status, 200);
+        }
+    }
+    assert_eq!(s.renew(&last.json()).status, 429);
+    assert_eq!(s.rights(&all[4]).status, 429);
     for _ in 0..298 {
         assert_eq!(s.renew(&json!({ "refreshToken": "junk" })).status, 401);
     }
@@ -658,6 +665,18 @@ fn a_stolen_pass_serves_no_other_computer() {
     );
     assert_eq!(s.relay_pass(&ann, "m1").status, 401, "a new tap is needed");
     assert!(s.log().contains(" ended: "));
+}
+
+#[test]
+fn a_stolen_access_pass_cannot_keep_the_computer_from_its_renewal() {
+    let mut s = Service::new();
+    let ann = s.sign_in(ANN, "m1");
+    s.address = "192.0.2.66".into();
+    while s.rights(&ann).status == 200 {}
+    s.address = "192.0.2.1".into();
+    let new = s.renew(&ann);
+    assert_eq!(new.status, 200, "the renewal is what ends the stolen pass");
+    assert_eq!(s.rights(&ann).status, 401);
 }
 
 #[test]

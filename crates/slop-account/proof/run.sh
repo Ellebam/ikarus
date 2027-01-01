@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 name=${IKARUS_PROOF_NAME:-ikarus-account-proof}
 parts=("$@")
-[ ${#parts[@]} -gt 0 ] || parts=(round clock lost skew:pc1 skew:service skew:relay theft cross doors full key kill:start kill:yes kill:code kill:sign-in kill:renewal kill:relay kill:sign-out)
+[ ${#parts[@]} -gt 0 ] || parts=(round clock lost skew:pc1 skew:service skew:relay theft moved cross doors full key kill:start kill:yes kill:code kill:sign-in kill:renewal kill:relay kill:sign-out)
 base() { sed -n "s/^    \"$1\": \"\(.*\)\".*/\1/p" "$root/fork/brand.json"; }
 
 program=${IKARUS_PROOF_PROGRAM:-}

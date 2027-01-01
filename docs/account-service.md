@@ -57,22 +57,40 @@ On the computers, `ORCA_CLOUD_API_URL` names the open address, `ORCA_CLOUD_AUTH_
 | Sign-in | 30 days after its last renewal. Orca renews a running computer by itself. |
 | Old renewal pass after a lost answer | 5 minutes, as long as nobody used the new pass |
 
-An older renewal pass ends the whole sign-in, because then two sides hold it. The real computer needs a new tap too.
+An older renewal pass ends the whole sign-in, because then two sides hold it. This works until 30 days after the end of that pass. The real computer needs a new tap too.
+
+A sign-in belongs to the one computer that you confirmed. When its pass comes from a computer with another key, the sign-in ends. A computer that lost its own key therefore needs a new tap as well.
 
 After a sign-out or `remove` every pass is refused at once. A running Orca notices and hangs up within seconds (measured 15). A changed computer that ignores it can hold an open connection until its last relay pass ends and one minute more (measured 6 minutes). New connections need a new relay pass and are refused.
 
 ## Limits
 
+Every call on the open side first takes one of the 300 places of its address, before anything else is looked at. Only a call with a good pass gives its place back, as long as its sign-in is inside its own limit.
+
 | What | Limit |
 |---|---|
+| Calls without a good pass, for each address | 300 a minute |
+| Calls with a good pass, for each sign-in | 20 renewals and 40 others a minute |
+| Questions of a computer whether you tapped, for each request | 40 a minute |
 | Requests for a sign-in, for each address | 5 open and 20 in 10 minutes |
-| Calls without a valid pass, for each address | 300 a minute |
-| Renewals and other calls, for each sign-in | 60 a minute |
+| Requests for a sign-in, for all addresses | 1000 open, and 10,000 with the ended ones, in 10 minutes |
 | Wrong codes, for each person | 10 in 15 minutes |
+| Connections | 256 on the open side, 32 on each of the other two, one call for each |
 
 An IPv6 network of 64 bits counts as one address. When the database is locked, full or broken, the service lets nobody in and answers that it is not available. Computers stay signed in and try again.
 
+The open side and the private page each have their own places at the database, so a crowd outside cannot keep you from the page.
+
 Clocks may differ by a few minutes. Keep the clock of the relay right, because a phone that is paired for the first time compares it with its own.
+
+## What the open front must do
+
+The service sees only what the front hands on. Before it stands on the internet, its front must meet these conditions.
+
+- **Few connections for each address.** A silent caller keeps one of the 256 places for up to 10 seconds, and for 10 more with a slow body. The front must allow each address only a few connections at a time.
+- **Whole calls only.** It takes in the complete call, at most 16 KB, before it opens a connection to the service. It opens a new connection for each call.
+- **Limits for larger networks.** Who owns many IPv6 networks of 64 bits counts as many addresses here, and 200 of them can fill the 1000 open places. Nobody new can sign in then, and computers that are signed in do not notice. The front should count a network of 48 bits together.
+- **Room on the disk.** Strangers can fill up to about 350 MB with requests. The service uses this room again later. Keep 1 GB free for the data folder.
 
 ## When the signing key was stolen
 

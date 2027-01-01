@@ -34,8 +34,10 @@ pub struct Open {
     strangers: Budget,
     /// Polls of one request.
     polls: Budget,
-    /// Calls of one sign-in with a good pass.
-    signins: Arc<Budget>,
+    /// Calls of one sign-in with a good access pass.
+    signins: Budget,
+    /// Renewals of one sign-in. They count apart, because a renewal ends a stolen access pass.
+    renewals: Arc<Budget>,
 }
 
 #[derive(Deserialize)]
@@ -151,7 +153,8 @@ impl Open {
             page,
             strangers: Budget::new(300, MINUTE),
             polls: Budget::new(40, MINUTE),
-            signins: Arc::new(Budget::new(60, MINUTE)),
+            signins: Budget::new(40, MINUTE),
+            renewals: Arc::new(Budget::new(20, MINUTE)),
         }
     }
 
@@ -351,13 +354,13 @@ impl Open {
         {
             return wrong_body();
         }
-        let signins = self.signins.clone();
+        let renewals = self.renewals.clone();
         let renewed = self
             .desk
             .ask(move |store| {
                 let (pass, key) = (&ask.refresh_token, ask.computer_key.as_deref());
                 store.renew(now(), pass, key, |signin| {
-                    signins.take(signin, Instant::now())
+                    renewals.take(signin, Instant::now())
                 })
             })
             .await;

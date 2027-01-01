@@ -325,6 +325,38 @@ const parts = {
     say('a faster thief is thrown out at the first use, together with the sign-in')
   },
 
+  /** A sign-in belongs to the one computer that a person confirmed. */
+  async moved() {
+    await world()
+    const signedOut = () => until('the end of the sign-in on the computer', async () => !await signedIn('pc1'), 40)
+    const { session } = await login('pc1')
+    await answers('pc1')
+    const thief = await post(`${AUTH}/refresh`, { refreshToken: session.refreshToken, computerKey: keyOf('thief').toString('base64') })
+    assert.deepEqual([thief.status, thief.json, live()], [401, { error: 'invalid_refresh_token' }, 0])
+    clocks(61 * MINUTE)
+    assert.equal((await wake()).status, 401)
+    await signedOut()
+    say('the newest pass serves no other computer, and the try ends the sign-in')
+    // The same happens to a computer that lost its own key.
+    assert.equal((await login('pc1')).code, 0)
+    await answers('pc1')
+    const { computerKey } = last('/auth/session').ask
+    const child = running.get('pc1')
+    const gone = new Promise((done) => child.once('exit', done))
+    process.kill(-child.pid, 'SIGTERM')
+    await gone
+    sh('pkill -KILL -u pc1 || true; rm /home/pc1/.config/orca/orca-e2ee-keypair.json')
+    await startPc('pc1')
+    // Orca tells its key when it wants a relay pass, here for a phone.
+    assert.notEqual((await pair('pc1')).code, 0)
+    await signedOut()
+    assert.equal(live(), 0)
+    assert.equal((await login('pc1')).code, 0)
+    assert.notEqual(last('/auth/session').ask.computerKey, computerKey)
+    await answers('pc1')
+    say('a computer with a new key needs one new tap, and the tap works')
+  },
+
   async cross() {
     await world(['pc1', 'pc2', 'pc3'])
     const of = {}
