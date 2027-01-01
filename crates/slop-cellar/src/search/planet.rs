@@ -1,11 +1,100 @@
 //! Which planet asks, and which fields beside its own are open.
 use serde_json::{Value, json};
-use slop_core::{state, validate::is_slug};
+use slop_core::{
+    app, hex,
+    paths::{self, Paths},
+    state,
+    validate::is_slug,
+};
 use std::{collections::BTreeSet, fs, os::unix::fs::MetadataExt, path::Path};
+
+/// Who asks, by the folder of the question. Anybody can go to another folder, so this is a rule and no lock.
+#[derive(Default)]
+pub(super) struct Asker {
+    pub planets: Vec<String>,
+    /// Whether the list of bots opens every planet to it, one for each question.
+    pub all: bool,
+}
+
+/// The bot or the workspace around `cwd`. In the home of a bot only the record of the bot counts. The error says what
+/// is wrong with that record, or nothing when this folder just belongs to no planet.
+pub(super) fn asking(paths: &Paths, home: &Path, cwd: &Path) -> Result<Asker, Option<String>> {
+    let bots = |home: &Path| app::orca().bots(home);
+    let Some(name) = home
+        .canonicalize()
+        .ok()
+        .and_then(|home| cwd.strip_prefix(bots(&home)).ok())
+        .filter(|name| name.components().count() == 1)
+    else {
+        let planets = vec![workspace(cwd).ok_or(None)?];
+        return Ok(Asker {
+            planets,
+            all: false,
+        });
+    };
+    let dir = bots(home).join(name);
+    let file = dir.join(".slop/bot.json");
+    let bytes = private(&dir.join(".slop")).then(|| paths::read_mode(&file, 65536, 0o077).ok());
+    let bytes = bytes.flatten().ok_or(None)?;
+    let record = installed(paths, &file, &bytes)
+        .filter(|record| lives(&dir, record))
+        .ok_or_else(|| changed(&name.to_string_lossy()))?;
+    bot(&record).ok_or(None)
+}
+
+/// A bot has to notice this, or it works on with half an answer.
+fn changed(bot: &str) -> String {
+    let bot = bot.replace(char::is_control, "?").replace('\'', "'\\''");
+    let bots = &app::orca().bots;
+    format!(
+        "because the record of this bot does not match its install, put it back with \
+         ikarus install --reset '{bots}/{bot}/.slop/bot.json'"
+    )
+}
+
+/// The record, when it is byte for byte what the install wrote. `op` asks the same, in its own words for each fault.
+fn installed(paths: &Paths, file: &Path, bytes: &[u8]) -> Option<Value> {
+    let ledger: Value = state::load(&paths.state().join("install.json")).ok()?;
+    let sum: Vec<u8> = serde_json::from_value(ledger["files"][file.to_str()?].clone()).ok()?;
+    (hex::encode(&sum) == hex::sha256(bytes)).then(|| serde_json::from_slice(bytes).ok())?
+}
+
+/// Whether the bot of this record still lives here.
+fn lives(dir: &Path, record: &Value) -> bool {
+    let app = crate::drive::read(&dir.join("bot.json"), 65536).ok();
+    let app: Option<Value> = app.and_then(|text| serde_json::from_str(&text).ok());
+    let id = record["id"].as_str().filter(|id| !id.is_empty());
+    id.is_some_and(|id| app.is_some_and(|app| app["id"] == id))
+}
+
+/// What the list of bots gives this one. A record of an older release names no planets.
+fn bot(record: &Value) -> Option<Asker> {
+    let planet = |p: &Value| p.as_str().filter(|p| is_slug(p, 64)).map(str::to_owned);
+    let planets = record["plots"].as_array()?.iter().map(planet);
+    Some(Asker {
+        planets: planets.collect::<Option<_>>()?,
+        all: record["search_all_planets"] == true,
+    })
+}
+
+/// Whether this name is a planet of this computer with notes. A field without a planet stays closed.
+pub(super) fn exists(paths: &Paths, root: &Path, name: &str) -> bool {
+    let file = Path::new("plots").join(name).join("plot.toml");
+    let notes = root.join("fields").join(name).symlink_metadata();
+    is_slug(name, 64)
+        && paths.overlay_root().is_ok_and(|p| p.join(file).is_file())
+        && notes.is_ok_and(|m| m.is_dir())
+}
+
+fn private(dir: &Path) -> bool {
+    dir.symlink_metadata().is_ok_and(|m| {
+        m.is_dir() && m.uid() == rustix::process::getuid().as_raw() && m.mode() & 0o077 == 0
+    })
+}
 
 /// The planet in the record of the workspace around `cwd`. Words, options and variables have no say, so nothing
 /// here asks Git, whose answer follows its variables.
-pub(super) fn asking(cwd: &Path) -> Option<String> {
+fn workspace(cwd: &Path) -> Option<String> {
     let found = |ws: &&Path| {
         [".git", ".slopmeister-config"]
             .iter()
@@ -23,8 +112,7 @@ pub(super) fn asking(cwd: &Path) -> Option<String> {
         }
         Ok(_) => return None,
     };
-    let m = dir.symlink_metadata().ok()?;
-    if !m.is_dir() || m.uid() != rustix::process::getuid().as_raw() || m.mode() & 0o077 != 0 {
+    if !private(&dir) {
         return None;
     }
     let record: Value = state::load(&dir.join("state.json")).ok()?;

@@ -54,7 +54,8 @@ fn add(parent: &mut Command, path: &'static [&'static str], from: &slop_core::ap
             "Finds notes by words, in German and English. Each line of the answer is\n  \
              <path>:<line>  <date>  <text>\n\
              with the best note first. It searches the notes of your own planet and the shared ones.\n\
-             --field adds the notes of one of the operator's own projects.",
+             --field adds the notes of one of the operator's own projects. A bot with several\n\
+             planets names one of them there, for each question.",
         ),
         ["action", "jira-read"] => Some(
             "Supported options (see docs/service-actions.md):\n  \
