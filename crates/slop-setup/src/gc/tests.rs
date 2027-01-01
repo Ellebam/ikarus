@@ -101,3 +101,35 @@ fn a_release_stays_while_anything_can_use_it() {
         assert!(kept(&id))
     }
 }
+
+/// The app brings a service with its own program. It uses no release of ours and stops no clean-up.
+#[test]
+fn the_service_of_the_app_stops_no_clean_up() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().canonicalize().unwrap();
+    let paths = Paths::new(&home).unwrap();
+    let root = paths.data();
+    for path in [&root, &paths.state().join("launch-refs")] {
+        install::parents(path, true).unwrap();
+    }
+    let [current, unused] = ["current", "unused"].map(|name| release(&root, name.as_bytes()));
+    symlink(format!("releases/{current}"), root.join("current")).unwrap();
+    let units = home.join(".config/systemd/user");
+    fs::create_dir_all(units.join("ikarus-serve.service.d")).unwrap();
+    let unit = units.join("ikarus-serve.service");
+    let write = |first: &str| {
+        let command = "ExecStart=%h/.local/share/ikarus-server/current/bin/orca-ide serve";
+        fs::write(&unit, format!("{first}\n{command}\n")).unwrap();
+        fs::set_permissions(&unit, fs::Permissions::from_mode(0o600)).unwrap();
+    };
+    let kept = |id: &str| root.join("releases").join(id).join("slop").is_file();
+    write("# Managed by somebody");
+    let refused = collect(&home).unwrap_err().to_string();
+    assert!(
+        refused.contains("unsafe references") && kept(&unused),
+        "{refused}"
+    );
+    write("# Managed by Ikarus (ikarus-serve.service) sha256=0");
+    collect(&home).unwrap();
+    assert!(kept(&current) && !kept(&unused));
+}
