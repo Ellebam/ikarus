@@ -8,6 +8,7 @@ use slop_core::api::{release::Digest, state, validate};
 use slop_spine::profile::Choice;
 use std::{fs, path::Path};
 
+const REFUSED: &str = "refused.json";
 const RIGHTS: &[&str] = &[
     "/grants",
     "/commit",
@@ -16,8 +17,9 @@ const RIGHTS: &[&str] = &[
     "/unattended",
     "/proof_owner",
     "/ship_target",
+    "/repository_add",
 ];
-/// What `look` compares, with the words that name it in a refusal.
+/// What both looks compare, with the words that name it in a refusal.
 const CHECKED: [(&str, &[&str]); 7] = [
     ("a right", RIGHTS),
     ("the manager", &["/manager_run"]),
@@ -60,6 +62,13 @@ pub(crate) fn digest(state: &Value) -> String {
     workspace::hash(state["sheet"].to_string().as_bytes())
 }
 
+/// One hash for each row of `CHECKED`, for the record of a try. The look in the pane compares them.
+pub(crate) fn checked(state: &Value) -> Vec<String> {
+    let row = |keys: &[&str]| json!(keys.iter().map(|k| state.pointer(k)).collect::<Vec<_>>());
+    let hash = |(_, keys): &(&str, &[&str])| workspace::hash(row(keys).to_string().as_bytes());
+    CHECKED.iter().map(hash).collect()
+}
+
 /// The sheet that this try was made from.
 pub(crate) fn of<'a>(state: &'a Value, pending: &Value) -> Option<&'a Value> {
     (pending["sheet"] == digest(state)).then(|| &state["sheet"])
@@ -69,8 +78,7 @@ fn changed(what: &str, cause: &str) -> String {
     format!("{what} changed after the check. Ikarus starts no worker then{cause}")
 }
 
-fn kickoff(state: &Value, file: &Path) -> Result<(), String> {
-    let text = fs::read_to_string(file).unwrap_or_default();
+fn kickoff(state: &Value, text: &str) -> Result<(), String> {
     let found = workspace::hash(text.trim_end_matches('\n').as_bytes());
     if state["sheet"]["kickoff_sha256"] != found {
         return Err(changed("the kickoff", ""));
@@ -119,19 +127,45 @@ pub(crate) fn look(ws: &Path, state: &Value, file: &Path) -> Result<(), String> 
     let release = state["release"].as_str().ok_or("missing release")?;
     workspace::pinned(&Digest::try_from(release.to_owned())?)
         .map_err(|e| changed("the Ikarus release", &format!(". {e}")))?;
-    kickoff(state, file)
+    kickoff(state, &fs::read_to_string(file).unwrap_or_default())
 }
 
-/// The same look in the new pane, right before the agent program starts. `None` means that an older
-/// release started this try, so there is nothing to compare.
-pub(crate) fn pane(ws: &Path, file: &Path) -> Option<Result<(), String>> {
-    let dir = workspace::location(ws).ok()?;
-    let load = |name: &str| state::load::<Value>(&dir.join(name)).ok();
-    let state = load("state.json")?;
-    let pending = load("pending.json")?;
-    pending.get("sheet")?;
-    if of(&state, &pending).is_none() {
-        return Some(Err(changed("the start sheet", "")));
+/// The same look in the new pane, right before the agent program starts. `text` gives the kickoff as
+/// that program gets it. A try of an older release names no sheet, so there is nothing to compare.
+pub(crate) fn pane(ws: &Path, text: impl FnOnce() -> String) -> Result<(), String> {
+    let load = |name: &str| {
+        let dir = workspace::location(ws)?;
+        state::load::<Value>(&dir.join(name)).map_err(|_| changed("the record of this start", ""))
+    };
+    // A worker from before the sheet may lack the record too.
+    let pending = load("pending.json").or_else(|e| match load("state.json") {
+        Ok(state) if state.get("sheet").is_none() => Ok(Value::Null),
+        _ => Err(e),
+    })?;
+    if pending.get("sheet").is_none() {
+        return Ok(());
     }
-    Some(rules(ws).and_then(|()| kickoff(&state, file)))
+    let look = || {
+        let state = load("state.json")?;
+        let found = json!(checked(&state));
+        for (row, (what, _)) in CHECKED.iter().enumerate() {
+            if pending["checked"][row] != found[row] {
+                return Err(changed(what, ""));
+            }
+        }
+        rules(ws)?;
+        kickoff(&state, &text())
+    };
+    look().inspect_err(|cause| {
+        // Only this note tells the launcher that no worker runs. Without it the start is unconfirmed.
+        let note = json!({"time": pending["time"], "cause": cause});
+        let _ = workspace::location(ws).map(|dir| state::save(&dir.join(REFUSED), &note));
+    })
+}
+
+/// Why the pane refused this try, if it did.
+pub(crate) fn refused(ws: &Path, pending: &Value) -> Option<String> {
+    let note: Value = state::load(&workspace::location(ws).ok()?.join(REFUSED)).ok()?;
+    let cause = note["cause"].as_str()?;
+    (note["time"] == pending["time"]).then(|| cause.to_owned())
 }

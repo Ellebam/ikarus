@@ -42,8 +42,8 @@ pub(super) fn saved(path: &Path) -> Result<Option<String>, String> {
     Ok(Some(id.into()))
 }
 
-/// The exit code of a start that the pane refuses. Older releases never end with it, and after any
-/// other failure the worker starts with a notice.
+/// The exit code of a start that the pane refuses. Older releases never end with it. They end with 1
+/// or 2 without an inbox, and then the worker starts with a notice.
 pub(super) const REFUSED: u8 = 76;
 
 // This runs in the new pane. Only that process inherits the new terminal handle.
@@ -53,11 +53,9 @@ pub fn bootstrap() -> Result<(), (u8, String)> {
         let home = std::env::var_os("HOME").ok_or("missing home")?;
         Ok((ws, records(Path::new(&home))))
     };
-    let (ws, records) = here().map_err(|e| (1, e))?;
-    let name = ws.file_name().unwrap_or_default().to_string_lossy();
-    if let Some(Err(e)) = crate::launch::sheet::pane(&ws, &records.join(format!("{name}.md"))) {
-        return Err((REFUSED, e));
-    }
+    let (ws, records) = here().map_err(|e| (REFUSED, e))?;
+    let kickoff = || std::io::read_to_string(std::io::stdin()).unwrap_or_default();
+    crate::launch::sheet::pane(&ws, kickoff).map_err(|e| (REFUSED, e))?;
     inbox(&ws, &records).map_err(|e| (1, format!("task inbox unavailable: {e}")))
 }
 

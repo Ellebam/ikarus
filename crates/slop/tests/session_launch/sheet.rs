@@ -220,6 +220,11 @@ fn a_change_between_the_sheet_and_the_start_is_refused() {
             "",
         ),
         (
+            edit("\"repository_add\":true", "\"repository_add\":false"),
+            "a right changed",
+            "",
+        ),
+        (
             edit("\"tool\":\"codex\",\"u", "\"tool\":\"claude\",\"u"),
             "the agent or its model changed",
             "",
@@ -254,7 +259,7 @@ fn a_change_between_the_sheet_and_the_start_is_refused() {
             "Ikarus starts no worker then",
             "no terminal started",
             if back.is_empty() {
-                "Go on with ikarus launch"
+                "--tool codex --model fixture-model < <kickoff-file>"
             } else {
                 "--redispatch"
             },
@@ -303,26 +308,58 @@ fn a_changed_rule_of_a_companion_is_refused() {
 #[test]
 fn the_pane_refuses_what_changed_after_the_terminal_opened() {
     let rule = "echo more >>\"$TEST_WS/AGENTS.md\"";
-    let sheet = "state=$(git -C \"$TEST_WS\" rev-parse --absolute-git-dir)/slopmeister-config/state.json; cp \"$state\" \"$HOME/kept\"; sed 's/\"model\":\"fixture-model\"/\"model\":\"other\"/' \"$HOME/kept\" >\"$state\"";
+    let edit = |file: &str, change: &str| {
+        format!(
+            "file=$(git -C \"$TEST_WS\" rev-parse --absolute-git-dir)/slopmeister-config/{file}; cp \"$file\" \"$HOME/kept\"; sed '{change}' \"$HOME/kept\" >\"$file\""
+        )
+    };
+    let model = edit(
+        "state.json",
+        "s/\"model\":\"fixture-model\"/\"model\":\"other\"/",
+    );
+    let right = edit("state.json", "s/\"commit\":\"allow\"/\"commit\":\"deny\"/");
+    let release = edit(
+        "state.json",
+        "s/\"release\":\"[0-9a-f]*\"/\"release\":\"0\"/",
+    );
+    let record = edit("pending.json", "s/^.//");
+    let program = "chmod a-x \"$HOME\"/.local/share/slop/releases/*/slop";
     let kickoff = "echo more >>\"$PLOT_SESSION_STATE_DIR/slopmeister-pane.md\"";
     for (script, words, way) in [
         (rule, "a rule changed", "Go on with ikarus launch"),
         (kickoff, "the kickoff changed", "--redispatch"),
-        (sheet, "the start sheet changed", "--redispatch"),
+        (&model, "the agent or its model changed", "--redispatch"),
+        (&right, "a right changed", "Go on with ikarus launch"),
+        (
+            &release,
+            "the Ikarus release changed",
+            "Go on with ikarus launch",
+        ),
+        // Without the record or the program nobody can look, and the launcher does not know why.
+        (&record, "the record of this start", "--confirm"),
+        (program, "the check could not run", "--confirm"),
     ] {
         let t = world("slopmeister-pane");
         during(&t, "terminal create", script, true);
         let refused = t.launch(&TOOL);
         let error = refused["error"].as_str().unwrap_or_default();
-        assert!(error.contains(words) && error.contains(way), "{refused}");
+        let known = way != "--confirm";
+        assert!(
+            error.contains(if known { words } else { "delivery unconfirmed" })
+                && error.contains(way),
+            "{refused}"
+        );
         let pane = text(t.home.join("pane"));
         assert!(pane.contains(words) && pane.ends_with("\n1\n"), "{pane}");
         let agent = fs::read_to_string(t.home.join("agent")).unwrap_or_default();
         assert!(!agent.contains("Check it."), "{agent}");
 
         plain(&t);
-        if script == rule {
+        if way.starts_with("Go on") {
             another(t);
+            continue;
+        }
+        if !known {
             continue;
         }
         // The launcher closes the tab of the refused start by itself.
@@ -442,6 +479,30 @@ fn a_refused_folder_session_names_another_folder_session() {
         error.contains("a rule changed") && error.contains(&next),
         "{refused}"
     );
+}
+
+/// A change after the look of the pane. The worker may run, so nobody else gets its task.
+#[test]
+fn a_change_after_the_pane_denies_no_worker() {
+    let t = world("slopmeister-late");
+    fs::remove_file(t.tools.join("gh")).unwrap();
+    executable(t.tools.join("gh"), super::claims::GH);
+    let origin = "https://github.com/example/demo.git";
+    t.git(&t.repo, &["remote", "add", "origin", origin]);
+    let agent = "#!/bin/sh\necho \"$*\" >>\"$HOME/agent\"\necho more >>AGENTS.md\necho more >>\"$HOME/late\"\n";
+    executable(t.home.join(".local/bin/codex"), agent);
+    // The note of an earlier refused try says nothing about this one.
+    let note = "dir=$(git -C \"$TEST_WS\" rev-parse --absolute-git-dir)/slopmeister-config; echo '{\"time\":1,\"cause\":\"Ikarus starts no worker then\"}' >\"$dir/refused.json\"; chmod 600 \"$dir/refused.json\"";
+    during(&t, "terminal create", note, true);
+    let reply = t.launch(&[&TOOL[..], &["--issue-id", "17"]].concat());
+    let error = reply["error"].as_str().unwrap_or_default();
+    assert!(t.home.join("late").exists(), "{reply}");
+    assert!(
+        error.contains("delivery unconfirmed") && error.contains("--confirm"),
+        "{reply}"
+    );
+    assert!(!error.contains("starts no worker"), "{reply}");
+    assert_eq!(read(t.config(&t.ws).join("issue.json"))["phase"], "pending");
 }
 
 /// The worker runs already, so a look at it says what it said before and stops nothing.

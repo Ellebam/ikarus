@@ -370,7 +370,9 @@ pub(crate) fn new_worker(o: &Options, start: &str, repo: Option<&Path>, saved: &
         parts.push("--directory".into());
     }
     parts.push(format!("--tool {}", safe_arg(o.tool())));
-    if o.tool() == "opencode" {
+    if let Some(model) = o.get("model") {
+        parts.push(format!("--model {}", safe_arg(model)));
+    } else if o.tool() == "opencode" {
         parts.push("--model <provider/model>".into());
     }
     for (key, option) in [
@@ -855,7 +857,7 @@ pub(crate) fn start(
                 .pending(ws, &o.plot, &file("md"))
                 .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
         }
-        start = json!({"workspace":ws,"task":o.name,"session":session,"tool":o.tool(),"kickoff_sha256":s["sheet"]["kickoff_sha256"],"sheet":sheet::digest(s),"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
+        start = json!({"workspace":ws,"task":o.name,"session":session,"tool":o.tool(),"kickoff_sha256":s["sheet"]["kickoff_sha256"],"sheet":sheet::digest(s),"checked":sheet::checked(s),"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
         if let Some(branches) = branches {
             if o.has("redispatch") {
                 start["worker"] = json!(chosen);
@@ -918,10 +920,10 @@ pub(crate) fn start(
     let text = fs::read_to_string(file("md"))
         .map_err(|_| wrap("missing kickoff".into(), &bound, RetryPhase::Confirm))?;
     let text = text.trim_end_matches('\n');
-    // The pane refuses what changed, so no later look can confirm such a start.
-    let refused = |cause: String| match sheet::pane(ws, &file("md")) {
-        Some(Err(changed)) if !o.has("confirm") => stale(changed, &bound),
-        _ => wrap(cause, &bound, RetryPhase::Confirm),
+    // No later look can confirm a start that the pane refused. Any other worker may run.
+    let refused = |cause: String| match sheet::refused(ws, &start) {
+        Some(changed) => stale(changed, &bound),
+        None => wrap(cause, &bound, RetryPhase::Confirm),
     };
     if workspace::hash(text.as_bytes()) != start["kickoff_sha256"] {
         return Err(refused("kickoff changed".into()));
