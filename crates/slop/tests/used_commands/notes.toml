@@ -1,0 +1,87 @@
+# Commands of the notes folder and of a waiting approval.
+
+["mainframe adopt"]
+args = ['--', 'fields/demo/new.md']
+home = 'notes'
+files = { ".slop/cellar/fields/demo/new.md" = "# New\n" }
+exit = 1
+err = "nothing to adopt without `cellar.sync = \"drive\"`, so leave and report another session's change"
+
+["mainframe commit"]
+args = ['Add a demo', '--', 'fields/demo/CONTEXT.md']
+home = 'notes'
+files = { ".slop/cellar/fields/demo/CONTEXT.md" = "# Demo\n\nMore.\n" }
+exit = 0
+out = 'committed <hex>'
+
+["mainframe drive-sync"]
+home = 'notes'
+files = { ".config/ikarus/config.toml" = "[cellar]\nsync = \"drive\"\n" }
+answers = { "rclone version" = "rclone v1.60.0\n" }
+system = 'linux'
+exit = 1
+err = 'rclone 1.74.2 or newer required'
+calls = ['rclone version']
+
+["mainframe init"]
+home = 'vault'
+exit = 0
+out = 'mainframe ready'
+
+["mainframe lint"]
+home = 'notes'
+exit = 1
+err = 'fields/demo/CONTEXT.md: unresolved link gone'
+
+["mainframe log"]
+home = 'notes'
+exit = 0
+out = '[...] Vault baseline [...]'
+
+["mainframe obsidian"]
+args = ['--', 'search', 'query=demo']
+home = 'notes'
+answers = { "obsidian search query=demo" = "fields/demo/CONTEXT.md\n" }
+exit = 0
+out = 'fields/demo/CONTEXT.md'
+calls = ['obsidian search query=demo']
+
+["mainframe questions"]
+args = ['check', '--set', 'fields/demo/CONTEXT.md']
+home = 'notes'
+files = { ".slop/cellar/fields/_INDEX.md" = "# Fields\n\n## Engagements\n\n| Name | Key |\n| --- | --- |\n| Demo | demo |\n" }
+exit = 1
+err = 'use a dedicated question folder'
+
+["mainframe status"]
+home = 'notes'
+exit = 0
+out = '''
+On branch main
+nothing to commit, working tree clean'''
+
+["mainframe sweep"]
+home = 'notes'
+exit = 0
+out = 'no changes, bundle saved'
+
+["mainframe sync"]
+home = 'notes'
+exit = 1
+err = 'configure a single origin on main'
+
+["mainframe todos"]
+args = ['--today', '2026-01-02']
+home = 'notes'
+exit = 0
+out = '''
+DRY-RUN 2026-01-02
+demo: rolled=0, moved_done=0, added=0'''
+
+["prompt answer"]
+args = ['x', 'y']
+exit = 2
+
+["prompt show"]
+args = ['x']
+exit = 2
