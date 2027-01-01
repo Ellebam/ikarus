@@ -12,25 +12,26 @@ const BEFORE: [&str; 10] = [
     "if", "then", "else", "elif", "do", "while", "until", "time", "!", "{",
 ];
 /// Programs that start the program or the script in their arguments.
-const WRAPPERS: [&str; 18] = [
-    "sh",
-    "bash",
-    "zsh",
-    "dash",
-    "ssh",
-    "env",
-    "timeout",
-    "gtimeout",
-    "nohup",
-    "exec",
-    "command",
-    "xargs",
-    "sudo",
-    "nice",
-    "caffeinate",
-    "eval",
-    "stdbuf",
-    "builtin",
+/// with the letters of the options that take the next word.
+const WRAPPERS: [(&str, &str); 18] = [
+    ("sh", "oO"),
+    ("bash", "oO"),
+    ("zsh", "o"),
+    ("dash", "o"),
+    ("ssh", "BbcDEeFIiJLlmOoPpQRSWw"),
+    ("env", "uCP"),
+    ("timeout", "sk"),
+    ("gtimeout", "sk"),
+    ("nohup", ""),
+    ("exec", "a"),
+    ("command", ""),
+    ("xargs", "IJLnPRSsEda"),
+    ("sudo", "ughpCTUDRrt"),
+    ("nice", "n"),
+    ("caffeinate", "tw"),
+    ("eval", ""),
+    ("stdbuf", "ioe"),
+    ("builtin", ""),
 ];
 const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ssh"];
 /// Commands that cannot hide which of the others failed.
@@ -40,6 +41,7 @@ const NEUTRAL: [&str; 16] = [
 ];
 
 /// One use of a listed or unknown word.
+#[derive(Debug)]
 pub(super) struct Found {
     pub(super) name: Name,
     /// No other command can be the reason when the call fails.
@@ -302,30 +304,65 @@ impl Reader<'_> {
             }
             return names;
         }
-        if WRAPPERS.contains(&&*program) {
-            let start = (0..rest.len()).find(|at| {
-                let program = self.program(&rest[*at]);
-                self.lists.knows(&program) || WRAPPERS.contains(&&*program)
-            });
-            let text = rest
-                .iter()
-                .position(|word| word.contains(char::is_whitespace));
-            return match (start, text) {
-                (Some(start), text) if text.is_none_or(|text| start < text) => {
-                    self.command(&rest[start..], depth + 1)
-                }
-                (_, Some(text)) => {
-                    self.script(&rest[text], depth + 1);
-                    Vec::new()
-                }
-                _ => Vec::new(),
-            };
+        if let Some((_, values)) = WRAPPERS.iter().find(|row| row.0 == program) {
+            return self.wrapped(&program, values, rest, depth + 1);
         }
         // Some logs keep the whole command in quotes.
         if rest.is_empty() && first.contains(char::is_whitespace) {
             self.script(first, depth + 1);
         }
         Vec::new()
+    }
+
+    /// The command that another program starts. Its own options and values are none.
+    fn wrapped(
+        &mut self,
+        program: &str,
+        values: &str,
+        mut words: &[String],
+        depth: usize,
+    ) -> Vec<Name> {
+        let mut script = false;
+        while let Some((word, rest)) = words.split_first() {
+            let set = matches!(program, "env" | "sudo") && word.contains('=');
+            let option = word.strip_prefix('-');
+            if option.is_none() && !set {
+                break;
+            }
+            words = rest;
+            let letters = option.filter(|option| !option.starts_with('-'));
+            let letters = letters.unwrap_or_default();
+            script |= letters.contains('c');
+            // `command -v` only looks for a program.
+            if program == "command" && letters.contains(['v', 'V']) {
+                return Vec::new();
+            }
+            // The value can also stand in the same word.
+            let value = match SHELLS[..4].contains(&program) {
+                true => letters.ends_with(|c| values.contains(c)),
+                false => letters.len() == 1 && values.contains(letters),
+            };
+            words = words.get(usize::from(value)..).unwrap_or_default();
+        }
+        match program {
+            "sh" | "bash" | "zsh" | "dash" => {
+                if let Some(text) = words.first().filter(|_| script) {
+                    self.script(text, depth);
+                }
+                Vec::new()
+            }
+            "eval" => {
+                self.script(&words.join(" "), depth);
+                Vec::new()
+            }
+            // The first word is the host.
+            "ssh" => {
+                self.script(&words.get(1..).unwrap_or_default().join(" "), depth);
+                Vec::new()
+            }
+            "timeout" | "gtimeout" => self.command(words.get(1..).unwrap_or_default(), depth),
+            _ => self.command(words, depth),
+        }
     }
 }
 

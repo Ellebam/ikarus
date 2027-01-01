@@ -157,7 +157,7 @@ impl Rows<'_> {
     /// A typed word outside the list can be a command of the agent program, so it is no other skill.
     fn typed(&self, word: &str) -> Found {
         let mut found = self.skill(word);
-        if let Name::Unknown(_, word) = &mut found.name {
+        if let Name::Unknown(_, word, _) = &mut found.name {
             word.clear();
         }
         found
@@ -199,6 +199,12 @@ impl Rows<'_> {
         names.iter().map(|name| self.skill(name)).collect()
     }
 
+    /// These rows have no number. A copy has the same time and the same names.
+    fn typed_at(&mut self, time: &Value, names: Vec<Found>) {
+        let id = format!("typed {} {names:?}", text(time));
+        self.add(&id, names, End::Good);
+    }
+
     fn turn(&mut self, answer: bool) {
         if self.inside {
             self.log.spoke = true;
@@ -222,7 +228,13 @@ impl Rows<'_> {
                                 continue;
                             }
                         },
-                        "Skill" => vec![self.skill(text(&input["skill"]))],
+                        "Skill" => match input["skill"].as_str() {
+                            Some(word) => vec![self.skill(word)],
+                            None => {
+                                self.log.hidden += usize::from(self.inside);
+                                continue;
+                            }
+                        },
                         "Read" => self.opened(text(&input["file_path"])),
                         name => self.tools(name),
                     };
@@ -252,8 +264,7 @@ impl Rows<'_> {
                     .filter_map(|text| TYPED.captures(text))
                     .map(|found| self.typed(&found[1]))
                     .collect();
-                let id = format!("typed {}", text(&row["timestamp"]));
-                self.add(&id, typed, End::Good);
+                self.typed_at(&row["timestamp"], typed);
             }
             _ => (),
         }
@@ -277,9 +288,7 @@ impl Rows<'_> {
                     .filter_map(|part| HANDED.captures(text(&part["text"])))
                     .map(|found| self.skill(&found[1]))
                     .collect();
-                // These rows have no number. A copy has the same time.
-                let id = format!("typed {}", text(&self.row["timestamp"]));
-                self.add(&id, handed, End::Good);
+                self.typed_at(&self.row["timestamp"], handed);
             }
             "message" => self.turn(payload["role"] == "assistant"),
             "function_call" | "local_shell_call" => {

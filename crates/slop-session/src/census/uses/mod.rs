@@ -75,7 +75,7 @@ struct Coverage {
 impl Coverage {
     fn incomplete(&self) -> bool {
         let lost = self.sources.values().any(|state| state == "unreadable");
-        lost || self.unread_files + self.skipped_rows > 0
+        lost || self.unread_files > 0 || self.skipped_rows > 0
     }
 }
 
@@ -95,6 +95,12 @@ impl Part {
     fn count(&mut self, kind: Kind, name: &str, count: Count) {
         let names = self.used.entry(kind).or_default();
         names.entry(name.to_owned()).or_default().add(count);
+    }
+
+    fn old(&mut self, words: &[String], count: Count) {
+        for word in words {
+            self.count(Kind::OldNames, word, count);
+        }
     }
 }
 
@@ -183,11 +189,10 @@ fn count(home: &Path, lists: &Lists, span: &Range<i128>) -> Part {
                 Name::Skill(name) => part.count(Kind::Skills, &name, count),
                 Name::Listed(kind, name, old) => {
                     part.count(kind, &name, count);
-                    for word in old {
-                        part.count(Kind::OldNames, &word, count);
-                    }
+                    part.old(&old, count);
                 }
-                Name::Unknown(kind, word) => {
+                Name::Unknown(kind, word, old) => {
+                    part.old(&old, count);
                     part.unknown.entry(kind).or_default().add(count);
                     if kind == Kind::Skills && !word.is_empty() {
                         others.insert(word);

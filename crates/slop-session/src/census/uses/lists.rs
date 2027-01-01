@@ -38,8 +38,8 @@ pub(super) enum Name {
     /// A listed command and the old words that stood for it.
     Listed(Kind, String, Vec<String>),
     Skill(String),
-    /// A word in no list. Only the number of different skills needs the word.
-    Unknown(Kind, String),
+    /// A word in no list, and the old names before it. Only the number of different skills needs the word.
+    Unknown(Kind, String, Vec<String>),
     /// A question for the help or the version.
     Asked,
 }
@@ -198,10 +198,13 @@ impl Lists {
         };
         let row = of(next).map(|row| (row, 1)).or(of("").map(|row| (row, 0)));
         let Some(((.., now), skip)) = row else {
-            return Some(Name::Unknown(Kind::Ikarus, next.to_owned()));
+            let old = vec![program.to_owned()];
+            return Some(Name::Unknown(Kind::Ikarus, next.to_owned(), old));
         };
         let words: Vec<_> = now.split(' ').chain(words.into_iter().skip(skip)).collect();
-        Some(self.ikarus(&words, vec![program.to_owned()], false))
+        let name = self.ikarus(&words, vec![program.to_owned()], false);
+        // The program of 1Password has this name too, and its own commands are not ours.
+        (program != "op" || matches!(name, Name::Listed(..))).then_some(name)
     }
 
     /// `typed` is false when another program name stands for the first word.
@@ -212,7 +215,7 @@ impl Lists {
         }
         let Some((name, word)) = longest(&self.ikarus, &plain).map(|path| &self.ikarus[&path])
         else {
-            return Name::Unknown(Kind::Ikarus, plain.join(" "));
+            return Name::Unknown(Kind::Ikarus, plain.join(" "), old);
         };
         old.extend(word.clone().filter(|_| typed));
         let given = |option: &str| {
@@ -232,7 +235,7 @@ impl Lists {
         }
         match longest(&self.orca, &plain) {
             Some(path) => Name::Listed(Kind::Orca, self.orca[&path].clone(), Vec::new()),
-            None => Name::Unknown(Kind::Orca, plain.join(" ")),
+            None => Name::Unknown(Kind::Orca, plain.join(" "), Vec::new()),
         }
     }
 
@@ -248,7 +251,7 @@ impl Lists {
             .find(|(name, old)| [*name, *old].contains(&word));
         match found {
             Some((name, _)) => Name::Skill((*name).into()),
-            None => Name::Unknown(Kind::Skills, word.into()),
+            None => Name::Unknown(Kind::Skills, word.into(), Vec::new()),
         }
     }
 
@@ -285,10 +288,10 @@ fn scripts(home: &Path, text: &str) -> Vec<String> {
     scripts.filter(|text| text.starts_with("#!")).collect()
 }
 
-/// A small text file.
+/// A small text file. A pipe would never end.
 fn read(path: &Path) -> Option<String> {
-    let size = path.metadata().ok()?.len();
-    (size <= 1 << 20).then(|| std::fs::read_to_string(path).ok())?
+    let file = path.metadata().ok()?;
+    (file.is_file() && file.len() <= 1 << 20).then(|| std::fs::read_to_string(path).ok())?
 }
 
 const LIMIT: Duration = Duration::from_secs(30);
@@ -308,7 +311,8 @@ fn plain<'a>(words: &[&'a str], leads: impl Fn(&str) -> bool) -> Vec<&'a str> {
 }
 
 fn asks(words: &[&str], plain: &[&str]) -> bool {
-    plain.first().is_none_or(|word| *word == "help")
+    plain.first() == Some(&"help")
+        || words.iter().all(|word| word.starts_with('-'))
         || words.iter().any(|word| matches!(*word, "--help" | "-h"))
 }
 

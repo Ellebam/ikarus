@@ -56,7 +56,8 @@ fn names(text: &str) -> Vec<String> {
     let names = found.filter_map(|found| match found.name {
         Name::Listed(_, name, old) if old.is_empty() => Some(name),
         Name::Listed(_, name, old) => Some(format!("{name} ({})", old.join(", "))),
-        Name::Unknown(kind, _) => Some(format!("unknown {kind:?}")),
+        Name::Unknown(kind, _, old) if old.is_empty() => Some(format!("unknown {kind:?}")),
+        Name::Unknown(kind, _, old) => Some(format!("unknown {kind:?} ({})", old.join(", "))),
         Name::Skill(_) | Name::Asked => None,
     });
     names.collect()
@@ -81,9 +82,10 @@ fn the_shell_reader_finds_each_command_and_no_text() {
         ("grove build a", vec!["hologram build (grove)"]),
         (
             "grove private-canary; grove",
-            vec!["unknown Ikarus", "unknown Ikarus"],
+            vec!["unknown Ikarus (grove)", "unknown Ikarus (grove)"],
         ),
-        ("op item get", vec!["unknown Ikarus"]),
+        // The program of 1Password has the same name.
+        ("op item get; op --version", vec![]),
         ("ikarus doctor --cellar", vec!["doctor (doctor --cellar)"]),
         ("ikarus doctor --mainframe", vec!["doctor"]),
         (
@@ -152,6 +154,27 @@ fn the_shell_reader_finds_each_command_and_no_text() {
         ("bash -c 'orca status' ikarus doctor", vec!["status"]),
         ("env ikarus mail send 'orca status'", vec!["mail send"]),
         ("'ikarus doctor' x", vec![]),
+        // Only the program that is started counts, not its arguments.
+        ("timeout -s 9 5 grep 'ikarus mail send' f", vec![]),
+        ("sudo echo ikarus mail send", vec![]),
+        ("xargs -n 1 rg 'ikarus doctor'", vec![]),
+        ("env FOO='x; ikarus mail send' true", vec![]),
+        ("ssh host echo 'ikarus doctor'", vec![]),
+        ("command -v ikarus; command ikarus doctor", vec!["doctor"]),
+        ("sudo -u me nice -n 5 ikarus doctor", vec!["doctor"]),
+        ("xargs -I {} ikarus mail send {}", vec!["mail send"]),
+        ("timeout --kill-after=3 5m ikarus doctor", vec!["doctor"]),
+        ("bash -euo pipefail -c 'ikarus doctor' x", vec!["doctor"]),
+        ("bash run.sh -c 'ikarus doctor'", vec![]),
+        (
+            "eval ikarus doctor; eval 'orca status'",
+            vec!["doctor", "status"],
+        ),
+        ("ssh -p 22 host 'cd /x; ikarus doctor'", vec!["doctor"]),
+        (
+            "ikarus --json private-canary; orca --json private-canary",
+            vec!["unknown Ikarus", "unknown Orca"],
+        ),
         // Variables.
         ("O=orca; ${O} status", vec!["status"]),
         ("echo ${A:-$(ikarus doctor)}", vec!["doctor"]),
@@ -180,7 +203,14 @@ fn the_shell_reader_finds_each_command_and_no_text() {
         assert_eq!(names(text), expected, "{text}");
     }
     // A made-up text cannot end the program.
-    for deep in ["$(", "env ", "O='$O a'; $O ", "bash -c '"] {
+    for deep in [
+        "$(",
+        "env ",
+        "O='$O a'; $O ",
+        "bash -c '",
+        "bash <<E\n",
+        "eval ",
+    ] {
         assert!(names(&deep.repeat(50_000)).is_empty(), "{deep}");
     }
     assert!(names(&"op run -- ".repeat(50_000)).len() < 20);
@@ -279,6 +309,9 @@ fn claude_calls_count_once_with_helpers_and_without_copies() {
         bash("t6", "ikarus hook state"),
         end("t6", false),
         claude("t7", 2, "Bash", json!({"description":SECRET})),
+        claude("t9", 2, "Skill", json!({"args":SECRET})),
+        bash("t10", "slop private-canary"),
+        end("t10", false),
         bash("t8", "cat /w/.claude/skills/slot/SKILL.md; ls gone"),
         end("t8", true),
         bash("", "ikarus meter run"),
@@ -315,15 +348,15 @@ fn claude_calls_count_once_with_helpers_and_without_copies() {
     assert_eq!(three(&used["ikarus"]["mail send"]["mac"]), [3, 0, 0]);
     assert_eq!(three(&used["ikarus"]["mainframe search"]["sum"]), [1, 1, 0]);
     assert_eq!(three(&used["old_names"]["cellar"]["mac"]), [1, 1, 0]);
-    assert_eq!(three(&used["old_names"]["slop"]["mac"]), [1, 1, 0]);
+    assert_eq!(three(&used["old_names"]["slop"]["mac"]), [2, 1, 0]);
     assert_eq!(three(&used["ikarus"]["doctor"]["mac"]), [1, 0, 1]);
     assert_eq!(three(&used["orca"]["status"]["mac"]), [1, 1, 0]);
     assert_eq!(three(&used["ikarus"]["hook state"]["mac"]), [1, 0, 1]);
     assert_eq!(three(&used["ikarus"]["meter run"]["mac"]), [2, 0, 2]);
     assert_eq!(three(&used["skills"]["slot"]["mac"]), [1, 0, 1]);
-    assert_eq!(result["coverage"]["mac"]["calls_without_text"], 1);
-    assert_eq!(three(&result["unknown"]["ikarus"]["mac"]), [1, 0, 1]);
-    assert_eq!(three(&result["totals"]["ikarus"]["mac"]), [9, 1, 5]);
+    assert_eq!(result["coverage"]["mac"]["calls_without_text"], 2);
+    assert_eq!(three(&result["unknown"]["ikarus"]["mac"]), [2, 0, 1]);
+    assert_eq!(three(&result["totals"]["ikarus"]["mac"]), [10, 1, 5]);
     assert_eq!(three(&used["agents"]["claude"]["mac"]), [3, 0, 0]);
     assert!(used["ikarus"].get("mail wait").is_none());
     assert!(
@@ -372,6 +405,8 @@ fn skills_count_by_name_and_others_only_as_a_number() {
                 1,
             ),
             typed("<command-name>/private-canary</command-name>", 2),
+            // Two sessions at the same time.
+            typed("<command-name>/slot</command-name>", 1),
             // The answer to a call of the tool, and a quoted row.
             typed("<command-name>board</command-name>", 3),
             typed("see <command-name>/board</command-name>", 4),
@@ -381,7 +416,8 @@ fn skills_count_by_name_and_others_only_as_a_number() {
     let skills = &result["used"]["skills"];
     assert_eq!(skills["board"]["linux"]["used"], 2);
     assert_eq!(skills["dock"]["linux"]["used"], 2);
-    assert_eq!(skills.as_object().unwrap().len(), 2);
+    assert_eq!(skills["slot"]["linux"]["used"], 1);
+    assert_eq!(skills.as_object().unwrap().len(), 3);
     assert_eq!(result["unknown"]["skills"]["linux"]["used"], 4);
     assert_eq!(result["other_skills"], json!({"linux":2}));
     assert_eq!(
@@ -570,6 +606,10 @@ fn what_could_not_be_seen_is_not_called_unused() {
         ".config/systemd/user/other.timer",
         "ExecStart=ikarus doctor\n",
     );
+    // A pipe would never end.
+    let pipe = home.path().join("Library/LaunchAgents/pipe.plist");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
     fs::create_dir_all(home.path().join(".codex")).unwrap();
     std::os::unix::fs::symlink("gone", home.path().join(".codex/sessions")).unwrap();
     let result = result(home.path(), "mac");
@@ -716,6 +756,8 @@ fn two_computers_add_up_and_a_changed_file_is_refused() {
     refused("/unknown/ikarus/linux/used", 7.into(), sum);
     refused("/totals/skills/linux/used", 7.into(), sum);
     refused("/coverage/linux/opencode_sessions", 7.into(), sum);
+    refused("/coverage/linux/unread_files", u64::MAX.into(), sum);
+    refused("/other_skills", json!({"linux":1,"private-canary":1}), sum);
     refused("/coverage/linux/sources/claude", SECRET.into(), sum);
     refused(
         "/span/1",

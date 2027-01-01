@@ -197,12 +197,14 @@ pub(super) fn read(
     Ok((computer, part))
 }
 
+/// No real number is larger, and sums of such numbers fit.
+const MOST: u64 = u32::MAX as u64;
+
 fn part(report: Report, computer: &str, lists: &Lists) -> Option<Part> {
     // The row has this computer and the same sum.
     let only = |row: &Row| {
         let count = *row.get(computer)?;
-        let fits = count.used <= u64::from(u32::MAX)
-            && count.failed.checked_add(count.unclear)? <= count.used;
+        let fits = count.used <= MOST && count.failed.checked_add(count.unclear)? <= count.used;
         (fits && row.len() == 2 && row.get("sum") == Some(&count)).then_some(count)
     };
     let alone = |mut keys: BTreeSet<&String>| {
@@ -216,7 +218,20 @@ fn part(report: Report, computer: &str, lists: &Lists) -> Option<Part> {
         coverage: report.coverage[computer].clone(),
         ..Part::default()
     };
-    let states = &part.coverage.sources;
+    let coverage = &part.coverage;
+    let numbers = [
+        part.other_skills,
+        coverage.logs_read,
+        coverage.unread_files,
+        coverage.skipped_rows,
+        coverage.calls_without_text,
+        coverage.calls_without_time,
+        coverage.opencode_sessions,
+    ];
+    if numbers.iter().any(|number| *number > MOST) {
+        return None;
+    }
+    let states = &coverage.sources;
     if !states
         .iter()
         .all(|(source, state)| SOURCES.contains(&&**source) && STATES.contains(&&**state))
