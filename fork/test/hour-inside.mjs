@@ -113,6 +113,8 @@ const steps = {
     fs.chmodSync(`${who.home}/bin/claude`, 0o755)
     const made = as(who, ['sh', '-c', 'git config --global user.name t && git config --global user.email t@example.invalid && ikarus mainframe init && mkdir -p ~/.slop/cellar/fields/garden && printf "# Blue door\\n\\nThe word is Heron.\\n" > ~/.slop/cellar/fields/garden/door.md && ikarus mainframe commit "Add a door" -- fields/garden/door.md'])
     if (made.status !== 0) throw new Error(`no notes: ${made.stderr}`)
+    // Orca also gives its user a command.
+    as(who, ['sh', '-c', `mkdir -p ~/.local/bin && ln -sfn ${ORCA.app}/resources/bin/orca-ide ~/.local/bin/orca-ide`])
     fs.writeFileSync(`${STORE}/who.json`, JSON.stringify(who))
     return { shared: shared(who) }
   },
@@ -177,8 +179,9 @@ const steps = {
     const who = person()
     const before = main(who, app)
     for (const { pid } of before) process.kill(pid, 'SIGTERM')
-    for (let i = 0; i < 60 && main(who, app).length; i++) await wait(250)
-    return { ended: before.length, still: main(who, app).map(({ line }) => line.slice(0, 120)) }
+    const begin = Date.now()
+    while (Date.now() - begin < 60000 && main(who, app).length) await wait(250)
+    return { ended: before.length, ms: Date.now() - begin, still: main(who, app).map(({ line }) => line.slice(0, 120)) }
   },
 
   async ask({ app, kind, args, quiet }) {
@@ -228,6 +231,17 @@ const steps = {
     return { running, records: running ? 0 : earlierBoot(who) }
   },
 
+  /** The button of the app that removes what the app added. It may not take the command, the hooks or the scripts of Orca, and name no command that removes Orca. */
+  async removal() {
+    const who = person()
+    const plan = JSON.parse(await inWindow(DOOR, 'window.api.orcaUninstall.getPlan().then(JSON.stringify)'))
+    const before = shared(who)
+    const done = JSON.parse(await inWindow(DOOR, `window.api.orcaUninstall.commitPlan(${JSON.stringify(plan.planId)}, () => {}).then(JSON.stringify)`))
+    await wait(1000)
+    const after = shared(who)
+    return { command: plan.cliCommand, advice: plan.removeAppCommand, ended: done.status, changed: Object.keys({ ...before, ...after }).filter((place) => before[place] !== after[place]), scripts: fs.readdirSync(path.join(who.home, '.orca/agent-hooks')).length }
+  },
+
   /** The way back, as the page says it. Each folder has its full name, because the command ikarus also keeps files below /tmp/ikarus-. */
   async leave({ kind }) {
     const who = person()
@@ -257,6 +271,7 @@ const steps = {
       'wide-address': () => live(`exec ${process.execPath} -e "require('node:net').createServer().listen(6868, '127.0.0.1')"`),
       'app-writes-note': () => ours(`require('node:fs').writeFileSync(process.env.HOME + '/.slop/cellar/planted.md', '')`),
       'a-call': () => ours(`require('node:dns').lookup('planted.example', () => {})`),
+      'own-command': () => as(who, ['ln', '-sfn', `${IKARUS.app}/resources/bin/orca-ide`, '.local/bin/orca-ide']),
       'a-rest': () => live('exec sleep 900'),
       'a-file': () => fs.writeFileSync(`${who.home}/.config/ikarus-left`, '')
     }

@@ -22,6 +22,7 @@ const runs = {
     'wide-address': [[/^pairing: Ikarus on one waits on one address/, 1]],
     'no-note': [[/^note: an agent found, wrote and saved it/, 1], [/^note: the app shows it/, 1]],
     'app-writes-note': [[/^watch, hour on one: no unknown place touched: .*planted\.md/, 1]],
+    'own-command': [[/^way back: the button that removes the app leaves Orca alone/, 1]],
     'a-file': [[/^way back: nothing of Ikarus is left on (one|two)/, 2]],
     'orca-off': [[/^way back: Orca on (one|two) answers and reaches/, 2], [/^way back: a task of Orca from (one|two) came back/, 2]],
     ReportTwice: [on('ReportTwice', 'results')],

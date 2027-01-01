@@ -23,7 +23,7 @@ const kinds = {
     open(root) {
       const ask = (form) => execFileSync('rpm', ['-qp', '--qf', form, ikarus], { encoding: 'utf8', maxBuffer: 1 << 26 })
       fs.mkdirSync(path.join(root, 'DEBIAN'), { recursive: true })
-      execFileSync('sh', ['-c', 'cd "$1" && rpm2cpio "$2" | cpio -idm --quiet', 'sh', root, ikarus])
+      execFileSync('sh', ['-c', 'cd "$1" && rpm2archive -n - < "$2" | tar -xpf -', 'sh', root, ikarus])
       for (const [script, tag] of [['postinst', 'POSTIN'], ['postrm', 'POSTUN']]) fs.writeFileSync(path.join(root, 'DEBIAN', script), ask(`%{${tag}}`))
       // What the package itself names, also its folders, so only what a fault adds is new.
       fs.writeFileSync(path.join(root, 'DEBIAN/names'), ask('[%{FILENAMES}\n]'))
@@ -58,8 +58,8 @@ const faults = {
     const folder = path.join(root, 'usr/share/icons/hicolor/64x64/apps')
     fs.mkdirSync(folder, { recursive: true })
     fs.writeFileSync(path.join(folder, 'orca-ide.png'), '')
-    // dpkg itself refuses the second package then, so everything that needs both turns red.
-  }, ['Ikarus comes in beside Orca', UPDATE, CLOSED, 'no file belongs to both', 'each of the two runs', 'ikarus:// belongs to Ikarus alone', 'Orca comes in beside Ikarus', 'Ikarus goes first and Orca is as if alone']],
+    // dpkg and rpm refuse the second package then, so everything that needs both turns red. Only rpm also complains when it shall remove what never came in.
+  }, [...(kind === 'rpm' ? ['Ikarus goes and all is as before'] : []), 'Ikarus comes in beside Orca', UPDATE, CLOSED, 'no file belongs to both', 'each of the two runs', 'ikarus:// belongs to Ikarus alone', 'Orca comes in beside Ikarus', 'Ikarus goes first and Orca is as if alone']],
   'Ikarus takes the links of Orca': [(root) => {
     const file = path.join(root, 'usr/share/applications/ikarus-desktop.desktop')
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('x-scheme-handler/ikarus;', 'x-scheme-handler/orca;'))

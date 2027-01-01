@@ -302,7 +302,7 @@ export async function inWindow(port, question) {
 /** Orca puts the hooks for all four agents into their files, as on a computer where it is in use. */
 export async function orcaWithHooks(who, port) {
   start(who, 'orca', [command(ORCA), 'serve', '--port', String(port), '--bind', HERE, '--json'])
-  if (!(await ready(who, ORCA))) broken('Orca did not start')
+  if (!(await ready(who, ORCA, 120))) broken('Orca did not start')
   await cli(who, ORCA, 'repo', 'add', '--path', `${who.home}/work/demo`)
   const on = await cli(who, ORCA, 'agent', 'hooks', 'on')
   if (!on.ok) broken(`Orca did not switch the hooks on: ${JSON.stringify(on.error).slice(0, 200)}`)

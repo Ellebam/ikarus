@@ -54,7 +54,11 @@ function system() {
 const differ = (before, after) => [...new Set([...before.keys(), ...after.keys()])].filter((place) => before.get(place) !== after.get(place))
 /** Files that the system makes again for all menus and types. They hold no word of their own. */
 const made = (place) => /^\/usr\/share\/(applications\/mimeinfo\.cache|icons\/hicolor\/icon-theme\.cache|mime\/)/.test(place)
-const filesOf = (which) => new Set(run(tools.list(name[which])).out.split('\n').filter((place) => place && !(fs.existsSync(place) && fs.lstatSync(place).isDirectory())))
+/** For a package that is not there rpm answers with a sentence, and that is no file. */
+function filesOf(which) {
+  const list = run(tools.list(name[which]))
+  return new Set(list.ok ? list.out.split('\n').filter((place) => place && !(fs.existsSync(place) && fs.lstatSync(place).isDirectory())) : [])
+}
 const handlers = (word) => fs.readdirSync('/usr/share/applications').filter((file) => file.endsWith('.desktop') && fs.readFileSync(`/usr/share/applications/${file}`, 'utf8').includes(`x-scheme-handler/${word};`))
 /** The script of each package gives the helper of the window its rights after the files came in, and only rpm counts that as a change. */
 const whole = (which) => run(tools.whole(name[which])).said.split('\n').every((line) => /^(\.M\.+ +\S+\/chrome-sandbox)?$/.test(line.trim()))

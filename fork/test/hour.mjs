@@ -235,7 +235,7 @@ await phase('a note', async () => {
   const added = await one.ask('ikarus', 'repo', 'add', '--path', folder, '--kind', 'folder')
   const opened = await one.ask('ikarus', 'file', 'open', 'fields/garden/door.md', '--worktree', `path:${folder}`, '--focus')
   const page = await one.step('page', { text: FAULTS.has('another-note') ? 'Seen by nobody.' : `Seen by ${task.word}.` })
-  check('note: the app shows it', page.shows === true, { added: added.error, opened: opened.error, page })
+  check('note: the app shows it', added.ok === true && opened.ok === true && page.shows === true, { added: added.error, opened: opened.error, page })
   await plant('app-writes-note')
   await plant('a-call')
 })
@@ -256,6 +256,7 @@ async function off(near, app) {
   const open = await begin(one, app, 'Open')
   const ended = await near.step('stop', { app: FAULTS.has('both-off') ? other : app })
   check(`off: ${app} on ${near.name} is off`, ended.ended > 0 && !ended.still.length && !(await answers(near, app)), ended)
+  say(`    ${app} on ${near.name} was gone after ${(ended.ms / 1000).toFixed(1)} s`)
   check(`off, ${app} on ${near.name}: ${app} on ${near.other} goes on`, await answers(farOf(near), app))
   await each(both, async (side) => {
     check(`off, ${app} on ${near.name}: ${other} on ${side.name} goes on`, (await answers(side, other)) && (await across(side, other)))
@@ -334,6 +335,9 @@ await phase('restart of the first computer', () => restart(one))
 await phase('each task once', counts)
 
 await phase('the way back', async () => {
+  await plant('own-command')
+  const button = await one.step('removal')
+  check('way back: the button that removes the app leaves Orca alone', button.ended === 'committed' && button.command === null && !/orca/i.test(button.advice ?? '') && button.changed.length === 0 && button.scripts > 0, button)
   await each(both, async (near) => {
     await near.step('leave', { kind: near.kind })
     await plant('a-rest', near)

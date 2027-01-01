@@ -33,6 +33,7 @@ Four words come up everywhere. A **bot** is the manager you talk to, and it star
 | Set up `agy` for Google's Gemini models | [Antigravity](agy.md) |
 | Set up OpenCode for a provider of my choice | [OpenCode, experimental](opencode.md) |
 | Use more than one Claude account | [Claude accounts](claude-accounts.md) |
+| Run the Ikarus app beside Orca, and go back | [Ikarus beside Orca](beside-orca.md) |
 | Run the optional services on Linux | [Host services](../host/README.md) |
 
 ## Give agents a task
