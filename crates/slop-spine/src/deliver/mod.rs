@@ -33,6 +33,7 @@ static PRERELEASE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^v?[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*$").unwrap()
 });
 pub(crate) mod github;
+mod release;
 use review::members::Group;
 
 fn records(s: &Session, id: &str, base: &str, head: &str) -> Result<Value> {
@@ -104,7 +105,10 @@ fn security(s: &Session) -> Result<()> {
     Ok(())
 }
 
-fn check(group: &Group, heads: &[String], dry: bool) -> Result<(String, String, Vec<Value>)> {
+/// Where the current member goes, as `ship::target` answers it, and the records of all members.
+type Checked = (ship::Place, Vec<Value>);
+
+fn check(group: &Group, heads: &[String], dry: bool) -> Result<Checked> {
     security(&group.primary)?;
     let mut tests = Vec::new();
     let mut selected = None;
@@ -118,18 +122,18 @@ fn check(group: &Group, heads: &[String], dry: bool) -> Result<(String, String, 
             }
             Ok((target, c.id))
         };
-        let ((push, base), id) = inspect().map_err(|e| format!("{}: {e}", s.label()))?;
-        let results = records(s, &id, &base, head).map_err(|e| format!("{}: {e}", s.label()))?;
+        let (place, id) = inspect().map_err(|e| format!("{}: {e}", s.label()))?;
+        let results =
+            records(s, &id, &place.base, head).map_err(|e| format!("{}: {e}", s.label()))?;
         if index == group.current {
-            selected = Some((push, base));
+            selected = Some(place);
         }
         tests.push(json!({"workspace":s.label(),"tests":results}));
         if dry || !group.primary.companions.is_empty() {
             ship::workspace(s).map_err(|e| format!("{}: {e}", s.label()))?;
         }
     }
-    let (branch, base) = selected.ok_or("missing delivery member")?;
-    Ok((branch, base, tests))
+    Ok((selected.ok_or("missing delivery member")?, tests))
 }
 /// The rules of a session from before the second name can hold back the first one alone, see `known`.
 fn named(s: &Session) -> Result<()> {
@@ -174,7 +178,19 @@ pub(crate) fn run(group: &Group, args: &clap::ArgMatches, ask: review::Ask) -> R
         .members()
         .map(crate::receipt::proof_guard)
         .collect::<Result<Vec<_>>>()?;
-    let (branch, base, tests) = check(group, &heads, dry)?;
+    let checked = check(group, &heads, dry)?;
+    let (
+        ship::Place {
+            branch,
+            base,
+            ancestor,
+        },
+        tests,
+    ) = &checked;
+    let release = release::find(s, sha, branch, ancestor)?;
+    if release.is_some() && tag.is_some() {
+        return Err("no tag together with a release of Orca".into());
+    }
     // Stage timing tells us whether a review ran since freeze, never its verdict.
     let reviewed = group
         .primary
@@ -197,6 +213,9 @@ pub(crate) fn run(group: &Group, args: &clap::ArgMatches, ask: review::Ask) -> R
         "not recorded"
     };
     let mut result = json!({"sha":sha, "branch":branch, "workspaces":tests, "review":review});
+    if let Some((id, _)) = &release {
+        result["orca_releases"] = json!(id);
+    }
     if dry {
         result["ready"] = json!(true);
         result["members"] = json!(group.primary.companions.len() + 1);
@@ -207,7 +226,7 @@ pub(crate) fn run(group: &Group, args: &clap::ArgMatches, ask: review::Ask) -> R
     }
     let pr = if let (Some(t), Some(b)) = (title, body) {
         let body = read_text(Path::new(b))?;
-        let pr = github::Request::new(s, &branch, &base, t, &body)?;
+        let pr = github::Request::new(s, branch, base, t, &body)?;
         pr.current(s, sha)?;
         Some(pr)
     } else {
@@ -236,23 +255,27 @@ pub(crate) fn run(group: &Group, args: &clap::ArgMatches, ask: review::Ask) -> R
         }
     }
     let name = format!("refs/heads/{branch}");
-    let pushed = ship::remote(s, &name)?.as_deref() != Some(sha);
+    let pushed = release.is_some() || ship::remote(s, &name)?.as_deref() != Some(sha);
     if pushed {
-        ship::push(s, sha, &name)?;
+        let second = release
+            .iter()
+            .map(|(id, name)| (id.as_str(), name.as_str()));
+        let refs: Vec<_> = [(sha, name.as_str())].into_iter().chain(second).collect();
+        ship::push(s, &refs)?;
     }
     result["pushed"] = json!(pushed);
     if let Some(t) = tag {
         result["tag"] = json!(t);
         result["tag_pushed"] = json!(tag_push.is_some());
         if let Some((local, r)) = tag_push {
-            if check(group, &heads, false)? != (branch.clone(), base.clone(), tests.clone()) {
+            if check(group, &heads, false)? != checked {
                 return Err("target changed".into());
             }
-            ship::push(s, &local, &r)?;
+            ship::push(s, &[(&local, &r)])?;
         }
     }
     if let Some(pr) = pr {
-        if check(group, &heads, false)? != (branch, base, tests) {
+        if check(group, &heads, false)? != checked {
             return Err("target changed".into());
         }
         pr.write(s, sha, &mut result)?;

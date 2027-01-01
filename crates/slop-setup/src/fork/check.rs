@@ -108,8 +108,10 @@ impl Reviewed {
             .is_some_and(|e| e.rules.contains(&rule) && e.sha256 == hex::sha256(data))
     }
 
-    fn all(&self) -> impl Iterator<Item = &Entry> {
-        self.public.values().chain(self.private.values())
+    /// The list of this computer serves all its checkouts, also those without the folder of the release.
+    fn all(&self, release: bool) -> impl Iterator<Item = &Entry> {
+        let own = self.private.values().filter(move |_| release);
+        self.public.values().chain(own)
     }
 }
 
@@ -680,8 +682,8 @@ impl Check<'_> {
     }
 
     /// An entry without its file would stay forever, because nothing else speaks of it.
-    fn entries(&self, report: &mut Report) -> io::Result<()> {
-        for entry in self.reviewed.all() {
+    fn entries(&self, release: bool, report: &mut Report) -> io::Result<()> {
+        for entry in self.reviewed.all(release) {
             let path = &entry.path;
             let why = match self.place.read(path) {
                 Ok(Some(data)) if hex::sha256(&data) == entry.sha256 => continue,
@@ -738,14 +740,15 @@ pub(super) fn run(root: &Path, tree: Option<&Path>) -> io::Result<String> {
     } else {
         check.outgoing(root, &names, &mut report)?;
         // Before the import there is nothing that a licence or an entry could belong to.
-        if names.is_empty() && report.files == 0 && check.reviewed.all().next().is_none() {
+        if names.is_empty() && report.files == 0 && check.reviewed.all(false).next().is_none() {
             return Ok(format!("no folder {FOLDER}/ here, so nothing to check"));
         }
     }
-    if tree.is_some() || !names.is_empty() {
+    let release = tree.is_some() || !names.is_empty();
+    if release {
         report.add(&place.shown("LICENSE"), missing.into_iter().collect());
     }
-    check.entries(&mut report)?;
+    check.entries(release, &mut report)?;
     report.finish(&check.look)
 }
 
