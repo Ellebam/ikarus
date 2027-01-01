@@ -380,7 +380,11 @@ impl<'a> Service<'a> {
     pub(crate) fn take_away(&self) -> io::Result<String> {
         self.ready()?;
         let unit = self.units.join(UNIT).symlink_metadata().is_ok();
-        let active = self.property(UNIT, "ActiveState")? == "active";
+        // A service that fails at each start is not active, and systemd still tries again.
+        let active = !matches!(
+            self.property(UNIT, "ActiveState")?.as_str(),
+            "inactive" | "failed"
+        );
         if !self.known() && !unit && !active {
             return Ok("no service is set up, nothing changed".into());
         }

@@ -344,6 +344,17 @@ const cases = {
       const left = groups(who).filter((one) => one.line.includes(`/${OURS}/`))
       check(`a person deleted ${name}: taken away, nothing of the service is left or runs`, last.ok && last.text.startsWith('service and program taken away') && main(who) === '0' && left.length === 0 && links === '' && !fs.existsSync(`${who.home}/${OURS}`), `${last.text} ${links} ${some(left)}`)
     }
+    for (const [name, way] of Object.entries({ 'the file': `rm ${unit}`, 'the file and the program': `rm -r ${unit} ${OURS}` })) {
+      await setUp(who)
+      fs.writeFileSync(own, '[Unit]\nStartLimitIntervalSec=0\n[Service]\nExecStartPre=/bin/false\nRestart=always\nRestartSec=3\n')
+      as(who, ['sh', '-c', `systemctl --user daemon-reload; systemctl --user restart ${UNIT.ikarus}; ${way}`])
+      const state = () => show(who, UNIT.ikarus, 'ActiveState')
+      if (!(await until(() => state() === 'activating', 20))) broken(`the service does not try again: ${state()}`)
+      const last = onboard(who, 'service-off')
+      const still = await until(() => state() === 'activating', 8)
+      check(`a person deleted ${name} of a service that keeps failing: taken away, it does not try again`, last.ok && last.text.startsWith('service and program taken away') && !still, `${last.text} ${state()}`)
+      fs.writeFileSync(own, good)
+    }
   },
 
   /** A taken port is named in one sentence, no other one is taken, and the service comes to it later. */
