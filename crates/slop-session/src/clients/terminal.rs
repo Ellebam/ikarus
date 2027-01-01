@@ -459,6 +459,8 @@ pub(crate) fn format_post_write(
 pub(crate) struct StartMode {
     pub(crate) remote: bool,
     pub(crate) probe: bool,
+    /// What the switch for the notes said at the check. A restart follows the mark of its worker instead, so it has none.
+    pub(crate) notes: Option<bool>,
 }
 
 fn repo_list() -> Result<Value, String> {
@@ -745,7 +747,11 @@ pub(crate) fn start(
     (login, policy): (&Path, super::Policy),
     (branches, mode): (Option<std::collections::BTreeSet<String>>, StartMode),
 ) -> Result<(Value, Value), String> {
-    let StartMode { remote, probe } = mode;
+    let StartMode {
+        remote,
+        probe,
+        notes,
+    } = mode;
     let home = PathBuf::from(std::env::var_os("HOME").ok_or("missing HOME")?);
     let ws = Path::new(s["worktree"].as_str().ok_or("missing workspace")?);
     let wrap = |cause: String, terminal_note: &str, phase: RetryPhase| {
@@ -757,7 +763,7 @@ pub(crate) fn start(
     };
     // Where a restart would refuse the change too, a new worker goes on.
     let stale = |cause: String, terminal_note: &str| {
-        if sheet::restarts(ws, s) {
+        if sheet::restarts(ws, s, notes) {
             return wrap(cause, terminal_note, RetryPhase::Redispatch);
         }
         let given = claim.map_or(Ok(()), |claim| claim.give_back(ws));
@@ -851,13 +857,13 @@ pub(crate) fn start(
         write(&file("command"), &line, 0o700)
             .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
         // A refusal here leaves no claim, no record of a try and no terminal.
-        sheet::look(ws, s, &file("md")).map_err(|e| stale(e, "no terminal started"))?;
+        sheet::look(ws, s, notes, &file("md")).map_err(|e| stale(e, "no terminal started"))?;
         if let Some(claim) = claim {
             claim
                 .pending(ws, &o.plot, &file("md"))
                 .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
         }
-        start = json!({"workspace":ws,"task":o.name,"session":session,"tool":o.tool(),"kickoff_sha256":s["sheet"]["kickoff_sha256"],"sheet":sheet::digest(s),"checked":sheet::checked(s),"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
+        start = json!({"workspace":ws,"task":o.name,"session":session,"tool":o.tool(),"kickoff_sha256":s["sheet"]["kickoff_sha256"],"sheet":sheet::digest(s),"checked":sheet::checked(s),"notes":notes,"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
         if let Some(branches) = branches {
             if o.has("redispatch") {
                 start["worker"] = json!(chosen);

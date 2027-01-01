@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/pairing/pairing-direct-candidate.ts",
+  "line": "import type { PairingCandidateClient } from './mobile-relay-physical-client'",
+  "text": [
+    "import type { PairingCandidateClient } from './mobile-relay-physical-client'",
+    "import { mayReachTestServers } from '../../ikarus/own-servers'"
+  ],
+  "reason": "Used by servers-last.json.",
+  "test": "fork/phone/test/servers.test.mjs"
+}

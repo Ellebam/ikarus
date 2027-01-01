@@ -1,0 +1,10 @@
+{
+  "file": "src/main/daemon/process-scopes/terminal-host-scope.ts",
+  "line": "`--unit=${terminalHostScopeUnitName(id)}`,",
+  "text": [
+    "`--unit=${terminalHostScopeUnitName(id)}`,",
+    "'--slice=%link%.slice',"
+  ],
+  "reason": "The second helper lives beside the service too.",
+  "test": "fork/linux/service.mjs groups"
+}

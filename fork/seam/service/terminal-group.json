@@ -1,0 +1,7 @@
+{
+  "file": "src/main/daemon/process-scopes/terminal-scopes.ts",
+  "line": "return `orca_ptys_${launchId}.slice`",
+  "text": "return `%link%-ptys_${launchId}.slice`",
+  "reason": "The dash puts the terminals below the group of Ikarus.",
+  "test": "fork/linux/service.mjs groups"
+}

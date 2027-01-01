@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/pairing/pairing.ts",
+  "line": "if (/^orca:\\/\\//i.test(trimmed)) {",
+  "text": "if (/^(?:orca|%link%(?:-staging|-dev)?):\\/\\//i.test(trimmed)) {",
+  "reason": "The same for a link that somebody pastes or scans.",
+  "test": "fork/phone/test/servers.test.mjs"
+}

@@ -1,5 +1,8 @@
 //! Starts the real program and speaks to its three sockets, as the fronts and the relay do.
 
+mod project;
+mod second;
+
 use base64::prelude::*;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, jwk::JwkSet};
 use serde_json::{Value, json};
@@ -7,7 +10,10 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, Permissions},
     io::{Read, Write},
-    os::unix::{fs::PermissionsExt, net::UnixStream},
+    os::unix::{
+        fs::{MetadataExt, PermissionsExt},
+        net::{UnixListener, UnixStream},
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -25,6 +31,8 @@ struct Service {
     home: tempfile::TempDir,
     child: Option<Child>,
     address: String,
+    /// More words for the start, such as those for a project.
+    more: Vec<String>,
 }
 
 struct Answer {
@@ -58,9 +66,11 @@ impl Service {
             home,
             child: None,
             address: "192.0.2.1".into(),
+            more: Vec::new(),
         };
         for login in [ANN, BEN] {
-            assert!(service.run(&["allow", login]).status.success());
+            service.done(&["connect", login]);
+            service.done(&["allow", login]);
         }
         service
     }
@@ -79,11 +89,18 @@ impl Service {
         program(&self.data(), args).output().unwrap()
     }
 
+    /// A command that must go well, and what it printed.
+    fn done(&self, args: &[&str]) -> String {
+        let done = self.run(args);
+        assert!(done.status.success(), "{args:?} {done:?}");
+        String::from_utf8(done.stdout).unwrap()
+    }
+
     fn serving(&self) -> Command {
         let run = self.home.path().join("run");
         let args = ["serve", "--issuer", ISSUER, "--page", PAGE, "--sockets"];
         let mut command = program(&self.data(), &args);
-        command.arg(run);
+        command.arg(run).args(&self.more);
         command
     }
 
@@ -114,24 +131,44 @@ impl Service {
         }
     }
 
-    /// Why a start was refused.
+    /// Why a start was refused. When it goes on instead, the caller is named with what was seen.
+    #[track_caller]
     fn refused_start(&self) -> String {
+        let wrote = self.home.path().join("wrote");
         let mut child = self
             .serving()
-            .stdout(Stdio::null())
+            .stdout(File::create(&wrote).unwrap())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
         let end = Instant::now() + Duration::from_secs(20);
-        while child.try_wait().unwrap().is_none() {
+        let late = loop {
+            if child.try_wait().unwrap().is_some() {
+                break false;
+            }
             if Instant::now() > end {
                 child.kill().unwrap();
-                panic!("the service started");
+                child.wait().unwrap();
+                break true;
             }
             std::thread::sleep(Duration::from_millis(10));
-        }
+        };
         let mut text = String::new();
         child.stderr.unwrap().read_to_string(&mut text).unwrap();
+        if late {
+            let out = fs::read_to_string(&wrote).unwrap();
+            let state = if out.lines().any(|line| line == "ready") {
+                "was listening"
+            } else if out.is_empty() && text.is_empty() {
+                "had written nothing"
+            } else {
+                "was not listening yet"
+            };
+            panic!(
+                "a start that must be refused had not ended after 20 seconds, the service {state}, \
+                 output {out:?}, errors {text:?}"
+            );
+        }
         text
     }
 
@@ -201,6 +238,18 @@ impl Service {
         let answer = self.post(REQUESTS, None, &start_body());
         assert_eq!(answer.status, 200, "{}", answer.body);
         answer.json()
+    }
+
+    /// A request from an address of its own, because one address may ask only a few times.
+    fn sent_from(&self, n: usize) -> Value {
+        let address = format!("198.51.100.{n}");
+        let headers = [
+            ("host", "login.example.invalid"),
+            ("x-client-address", &*address),
+        ];
+        let call = format!("POST {REQUESTS}");
+        self.send("open", &call, &headers, &start_body().to_string())
+            .json()
     }
 
     fn looked(&self, login: &str, code: &str) -> Answer {
@@ -756,6 +805,10 @@ fn the_page_takes_only_its_own_forms_from_a_known_person() {
         "",
     );
     assert_eq!(link.status, 404, "a link leads to no question");
+    for path in ["/mail", "/prove"] {
+        let status = s.page(ANN, path, &format!("form={}", form(&s.opened(ANN))));
+        assert_eq!(status.status, 404, "no second proof without a project");
+    }
 
     // A form value works once, for one person and for one purpose.
     let value = form(&s.opened(ANN));
@@ -898,17 +951,64 @@ fn another_account_gets_nowhere_with_passes_and_numbers() {
 fn a_removed_person_is_out_in_a_running_service() {
     let s = Service::new();
     let (ann, ben) = (s.sign_in(ANN, "m1"), s.sign_in(BEN, "m2"));
-    let list = String::from_utf8(s.run(&["show"]).stdout).unwrap();
-    assert!(
-        list.contains("ann@example.invalid allowed\n  ") && list.contains("box "),
-        "{list}"
-    );
+    let list = s.done(&["show"]);
+    assert_eq!(list.matches(" allowed, since 20").count(), 2, "{list}");
+    assert!(list.contains("  name ann@example.invalid\n  computer "));
     assert!(s.run(&["remove", ANN]).status.success());
     assert!(!s.run(&["remove", "eve@example.invalid"]).status.success());
     assert_eq!(s.relay_pass(&ann, "m1").status, 401);
     assert_eq!(s.renew(&ann).json()["error"], "invalid_refresh_token");
     assert_eq!(s.opened(ANN).status, 403);
     assert_eq!(s.relay_pass(&ben, "m2").status, 200);
+}
+
+#[test]
+fn a_new_account_gets_in_only_after_a_word_on_the_server() {
+    let s = Service::new();
+    let (eve, issuer) = ("eve@example.invalid", "https://p.example.invalid/auth/v1");
+    assert!(!s.run(&["allow", eve]).status.success(), "nobody knows eve");
+    let account = s.done(&["connect", eve]);
+    let account = account.trim();
+    assert_eq!(s.opened(eve).status, 403, "known, but not allowed");
+    assert!(
+        s.done(&["show"])
+            .contains(&format!("{account} not allowed, since 20"))
+    );
+    s.done(&["allow", account]);
+    let first = s.sign_in(eve, "m9");
+    assert_eq!(first["cloud"]["email"], eve);
+    assert_eq!(first["cloud"]["userId"], format!("user-{account}"));
+
+    // A second name leads to the same account. A mail address at a sign-in service opens nothing.
+    let again = s.done(&["connect", "eva@example.invalid", "--account", eve]);
+    assert_eq!(again.trim(), account);
+    let second = s.sign_in("eva@example.invalid", "m8");
+    assert_eq!(second["cloud"]["userId"], first["cloud"]["userId"]);
+    s.done(&[
+        "connect",
+        "dan@example.invalid",
+        "--issuer",
+        issuer,
+        "--account",
+        account,
+    ]);
+    assert_eq!(s.opened("dan@example.invalid").status, 403);
+    assert!(
+        s.done(&["show"])
+            .contains(&format!("  sign-in dan@example.invalid at {issuer}\n"))
+    );
+    assert!(!s.run(&["connect", ANN, "--account", eve]).status.success());
+
+    s.done(&["disconnect", eve]);
+    assert_eq!(s.opened(eve).status, 403);
+    assert_eq!(s.opened("eva@example.invalid").status, 200);
+    assert_eq!(s.rights(&first).status, 200, "its computers stay");
+    s.done(&["remove", account]);
+    assert_eq!(s.opened("eva@example.invalid").status, 403);
+    s.done(&["allow", account]);
+    for old in [&first, &second] {
+        assert_eq!(s.rights(old).status, 401, "each computer needs a new tap");
+    }
 }
 
 #[test]
@@ -1018,6 +1118,50 @@ fn the_service_starts_only_behind_closed_doors() {
         before,
         "a new key after a theft"
     );
+}
+
+#[test]
+fn one_folder_has_one_service_at_a_time() {
+    let mut s = Service::new();
+    let socket = s.socket("open");
+    let lock = s.data().join("service.lock");
+    // The queue of this socket is full, so a second start that asks it would wait for ever.
+    let kept = socket.with_extension("kept");
+    fs::rename(&socket, &kept).unwrap();
+    let busy = UnixListener::bind(&socket).unwrap();
+    rustix::net::listen(&busy, 0).unwrap();
+    let waiting = UnixStream::connect(&socket).unwrap();
+    let before = fs::metadata(&socket).unwrap().ino();
+    let begun = Instant::now();
+    assert!(s.refused_start().contains("already runs in this folder"));
+    assert!(begun.elapsed() < Duration::from_secs(10));
+    assert_eq!(fs::metadata(&socket).unwrap().ino(), before);
+    drop((waiting, busy));
+    fs::rename(&kept, &socket).unwrap();
+    assert_eq!(s.send("relay", "GET /jwks", &[], "").status, 200);
+    // The system gives the lock of a killed service back. Its file stays.
+    s.stop();
+    assert!(lock.exists());
+    s.start();
+    s.stop();
+    let elsewhere = s.data().join("elsewhere");
+    fs::rename(&lock, &elsewhere).unwrap();
+    let nowhere = s.data().join("nowhere");
+    for target in [&elsewhere, &nowhere] {
+        std::os::unix::fs::symlink(target, &lock).unwrap();
+        assert!(s.refused_start().contains("service.lock"));
+        fs::remove_file(&lock).unwrap();
+    }
+    assert!(!nowhere.exists(), "a file was made through the link");
+    fs::rename(&elsewhere, &lock).unwrap();
+    fs::set_permissions(&lock, Permissions::from_mode(0o640)).unwrap();
+    assert!(s.refused_start().contains("service.lock"));
+    fs::set_permissions(&lock, Permissions::from_mode(0o600)).unwrap();
+    // A folder of its own does not help a second service that wants the same sockets.
+    s.start();
+    let (data, other) = (s.data(), s.home.path().join("other"));
+    fs::rename(&data, &other).unwrap();
+    assert!(s.refused_start().contains("another service answers here"));
 }
 
 #[test]
