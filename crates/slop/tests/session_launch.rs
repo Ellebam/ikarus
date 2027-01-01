@@ -368,7 +368,7 @@ fn assert_listed_hooks(workspace: &Path) {
                     let command = hook["command"]
                         .as_str()
                         .unwrap()
-                        .replace(program, "~/.local/bin/slop")
+                        .replace(program, "~/.local/bin/ikarus")
                         .replace(workspace.to_str().unwrap(), "<workspace>");
                     actual.push((event.clone(), group["matcher"].clone(), command));
                 }

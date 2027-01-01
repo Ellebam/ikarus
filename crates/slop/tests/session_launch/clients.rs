@@ -2292,6 +2292,45 @@ fn agy_keeps_plot_service_actions() {
     );
     assert!(plain["result"].get("notice").is_none(), "{plain}");
 
+    // The release here answers to the first name alone, so its installation keeps that name in the hooks.
+    let hooks = t.home.join(".gemini/config/hooks.json");
+    let old = text(&hooks);
+    assert!(old.contains("/.local/bin/slop"), "{old}");
+    let by = |name: &str| {
+        let hooks = slop_policy::hooks::agy_home(name).map(|(key, hook)| (key.to_owned(), hook));
+        serde_json::to_string(&serde_json::Map::from_iter(hooks)).unwrap()
+    };
+    let start = |saved: &str| {
+        put(&hooks, saved);
+        t.launch(&["--tool", "agy", "--model", "fixture/model", "--preflight"])
+    };
+    let ikarus = t.home.join(".local/bin/ikarus");
+    // The new name is gone, so the guard reaches the first one.
+    let gone = start(&by("ikarus"));
+    assert_eq!(gone["ok"], true, "{gone}");
+    symlink("slop", &ikarus).unwrap();
+    let new = start(&by("ikarus"));
+    assert_eq!(new["ok"], true, "{new}");
+    // Another program behind the name says nothing, and the start is refused.
+    fs::remove_file(&ikarus).unwrap();
+    slop_testkit::api::write_program(&ikarus, "#!/bin/sh\n", 0o755);
+    let foreign = start(&by("ikarus"));
+    let error = foreign["error"].as_str().unwrap();
+    assert!(
+        error.contains("~/.local/bin/ikarus hook agy-guard failed its probe"),
+        "{error}"
+    );
+    // A hook of another name is none of ours, and neither are two names at once.
+    let mut mixed: Value = serde_json::from_str(&by("ikarus")).unwrap();
+    let [_, (stop, hook)] = slop_policy::hooks::agy_home("slop");
+    mixed[stop] = hook;
+    for wrong in [by("other"), mixed.to_string()] {
+        let reply = start(&wrong);
+        let error = reply["error"].as_str().unwrap();
+        assert!(error.contains("lacks the current slopmeister-"), "{error}");
+    }
+    assert_eq!(start(&old)["ok"], true);
+
     // Malformed plot service_actions fails closed before workspace creation.
     let overlay = t.home.join(".config/slop/overlay");
     put(

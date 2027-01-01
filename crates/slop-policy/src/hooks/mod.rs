@@ -1,10 +1,36 @@
 use slop_core::{Command, On};
 
-// Buffer the response so a failed process cannot leave a partial decision on stdout.
-pub const CODEX_GUARD: &str = r#"reply=$("$HOME/.local/bin/slop" hook guard 2>/dev/null) || exit 2
-[ -z "$reply" ] || printf '%s\n' "$reply""#;
-pub const AGY_GUARD: &str = r#"reply=$("$HOME/.local/bin/slop" hook agy-guard 2>/dev/null) && [ -n "$reply" ] || reply='{"decision":"deny","reason":"The Ikarus guard failed, the command is refused."}'
-printf '%s\n' "$reply""#;
+/// The installed program as a shell word, by its name.
+pub fn home_program(name: &str) -> String {
+    format!(r#""$HOME/.local/bin/{name}""#)
+}
+
+/// Buffers the answer of a guard, so a failed process cannot leave a partial decision on stdout.
+/// A release before 1.2.0 takes the name `ikarus` away, so a home hook then asks the first name. When the first try has
+/// read the event already, the second one gets none and refuses.
+fn reply(program: &str, guard: &str) -> String {
+    let ask = |program: &str| format!("reply=$({program} hook {guard} 2>/dev/null)");
+    if program == home_program("ikarus") {
+        format!("{} || {}", ask(program), ask(&home_program("slop")))
+    } else {
+        ask(program)
+    }
+}
+
+pub fn codex_guard(program: &str) -> String {
+    let reply = reply(program, "guard");
+    format!(
+        r#"{reply} || exit 2
+[ -z "$reply" ] || printf '%s\n' "$reply""#
+    )
+}
+pub fn agy_guard(program: &str) -> String {
+    let reply = reply(program, "agy-guard");
+    format!(
+        r#"{reply} && [ -n "$reply" ] || reply='{{"decision":"deny","reason":"The Ikarus guard failed, the command is refused."}}'
+printf '%s\n' "$reply""#
+    )
+}
 
 /// The line a tool runs when a turn ends. When the program is missing or crashes, it gives a launched worker one text
 /// itself, but not at the second stop of a turn, or the worker would never stop.
@@ -14,13 +40,19 @@ pub fn turn_end(program: &str, agy: bool) -> String {
     } else {
         ("stop_hook_active", "block", "")
     };
+    // A saved hook is compared word for word, so each name keeps its text.
+    let name = if program.contains("/.local/bin/ikarus") {
+        "ikarus"
+    } else {
+        "slop"
+    };
     format!(
         r#"event=$(cat)
 if ! reply=$(printf '%s' "$event" | {program} hook turn-end 2>/dev/null); then
     reply='{quiet}'
     [ -z "${{SLOPMEISTER_SESSION_WORKSPACE-}}" ] || case "$event" in
         *'"{second}":true'* | *'"{second}": true'*) ;;
-        *) reply='{{"decision":"{decision}","reason":"The turn end check did not run, because the slop program is missing or failed. Check your mail, the size of your notes and your context by hand and report this once."}}' ;;
+        *) reply='{{"decision":"{decision}","reason":"The turn end check did not run, because the {name} program is missing or failed. Check your mail, the size of your notes and your context by hand and report this once."}}' ;;
     esac
 fi
 [ -z "$reply" ] || printf '%s\n' "$reply""#
@@ -30,16 +62,17 @@ fi
 /// One file that an agent tool reads its hooks from: the tool, the file and the hooks by event.
 pub type Delivered = (&'static str, &'static str, serde_json::Value);
 
-/// What `ikarus install` writes for agy, and what a launch expects there.
-pub fn agy_home() -> [(&'static str, serde_json::Value); 2] {
+/// What `ikarus install` writes for agy, and what a launch expects there, by the name of the program.
+pub fn agy_home(name: &str) -> [(&'static str, serde_json::Value); 2] {
+    let program = home_program(name);
     [
         (
             "slopmeister-guard",
-            json!({"PreToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":AGY_GUARD,"timeout":10}]}]}),
+            json!({"PreToolUse":[{"matcher":"run_command","hooks":[{"type":"command","command":agy_guard(&program),"timeout":10}]}]}),
         ),
         (
             "slopmeister-turn-end",
-            json!({"Stop":[{"type":"command","command":turn_end("\"$HOME/.local/bin/slop\"", true),"timeout":10}]}),
+            json!({"Stop":[{"type":"command","command":turn_end(&program, true),"timeout":10}]}),
         ),
     ]
 }

@@ -444,6 +444,7 @@ fn preview_checks_snapshot_and_manifest_ownership() {
         state: State::default(),
         preview: true,
         ask_souls: false,
+        hooks: "slop",
         changes: vec![],
         actions: vec![],
         detail: Some(0),
@@ -545,19 +546,19 @@ fn agy_merge_refuses_a_deny_the_guard_cannot_evaluate() {
     let path = std::path::Path::new(".gemini/antigravity-cli/settings.json");
     let source = br#"{"permissions":{"deny":["command(git push)"]}}"#;
     let old = br#"{"permissions":{"deny":["command(regex:^(?=gh )gh api)"]}}"#;
-    let error = super::settings::merge(home, path, source, Some(old)).unwrap_err();
+    let error = super::settings::merge(home, path, source, Some(old), "ikarus").unwrap_err();
     assert!(
         error
             .to_string()
             .ends_with("invalid deny rule #1, check its command syntax"),
         "{error}"
     );
-    assert!(super::settings::merge(home, path, source, None).is_ok());
+    assert!(super::settings::merge(home, path, source, None, "ikarus").is_ok());
     // A rule of an old build is named with its own file and number, not with those of the home file.
     let build =
         br#"{"permissions":{"deny":["command(git push)","command(regex:^(?=gh )gh api)"]}}"#;
     let held = br#"{"permissions":{"deny":["command(a)","command(b)"]}}"#;
-    let error = super::settings::merge(home, path, build, Some(held)).unwrap_err();
+    let error = super::settings::merge(home, path, build, Some(held), "ikarus").unwrap_err();
     assert_eq!(
         error.to_string(),
         "dist/agy/settings.json of this build has invalid deny rule #2. In a checkout run ikarus render again, or run the command in ~/.local/share/slop/current"
@@ -597,7 +598,8 @@ fn an_old_home_keeps_its_guarded_actions_under_the_new_name() {
     let merge = |held: Option<&[u8]>| -> serde_json::Value {
         let source = br#"{"autoMode":{"soft_deny":["Ikarus guarded actions: new"]}}"#;
         let path = Path::new(".claude/settings.json");
-        let bytes = super::settings::merge(Path::new("/home/x"), path, source, held).unwrap();
+        let bytes =
+            super::settings::merge(Path::new("/home/x"), path, source, held, "ikarus").unwrap();
         serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["autoMode"]["soft_deny"]
             .clone()
     };
@@ -629,7 +631,8 @@ fn an_old_home_shows_its_codex_rules_once_under_the_new_name() {
     let merge = |held: &str| {
         let path = Path::new(".codex/rules/permissions.rules");
         let old = Some(held.as_bytes());
-        let bytes = super::settings::merge(Path::new("/home/x"), path, new.as_bytes(), old);
+        let bytes =
+            super::settings::merge(Path::new("/home/x"), path, new.as_bytes(), old, "ikarus");
         String::from_utf8(bytes.unwrap()).unwrap()
     };
     let own = "# mine\n";
@@ -675,7 +678,8 @@ fn an_old_wide_deny_gives_way_to_the_same_deny_with_an_exception() {
         });
         let merge = |source: &[u8], held: Option<&[u8]>| {
             let home = Path::new("/home/x");
-            let bytes = super::settings::merge(home, Path::new(path), source, held).unwrap();
+            let bytes =
+                super::settings::merge(home, Path::new(path), source, held, "ikarus").unwrap();
             String::from_utf8(bytes).unwrap()
         };
         let held = merge(&old, None);

@@ -79,7 +79,7 @@ fn drop_wide(host: &mut Value, form: impl Fn(&str) -> String) -> io::Result<()> 
     Ok(())
 }
 
-fn claude(host: &mut Value, source: &Value) -> io::Result<()> {
+fn claude(host: &mut Value, source: &Value, name: &str) -> io::Result<()> {
     host["autoMemoryEnabled"] = json!(false);
     let mut deny = source["permissions"]
         .get("deny")
@@ -125,7 +125,7 @@ fn claude(host: &mut Value, source: &Value) -> io::Result<()> {
         }
         append(auto, "soft_deny", &soft, false)?;
     }
-    hooks::rewrite(host)?;
+    hooks::rewrite(host, name)?;
     if let Some(groups) = source.get("hooks") {
         for (event, wanted) in groups.as_object().ok_or_else(invalid)? {
             append(section(host, "hooks")?, event, wanted, true)?;
@@ -282,6 +282,7 @@ pub(super) fn merge(
     path: &Path,
     source: &[u8],
     old: Option<&[u8]>,
+    name: &str,
 ) -> io::Result<Vec<u8>> {
     if path == Path::new(RULES) {
         return codex(old.unwrap_or_default(), source);
@@ -292,7 +293,7 @@ pub(super) fn merge(
     let mut host = original.clone();
     let source = object(source)?;
     if path == Path::new(CLAUDE) {
-        claude(&mut host, &source)?;
+        claude(&mut host, &source, name)?;
     } else {
         agy(home, &mut host, source)?;
     }
