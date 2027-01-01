@@ -33,7 +33,8 @@ if (args.includes('DELETE')) {
   fs.writeFileSync(${JSON.stringify(held)}, JSON.stringify(held))
 } else console.log(JSON.stringify(held))
 `, { mode: 0o755 })
-  const { status, stderr } = spawnSync('bash', ['-e', '-c', script.replace(/\bsleep \d+/, 'sleep 0')], { encoding: 'utf8', env: { PATH: `${root}:${process.env.PATH}`, GITHUB_REPOSITORY: 'a/b', GITHUB_RUN_ID: '500', GITHUB_REF: 'refs/pull/7/merge', ATTEMPT: String(attempt), RESULTS: results, SIGN: sign } })
+  // As GitHub starts a step, without the start files of a person.
+  const { status, stderr } = spawnSync('bash', ['--noprofile', '--norc', '-e', '-c', script.replace(/\bsleep \d+/, 'sleep 0')], { encoding: 'utf8', env: { PATH: `${root}:${process.env.PATH}`, GITHUB_REPOSITORY: 'a/b', GITHUB_RUN_ID: '500', GITHUB_REF: 'refs/pull/7/merge', ATTEMPT: String(attempt), RESULTS: results, SIGN: sign } })
   return { status, stderr, ids: JSON.parse(readFileSync(held, 'utf8')).actions_caches.map((one) => one.id) }
 }
 
