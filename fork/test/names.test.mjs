@@ -106,7 +106,9 @@ test('a visible text gets our name beside an escape, in capitals and in the Germ
 
 test('a script inside a page is no text', { skip }, () => {
   const page = '<title>Hi</title><script>if (x === "Orca") go()</script><style>/* Orca */</style>\n'
-  assert.equal(changed({ 'src/a.html': page }).read('src/a.html'), page)
+  for (const text of [page, page.replace('<script>', '<SCRIPT>').replace('</script>', '</Script>').replaceAll('style>', 'STYLE>')]) {
+    assert.equal(changed({ 'src/a.html': text }).read('src/a.html'), text)
+  }
 })
 
 test('a file that stays is left whole', { skip }, () => {
@@ -131,7 +133,11 @@ test('a second run changes nothing', { skip }, () => {
 test('an undecided word stops and names its place', { skip }, () => {
   refused({ 'src/a.ts': "\nconst name = 'Orca'\n" }, /src\/a\.ts:2: .*stands alone/)
   refused({ 'src/a.ts': "say('Made by Stably')\n" }, /src\/a\.ts:1: .*makers/)
-  for (const text of ['Buy OrcaPlus', 'Ask LovecastAI']) refused({ 'src/a.ts': `t('auto.a', '${text}')\n` }, /src\/a\.ts:1: .*new form/)
+  for (const text of ['STABLY', 'Made by LOVECAST now']) {
+    refused({ 'src/a.ts': `say('${text}')\n` }, /src\/a\.ts:1: .*makers/)
+    refused({ 'src/renderer/src/i18n/locales/en.json': `{\n  "a": "${text}"\n}\n` }, /en\.json:2: .*makers/)
+  }
+  for (const text of ['Buy OrcaPlus', 'Ask LovecastAI', 'Buy ORCAPLUS', 'Ask STABLYAI']) refused({ 'src/a.ts': `t('auto.a', '${text}')\n` }, /src\/a\.ts:1: .*new form/)
 })
 
 test('a text that programs compare stops until it is listed', { skip }, () => {

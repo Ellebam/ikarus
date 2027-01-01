@@ -20,9 +20,9 @@ const COMMENT = /^\s*(\/\/|\/?\*|#(?![!"])|;|rem )/i
 /** The scripts that build the app hold names of files, and only these hold texts that the system shows. */
 const BUILD = ['config/electron-builder.config.cjs', 'config/scripts/desktop-distribution/macos/macos-folder-usage-descriptions.cjs', 'config/scripts/native-build/macos/build-computer-macos.mjs']
 // In a source file the letter of \n stands right before the word and is no part of it.
-const WORD = /(?:(?<!\w)|(?<=\\[nrt]))(Orca|Stably|Lovecast)(?!\w)/g
+const WORD = /(?:(?<!\w)|(?<=\\[nrt]))(Orca|Stably|Lovecast|STABLY|LOVECAST)(?!\w)/g
 // Other forms of the names. In a text that only a person reads, each of them changes or stops the build.
-const FORM = /(?<![\w./@:$-])(?:(?:Orca|Stably|Lovecast)[A-Za-z0-9]+|ORCA)(?![\w./-])/g
+const FORM = /(?<![\w./@:$-])(?:(?:Orca|ORCA|Stably|STABLY|Lovecast|LOVECAST)[A-Za-z0-9]+|ORCA)(?![\w./-])/g
 // Part of a name that programs use: a file, an address, a header or a variable.
 const ADDRESS = /\b[a-z][a-z+.-]*:\/\/(?!-)[^\s"'<>)]+/gi
 const JOINED_BEFORE = /[/\\_@$#.]$|\bX-$|(?<!\b[Nn]on)-$/
@@ -274,7 +274,7 @@ function locale(path, text) {
 /** Every other kind of file, line by line. */
 const lines = (path, text) => text.split('\n').map((line, i) => (COMMENT.test(line) ? line : decide(path, i + 1, line, 'text'))).join('\n')
 function html(path, text) {
-  return text.replace(/<!--[^]*?-->|<(script|style)\b[^]*?<\/\1>|[^<>]+|<[^>]*>/g, (part, _, at) => (part.startsWith('<') ? part : decide(path, () => lineOf(text, at), part, 'seen')))
+  return text.replace(/<!--[^]*?-->|<(script|style)\b[^]*?<\/\1>|[^<>]+|<[^>]*>/gi, (part, _, at) => (part.startsWith('<') ? part : decide(path, () => lineOf(text, at), part, 'seen')))
 }
 
 function main() {
@@ -297,7 +297,7 @@ function main() {
     }
     let fresh = text
     if (path.startsWith('config/') && !BUILD.includes(path)) fresh = text
-    else if (CODE.test(path)) fresh = /Orca|ORCA|Stably|Lovecast/.test(text) ? code(path, text, parsed(path), constants) : text
+    else if (CODE.test(path)) fresh = /orca|stably|lovecast/i.test(text) ? code(path, text, parsed(path), constants) : text
     else if (NATIVE.test(path)) fresh = native(path, text)
     else if (LOCALE.test(path)) fresh = locale(path, text)
     else if (path.endsWith('.html')) fresh = html(path, text)
