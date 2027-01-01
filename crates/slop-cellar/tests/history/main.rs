@@ -282,6 +282,8 @@ mod documents;
 mod drive;
 #[cfg(target_os = "linux")]
 mod notes;
+mod place;
+mod take;
 
 #[test]
 fn notes_and_read_only_tools() {

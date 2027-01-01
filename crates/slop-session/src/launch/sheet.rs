@@ -4,11 +4,15 @@
 //! release keeps the key but does not renew it, and then its try does not name it.
 use crate::{clients, repository, workspace};
 use serde_json::{Value, json};
-use slop_core::api::{release::Digest, state, validate};
+use slop_core::{
+    api::{release::Digest, state, validate},
+    config::Config,
+};
 use slop_spine::profile::Choice;
 use std::{fs, path::Path};
 
 const REFUSED: &str = "refused.json";
+const SWITCH: &str = "mainframe_switch";
 const RIGHTS: &[&str] = &[
     "/grants",
     "/commit",
@@ -42,8 +46,10 @@ pub(super) fn number(state: &Value) -> Option<String> {
 }
 
 /// Writes the sheet of the next start. A worker keeps its number. A new one is random, so two
-/// computers never have to ask each other.
-pub(super) fn renew(state: &mut Value, worker: &Choice, kickoff: &str) {
+/// computers never have to ask each other. `switch` is what the switch for the notes said at the
+/// check. A restart follows the mark of its worker instead, so it has none.
+pub(super) fn renew(state: &mut Value, worker: &Choice, kickoff: &str, switch: Option<bool>) {
+    state[SWITCH] = json!(switch);
     let number = number(state).unwrap_or_else(clients::uuid);
     state["sheet"] = json!({
         "number": number,
@@ -86,6 +92,21 @@ fn kickoff(state: &Value, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The rights of this start were made for the switch as it was at the check.
+fn switch(state: &Value) -> Result<(), String> {
+    let Some(was) = state[SWITCH].as_bool() else {
+        return Ok(());
+    };
+    let now = workspace::home().and_then(|paths| {
+        let config = Config::load(&paths, []).map_err(|e| e.to_string())?;
+        Ok(config.mainframe())
+    });
+    if now != Ok(was) {
+        return Err(changed("the switch for the notes", ""));
+    }
+    Ok(())
+}
+
 /// The delivered files of the workspace and of its companions.
 fn rules(ws: &Path) -> Result<(), String> {
     let check = || {
@@ -112,7 +133,7 @@ fn same(saved: &Value, state: &Value, keys: &[&str]) -> bool {
 pub(crate) fn restarts(ws: &Path, state: &Value) -> bool {
     let fixed =
         |saved: &Value| same(saved, state, RIGHTS) && same(saved, state, &["/tool", "/release"]);
-    rules(ws).is_ok() && saved(ws).is_ok_and(|saved| fixed(&saved))
+    rules(ws).is_ok() && switch(state).is_ok() && saved(ws).is_ok_and(|saved| fixed(&saved))
 }
 
 /// The last look before a terminal opens. Only the fixed copies count, because the worker runs those.
@@ -124,6 +145,7 @@ pub(crate) fn look(ws: &Path, state: &Value, file: &Path) -> Result<(), String> 
         }
     }
     rules(ws)?;
+    switch(state)?;
     let release = state["release"].as_str().ok_or("missing release")?;
     workspace::pinned(&Digest::try_from(release.to_owned())?)
         .map_err(|e| changed("the Ikarus release", &format!(". {e}")))?;
@@ -149,6 +171,7 @@ pub(crate) fn pane(ws: &Path, text: &str) -> Result<(), String> {
         }
         of(&state, &pending).ok_or_else(record)?;
         rules(ws)?;
+        switch(&state)?;
         kickoff(&state, text)
     };
     look().inspect_err(|cause| {
