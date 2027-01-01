@@ -13,10 +13,12 @@ mod bindings;
 pub use bindings::{Binding, agy_bindings};
 mod measure;
 pub use measure::{Attachment, Details, Event, Kind, measure, measure_rows};
+mod rows;
+pub use rows::rows;
 mod records;
 mod sqlite;
 pub mod timing;
-pub use sqlite::opencode_session;
+pub use sqlite::{opencode_session, opencode_started};
 #[cfg(test)]
 mod tests;
 
