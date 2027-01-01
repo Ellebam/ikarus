@@ -3,6 +3,7 @@
 # Commands of this program.
 ours = [
     "account status",
+    "account stop",
     "action asc-read",
     "action confluence-read",
     "action confluence-write",

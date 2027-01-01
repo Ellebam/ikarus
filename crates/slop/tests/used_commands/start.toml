@@ -5,6 +5,10 @@ home = 'planet'
 exit = 0
 out = '{"sessions": []}'
 
+["account stop"]
+shallow = 'a hook calls it when a session goes on, and here is no session that it could stop'
+exit = 0
+
 ["dispatch"]
 args = ['codex']
 home = 'planet'

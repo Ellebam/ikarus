@@ -115,7 +115,7 @@ fn every_used_command_has_its_row() {
         );
         rows.len()
     };
-    assert_eq!(same(ours().into_keys().collect(), "ours"), 131);
+    assert_eq!(same(ours().into_keys().collect(), "ours"), 132);
     assert_eq!(same(read("old", OLD).into_keys().collect(), "old"), 11);
     assert_eq!(same(app().into_keys().collect(), "app"), 183);
 }
