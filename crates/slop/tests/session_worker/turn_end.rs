@@ -247,3 +247,24 @@ fn each_tool_gets_the_reply_it_understands() {
         "{text}"
     );
 }
+
+#[test]
+fn a_slow_version_question_ends_with_the_check() {
+    let t = Worker::new("claude");
+    let orca = t.w.home.join("bin/old-orca");
+    let script = r#"#!/bin/sh
+if [ "$1" = --version ]; then touch "$HOME/asked"; sleep 3; touch "$HOME/late"; exit; fi
+echo '{"ok":false,"error":{"code":"invalid_argument","message":"Unknown flag --peek for command: orchestration check"}}'
+exit 1
+"#;
+    write_file(&orca, script, 0o700);
+    // A Mac checks a new program at its first start, which can take longer than the whole limit.
+    let first = std::process::Command::new(&orca).output().unwrap();
+    assert!(!first.status.success());
+    let text = t.text(&[("PLOT_SESSION_ORCA", orca.to_str().unwrap())]);
+    let sentence = "Orca does not know `orchestration check --peek`, which Ikarus needs";
+    assert!(text.contains(sentence), "{text}");
+    assert!(t.w.home.join("asked").exists());
+    std::thread::sleep(Duration::from_millis(3200));
+    assert!(!t.w.home.join("late").exists(), "the question still ran");
+}

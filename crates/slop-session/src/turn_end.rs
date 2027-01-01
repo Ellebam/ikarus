@@ -9,7 +9,10 @@ use crate::{
     workspace,
 };
 use serde_json::{Value, json};
-use slop_core::{Command, api::state};
+use slop_core::{
+    Command,
+    api::{app, state},
+};
 use std::{
     io::{IsTerminal, Read},
     path::{Path, PathBuf},
@@ -63,16 +66,20 @@ fn unread(i: &Identity) -> Text {
         "--run",
         run,
     ];
+    let start = Instant::now();
     let result =
         orca_raw(&[&check[..], &["--peek", "--full"]].concat(), ORCA).map_err(|e| match e {
             OrcaError::Timeout => late(ORCA),
+            OrcaError::TooOld { lacks } => {
+                app::too_old_within(&lacks, ORCA.saturating_sub(start.elapsed()))
+            }
             e => e.reason(),
         })?;
     let count = result["messages"]
         .as_array()
         .ok_or("invalid Orca response")?
         .len();
-    let program = quote(&slop_core::api::app::program().to_string_lossy());
+    let program = quote(&app::program().to_string_lossy());
     Ok((count > 0).then(|| {
         format!(
             "You have {count} unread mail. Read it with `{program} {} --json --full`.",

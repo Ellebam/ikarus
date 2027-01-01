@@ -228,17 +228,16 @@ fn message_id(result: &Value, target: Option<&str>) -> Option<String> {
 
 pub(crate) const SETTLE: Duration = Duration::from_secs(40);
 
-/// Whether the error repeats a part of the subject. Orca reads one with a leading dash as a flag.
-fn quotes(error: &Value, args: &[&str]) -> bool {
+/// The lines of the subject that are not empty. Orca reads one with a leading dash as a flag.
+fn subject<'a>(args: &[&'a str]) -> impl Iterator<Item = &'a str> {
     let subject = args.windows(2).find(|a| a[0] == "--subject");
-    let line = error["message"].as_str().and_then(|s| s.lines().next());
-    let mut parts = subject.map_or("", |a| a[1]).lines().map(str::trim);
-    parts.any(|s| !s.is_empty() && (s.starts_with('-') || line.unwrap_or_default().contains(s)))
+    let lines = subject.map_or("", |a| a[1]).lines().map(str::trim);
+    lines.filter(|s| !s.is_empty())
 }
 
-/// What a too old app lacks for this mail. It refuses such a command before it sends anything.
+/// What a too old app lacks for this mail. An unknown flag can also be the subject.
 fn lacks(error: &Value, args: &[&str]) -> Option<String> {
-    app::lacks(error, args).filter(|_| !quotes(error, args))
+    app::lacks(error, args).filter(|_| !subject(args).any(|s| s.starts_with('-')))
 }
 
 /// The sentence on a too old app if `reply` shows one, else `fixed`.
@@ -253,9 +252,10 @@ fn refusal(error: &Value, args: &[&str]) -> String {
     let code = error["code"].as_str().filter(|s| id(s, ""));
     let line = error["message"].as_str().and_then(|s| s.lines().next());
     let line = line.unwrap_or_default();
+    let quoted = subject(args).any(|s| s.starts_with('-') || line.contains(s));
+    let own = Some(line).filter(|s| !s.is_empty() && !quoted);
     let old = lacks(error, args).map(|lacks| app::too_old(&lacks));
-    let reason = old.as_deref().unwrap_or(line);
-    let reason = Some(reason).filter(|s| !s.is_empty() && !quotes(error, args));
+    let reason = old.as_deref().or(own);
     let mut text = String::from("send refused before enqueue");
     for part in [code, reason].into_iter().flatten() {
         text.push_str(": ");
@@ -361,7 +361,10 @@ fn attempt(
             // For a text match require an absent request even if requestSent is false.
             if error["code"] == "request_mismatch"
                 || !runtime && !maybe_sent && data["requestSent"] == false
-                || !maybe_sent && lacks(error, &args).is_some()
+                || !maybe_sent
+                    && definite
+                    && data["requestSent"] != true
+                    && lacks(error, &args).is_some()
             {
                 return Err(refused());
             }

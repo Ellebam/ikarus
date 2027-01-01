@@ -328,6 +328,8 @@ fn answered_failures_report_what_orca_knows() {
 fn a_too_old_app_is_named_but_never_a_word_of_the_mail() {
     for (subject, unknown, names) in [
         ("plain", "--retry-request", true),
+        // A word of the command as subject hides nothing.
+        ("send", "--retry-request", true),
         ("--private", "--private", false),
         // Looks like an option of ours, but it can just as well be the subject.
         ("--full", "--full", false),
@@ -365,6 +367,44 @@ exit 1
         assert_eq!(error.contains(sentence), names, "{subject}: {error}");
         assert!(!error.contains("--private"), "{error}");
         assert_eq!(versions, names as usize, "{subject}: {asked}");
+    }
+}
+
+/// A reply that looks like one of a too old app, but says that the mail went out or may have.
+#[test]
+fn a_mail_that_may_be_out_is_looked_up_first() {
+    for data in [
+        json!({"requestSent":true}),
+        json!({"committed":true}),
+        json!({"recovery":"look"}),
+    ] {
+        let w = World::new();
+        save_manager(&w);
+        let orca = w.home.join("bin/odd-orca");
+        let error = json!({"code":"invalid_argument","message":"Unknown flag --retry-request for command: orchestration send","data":data});
+        let reply = json!({"ok":false,"error":error});
+        let receipt =
+            json!({"ok":true,"result":{"state":"completed","receipt":{"messageId":"msg_demo"}}});
+        let script = format!(
+            "#!/bin/sh\n[ \"$2\" = request-show ] && echo '{receipt}' && exit\necho '{reply}'\nexit 1\n"
+        );
+        write_file(&orca, script, 0o700);
+        let mut cmd = w.slop(&["mail", "send", "--workspace"]);
+        cmd.arg(&w.home)
+            .args([
+                "--subject",
+                "plain",
+                "--body",
+                "ping",
+                "--wait-ms",
+                "0",
+                "--to",
+                "run:run_other",
+            ])
+            .env("PLOT_SESSION_ORCA", &orca)
+            .env("ORCA_TERMINAL_HANDLE", "term_test");
+        let receipt = result(&mut cmd, 0);
+        assert_eq!(receipt["sent"], true, "{data} {receipt}");
     }
 }
 

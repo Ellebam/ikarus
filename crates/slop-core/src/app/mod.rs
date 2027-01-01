@@ -232,13 +232,18 @@ pub fn old_or(error: String, fixed: &str) -> String {
 
 /// One sentence for an app without something that this program needs. It asks the app for its version once in each run.
 pub fn too_old(lacks: &str) -> String {
+    too_old_within(lacks, Duration::from_secs(5))
+}
+
+/// `too_old` for a caller with little time left. Without an answer in time the sentence names no version.
+pub fn too_old_within(lacks: &str, limit: Duration) -> String {
     static VERSION: OnceLock<Option<String>> = OnceLock::new();
     let version = VERSION.get_or_init(|| {
         let mut cmd = current().start(program());
         cmd.env_remove("ORCA_ENVIRONMENT")
             .env_remove("ORCA_PAIRING_CODE")
             .arg("--version");
-        let out = crate::process::run(&mut cmd, Duration::from_secs(5), 4096).ok()?;
+        let out = crate::process::run(&mut cmd, limit, 4096).ok()?;
         let text = String::from_utf8(out.stdout).ok()?;
         let text = text.trim();
         let valid = (1..=32).contains(&text.len())
