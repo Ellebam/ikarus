@@ -127,16 +127,22 @@ fn without_a_person_the_proposal_is_taken_and_named() {
     assert!(first == snapshot(&t.home), "the second run changed a file");
 }
 
-/// The place that the settings name wins over the proposal.
+/// The place that the settings name wins over the proposal, also as the answer to Enter.
 #[test]
-fn without_a_person_the_settings_win() {
-    let t = onboard::empty();
-    let folder = t.home.join("named here");
-    let settings = format!("[paths]\ncellar = {folder:?}\n");
-    put(t.home.join(".config/ikarus/config.toml"), settings);
-    t.ok(&["onboard", "--headless"]);
-    assert!(folder.join("README.md").is_file() && agents(&t) == folder.canonicalize().unwrap());
-    assert!(!t.home.join("Mainframe").exists());
+fn the_settings_win_over_the_proposal() {
+    for asked in [false, true] {
+        let t = onboard::empty();
+        let folder = t.home.join("named here");
+        let settings = format!("[paths]\ncellar = {folder:?}\n");
+        put(t.home.join(".config/ikarus/config.toml"), settings);
+        if asked {
+            answered(&t, &[""]);
+        } else {
+            t.ok(&["onboard", "--headless"]);
+        }
+        assert!(folder.join("README.md").is_file() && agents(&t) == folder.canonicalize().unwrap());
+        assert!(!t.home.join("Mainframe").exists());
+    }
 }
 
 /// Settings that a person wrote get no line without their word. The place that they give is used.

@@ -736,7 +736,7 @@ fn steps(
         }
         // The steps above keep the facts of the old sheet. A re-pin saves its new ones with the new sheet.
         if launching {
-            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff, switch);
+            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff);
         }
         if let (Some(guard), Some(info)) = (repin_guard, repin.as_ref()) {
             repin_record = Some(super::recovery::apply_repin(
@@ -775,7 +775,7 @@ fn steps(
         }
         if launching {
             state["sheet"] = kept.clone();
-            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff, switch);
+            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff);
         }
         match &repo {
             Some(repo) => workspace::undo(repo, &ws, &o.name)?,
@@ -887,7 +887,7 @@ fn steps(
         if !lines.is_empty() && !kickoff.is_empty() {
             let text = format!("\n\n{} {}", lines.join(" "), workspace::service::WITHOUT);
             kickoff.push_str(&text);
-            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff, switch);
+            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff);
             state::save(&dir.join("state.json"), &state).map_err(|_| "cannot persist session")?;
         }
         warnings.extend(lines);
@@ -975,6 +975,7 @@ fn steps(
             clients::StartMode {
                 remote: remote_mode,
                 probe: probe.is_some(),
+                notes: switch,
             },
         ),
     )
