@@ -38,6 +38,8 @@ const MAIL_TIME: Duration = Duration::from_secs(2);
 const LATER: &str = "The sign-in service does not answer, so nobody new gets in. Nothing was \
                      changed. Try later. Computers that are signed in go on.";
 
+const OVER: &str = "This request is over. Nothing was changed. Start again in the terminal.";
+
 /// What a form may do. Its value works once.
 #[derive(Clone, Debug, PartialEq)]
 enum May {
@@ -69,13 +71,17 @@ pub struct Page {
     mail_codes: Budget,
 }
 
-/// A mail address that can stand in one line. Whether it exists is the project's business.
+/// A mail address that can stand in one line, in small letters as the project keeps it. Whether it
+/// exists is the project's business.
 fn address(text: &str) -> Option<String> {
     let text = text.trim();
+    let (name, host) = text.split_once('@')?;
     let fits = text.len() <= 254
-        && text.contains('@')
+        && !name.is_empty()
+        && !host.is_empty()
+        && !host.contains('@')
         && !text.contains(|c: char| c.is_whitespace() || c.is_control());
-    fits.then(|| text.into())
+    fits.then(|| text.to_ascii_lowercase())
 }
 
 /// Names come from a stranger's computer. Everything that could draw or turn a line is dropped.
@@ -235,14 +241,19 @@ impl Page {
     }
 
     fn ask_mail_code(&self, status: StatusCode, login: &str, may: May, note: &str) -> Reply {
+        let mail = match &may {
+            May::Prove(_, mail) => plain(mail),
+            _ => return broken(),
+        };
         let Some(value) = self.form(login, may) else {
             return broken();
         };
         let note = noted(note);
         let content = format!(
             "{note}<form method=\"post\" action=\"/prove\">\
-             <p>If the sign-in service knows this address, a code is on its way. When no mail \
+             <p>If the sign-in service knows <b>{mail}</b>, a code is on its way. When no mail \
              comes, check the address. The service may also send no more mails for an hour.</p>\
+             <p>Wrong address? <a href=\"/\">Start again with the code of your terminal.</a></p>\
              <label for=\"code\">Type the code from the mail. Only then the computer is signed \
              in.</label>\
              <input id=\"code\" name=\"code\" inputmode=\"numeric\" \
@@ -368,6 +379,9 @@ impl Page {
             let note = "This is no mail address.";
             return self.ask_mail(StatusCode::BAD_REQUEST, login, id, note);
         };
+        if let Some(over) = self.over(login, &id).await {
+            return over;
+        }
         let began = Instant::now();
         if !self.mails.take(account, began) {
             let minutes = self.mails.minutes_left(account, began);
@@ -401,6 +415,9 @@ impl Page {
         if !self.mail_codes.take(&id, Instant::now()) {
             return self.end(login, id).await;
         }
+        if let Some(over) = self.over(login, &id).await {
+            return over;
+        }
         let (proof, pass) = project.prove(mail.clone(), code).await;
         let reply = match proof {
             Proof::Person(name) => {
@@ -417,6 +434,11 @@ impl Page {
                 let note =
                     "The sign-in service gave a pass that does not hold. Nothing was changed.";
                 self.ask_mail(StatusCode::FORBIDDEN, login, id, note)
+            }
+            // The project took the code already, so only a new mail helps.
+            Proof::Away if pass.is_some() => {
+                self.mail_codes.give_back(&id);
+                self.ask_mail(StatusCode::SERVICE_UNAVAILABLE, login, id, LATER)
             }
             Proof::Away => {
                 self.mail_codes.give_back(&id);
@@ -472,12 +494,18 @@ impl Page {
                 );
                 self.ask_mail(StatusCode::FORBIDDEN, login, id, &note)
             }
-            Ok(Answer::Over) => self.ask_code(
-                StatusCode::CONFLICT,
-                login,
-                "This request is over. Nothing was changed. Start again in the terminal.",
-            ),
+            Ok(Answer::Over) => self.ask_code(StatusCode::CONFLICT, login, OVER),
             Err(_) => broken(),
+        }
+    }
+
+    /// The reply when a request does not wait any more, so an old page costs no mail and no call.
+    async fn over(&self, login: &str, id: &str) -> Option<Reply> {
+        let id = id.to_owned();
+        match self.desk.ask(move |store| store.waits(now(), &id)).await {
+            Ok(true) => None,
+            Ok(false) => Some(self.ask_code(StatusCode::CONFLICT, login, OVER)),
+            Err(_) => Some(broken()),
         }
     }
 }
@@ -515,6 +543,17 @@ fn broken() -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mail_address_has_one_at_between_two_parts() {
+        assert_eq!(
+            address(" Ann@Mail.Example ").as_deref(),
+            Some("ann@mail.example")
+        );
+        for odd in ["", "@", "a@", "@b", "a@b@c", "a b@c"] {
+            assert_eq!(address(odd), None, "{odd:?}");
+        }
+    }
 
     #[test]
     fn the_age_of_a_request_is_told_in_minutes() {

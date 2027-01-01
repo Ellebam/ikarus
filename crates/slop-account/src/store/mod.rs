@@ -168,6 +168,14 @@ pub fn secret() -> Result<String> {
     Ok(BASE64_URL_SAFE_NO_PAD.encode(bytes))
 }
 
+fn waits(db: &Connection, now: i64, id: &str) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM requests WHERE id = ? AND status = 'pending' AND expires > ?)",
+        params![id, now],
+        |r| r.get(0),
+    )?)
+}
+
 fn number() -> Result<String> {
     let mut bytes = [0; 12];
     rand::fill(&mut bytes).map_err(|_| "no random numbers")?;
@@ -397,6 +405,11 @@ impl Store {
             .optional()?)
     }
 
+    /// Whether a request still waits for its yes.
+    pub fn waits(&self, now: i64, id: &str) -> Result<bool> {
+        waits(&self.0, now, id)
+    }
+
     /// The yes or no of a person. When a second proof comes along, both must lead to one account.
     pub fn answer(
         &mut self,
@@ -410,6 +423,9 @@ impl Store {
         let Some(account) = member(&tx, who)? else {
             return Ok(Answer::Over);
         };
+        if !waits(&tx, now, id)? {
+            return Ok(Answer::Over);
+        }
         if let Some(second) = second
             && member(&tx, second)?.is_none_or(|other| other.id != account.id)
         {

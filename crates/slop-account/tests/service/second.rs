@@ -296,6 +296,49 @@ fn keys_that_cannot_be_read_mean_later_and_leave_nobody_signed_in() {
     assert!(page.body.contains(LATER));
     project.empties();
     assert_eq!(s.state_of(&request), "pending");
+    // The code is used up, so the page offers a new mail and that one leads on.
+    project.state().fault = "";
+    let page = s.mails(ANN, &page, &mail(ANN));
+    assert_eq!(page.status, 200, "{}", page.body);
+    let code = project.code(&mail(ANN));
+    assert_eq!(s.proves(ANN, &page, &code).status, 200);
+    assert_eq!(s.state_of(&request), "approved");
+}
+
+#[test]
+fn an_old_page_of_an_ended_request_costs_no_mail_and_no_call() {
+    let project = Project::new();
+    let s = Service::with(&project);
+    let refused = s.started();
+    let (first, second) = (s.says_yes(ANN, &refused), s.says_yes(ANN, &refused));
+    let typed = s.mails(ANN, &second, &mail(ANN));
+    let code = project.code(&mail(ANN));
+    let no = s.tap(BEN, text(&refused, "userCode"), "no");
+    assert_eq!(no.status, 200);
+    for page in [
+        s.mails(ANN, &first, &mail(ANN)),
+        s.proves(ANN, &typed, &code),
+    ] {
+        assert_eq!(page.status, 409);
+        assert!(page.body.contains("This request is over"), "{}", page.body);
+    }
+    assert_eq!(project.state().calls.len(), 1, "only the first mail");
+    // The second mail of this hour is still there.
+    s.up_to_code(ANN, &s.started(), &mail(ANN));
+}
+
+#[test]
+fn a_mistyped_address_is_shown_with_a_way_back() {
+    let project = Project::new();
+    let s = Service::with(&project);
+    let request = s.started();
+    let page = s.up_to_code(ANN, &request, "amn@mail.example.invalid");
+    assert!(page.body.contains("<b>amn@mail.example.invalid</b>"));
+    assert!(page.body.contains("<a href=\"/\">"), "{}", page.body);
+    // Capitals are no other address.
+    let page = s.up_to_code(ANN, &request, &mail(ANN).to_uppercase());
+    let code = project.code(&mail(ANN));
+    assert_eq!(s.proves(ANN, &page, &code).status, 200);
 }
 
 #[test]
@@ -380,7 +423,9 @@ fn the_page_does_not_tell_which_address_is_known() {
         let page = s.says_yes(login, &s.started());
         let began = Instant::now();
         let page = s.mails(login, &page, mail);
-        let bare = page.body.replace(&form(&page), "").replace(login, "");
+        // The page shows what was typed, known or not.
+        let bare = page.body.replace(&form(&page), "").replace(mail, "");
+        let bare = bare.replace(login, "");
         (page.status, bare, began.elapsed().as_millis() / 1000)
     };
     let known = asks(ANN, &mail(ANN));

@@ -257,7 +257,10 @@ impl Project {
             match tokio::task::spawn_blocking(call).await {
                 // The last three say that there is no such sign-in any more.
                 Ok(Ok((200..=299 | 401 | 403 | 404, _))) => return,
-                _ => tokio::time::sleep(Duration::from_secs(round.into())).await,
+                _ if round < SIGN_OUT_TRIES => {
+                    tokio::time::sleep(Duration::from_secs(round.into())).await;
+                }
+                _ => (),
             }
         }
         println!("sign-out at the project failed");

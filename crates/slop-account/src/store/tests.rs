@@ -318,6 +318,25 @@ fn a_page_finds_a_request_only_by_its_code_while_it_waits() {
 }
 
 #[test]
+fn an_ended_request_is_over_also_for_two_different_people() {
+    let mut b = bench();
+    let (ann, other) = (
+        Name::network("ann@example.invalid"),
+        Name::signin("https://p.example.invalid", "x"),
+    );
+    let started = b.started(T0);
+    let mut says = |at| {
+        b.store
+            .answer(at, &ann, Some(&other), &started.id, true)
+            .unwrap()
+    };
+    assert!(matches!(says(T0), Answer::NotTheSame));
+    assert!(matches!(says(T0 + 10 * MINUTE), Answer::Over));
+    assert!(b.store.waits(T0, &started.id).unwrap());
+    assert!(!b.store.waits(T0 + 10 * MINUTE, &started.id).unwrap());
+}
+
+#[test]
 fn one_address_cannot_start_without_end() {
     let mut b = bench();
     let start = |b: &mut Bench, at, address: &str| b.store.start(at, &asked(address)).unwrap();
