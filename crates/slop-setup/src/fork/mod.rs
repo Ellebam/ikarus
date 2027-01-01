@@ -15,7 +15,8 @@ pub const COMMANDS: &[Command] = &[
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs, io,
+    fs,
+    io::{self, Write},
     os::unix::{ffi::OsStrExt, fs::PermissionsExt},
     path::{Path, PathBuf},
     time::Duration,
@@ -70,7 +71,11 @@ fn git(dir: &Path, args: &[&str]) -> io::Result<String> {
     if out.code != 0 {
         let text = String::from_utf8_lossy(&out.stderr);
         let line = text.lines().last().unwrap_or_default().escape_debug();
-        return Err(bad(format!("git {} failed: {line}", args[0])));
+        let name = args
+            .iter()
+            .find(|a| !a.starts_with('-') && !a.contains('='));
+        let name = name.unwrap_or(&args[0]);
+        return Err(bad(format!("git {name} failed: {line}")));
     }
     let text = String::from_utf8(out.stdout).map_err(|_| bad("Git answered without UTF-8"))?;
     // The content of a file or link stays as it is.
@@ -220,19 +225,16 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
     )?;
     lock.import = git(root, &["commit-tree", "-m", &text, &lock.tree])?;
     git(root, &["update-ref", &branch, &lock.import, ""])?;
-    let prefix = format!("--prefix={FOLDER}/");
-    let staged = git(root, &["read-tree", &prefix, "-u", &lock.tree]).and_then(|_| {
-        let text = toml::to_string(&lock).map_err(|e| bad(e.to_string()))?;
-        fs::write(root.join(LOCK), text)?;
-        git(root, &["add", "-f", "--", LOCK])
-    });
-    if let Err(e) = staged {
-        // None of this was here before, so the next try starts from the beginning.
-        let index = ["rm", "-rqf", "--cached", "--ignore-unmatch", "--"];
-        let _ = git(root, &[&index[..], &[FOLDER, LOCK]].concat());
-        let _ = fs::remove_file(root.join(LOCK));
-        let _ = fs::remove_dir_all(root.join(FOLDER));
+    if let Err(e) = place(root, &lock) {
+        // Only the index can hold something now. Another Git can keep it locked.
+        let index = ["rm", "-rqf", "--sparse", "--cached", "--ignore-unmatch"];
+        let _ = git(root, &[&index[..], &["--", FOLDER, LOCK]].concat());
         git(root, &["update-ref", "-d", &branch, &lock.import])?;
+        if !git(root, &["ls-files", "--", FOLDER, LOCK])?.is_empty() {
+            return Err(bad(format!(
+                "{e}\nthe index still names files of the release, run `git rm -rf --sparse --cached {FOLDER} {LOCK}`"
+            )));
+        }
         return Err(e);
     }
     Ok(format!(
@@ -241,6 +243,37 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
         lock.commit,
         lock.tree
     ))
+}
+
+/// Stages the release and puts it on the disk. After an error nothing of it is on the disk, and nothing that
+/// somebody else put there in the meantime is gone.
+fn place(root: &Path, lock: &Lock) -> io::Result<()> {
+    let text = toml::to_string(lock).map_err(|e| bad(e.to_string()))?;
+    let path = root.join(LOCK);
+    fs::File::create_new(&path)?.write_all(text.as_bytes())?;
+    let staged = || {
+        git(root, &["add", "-f", "--", LOCK])?;
+        // The files come into a folder of our own, which then moves to its place in one step.
+        let dir = tempfile::Builder::new().prefix(".orca-").tempdir_in(root)?;
+        let tree = format!("--work-tree={}", dir.path().display());
+        let prefix = format!("--prefix={FOLDER}/");
+        git(root, &[&tree, "read-tree", &prefix, "-u", &lock.tree])?;
+        let files = dir.path().join(FOLDER);
+        if !files.is_dir() {
+            return Err(bad(format!("this checkout leaves out {FOLDER}/")));
+        }
+        // This never replaces a folder that holds something.
+        fs::rename(files, root.join(FOLDER)).map_err(|e| {
+            if root.join(FOLDER).symlink_metadata().is_ok() {
+                bad(format!("{FOLDER}/ came up during the import"))
+            } else {
+                e
+            }
+        })
+    };
+    staged().inspect_err(|_| {
+        let _ = fs::remove_file(&path);
+    })
 }
 
 fn load(root: &Path) -> io::Result<Lock> {

@@ -55,14 +55,17 @@ fn git(root: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
-/// An answer of Git that ends with an error when nothing comes for `WAIT`.
-struct Answer(ChildStdout);
+/// An answer of Git that ends with an error when nothing comes for this time.
+struct Answer(ChildStdout, Duration);
 
 impl Read for Answer {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let mut fds = [PollFd::new(&self.0, PollFlags::IN)];
-        if !process::poll_fds(&mut fds, Instant::now(), WAIT)? {
-            return Err(failed("cat-file"));
+        let (mut fds, start) = ([PollFd::new(&self.0, PollFlags::IN)], Instant::now());
+        // The wait can end early with nothing to read, and a read would then wait without an end.
+        while fds[0].revents().is_empty() {
+            if !process::poll_fds(&mut fds, start, self.1)? {
+                return Err(failed("cat-file"));
+            }
         }
         self.0.read(buf)
     }
@@ -85,7 +88,7 @@ impl Blobs {
             .stderr(Stdio::null())
             .spawn()?;
         let ask = child.stdin.take().expect("piped stdin");
-        let answer = BufReader::new(Answer(child.stdout.take().expect("piped stdout")));
+        let answer = BufReader::new(Answer(child.stdout.take().expect("piped stdout"), WAIT));
         Ok(Self { child, ask, answer })
     }
 
@@ -358,4 +361,21 @@ fn changes(root: &Path, pattern: &Regex, commit: Option<&str>, label: &str) -> i
         }
     }
     Ok(())
+}
+
+#[test]
+fn a_silent_git_ends_with_an_error() {
+    let mut child = Command::new("sleep")
+        .arg("3")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    let wait = Duration::from_millis(50);
+    let answer = Answer(child.stdout.take().unwrap(), wait).read(&mut [0]);
+    let time = start.elapsed();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(answer.is_err(), "{answer:?}");
+    assert!(time >= wait && time < Duration::from_secs(2), "{time:?}");
 }

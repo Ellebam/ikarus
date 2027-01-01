@@ -243,7 +243,7 @@ fn an_unsafe_release_leaves_nothing_behind() {
     // A file with a change that Git was told to overlook keeps it.
     t.git(&["update-index", "--assume-unchanged", "own"]);
     fs::write(t.cwd.join("own"), "mine\n").unwrap();
-    // The last step fails here, after all files are on the disk.
+    // Git cannot stage the lock here.
     let rules = t.cwd.join(".git/info/attributes");
     put(&rules, "orca.lock filter=broken\n");
     for (key, value) in [("clean", "false"), ("required", "true")] {
@@ -261,4 +261,79 @@ fn an_unsafe_release_leaves_nothing_behind() {
     put(t.cwd.join(".git/info/exclude"), "orca.lock\n");
     t.ok(&["fork", "import", "v1.0.0", "--from", source]);
     assert!(t.git(&["status", "--porcelain"]).contains("A  orca.lock"));
+}
+
+#[test]
+fn a_failed_import_takes_back_only_its_own_files() {
+    let t = ours();
+    let from = release(&t);
+    let import = ["fork", "import", "v1.0.0", "--from", path(&from)];
+    let tool = t.root.join("tools/git");
+    // Runs a line in our repository right before Git writes the files of the release.
+    let meanwhile = |line: &str| {
+        let git = format!(
+            "#!/bin/sh\ncase \"$*\" in *read-tree*) {line};; esac\nexec /usr/bin/git \"$@\"\n"
+        );
+        write_program(&tool, git, 0o700);
+    };
+    let alone = || {
+        assert_eq!(t.git(&["branch", "--list", "orca-releases"]), "");
+        assert_eq!(t.git(&["ls-files", "--", "orca"]), "");
+        let names = fs::read_dir(&t.cwd).unwrap();
+        let names: Vec<_> = names.map(|e| e.unwrap().file_name()).collect();
+        assert!(
+            names
+                .iter()
+                .all(|n| n == ".git" || n == "own" || n == "orca"),
+            "{names:?}"
+        );
+    };
+
+    // Somebody works in the same folder while the release is on its way.
+    meanwhile("mkdir orca; echo mine > orca/README.md; echo mine > orca/draft");
+    t.check(&import, "orca/ came up during the import");
+    alone();
+    for name in ["orca/README.md", "orca/draft"] {
+        assert_eq!(text(t.cwd.join(name)), "mine\n");
+    }
+    assert_eq!(t.git(&["diff", "--cached", "--name-only"]), "");
+    fs::remove_dir_all(t.cwd.join("orca")).unwrap();
+
+    // Git stops in the middle of the files.
+    fs::remove_file(&tool).unwrap();
+    let rules = t.cwd.join(".git/info/attributes");
+    put(&rules, "orca/lines.txt filter=broken\n");
+    for (key, value) in [("smudge", "false"), ("required", "true")] {
+        t.git(&["config", &format!("filter.broken.{key}"), value]);
+    }
+    t.check(&import, "git read-tree failed");
+    alone();
+    assert!(!t.cwd.join("orca").exists());
+    fs::remove_file(rules).unwrap();
+
+    // A checkout that leaves the folder out cannot hold the release.
+    t.git(&["sparse-checkout", "set", "--no-cone", "/*", "!/orca/"]);
+    t.check(&import, "this checkout leaves out orca/");
+    alone();
+    assert_eq!(t.git(&["status", "--porcelain"]), "");
+    t.git(&["sparse-checkout", "disable"]);
+
+    // Another Git holds the index, so nothing can be taken back there.
+    meanwhile("touch .git/index.lock");
+    t.check(&import, "git rm -rf --sparse --cached orca orca.lock");
+    alone();
+    assert!(!t.cwd.join("orca").exists());
+    fs::remove_file(&tool).unwrap();
+    fs::remove_file(t.cwd.join(".git/index.lock")).unwrap();
+    t.git(&[
+        "rm",
+        "-rfq",
+        "--cached",
+        "--ignore-unmatch",
+        "orca",
+        "orca.lock",
+    ]);
+    t.ok(&import);
+    t.git(&["commit", "-qm", "Bring the release in"]);
+    t.ok(&["fork", "verify", "--from", path(&from)]);
 }
