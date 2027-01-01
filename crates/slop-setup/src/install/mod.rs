@@ -1,23 +1,33 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["install"],
+        help: "Install the agent rules, skills and settings into the home folder.",
+        on: On::Any,
         flags: &[
-            ("all", 0),
-            ("diff", 0),
-            ("reset", 1),
-            ("rollback", 1),
-            ("adopt", 1),
+            ("all", 0, "Install everything"),
+            ("diff", 0, "Show what would change and write nothing"),
+            ("reset", 1, "Put back this installed file after an edit"),
+            ("rollback", 1, "Put back the earlier state of this file"),
+            (
+                "adopt",
+                1,
+                "Take over this existing file after a look at the preview",
+            ),
         ],
     },
     Command {
         path: &["install", "drift"],
+        help: "Fail when installed files differ from this version.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["install", "clean"],
-        flags: &[("apply", 0)],
+        help: "Show retired files of older versions.",
+        on: On::Any,
+        flags: &[("apply", 0, "Remove what the preview shows")],
     },
 ];
 
@@ -95,6 +105,7 @@ mod rollback;
 mod settings;
 use files::existing;
 pub(crate) use files::{atomic, parents};
+pub use hooks::delivered;
 use rollback::{Change, Entry, Snapshot};
 
 impl Install {

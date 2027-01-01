@@ -1,12 +1,16 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["action", "jira-write"],
+        help: "Only through the agent tool's native integration",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["action", "confluence-write"],
+        help: "Only through the agent tool's native integration",
+        on: On::Any,
         flags: &[],
     },
 ];

@@ -417,7 +417,11 @@ fn the_first_help_and_a_wrong_command_name_the_commands_of_a_group() {
         line("slot").ends_with("Commands: up, down, status"),
         "{help}"
     );
-    assert!(line("mail").contains("orca orchestration check"), "{help}");
+    let app = slop_core::api::app::orca().command();
+    assert!(
+        line("mail").contains(&format!("`{app} orchestration check")),
+        "{help}"
+    );
     assert!(
         line("launch").ends_with("Start or recover a session"),
         "{help}"

@@ -41,8 +41,6 @@ files = '^crates/slop(|-serve|-setup|-tools)/src/.+\.rs$'
 texts = [
     '\("holodeck", "grove"\)',
     '"serve", "grove"',
-    '"decision-board" \| "grove"',
-    '\("grove", Some\("(receive|cleanup)"\)\)',
 ]
 
 [[keep]]
@@ -63,6 +61,8 @@ files = '^crates/.+\.rs$'
 texts = [
     '^crates/slop(-serve/src|/tests/serve)/grove(/mod)?\.rs$',
     '"serve/grove\.rs"',
+    '^    \("grove", "(receive|cleanup)", &\["hologram", "(receive|cleanup)"\]\),$',
+    'program\("grove", "other"\)',
     '^const PAGE_SERVER: &str = "\(\?i\)grove";$',
     '\bmod grove;',
     '\b(crate::)?grove::(start|COMMANDS)\b',

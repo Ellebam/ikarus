@@ -1,12 +1,16 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["kickoff", "check"],
+        help: "Check the order text of a session, from a file or `-` for standard input.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["kickoff", "rules"],
+        help: "List the rules of the order check.",
+        on: On::Any,
         flags: &[],
     },
 ];

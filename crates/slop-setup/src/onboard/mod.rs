@@ -1,12 +1,22 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["onboard"],
+    help: "Set up this computer step by step.",
+    on: On::Any,
     flags: &[
-        ("headless", 0),
-        ("adopt-existing", 0),
-        ("step", 1),
-        ("bot", 2),
+        ("headless", 0, "Ask nothing"),
+        (
+            "adopt-existing",
+            0,
+            "Take over the settings of an older setup",
+        ),
+        (
+            "step",
+            1,
+            "Do only this step, `bots`, `browser` or `install`",
+        ),
+        ("bot", 2, "Name of a bot and its planet, repeatable"),
     ],
 }];
 

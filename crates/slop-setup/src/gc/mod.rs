@@ -1,12 +1,16 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["node", "gc"],
+        help: "Remove installed versions that nothing uses.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["node", "server-gc"],
+        help: "Count the installed versions on a server. It removes none.",
+        on: On::Linux,
         flags: &[],
     },
 ];

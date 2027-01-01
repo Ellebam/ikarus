@@ -10,7 +10,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use slop_core::{
-    Command,
+    Command, On,
     api::{app, state},
 };
 use std::{
@@ -24,6 +24,8 @@ use std::{
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["hook", "turn-end"],
+    help: "Check mail, notes and chat length when a turn ends.",
+    on: On::Any,
     flags: &[],
 }];
 

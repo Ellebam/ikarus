@@ -1,53 +1,129 @@
-use std::{collections::HashMap, fs, path::Path, process::Command};
+use std::{
+    collections::{BTreeSet, HashMap},
+    fs,
+    path::Path,
+    process::Command,
+};
 
-// Ask the parser for help only. Never run examples supplied by a document.
-fn check(example: &str, cache: &mut HashMap<String, String>) -> Result<(), String> {
-    if let Some((first, next)) = example.split_once("&&") {
-        check(first, cache)?;
-        return check(next, cache);
+/// The options of every command, and the words that lead to it, from the list that the program prints.
+fn known() -> HashMap<String, BTreeSet<String>> {
+    let out = Command::new(env!("CARGO_BIN_EXE_slop"))
+        .args(["commands", "--json"])
+        .output()
+        .unwrap();
+    let list: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
+    let rows = |name: &str| list["result"][name].as_array().unwrap();
+    let mut known = HashMap::new();
+    for command in rows("commands") {
+        let words: Vec<_> = command["words"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(text)
+            .collect();
+        let mut options: BTreeSet<_> = ["--json", "--help"].map(str::to_owned).into();
+        options.extend(
+            command["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|o| text(&o["name"])),
+        );
+        // Some commands read their options themselves and name them in the text below their help.
+        for word in text(&command["more"]).split(|c: char| !c.is_ascii_alphanumeric() && c != '-') {
+            if word.starts_with("--") {
+                options.insert(word.to_owned());
+            }
+        }
+        known.insert(words.join(" "), options);
     }
-    let mut words = example.split_whitespace();
-    if words.next() == Some("repository") && matches!(words.next(), Some("add" | "status")) {
+    for row in rows("old") {
+        let (old, now) = (text(&row["old"]), text(&row["now"]));
+        match (old.split_once(" --"), now.split_once(" --")) {
+            (Some((command, option)), Some(_)) => {
+                known
+                    .get_mut(command)
+                    .unwrap()
+                    .insert(format!("--{option}"));
+            }
+            _ => {
+                let more: Vec<_> = known
+                    .iter()
+                    .filter_map(|(k, v)| Some((k.strip_prefix(&format!("{now} "))?, v)))
+                    .map(|(rest, v)| (format!("{old} {rest}"), v.clone()))
+                    .collect();
+                known.extend(more);
+            }
+        }
+    }
+    for row in rows("inner") {
+        known.insert(text(&row["words"]), BTreeSet::new());
+    }
+    known
+}
+
+/// Checks every call of this program in an example. It never runs one.
+fn check(example: &str, known: &HashMap<String, BTreeSet<String>>) -> Result<(), String> {
+    let first: Vec<_> = example.split_whitespace().take(2).collect();
+    if matches!(first[..], ["repository", "add" | "status"]) {
         return Err("use ikarus workspace before repository".into());
     }
-    let Some((_, tail)) = ["ikarus ", "slop "]
-        .iter()
-        .find_map(|name| example.split_once(name))
-    else {
-        return Ok(());
-    };
-    if matches!(tail, "--version" | "--help") {
-        return Ok(());
-    }
-    let mut name = String::new();
-    let mut group = true;
-    for word in tail.split_whitespace() {
-        let word = word.trim_matches(['[', ']', '.', ',', '(', ')']);
-        if matches!(word, "--" | "|" | ">") {
-            break;
+    let quotes = ['[', ']', '.', ',', '(', ')', '"', '\'', ';', ':'];
+    let tokens: Vec<_> = example.split_whitespace().collect();
+    let mut seen = 0;
+    for (i, token) in tokens.iter().enumerate() {
+        if i < seen {
+            continue;
         }
-        if group {
-            name = format!("{name} {word}").trim().to_owned();
-            let help = cache.entry(name.clone()).or_insert_with(|| {
-                let out = Command::new(env!("CARGO_BIN_EXE_slop"))
-                    .arg("help")
-                    .args(name.split_whitespace())
-                    .output()
-                    .unwrap();
-                if out.status.success() {
-                    String::from_utf8(out.stdout).unwrap()
-                } else {
-                    String::new()
+        let program = token.trim_start_matches("$(").trim_matches(quotes);
+        let path = program.rsplit_once('/').map_or("", |(path, _)| path);
+        if !matches!(program.rsplit('/').next(), Some("ikarus" | "slop"))
+            || path.ends_with("crates")
+            || i > 0 && matches!(tokens[i - 1], "-p" | "--bin" | "--test" | "-I")
+        {
+            continue;
+        }
+        // A version or a placeholder follows the name in other texts.
+        let start =
+            |w: &&str| w.starts_with(|c: char| c.is_ascii_lowercase()) || w.starts_with("--");
+        if !tokens.get(i + 1).is_some_and(start) {
+            continue;
+        }
+        let mut name = String::new();
+        let mut options = None;
+        for (at, raw) in tokens.iter().enumerate().skip(i + 1) {
+            seen = at + 1;
+            if matches!(*raw, "--" | "|" | "||" | "&&" | ">" | ";") {
+                break;
+            }
+            let word = raw.trim_matches(quotes);
+            let option = word.split('=').next().unwrap();
+            if let Some(options) = options {
+                let options: &BTreeSet<String> = options;
+                if option.starts_with("--") && !options.contains(option) {
+                    return Err(format!("unknown option {option} for ikarus {name}"));
                 }
-            });
-            if help.is_empty() {
+            } else if matches!(word, "--json" | "help") {
+                continue;
+            } else if name.is_empty() && matches!(word, "--version" | "--help") {
+                break;
+            } else {
+                name = format!("{name} {word}").trim().to_owned();
+            }
+            // A longer command wins, as `install drift` over `install`.
+            let longer = tokens
+                .get(at + 1)
+                .map(|next| format!("{name} {}", next.trim_matches(quotes)));
+            if options.is_none() && !longer.is_some_and(|name| known.contains_key(&name)) {
+                options = known.get(&name);
+            }
+            let group = || known.keys().any(|k| k.starts_with(&format!("{name} ")));
+            if options.is_none() && !group() {
                 return Err(format!("unknown command ikarus {name}"));
             }
-            group = help.contains("<COMMAND>");
-        } else if word.starts_with("--") {
-            let flag = word.split('=').next().unwrap();
-            if !cache[&name].split_whitespace().any(|w| w == flag) {
-                return Err(format!("unknown option {flag} for ikarus {name}"));
+            if raw.ends_with([';', ')']) {
+                break;
             }
         }
     }
@@ -55,36 +131,41 @@ fn check(example: &str, cache: &mut HashMap<String, String>) -> Result<(), Strin
 }
 
 #[test]
-fn command_examples_use_registered_paths_and_flags() {
-    let mut cache = HashMap::new();
+fn every_command_in_a_text_is_in_the_list() {
+    let known = known();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut todo: Vec<_> = [
-        "assets/skills",
-        "assets/home",
-        "assets/plots",
+        "assets",
         "docs",
+        "evals",
+        "host",
         "README.md",
         "CONTRIBUTING.md",
     ]
     .map(|name| root.join(name))
     .into();
     let mut errors = Vec::new();
+    let mut count = 0;
     while let Some(path) = todo.pop() {
         if path.is_dir() {
             todo.extend(fs::read_dir(path).unwrap().map(|e| e.unwrap().path()));
-        } else if path.extension().is_some_and(|s| s == "md") {
-            let mut fence = false;
+        } else if let Some(kind @ ("md" | "toml" | "sh")) =
+            path.extension().and_then(|s| s.to_str())
+        {
+            let mut fence = kind != "md";
             for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
                 if line.trim_start().starts_with("```") {
                     fence = !fence;
                     continue;
                 }
-                for (n, example) in line.split('`').enumerate() {
-                    // In guides check repository commands. Other examples include old releases and Cargo package names.
-                    if (fence || n % 2 == 1)
-                        && (!path.starts_with(root.join("docs")) || example.contains("repository "))
-                        && let Err(reason) = check(example, &mut cache)
-                    {
+                let code = line.split('`').enumerate();
+                for (_, example) in code.filter(|(n, _)| fence || n % 2 == 1) {
+                    count += 1;
+                    // The guide to 2.0.0 tells how to end a desktop of 1.2.0, which still had that command.
+                    if path.ends_with("docs/releases.md") && example.starts_with("ikarus desktop") {
+                        continue;
+                    }
+                    if let Err(reason) = check(example, &known) {
                         errors.push(format!("{}:{}: {reason}", path.display(), i + 1));
                     }
                 }
@@ -92,10 +173,31 @@ fn command_examples_use_registered_paths_and_flags() {
         }
     }
     assert!(errors.is_empty(), "{}", errors.join("\n"));
-    assert!(cache.contains_key("board pickup"));
-    assert!(check("ikarus board missing", &mut cache).is_err());
-    assert!(check("ikarus render && ikarus missing", &mut cache).is_err());
-    assert!(check("ikarus board pickup --missing", &mut cache).is_err());
+    assert!(count > 1000, "only {count} examples");
+    for good in [
+        "ikarus board pickup --once 5",
+        "ikarus --json install drift",
+        "ikarus cellar status --porcelain",
+        "ikarus doctor --cellar",
+        "ikarus action jira-read --issue DEMO-1",
+        "cargo run -p slop -- anything",
+        "ikarus launch demo work -- --anything",
+    ] {
+        assert_eq!(check(good, &known), Ok(()), "{good}");
+    }
+    for bad in [
+        "ikarus board missing",
+        "ikarus render && ikarus missing",
+        "ikarus render | slop missing",
+        "ikarus --json missing",
+        "~/.local/bin/slop install --missing",
+        "ikarus install drift --all",
+        "ikarus board pickup --missing",
+        "ikarus cellar missing",
+        "repository add /demo",
+    ] {
+        assert!(check(bad, &known).is_err(), "{bad}");
+    }
 }
 
 /// Places that keep the old command word: file, part of the line, reason. Everything else shows `ikarus`.
@@ -225,11 +327,9 @@ const KEEP: &[(&str, &str, &str)] = &[
         "(\"slop\", [",
         "reads commands of old sessions",
     ),
-    (
-        "crates/slop/src/main.rs",
-        "(\"slop\", ",
-        "the name of the parser root, not a text",
-    ),
+    ("crates/slop/src/list.rs", "slop hook ", HOOK),
+    ("crates/slop/src/list.rs", "slop\\\" hook ", HOOK),
+    ("crates/slop/src/list.rs", "slop workspace check ", HOOK),
     (
         "crates/slop-setup/src/update/mod.rs",
         "slop {public}",

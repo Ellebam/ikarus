@@ -13,6 +13,8 @@ pub mod ship;
 pub mod stage;
 pub mod timing;
 
+const CWD: slop_core::Flag = ("cwd", 1, "Workspace, without it the current folder");
+
 pub const COMMANDS: &[&[slop_core::Command]] = &[
     resolve::COMMANDS,
     timing::COMMANDS,

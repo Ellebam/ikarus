@@ -1,8 +1,14 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["meter", "usage"],
-    flags: &[("home", 1), ("client", 1), ("session", 1)],
+    help: "Add up the tokens of sessions.",
+    on: On::Any,
+    flags: &[
+        ("home", 1, "Home folder with the session logs"),
+        ("client", 1, "Count only this agent tool"),
+        ("session", 1, "Count only this session"),
+    ],
 }];
 
 use clap::ArgMatches;

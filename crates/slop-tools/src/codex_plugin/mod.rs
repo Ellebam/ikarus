@@ -1,12 +1,16 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["codex-plugin", "sync"],
+        help: "Approve changed hooks of Codex plugins that were approved before.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["codex-plugin", "check"],
+        help: "Look for changed hooks of Codex plugins without approving them.",
+        on: On::Any,
         flags: &[],
     },
 ];

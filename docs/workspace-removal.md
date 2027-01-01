@@ -73,13 +73,13 @@ The only sweep is the [weekly housekeeping](weekly-sessions.md). Orca trash cont
 
 ## Orca's sidebar
 
-Orca keeps a worktree record after its directory is gone when a tab, saved layout or visit refers to it. Orca's CLI cannot forget such a record, because `orca worktree rm` looks the worktree up with `worktree show` first, and that lookup fails for a missing path.
+Orca keeps a worktree record after its directory is gone when a tab, saved layout or visit refers to it. Orca's CLI cannot forget such a record, because its `worktree rm` looks the worktree up with `worktree show` first, and that lookup fails for a missing path.
 
 `ikarus workspace remove`, docking and `slot:down` remove the folder and Git's record. The entry in Orca's sidebar can stay. You clear it with `ikarus workspace forget`. A failed slot launch can leave its folder in place, so [release the slot](slot-release.md) first.
 
 Run `ikarus workspace forget <absolute-path>` once for each removed workspace. It takes exactly one path, a direct child of a repository's `.worktrees/` or of the session folder. For a worktree, Orca must be open, and the command clears Orca's entry when Orca knows the repository. In both cases, it clears the saved worker records and release references for that path. If the folder still exists or Git still lists it, the command clears nothing and returns `cannot forget live or registered workspace`. If a slot of that workspace remains, it stops and names that slot's next step.
 
-To clear Orca's entry, `forget` places an empty detached checkout back at the removed path with `git worktree add --detach --no-checkout`. It then removes that checkout through `orca worktree rm --worktree id:<repo id>::<path> --force`. A detached checkout has no branch, so Orca deletes no branch. The call omits `--run-hooks`, so Orca runs no archive hook from `orca.yaml`.
+To clear Orca's entry, `forget` places an empty detached checkout back at the removed path with `git worktree add --detach --no-checkout`. It then removes that checkout through Orca with `worktree rm --worktree id:<repo id>::<path> --force`. A detached checkout has no branch, so Orca deletes no branch. The call omits `--run-hooks`, so Orca runs no archive hook from `orca.yaml`.
 
 ## A worker removes its own worktree
 

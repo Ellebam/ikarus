@@ -16,6 +16,7 @@ type Module = (
 );
 
 pub const MODULES: &[Module] = &[
+    (crate::list::COMMANDS, &[], &[]),
     (session::COMMANDS, session::CHECKS, session::UNITS),
     (spine::COMMANDS, spine::CHECKS, spine::UNITS),
     (policy::COMMANDS, policy::CHECKS, policy::UNITS),

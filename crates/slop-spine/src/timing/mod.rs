@@ -1,8 +1,15 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["spine", "timing"],
-    flags: &[("cwd", 1), ("since", 1), ("table", 0), ("live", 0)],
+    help: "Show how long each stage of this session took.",
+    on: On::Any,
+    flags: &[
+        crate::CWD,
+        ("since", 1, "Show stages since this time"),
+        ("table", 0, "Print a table instead of JSON"),
+        ("live", 0, "Count the open stage up to now"),
+    ],
 }];
 use crate::{Result, arg, lock::Session, stage::Stage};
 fn compute(stages: &[Stage], since: i64, live: bool, now: i64) -> Vec<serde_json::Value> {

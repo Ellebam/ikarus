@@ -1,20 +1,40 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["workspace", "remove"],
-        flags: &[("force", 0), ("self", 0), ("stop-only", 0)],
+        help: "Remove a finished workspace, or stop its worker.",
+        on: On::Any,
+        flags: &[
+            ("force", 0, "Remove it although it holds unsaved work"),
+            (
+                "self",
+                0,
+                "Remove the workspace that calls, with its report on standard input",
+            ),
+            (
+                "stop-only",
+                0,
+                "Stop the worker and keep everything, with --self",
+            ),
+        ],
     },
     Command {
         path: &["workspace", "occupants"],
+        help: "List the processes in a workspace.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["workspace", "check"],
-        flags: &[("verify-only", 0)],
+        help: "Check that the rules of a workspace are unchanged and remove tool files that Git wrote back.",
+        on: On::Any,
+        flags: &[("verify-only", 0, "Only check and change nothing")],
     },
     Command {
         path: &["workspace", "forget"],
+        help: "Drop the record of a workspace that is already gone.",
+        on: On::Any,
         flags: &[],
     },
 ];

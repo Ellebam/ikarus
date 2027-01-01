@@ -1,13 +1,15 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["review", "council"],
+    help: "Let several models grade one subject.",
+    on: On::Any,
     flags: &[
-        ("prompt-file", 1),
-        ("dir", 1),
-        ("round", 1),
-        ("skip", 1),
-        ("advanced", 0),
+        ("prompt-file", 1, "File with the subject"),
+        ("dir", 1, "Folder in the workspace that the models may read"),
+        ("round", 1, "Number of the round"),
+        ("skip", 1, "Tools to leave out, separated by commas"),
+        ("advanced", 0, "Use the strongest models"),
     ],
 }];
 use crate::{

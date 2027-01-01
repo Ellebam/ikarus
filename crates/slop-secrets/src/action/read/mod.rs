@@ -1,17 +1,23 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["action", "jira-read"],
-        flags: &[("plot", 1)],
+        help: "Run a selected service read",
+        on: On::Any,
+        flags: &[("plot", 1, "Planet whose service is read")],
     },
     Command {
         path: &["action", "confluence-read"],
-        flags: &[("plot", 1)],
+        help: "Run a selected service read",
+        on: On::Any,
+        flags: &[("plot", 1, "Planet whose service is read")],
     },
     Command {
         path: &["action", "asc-read"],
-        flags: &[("plot", 1)],
+        help: "Run a selected service read",
+        on: On::Any,
+        flags: &[("plot", 1, "Planet whose service is read")],
     },
 ];
 

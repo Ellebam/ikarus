@@ -1,17 +1,30 @@
 pub(crate) mod bot;
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["op", "run"],
-        flags: &[("env-file", 1)],
+        help: "Use the configured 1Password route to start a command with the secrets that its references name",
+        on: On::Any,
+        flags: &[("env-file", 1, "File with the references of the secrets")],
     },
     Command {
         path: &["op", "tier-two"],
-        flags: &[("reason", 1), ("require-home-assistant", 0)],
+        help: "Use the configured 1Password route with an approval for secrets of the second tier",
+        on: On::Any,
+        flags: &[
+            ("reason", 1, "Reason that the approval shows"),
+            (
+                "require-home-assistant",
+                0,
+                "Accept only an approval on the phone",
+            ),
+        ],
     },
     Command {
         path: &["op", "desktop"],
+        help: "Use the configured 1Password route of the desktop app for one command",
+        on: On::Any,
         flags: &[],
     },
 ];

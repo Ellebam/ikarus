@@ -1,8 +1,18 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["opencode", "start"],
-    flags: &[("model", 1), ("session", 1), ("restore", 0)],
+    help: "Start OpenCode with the login of its provider, for the launcher.",
+    on: On::Any,
+    flags: &[
+        ("model", 1, "Model to start with"),
+        ("session", 1, "Session to continue"),
+        (
+            "restore",
+            0,
+            "Second step of the start, set by the program itself",
+        ),
+    ],
 }];
 
 use serde_json::Value;

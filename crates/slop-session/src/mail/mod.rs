@@ -3,73 +3,133 @@ pub(crate) mod inbox;
 mod manager;
 pub(crate) use manager::notify;
 pub(crate) mod push;
-use slop_core::Command;
+use slop_core::{Command, On};
+
+const SUBJECT: slop_core::Flag = ("subject", 1, "Subject of the message");
+const BODY: slop_core::Flag = ("body", 1, "Text of the message");
+const BODY_FILE: slop_core::Flag = (
+    "body-file",
+    1,
+    "File with the text, or `-` for standard input",
+);
+const RETRY_REQUEST: slop_core::Flag = (
+    "retry-request",
+    1,
+    "ID of an uncertain message, to send it again without a double",
+);
+const HOST: slop_core::Flag = (
+    "host",
+    1,
+    "Name in Orca of the computer of the worker, or `local`",
+);
+const WORKSPACE: slop_core::Flag = ("workspace", 1, "Folder of the worker");
+const ROSTER: slop_core::Flag = (
+    "roster",
+    1,
+    "File with the workers of the bot, to check the address",
+);
+const TO: slop_core::Flag = (
+    "to",
+    1,
+    "Address of the worker, as `term_<id>` or `run:run_<id>`",
+);
+const NOTE_FILE: slop_core::Flag = ("note-file", 1, "File that gets a line about the message");
+const NOTE_KEY: slop_core::Flag = (
+    "note-key",
+    1,
+    "Key of that line, which a later message replaces",
+);
+const NOTE: slop_core::Flag = ("note", 1, "Text of that line");
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["mail", "send"],
+        help: "Send a message to a bot, a Run or a terminal.",
+        on: On::Any,
         flags: &[
-            ("workspace", 1),
-            ("to", 1),
-            ("subject", 1),
-            ("body", 1),
-            ("body-file", 1),
-            ("type", 1),
-            ("wait-ms", 1),
-            ("retry-request", 1),
+            ("workspace", 1, "Folder of the sender"),
+            (
+                "to",
+                1,
+                "Address, as `bot:<name>`, `<host>:bot:<name>`, `run:run_<id>` or `<host>:term_<id>`",
+            ),
+            SUBJECT,
+            BODY,
+            BODY_FILE,
+            (
+                "type",
+                1,
+                "Type of the message, such as `question` or `status`",
+            ),
+            ("wait-ms", 1, "Milliseconds to wait for a reply, 0 for none"),
+            RETRY_REQUEST,
         ],
     },
     Command {
         path: &["mail", "bot-reply"],
+        help: "Answer a worker and note the reply in a file.",
+        on: On::Any,
         flags: &[
-            ("host", 1),
-            ("workspace", 1),
-            ("roster", 1),
-            ("to", 1),
-            ("note-file", 1),
-            ("note-key", 1),
-            ("note", 1),
-            ("subject", 1),
-            ("body", 1),
-            ("body-file", 1),
-            ("retry-request", 1),
+            HOST,
+            WORKSPACE,
+            ROSTER,
+            TO,
+            NOTE_FILE,
+            NOTE_KEY,
+            NOTE,
+            SUBJECT,
+            BODY,
+            BODY_FILE,
+            RETRY_REQUEST,
         ],
     },
     Command {
         path: &["mail", "bot-ask-board"],
+        help: "Post the question of a worker on the board and tell the worker its number.",
+        on: On::Any,
         flags: &[
-            ("host", 1),
-            ("workspace", 1),
-            ("roster", 1),
-            ("to", 1),
-            ("note-file", 1),
-            ("note-key", 1),
-            ("note", 1),
-            ("run", 1),
-            ("question-json", 1),
-            ("board", 1),
-            ("config", 1),
-            ("environment", 1),
-            ("worker-subject", 1),
+            HOST,
+            WORKSPACE,
+            ROSTER,
+            TO,
+            NOTE_FILE,
+            NOTE_KEY,
+            NOTE,
+            ("run", 1, "Bot that asks, as `bot:<name>`"),
+            (
+                "question-json",
+                1,
+                "File with the question, or `-` for standard input",
+            ),
+            ("board", 1, "Board to use, `remote` or `local`"),
+            ("config", 1, "Settings file of the board"),
+            ("environment", 1, "Name in Orca of the computer that asks"),
+            ("worker-subject", 1, "Subject of the message to the worker"),
         ],
     },
     Command {
         path: &["mail", "bot-clear-push"],
+        help: "Verify --head (git rev-parse HEAD) and a clean --workspace before sending. --base requires an ancestor. --check-leak scans files and outgoing history from origin/HEAD.",
+        on: On::Any,
         flags: &[
-            ("host", 1),
-            ("workspace", 1),
-            ("roster", 1),
-            ("to", 1),
-            ("note-file", 1),
-            ("note-key", 1),
-            ("note", 1),
-            ("head", 1),
-            ("base", 1),
-            ("check-leak", 0),
-            ("subject", 1),
-            ("body", 1),
-            ("body-file", 1),
-            ("retry-request", 1),
+            HOST,
+            WORKSPACE,
+            ROSTER,
+            TO,
+            NOTE_FILE,
+            NOTE_KEY,
+            NOTE,
+            ("head", 1, "Commit that the worker may push"),
+            ("base", 1, "Commit that must be an ancestor"),
+            (
+                "check-leak",
+                0,
+                "Scan files and outgoing history for private names",
+            ),
+            SUBJECT,
+            BODY,
+            BODY_FILE,
+            RETRY_REQUEST,
         ],
     },
 ];

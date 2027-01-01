@@ -1,7 +1,9 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "commit"],
+    help: "Save the named notes in the history with one message.",
+    on: On::Any,
     flags: &[],
 }];
 

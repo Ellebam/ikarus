@@ -1,28 +1,50 @@
-use slop_core::Command;
+use slop_core::{Command, On};
+
+const STEP: slop_core::Flag = ("step", 1, "Sign-in step as JSON, repeatable");
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["browser", "start"],
-        flags: &[("profile", 1), ("mode", 1), ("private-display", 0)],
+        help: "Open an address in a browser of its own and print the state.",
+        on: On::Any,
+        flags: &[
+            (
+                "profile",
+                1,
+                "Browser profile, which keeps its own sign-ins",
+            ),
+            ("mode", 1, "Browser to use, `playwright` or `orca`"),
+            ("private-display", 0, "Show no window"),
+        ],
     },
     Command {
         path: &["browser", "run"],
+        help: "Run one command in the open page.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["browser", "check"],
-        flags: &[("step", 1)],
+        help: "Check the fields of sign-in steps without filling them.",
+        on: On::Any,
+        flags: &[STEP],
     },
     Command {
         path: &["browser", "fill"],
-        flags: &[("step", 1)],
+        help: "Fill in and submit sign-in steps.",
+        on: On::Any,
+        flags: &[STEP],
     },
     Command {
         path: &["browser", "code"],
+        help: "Hand a mailed sign-in code from standard input to the waiting `browser fill`.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["browser", "close"],
+        help: "Close the browser of a state.",
+        on: On::Any,
         flags: &[],
     },
 ];

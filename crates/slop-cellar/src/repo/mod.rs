@@ -1,4 +1,4 @@
-use slop_core::{Command, config::Config, paths::Paths, process};
+use slop_core::{Command, On, config::Config, paths::Paths, process};
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
@@ -7,7 +7,13 @@ use std::{
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "init"],
-    flags: &[("from-bundle", 1)],
+    help: "Create the history of a notes folder.",
+    on: On::Any,
+    flags: &[(
+        "from-bundle",
+        1,
+        "Backup file that holds the history to restore",
+    )],
 }];
 
 #[derive(Debug)]

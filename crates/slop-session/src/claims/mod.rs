@@ -1,36 +1,50 @@
-use slop_core::Command;
-const FLAGS: &[(&str, usize)] = &[
-    ("repo", 1),
-    ("plot", 1),
-    ("workspace", 1),
-    ("issue-id", 1),
-    ("kickoff", 1),
-    ("tool", 1),
-    ("session", 1),
-    ("evidence", 1),
-    ("pid", 1),
-    ("reason", 1),
-    ("host", 1),
+use slop_core::{Command, On};
+const FLAGS: &[slop_core::Flag] = &[
+    ("repo", 1, "Main checkout of the repository, for backlog"),
+    ("plot", 1, "Planet of the issue"),
+    ("workspace", 1, "Workspace that holds the claim"),
+    ("issue-id", 1, "Number of the GitHub issue"),
+    ("kickoff", 1, "Accepted without an effect"),
+    ("tool", 1, "Accepted without an effect"),
+    ("session", 1, "Accepted without an effect"),
+    ("evidence", 1, "Accepted without an effect"),
+    ("pid", 1, "Accepted without an effect"),
+    (
+        "reason",
+        1,
+        "Reason for close, `completed` or `not-planned`",
+    ),
+    ("host", 1, "Do it on this paired computer"),
 ];
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["claims", "inspect"],
+        help: "Show the saved claim of a workspace with its issue and processes.",
+        on: On::Any,
         flags: FLAGS,
     },
     Command {
         path: &["claims", "backlog"],
+        help: "List the issues of a planet that a worker can take.",
+        on: On::Any,
         flags: FLAGS,
     },
     Command {
         path: &["claims", "reconcile"],
+        help: "Confirm the claim of a worker that runs.",
+        on: On::Any,
         flags: FLAGS,
     },
     Command {
         path: &["claims", "close"],
+        help: "Close the issue of a workspace and end its claim.",
+        on: On::Any,
         flags: FLAGS,
     },
     Command {
         path: &["claims", "release"],
+        help: "Give an open issue back.",
+        on: On::Any,
         flags: FLAGS,
     },
 ];
@@ -198,7 +212,7 @@ impl Claim {
 
 pub(crate) fn run(action: &str, m: &ArgMatches) -> Result<Value, String> {
     let mut fields = std::collections::BTreeMap::new();
-    for &(key, _) in FLAGS {
+    for &(key, ..) in FLAGS {
         if let Some(v) = m.get_one::<String>(key) {
             fields.insert(key.to_owned(), v.clone());
         }

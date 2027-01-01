@@ -1,6 +1,7 @@
 use super::roles::*;
 use crate::clients::quote;
 use serde_json::{Value, json};
+use slop_policy::hooks::Delivered;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -239,23 +240,7 @@ pub(crate) fn codex_hooks(command: &str) -> Value {
     json!({"hooks":{"PreToolUse":[{"matcher":"^(apply_patch|Bash)$","hooks":[{"type":"command","command":guard,"timeout":30}]}],"PermissionRequest":[{"hooks":[{"type":"command","command":format!("{command} hook notice"),"timeout":300}]}],"Stop":[turn_end(command)]}})
 }
 
-pub fn build(
-    dist: &Path,
-    binary: &Path,
-    ws: &Path,
-    s: &Value,
-    plot: &toml::Table,
-    home: &Path,
-) -> Result<Files, String> {
-    let read = |file: &str| {
-        String::from_utf8(super::check::read(&dist.join(file))?)
-            .map_err(|_| String::from("invalid rendered text"))
-    };
-    let mut files = agreements(dist, s, plot, home)?;
-    let mut settings: Value = serde_json::from_str(&read("claude/settings.json")?)
-        .map_err(|_| "invalid Claude settings")?;
-    let command = quote(binary.to_str().ok_or("invalid release path")?);
-    let mut hooks = settings["hooks"].take();
+fn claude_hooks(mut hooks: Value, command: &str, ws_arg: &str) -> Result<Value, String> {
     for groups in hooks
         .as_object_mut()
         .ok_or("missing Claude hooks")?
@@ -283,12 +268,59 @@ pub fn build(
     hooks["Stop"]
         .as_array_mut()
         .ok_or("missing Claude stop hooks")?
-        .push(turn_end(&command));
+        .push(turn_end(command));
     // A merge can replace the project settings. A change of any settings file reads them again.
     // Skills stay out, so a reload of ours still reaches the tool while it saves its state.
-    let ws_arg = quote(ws.to_str().ok_or("invalid workspace path")?);
     let check = format!("{command} workspace check --verify-only {ws_arg} >/dev/null || exit 2");
     hooks["ConfigChange"] = json!([{"matcher":"user_settings|project_settings|local_settings","hooks":[{"type":"command","command":check,"timeout":30}]}]);
+    Ok(hooks)
+}
+
+/// The hook of the project file. The others stand in the access settings.
+fn resume_hook(command: &str) -> Value {
+    json!({"SessionStart":[{"matcher":"resume","hooks":[{"type":"command","command":format!("{command} account stop"),"timeout":60}]}]})
+}
+
+/// The hooks that a launch writes into the workspace of a worker. Its program is a pinned release.
+pub fn delivered(claude: Value) -> Result<Vec<Delivered>, String> {
+    let command = "~/.local/bin/slop";
+    Ok(vec![
+        (
+            "claude",
+            "<workspace>/.claude/access-settings.json",
+            claude_hooks(claude, command, "<workspace>")?,
+        ),
+        (
+            "claude",
+            "<workspace>/.claude/settings.json",
+            resume_hook(command),
+        ),
+        (
+            "codex",
+            "<workspace>/.codex/hooks.json",
+            codex_hooks(command)["hooks"].take(),
+        ),
+    ])
+}
+
+pub fn build(
+    dist: &Path,
+    binary: &Path,
+    ws: &Path,
+    s: &Value,
+    plot: &toml::Table,
+    home: &Path,
+) -> Result<Files, String> {
+    let read = |file: &str| {
+        String::from_utf8(super::check::read(&dist.join(file))?)
+            .map_err(|_| String::from("invalid rendered text"))
+    };
+    let mut files = agreements(dist, s, plot, home)?;
+    let mut settings: Value = serde_json::from_str(&read("claude/settings.json")?)
+        .map_err(|_| "invalid Claude settings")?;
+    let command = quote(binary.to_str().ok_or("invalid release path")?);
+    let ws_arg = quote(ws.to_str().ok_or("invalid workspace path")?);
+    let hooks = claude_hooks(settings["hooks"].take(), &command, &ws_arg)?;
     let native = codex_hooks(&command);
     add(&mut files, ".codex/hooks.json", format!("{native}\n"));
     let mut perms = settings
@@ -342,7 +374,7 @@ pub fn build(
     // Claude ignores this switch in the project file. Workers hardly ever used the account's skills.
     let access = json!({"permissions":perms,"hooks":hooks,"sandbox":{"enabled":false},
         "autoMode":mode,"syncClaudeAiSkills":false});
-    settings["hooks"] = json!({"SessionStart":[{"matcher":"resume","hooks":[{"type":"command","command":format!("{command} account stop"),"timeout":60}]}]});
+    settings["hooks"] = resume_hook(&command);
     add(
         &mut files,
         ".claude/access-settings.json",

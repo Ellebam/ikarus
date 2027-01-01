@@ -1,12 +1,16 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["account", "status"],
+        help: "Show which sessions need a restart after a change of the Claude account.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["account", "stop"],
+        help: "Stop a session that Orca resumed without its rules. A hook calls it.",
+        on: On::Any,
         flags: &[],
     },
 ];

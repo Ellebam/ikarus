@@ -1,4 +1,4 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 // Buffer the response so a failed process cannot leave a partial decision on stdout.
 pub const CODEX_GUARD: &str = r#"reply=$("$HOME/.local/bin/slop" hook guard 2>/dev/null) || exit 2
@@ -27,6 +27,9 @@ fi
     )
 }
 
+/// One file that an agent tool reads its hooks from: the tool, the file and the hooks by event.
+pub type Delivered = (&'static str, &'static str, serde_json::Value);
+
 /// What `ikarus install` writes for agy, and what a launch expects there.
 pub fn agy_home() -> [(&'static str, serde_json::Value); 2] {
     [
@@ -50,18 +53,26 @@ pub fn codex_hash(mut group: serde_json::Value, event: &str) -> String {
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["hook", "guard"],
+        help: "Check a command of Claude or Codex before it runs.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["hook", "agy-guard"],
+        help: "Check a command of agy before it runs.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["hook", "notice"],
+        help: "Tell the manager that a worker waits for an approval.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["hook", "state"],
+        help: "Save whether a Claude session waits for an approval.",
+        on: On::Any,
         flags: &[],
     },
 ];

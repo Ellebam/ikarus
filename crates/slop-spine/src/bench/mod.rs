@@ -1,8 +1,10 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["spine", "bench"],
-    flags: &[("cwd", 1)],
+    help: "Run the benchmark of the planet on the frozen candidate.",
+    on: On::Any,
+    flags: &[crate::CWD],
 }];
 
 pub fn run(s: &crate::lock::Session) -> crate::Result<serde_json::Value> {

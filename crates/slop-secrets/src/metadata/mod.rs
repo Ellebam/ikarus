@@ -1,7 +1,9 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["op", "metadata"],
+    help: "Use the configured 1Password route to list names of items in one vault, never their values",
+    on: On::Any,
     flags: &[],
 }];
 use crate::{

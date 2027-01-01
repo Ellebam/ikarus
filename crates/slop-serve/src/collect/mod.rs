@@ -16,7 +16,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use slop_core::{
-    Command,
+    Command, On,
     api::{lock::Lock, state},
 };
 use std::{
@@ -30,11 +30,25 @@ use std::{
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["spine-timing"],
-        flags: &[("live", 0), ("since", 1)],
+        help: "Print the stages of sessions on this computer for the Star Map.",
+        on: On::Any,
+        flags: &[
+            ("live", 0, "Show the sessions that run now"),
+            ("since", 1, "Show sessions since this time"),
+        ],
     },
     Command {
         path: &["collect"],
-        flags: &[("continuous", 0), ("recording", 1)],
+        help: "Gather a snapshot of this computer for the Star Map.",
+        on: On::Any,
+        flags: &[
+            ("continuous", 0, "Keep sending until it is stopped"),
+            (
+                "recording",
+                1,
+                "Read this saved snapshot instead of the computer",
+            ),
+        ],
     },
 ];
 

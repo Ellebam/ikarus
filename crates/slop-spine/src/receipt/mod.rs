@@ -1,12 +1,14 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["spine", "receipt"],
+    help: "In the proof session send tester or recheck with --candidate DIGEST --verdict pass|fail --evidence-file FILE. In the owner workspace pick up the same kind with --run RUN.",
+    on: On::Any,
     flags: &[
-        ("run", 1),
-        ("candidate", 1),
-        ("verdict", 1),
-        ("evidence-file", 1),
+        ("run", 1, "Run of the proof session whose result to fetch"),
+        ("candidate", 1, "Frozen candidate that was tested"),
+        ("verdict", 1, "Result of the test, `pass` or `fail`"),
+        ("evidence-file", 1, "File with what was seen"),
     ],
 }];
 pub(crate) mod carry;
