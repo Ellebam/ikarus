@@ -810,10 +810,12 @@ fn only_a_bot_folder_of_orca_opens_terminal_input() {
             &format!(".{dir}/bots"),
         )
     };
-    app::know(vec![app("orca"), app("second")]);
+    // The rules find Orca by its real path.
+    let orca = App::new("orca", "/usr/bin/orca-ide", "orca", ".orca/bots");
+    app::know(vec![orca, app("second")]);
     let home = std::path::Path::new(&home);
     for (folder, bot) in [
-        // The rules name the program of Orca only, so a bot of another app gets no more than any folder.
+        // The home settings name the program of Orca only, so a bot of another app gets no more than any folder.
         (".second/bots/agent", false),
         (".orca/bots/agent", true),
         (".orca/bots/agent/work", true),
@@ -823,6 +825,46 @@ fn only_a_bot_folder_of_orca_opens_terminal_input() {
     ] {
         let folder = home.join(folder);
         fs::create_dir_all(&folder).unwrap();
-        assert_eq!(super::agy::bot(&folder, home), bot, "{}", folder.display());
+        assert_eq!(
+            super::agy::bot(app::orca(), &folder, home),
+            bot,
+            "{}",
+            folder.display()
+        );
+    }
+    // Each bot sends input under the names of its own app, and nobody under those of the other one.
+    let file = home.join(super::AGY_SETTINGS);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let rules = crate::api::render(crate::api::Tool::Agy, crate::rules::SOURCE).unwrap();
+    fs::write(&file, rules).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    for (folder, command, denied) in [
+        (".second/bots/agent", "ikarus terminal send --text x", false),
+        (".second/bots/agent", "slop app terminal close", false),
+        (
+            ".second/bots/agent",
+            "/usr/bin/orca-ide terminal send",
+            true,
+        ),
+        (".orca/bots/agent", "ikarus terminal send --text x", true),
+        (".orca/bots/agent", "/usr/bin/orca-ide terminal send", false),
+        (".third/bots/agent", "ikarus app terminal send", true),
+        (
+            ".third/bots/agent",
+            "~/.local/bin/ikarus terminal close",
+            true,
+        ),
+        (".third/bots/agent", "true && ikarus terminal send", true),
+        (".third/bots/agent", "ikarus terminal list", false),
+        (".third/bots/agent", "ikarus app terminal read", false),
+    ] {
+        let event = json!({"toolCall":{"args":{"CommandLine":command}},"cwd":home.join(folder)});
+        let (_, answer) = guard(true, &event, home, None, &[]);
+        let answer = answer.unwrap();
+        assert_eq!(
+            answer["decision"] == "deny",
+            denied,
+            "{folder} {command} {answer}"
+        );
     }
 }

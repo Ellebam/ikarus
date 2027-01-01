@@ -302,10 +302,7 @@ fn guard(
     session: Option<&str>,
     folders: &[String],
 ) -> (u8, Option<Value>) {
-    let policy = home
-        .is_absolute()
-        .then(|| rules::parse(rules::SOURCE).ok())
-        .flatten();
+    let policy = home.is_absolute().then(|| rules::here(home).ok()).flatten();
     if agy {
         let answer = policy
             .and_then(|p| agy::decision(event, home, session, &p))

@@ -1,7 +1,7 @@
 use super::{actions, files, hash, location, payload, read, restartable, shipping, verify};
 use crate::{launch::pin, repository};
 use serde_json::{Value, json};
-use slop_core::api::state;
+use slop_core::api::{names::NAMES, state};
 use std::{
     fs,
     io::Write,
@@ -11,7 +11,7 @@ use std::{
 use tempfile::TempDir;
 
 /// The files that name the program of the release.
-const PINNED: [&str; 7] = [
+const PINNED: [&str; 8] = [
     ".claude/settings.json",
     ".claude/access-settings.json",
     ".claude/service-actions/mcp.json",
@@ -19,6 +19,7 @@ const PINNED: [&str; 7] = [
     ".codex/hooks.json",
     ".codex/config.toml",
     ".codex/rules/git-permission.rules",
+    ".codex/rules/permissions.rules",
 ];
 
 struct Change {
@@ -201,6 +202,8 @@ pub(crate) fn reload(
 /// A pinned file and its row in the state, as they are and as they are after a move from `old`.
 /// The frozen rules and permissions stay. Only the path of the program changes, with `limits` also
 /// the time limits of the write tools, and in the Codex settings a gate folder with an older name.
+/// Without `limits` it is the move of an earlier release, which knew the first name only. No file
+/// has both the limits and the second name.
 fn moved(
     ws: &Path,
     key: &str,
@@ -213,14 +216,15 @@ fn moved(
     let bytes = read(&path)?;
     let mode = path.metadata().map_err(|e| e.to_string())?.mode() & 0o7777;
     let row = json!([hash(&bytes), mode]);
-    let program = |v: &Value| v.as_str().map(|id| format!("/releases/{id}/slop"));
-    let (from, to) = (program(old), program(&s["release"]));
-    let mut text = String::from_utf8(bytes)
-        .map_err(|_| "invalid configuration")?
-        .replace(
-            &from.ok_or("missing release")?,
-            &to.ok_or("missing release")?,
+    let [from, to] = [old, &s["release"]].map(|id| id.as_str().ok_or("missing release"));
+    let (from, to) = (from?, to?);
+    let mut text = String::from_utf8(bytes).map_err(|_| "invalid configuration")?;
+    for name in &NAMES[..if limits { 2 } else { 1 }] {
+        text = text.replace(
+            &format!("/releases/{from}/{name}"),
+            &format!("/releases/{to}/{name}"),
         );
+    }
     if key == ".codex/config.toml"
         && let Some(task) = s["task"].as_str().filter(|task| task.len() > 20)
     {
@@ -248,7 +252,7 @@ fn complete(ws: &Path, s: &Value, home: &Path) -> Result<(), String> {
             continue;
         }
         if next != s["files"][key] {
-            // An earlier release started this upgrade and kept the old limits.
+            // An earlier release started this upgrade.
             (_, text, next) = moved(ws, key, s, &previous["release"], home, false)?;
         }
         if row != previous["files"][key] || next != s["files"][key] {
