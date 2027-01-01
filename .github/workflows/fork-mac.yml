@@ -39,5 +39,5 @@ jobs:
           corepack enable
           fork/mac/build.sh "$RUNNER_TEMP/orca"
       - name: Open a terminal with the outside blocked
-        timeout-minutes: 8
+        timeout-minutes: 11
         run: fork/mac/terminal.sh "$(echo "$RUNNER_TEMP"/orca/dist/mac*/Ikarus.app)"

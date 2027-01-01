@@ -39,7 +39,7 @@ finish() {
 }
 trap finish EXIT
 # Opens the way again even if this script hangs or dies.
-sudo nohup sh -c 'sleep 420; pfctl -d; pfctl -f /etc/pf.conf' >/dev/null 2>&1 &
+sudo nohup sh -c 'sleep 540; pfctl -d; pfctl -f /etc/pf.conf' >/dev/null 2>&1 &
 printf 'set skip on lo0\nblock return out quick all\n' >"$work/pf.conf"
 sudo pfctl -q -F all -f "$work/pf.conf" >/dev/null 2>&1 || true
 sudo pfctl -q -e >/dev/null 2>&1 || true
@@ -48,24 +48,65 @@ python3 -I -m http.server 18080 --bind 127.0.0.1 --directory "$work" >/dev/null 
 sleep 1
 curl -sS -o /dev/null --max-time 5 http://127.0.0.1:18080/ && echo "this computer itself stays open"
 
-say "start"
-IKARUS_OWN_SESSION=1 python3 -I "$here/start.py" "$home" "$work/app.log" "$app/Contents/MacOS/$name" & main=$!
-pids+=("$main")
 run() {
   : >"$work/answer"
   python3 -I "$here/start.py" "$home" "$work/answer" "$app/Contents/Resources/bin/orca" "$@"
 }
-field() { node -e 'const t=require("fs").readFileSync(process.argv[1],"utf8");const o=JSON.parse(t.slice(t.indexOf("{")));let v=o;for(const k of process.argv[2].split("."))v=v?.[k];console.log(v??"")' "$work/answer" "$1"; }
+field() { node -e 'const t=require("fs").readFileSync(process.argv[1],"utf8");const o=JSON.parse(t.slice(t.indexOf("{")));let v=o;for(const k of process.argv[2].split("."))v=v?.[k];console.log(v??"")' "$work/answer" "$1" 2>/dev/null || true; }
+# What hangs: our programs, the windows of the system that ask something, and where the first program waits.
+# Names of system functions and of our programs only, nothing of the output itself.
+waiting() {
+  echo "programs:"
+  ps -axo pid=,ppid=,stat=,etime=,comm= | awk -v name="$name" -v app="$app" '
+    index($0, name) || /SecurityAgent|CoreServicesUIAgent|UserNotificationCenter|syspolicyd|ReportCrash/ {
+      at = index($0, app); if (at) $0 = substr($0, 1, at - 1) name ".app" substr($0, at + length(app)); print
+    }' | head -n 25
+  echo "the app waits in:"
+  sudo sample "$main" 2 -mayDie -file "$work/sample" >/dev/null 2>&1 || true
+  awk '/Thread_/ { if (seen++) exit } seen' "$work/sample" 2>/dev/null | sed -E 's/^[ +!:|0-9]*//; s/ +\+ .*$//; s/ +\[0x.*$//' | tail -n 30 || true
+  echo "the app said $(wc -l <"$work/app.log" | tr -d ' ') lines, from:"
+  grep -oE '^(\[[a-z][a-z-]+\]|\[[0-9:/.]+:[A-Z]+:[a-z_/]+\.(cc|mm):[0-9]+\])' "$work/app.log" | sed -E 's/^\[[0-9:/.]+:/[/' | sort | uniq -c | head -n 20 || true
+  grep -oE "\\bE[A-Z]{4,}\\b|errSec[A-Za-z]+|ERR_[A-Z_]+" "$work/app.log" | sort | uniq -c || true
+  echo "the command said $(wc -c <"$work/answer" | tr -d ' ') bytes, code $(field error.code)"
+}
+# start_app <limit in seconds> [words for the app]
+start_app() {
+  local limit=$((SECONDS + $1)) begun=$SECONDS tries=0 code
+  shift
+  IKARUS_OWN_SESSION=1 python3 -I "$here/start.py" "$home" "$work/app.log" "$app/Contents/MacOS/$name" "$@" & main=$!
+  pids+=("$main")
+  while [ "$SECONDS" -lt "$limit" ]; do
+    if ! kill -0 "$main" 2>/dev/null; then
+      code=0
+      wait "$main" || code=$?
+      echo "the app ended by itself with $code"
+      break
+    fi
+    tries=$((tries + 1))
+    if run status --json && [ "$(field result.runtime.reachable)" = true ]; then
+      echo "the app answers after $((SECONDS - begun)) s"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "no answer after $((SECONDS - begun)) s and $tries questions"
+  waiting
+  return 1
+}
+
+say "start"
 ready=0
-for _ in $(seq 60); do
-  kill -0 "$main" 2>/dev/null || break
-  if run status --json && [ "$(field result.runtime.reachable)" = true ]; then ready=1; break; fi
-  sleep 1
-done
-if [ "$ready" = 1 ]; then
-  echo "the app answers after $SECONDS s"
+if start_app 75; then
+  ready=1
 else
-  if kill -0 "$main" 2>/dev/null; then bad "the app runs and does not answer"; else bad "the app ended by itself"; fi
+  bad "the app does not answer in an empty home"
+  kill "$main" 2>/dev/null || true
+  sleep 3
+  kill -KILL "$main" 2>/dev/null || true
+  # An empty home has no keychain. This switch of the browser engine answers for it, so the terminal can still be tried.
+  say "second start, without the keychain of the system"
+  : >"$work/app.log"
+  if start_app 75 --use-mock-keychain; then ready=1; fi
 fi
 
 say "terminal"
