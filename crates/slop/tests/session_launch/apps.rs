@@ -9,10 +9,12 @@ use std::{env, process::exit};
 const GUEST: &str = "TEST_TWO_APPS";
 
 /// The apps Orca and Second with their own tabs. A file `off` beside the program switches the app off.
+/// Each refuses the data folder of the other one, which the calling terminal names.
 const APP: &str = r#"#!/bin/sh
 app=${0##*/}
 echo "$1 $2" >>"$HOME/apps/$app/calls"
 [ ! -e "$HOME/apps/$app/off" ] || exit 1
+[ "${ORCA_USER_DATA_PATH-$HOME/$app}" = "$HOME/$app" ] || { echo "$app got the data of another app" >&2; exit 1; }
 export TEST_TAB="term_$app" PLOT_SESSION_ORCA="$0"
 export ORCA_CLI_BIN_DIR="$HOME/apps/$app/bin"
 [ ! -e "$HOME/apps/$app/before" ] || [ "$1 $2" != "terminal create" ] || . "$HOME/apps/$app/before"
