@@ -1,0 +1,8 @@
+{
+  "version": "0.1.0",
+  "builds": {
+    "prod": { "name": "Ikarus", "id": "ae.ikarus.mobile", "link": "ikarus", "notices": "production" },
+    "staging": { "name": "Ikarus Staging", "id": "ae.ikarus.mobile.staging", "link": "ikarus-staging", "notices": "production" },
+    "dev": { "name": "Ikarus Dev", "id": "ae.ikarus.mobile.dev", "link": "ikarus-dev", "notices": "development" }
+  }
+}
