@@ -251,6 +251,8 @@ fn a_place_inside_the_notes_is_refused_alike_whether_it_exists_or_not() {
     ] {
         assert_eq!(asked(place), refusal, "{place}");
     }
+    // Or the folder of the test could not be removed.
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
     // The configured place counts also when nothing in it has the look of notes.
     h.note("fields/pond/knowledge/deep.md", WORD);
     fs::remove_file(h.root().join("fields/_INDEX.md")).unwrap();
