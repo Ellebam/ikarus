@@ -233,6 +233,35 @@ fn a_place_that_cannot_work_is_refused_and_nothing_changes() {
     refused(&c, &c.path().join("new"), "Drive");
 }
 
+/// A person can keep the settings in a folder of their own, with a link to them.
+#[test]
+fn linked_settings_stay_a_link() {
+    let a = Home::new();
+    a.config("# mine\n");
+    let (file, own) = (
+        a.path().join(".config/slop/config.toml"),
+        a.path().join("own.toml"),
+    );
+    fs::rename(&file, &own).unwrap();
+    symlink(&own, &file).unwrap();
+    notes(&a.root());
+    a.run(&["init"]);
+    let new = a.path().join("new");
+    let told = place(&a, &new, 1);
+    let line = format!("cellar = {:?}", new.display().to_string());
+    assert!(
+        told.contains(&format!("write `{line}` below `[paths]`")),
+        "{told}"
+    );
+    assert_eq!(file.read_link().unwrap(), own);
+    assert_eq!(fs::read_to_string(&own).unwrap(), "# mine\n");
+    // With the line in place the same command finishes the move.
+    fs::write(&own, format!("# mine\n[paths]\n{line}\n")).unwrap();
+    place(&a, &new, 0);
+    settled(&a, &new);
+    assert_eq!(file.read_link().unwrap(), own);
+}
+
 /// A folder that forbids new files is in the copy of a run that stopped.
 #[test]
 fn a_stopped_copy_with_a_closed_folder_is_made_again() {

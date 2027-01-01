@@ -71,7 +71,8 @@ pub fn set(paths: &Paths, table: &str, key: &str, value: Value) -> io::Result<()
         return Ok(());
     }
     let new = edited(&text, table, key, &value);
-    if new.parse::<Table>().ok() != Some(wanted) {
+    // A new file would take the place of a link to the settings that a person keeps elsewhere.
+    if new.parse::<Table>().ok() != Some(wanted) || file.is_symlink() {
         return Err(by_hand());
     }
     fs::DirBuilder::new()

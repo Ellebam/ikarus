@@ -40,8 +40,10 @@ fn mirrored(home: &Path, mac: bool) -> Option<PathBuf> {
     (mac && drive.is_dir()).then(|| drive.join("Mainframe"))
 }
 
-fn first_proposal(home: &Path) -> PathBuf {
-    mirrored(home, cfg!(target_os = "macos")).unwrap_or_else(|| home.join("Mainframe"))
+/// Without a question the notes stay on the computer, because nobody agreed to send them to Google.
+fn first_proposal(home: &Path, mac: bool, asked: bool) -> PathBuf {
+    let drive = mirrored(home, mac).filter(|_| asked);
+    drive.unwrap_or_else(|| home.join("Mainframe"))
 }
 
 /// The set-up wrote the settings of this computer, so it may write the place of the notes there too.
@@ -130,7 +132,7 @@ pub(super) fn set_up(
         (false, false) if config.source("paths.cellar") != Some(Default) => commands,
         // Nobody agreed to a new line in the settings of a person, so their place counts.
         (false, false) if !interactive && !ours(paths) => commands,
-        (false, false) => first_proposal(home),
+        (false, false) => first_proposal(home, cfg!(target_os = "macos"), interactive),
     };
     if !interactive {
         return Ok(format!(
@@ -172,6 +174,9 @@ fn a_mirrored_drive_is_proposed_on_a_mac_only() {
     assert_eq!(mirrored(home.path(), true), None);
     std::fs::create_dir(home.path().join("My Drive")).unwrap();
     let folder = home.path().join("My Drive/Mainframe");
-    assert_eq!(mirrored(home.path(), true), Some(folder));
+    assert_eq!(mirrored(home.path(), true), Some(folder.clone()));
     assert_eq!(mirrored(home.path(), false), None);
+    assert_eq!(first_proposal(home.path(), true, true), folder);
+    let local = home.path().join("Mainframe");
+    assert_eq!(first_proposal(home.path(), true, false), local);
 }

@@ -16,7 +16,7 @@ The vault holds the growing memory of your projects as plain Markdown files on y
 - **`drive`.** On a Mac this takes the mirrored folder. On Linux nothing changes yet, because [the sign-in to Google Drive](drive-access.md#sync-on-linux) is a step for you. Run the command again afterwards and name the folder.
 - **`none`.** This computer then [works without notes](#work-without-notes).
 
-Without a person at the keyboard it takes the proposal, or the place in your own settings file, and says so. A folder that is in use stays in use and nobody is asked. Two folders that both hold notes stay as they are, and the list at the end names them.
+Without a person at the keyboard it takes `~/Mainframe`, or the place in your own settings file, and says so. It never picks the folder of Google Drive without a question. A folder that is in use stays in use and nobody is asked. Two folders that both hold notes stay as they are, and the list at the end names them.
 
 The place stands in `~/.config/ikarus/config.toml`, and `~/.slopmeister/vault`, where agents look, becomes a link to it.
 
@@ -45,7 +45,7 @@ This makes, takes or moves the folder, and every agent that starts afterwards us
 
 The history begins as soon as the folder is there. It lies in `~/.local/share/slop/cellar.git` or the path in `paths.cellar_git`, always outside the notes. A place that would hold the history is refused. Without Git the folder is made all the same, and the next run adds the history.
 
-The history keeps files. Links and other Git repositories inside the folder are not saved, and the command names them. Without a name in your Git settings the history uses the name Ikarus. All writers share one lock.
+The history keeps files. Links and other Git repositories inside the folder are not saved. The command that makes the history names them once. Later saves leave new ones out without a word. Without a name in your Git settings the history uses the name Ikarus. All writers share one lock.
 
 ## Everyday commands
 
