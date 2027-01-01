@@ -292,7 +292,8 @@ async function session(me) {
     phase(`${hours} hours later`)
     clockAt(hours)
     for (let i = 0; i < 3; i++) {
-      check((await command(me, program, 'status')).ok, `${hours} hours later: no answer`)
+      const answer = await command(me, program, 'status')
+      check(answer.ok, `${hours} hours later, try ${i + 1}: no answer but ${JSON.stringify(answer.error ?? answer).slice(0, 400)}`)
       await wait(1000)
     }
   }

@@ -36,10 +36,11 @@ function run(words, env = {}) {
 const GATE = 'own/src/shared/ikarus/keep-calls-home.ts'
 // [what, change in our folder, test, words that the red answer holds]
 const small = [
+  // The gate has two places for a fetch, the step and the socket below, so a fault has to take both away.
   ['an address is compared by its start only', [[GATE, 'name.endsWith(host.slice(1))', 'name.startsWith(host.slice(2))']], 'keep-calls-home.test.mjs', /by the end of its name/],
-  ['fetch and sockets go through', [[GATE, 'if (!isName(options.host)) return connect', 'if (options) return connect'], [GATE, 'if (isOff(address)) throw', 'if (false) throw']], 'keep-calls-home.test.mjs', /each way of Node/],
+  ['fetch goes through', [[GATE, 'if (isOff(address)) throw', 'if (false) throw'], [GATE, 'if (isOff(next)) throw', 'if (false) throw']], 'keep-calls-home.test.mjs', /each way of Node/],
   ['everything is refused', [[GATE, 'const isOff = (address: string): boolean => callIsOff(off, address)', 'const isOff = (_: string): boolean => true']], 'keep-calls-home.test.mjs', /other calls go on/],
-  ['only the first address of a call is looked at', [[GATE, 'const isName = (host: unknown): boolean =>', 'const isName = (host: unknown): boolean => !host &&']], 'keep-calls-home.test.mjs', /a redirect does not lead/],
+  ['only the first address of a call is looked at', [[GATE, 'const isName = (host: unknown): boolean =>', 'const isName = (host: unknown): boolean => !host &&'], [GATE, 'if (isOff(next)) throw', 'if (false) throw']], 'keep-calls-home.test.mjs', /a redirect does not lead/],
   ['a step of a redirect is not looked at', [[GATE, 'if (isOff(next)) throw', 'if (false) throw']], 'keep-calls-home.test.mjs', /a redirect inside an allowed name/],
   ['a worker from a text goes without the gate', [[GATE, 'options?.eval ? gate + text : text', 'text']], 'keep-calls-home.test.mjs', /a worker that is made from a text/],
   ['a row of ours without its variable', [['calls.json', '"word": "allowed"', '"word": "ours"']], 'calls.test.mjs', /one of three words/],
