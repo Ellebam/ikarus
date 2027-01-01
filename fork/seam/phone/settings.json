@@ -1,0 +1,7 @@
+{
+  "file": "mobile/app.config.js",
+  "line": "module.exports = ({ config }) => ({",
+  "text": "module.exports = require('./ikarus/three-builds.cjs')(({ config }) => ({",
+  "reason": "Our file gives the three builds of Ikarus their name, id, icon, link word and rights.",
+  "test": "fork/phone/test/builds.test.mjs"
+}

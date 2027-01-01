@@ -1,0 +1,7 @@
+{
+  "file": "mobile/app.config.js",
+  "line": "})",
+  "text": "}))",
+  "reason": "Closes the call that settings.json opens.",
+  "test": "fork/phone/test/builds.test.mjs"
+}
