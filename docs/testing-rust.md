@@ -86,7 +86,7 @@ For a focused mutation check, put `cargo-mutants` 27.1.0 on the developer PATH. 
 
 On macOS only, `cargo run --locked -p xtask -- vm-gh-login <machine>` requests GitHub web login inside a running macOS Tart guest created after the launched workspace. The same worker must start the guest and call the task. Host login stays blocked.
 
-The [account service](account-service.md#prove-it) has a proof of its own with the real Orca in closed containers. Run `crates/slop-account/proof/run.sh` on Linux with Docker after a change in that crate. The first run builds the container, later ones need about two minutes. No workflow runs it.
+The [account service](account-service.md#prove-it) has a proof of its own with the real Orca in closed containers. Run `crates/slop-account/proof/run.sh` on Linux with Docker after a change in that crate. The first run builds the container, later ones need 10 to 15 minutes for all parts. No workflow runs it.
 
 ## Rust candidate
 
