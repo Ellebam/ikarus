@@ -264,6 +264,7 @@ fn a_session_without_rules_for_the_new_names_gets_the_old_one() {
             ("terminal send", "orca-ide terminal send"),
             ("app terminal send", "orca-ide terminal send"),
             ("mail check", "orca-ide orchestration check"),
+            ("account --help", "orca-ide account"),
         ] {
             let mut command = home.command(&tools.ikarus, Place::Ikarus);
             command
@@ -276,6 +277,7 @@ fn a_session_without_rules_for_the_new_names_gets_the_old_one() {
             let seen = home.run(&mut command, "");
             assert_eq!(seen.calls.len() - before, usize::from(works), "{words}");
             assert_eq!(seen.exit, Some(if works { 0 } else { 2 }), "{words}");
+            assert!(works || seen.out.is_empty(), "{words}: {}", seen.out);
             assert_eq!(
                 seen.err.contains(&format!("Use `{old}`.")),
                 !works,

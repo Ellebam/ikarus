@@ -159,13 +159,15 @@ fn of_app() -> Vec<String> {
 fn split(words: &[&str]) -> Option<String> {
     let at = words.iter().position(|word| word.starts_with('-'))?;
     let (lead, rest) = words.split_at(at);
-    of_app().into_iter().find(|name| {
+    let typed = of_app().into_iter().filter(|name| {
         let name: Vec<_> = name.split(' ').collect();
         let mut rest = rest.iter();
         name.len() > at
             && name.starts_with(lead)
             && name[at..].iter().all(|word| rest.any(|next| next == word))
-    })
+    });
+    // The first of the longest ones, because a shorter command can begin with the same words.
+    typed.min_by_key(|name| std::cmp::Reverse(name.split(' ').count()))
 }
 
 /// The words at the start that name a command or a group. Any other word can be private text.
@@ -263,7 +265,8 @@ pub fn go(args: &[OsString]) -> Option<ExitCode> {
     let text = match step(&words, place) {
         Ours => return None,
         Hand(from) => {
-            if let [group, "--help" | "-h"] = words[..]
+            if names::app_known()
+                && let [group, "--help" | "-h"] = words[..]
                 && let Some((_, ours)) = words::SHARED.iter().find(|row| row.0 == group)
             {
                 println!(
@@ -397,6 +400,15 @@ fn each_call_goes_its_way() {
         (
             "bot item --json set",
             "The command comes first and its options after it: `ikarus bot item set [options]`.",
+        ),
+        // A shorter command begins with the same words.
+        (
+            "workspace cleanup --json rules set",
+            "The command comes first and its options after it: `ikarus workspace cleanup rules set [options]`.",
+        ),
+        (
+            "app bot --json chats close",
+            "The command comes first and its options after it: `ikarus app bot chats close [options]`.",
         ),
         (
             "tab --json close",
