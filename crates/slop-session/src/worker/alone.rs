@@ -119,13 +119,14 @@ pub(crate) fn look(dir: &Path) -> Result<(), String> {
             None => p.since = w.since,
         }
         let mut signed_out = old.map_or(Value::Null, |r| r["signedOut"].clone());
-        // The line about a restart belongs to the chat before it.
-        let mut marked = old.is_some_and(|r| r["marked"] == true || same.is_none());
+        // The line about a restart belongs to the chat before it, so a new chat ends each line.
+        let mut every = old.is_some_and(|r| r["marked"] == "every" || same.is_none());
+        let mut marked = every || old.is_some_and(|r| r["marked"] == true);
         if let Some(row) = member_row(&w, &rows).filter(|r| r["activityRead"] == true) {
             let before = (p.record(&w), signed_out.clone());
             if let Some(text) = trouble(&w, row, &mut p, &mut signed_out) {
                 match card::mark(Path::new(ws), text) {
-                    Ok(()) => marked = true,
+                    Ok(()) => (marked, every) = (true, false),
                     // The next run tries again.
                     Err(e) => {
                         eprintln!("The card of a worker got no mark: {e}");
@@ -138,12 +139,21 @@ pub(crate) fn look(dir: &Path) -> Result<(), String> {
                 && !p.waits_late()
                 && row["wait"] != SIGNED_OUT
             {
-                marked = card::clear(Path::new(ws)).is_err();
+                let lines: &[_] = if every {
+                    &[]
+                } else {
+                    &[STALLED, LOST, LATE, SIGN_IN]
+                };
+                marked = card::clear(Path::new(ws), lines).is_err();
             }
         }
         let mut record = p.record(&w);
         record["signedOut"] = signed_out;
-        record["marked"] = marked.into();
+        record["marked"] = if marked && every {
+            "every".into()
+        } else {
+            marked.into()
+        };
         workers.push(record);
     }
     let current = json!({"workers":workers});

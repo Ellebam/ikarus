@@ -525,11 +525,8 @@ fn a_lasting_refusal_mails_once_and_a_normal_wait_never() {
     let none = run(right, "done", "");
     assert_eq!((&none["mail"], dispatcher()), (&json!("sent"), 1), "{none}");
     let card = fs::read_to_string(w.home.join("calls.card")).unwrap();
-    assert!(
-        card.starts_with("Ikarus: Restart check refuses a worker"),
-        "{card}"
-    );
-    assert!(card.contains("Reason: bad-owner-line"), "{card}");
+    let line = "Ikarus: Restart check refuses a worker. Reason: bad-owner-line";
+    assert_eq!(card.trim_end(), line);
     // Missing notes and notes that nobody can read ask for nothing.
     fs::remove_file(&notes).unwrap();
     assert!(run(right, "done", "").is_null());

@@ -223,6 +223,25 @@ fn the_line_about_a_restart_goes_with_the_new_chat() {
     assert_eq!((a.marks(), a.line().as_str()), (0, ""));
 }
 
+/// Both jobs write on one card. The end of a stall takes only the line about the stall away.
+#[test]
+fn the_end_of_a_stall_leaves_the_line_about_a_restart() {
+    let mut a = Alone::new(false, Value::Null);
+    a.look(Some("working"));
+    a.later(16);
+    a.look(Some("working"));
+    assert!(a.line().starts_with(LINE), "{}", a.line());
+    let line = "Ikarus: Automatic restart failed";
+    fs::write(a.card(), line).unwrap();
+    fs::write(a.ws.join("demo-NOTES.md"), "went on\n").unwrap();
+    a.look(Some("working"));
+    a.look(Some("working"));
+    assert_eq!((a.marks(), a.line().as_str()), (1, line));
+    a.session = "00000000-0000-0000-0000-000000000002";
+    a.look(Some("working"));
+    assert_eq!((a.marks(), a.line().as_str()), (1, ""));
+}
+
 /// The alarm waits for an app that does not answer and comes with the next run.
 #[test]
 fn a_mark_that_the_app_refuses_is_tried_again() {

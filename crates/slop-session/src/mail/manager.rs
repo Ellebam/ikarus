@@ -26,7 +26,10 @@ pub(crate) fn notify(
         Some(s) if !s.is_empty() => s.to_owned(),
         None if !data["manager_run"].is_null() => return Err("invalid manager".into()),
         _ if !super::bots() => {
-            crate::worker::card::mark(&i.workspace, &format!("{subject}\n{text}"))?;
+            // A card has room for one line, so only the reason comes along.
+            let reason = text.lines().find(|line| line.starts_with("Reason: "));
+            let line = reason.map_or(subject.into(), |reason| format!("{subject}. {reason}"));
+            crate::worker::card::mark(&i.workspace, &line)?;
             return Ok(json!({"sent":true,"to":"card"}));
         }
         _ => {
