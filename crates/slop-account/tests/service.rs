@@ -630,6 +630,16 @@ fn a_confirmed_request_cannot_be_asked_without_end() {
 }
 
 #[test]
+fn a_long_request_number_is_never_kept_by_the_limit() {
+    let s = Service::new();
+    let ask = json!({ "requestId": "a".repeat(17), "claimToken": "a" });
+    for _ in 0..41 {
+        let answer = s.post(&format!("{REQUESTS}/poll"), None, &ask);
+        assert_eq!(answer.status, 404, "{}", answer.body);
+    }
+}
+
+#[test]
 fn a_connection_carries_one_call() {
     let s = Service::new();
     for side in ["open", "private", "relay"] {
