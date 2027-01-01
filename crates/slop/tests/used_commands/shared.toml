@@ -1,0 +1,192 @@
+# First words that this program and Orca both have, `app` in front, and a few wrong words.
+
+["account"]
+words = ['account']
+exit = 2
+err = '''
+error: 'ikarus account' requires a subcommand but one was not provided
+[...]'''
+
+["app"]
+words = ['app']
+exit = 2
+err = '''
+error: unrecognized subcommand 'app'
+[...]'''
+
+["app account list"]
+words = ['app', 'account', 'list']
+exit = 2
+err = '''
+error: unrecognized subcommand 'app'
+[...]'''
+
+["app check"]
+words = ['app', 'check']
+exit = 2
+err = '''
+error: unrecognized subcommand 'app'
+[...]'''
+
+["app terminal list"]
+words = ['app', 'terminal', 'list']
+exit = 2
+err = '''
+error: unrecognized subcommand 'app'
+[...]'''
+
+["app terminal send"]
+words = ['app', 'terminal', 'send']
+args = ['--terminal', 'term_x', '--text', 'Hello']
+exit = 2
+err = '''
+error: unrecognized subcommand 'app'
+[...]'''
+
+["browser"]
+words = ['browser']
+exit = 2
+err = '''
+`ikarus browser` is now `ikarus login`
+error: 'ikarus login' requires a subcommand but one was not provided
+[...]'''
+
+["browser fill"]
+words = ['browser', 'fill']
+exit = 1
+out = '{"reason": "BROWSER_STATE_REFUSED", "result": "BROWSER_BLOCKED"}'
+err = '`ikarus browser` is now `ikarus login`'
+
+["browser snapshot"]
+words = ['browser', 'snapshot']
+exit = 2
+err = '''
+`ikarus browser` is now `ikarus login`
+error: unrecognized subcommand 'snapshot'
+[...]'''
+
+["browser tab list"]
+words = ['browser', 'tab', 'list']
+exit = 2
+err = '''
+`ikarus browser` is now `ikarus login`
+error: unrecognized subcommand 'tab'
+[...]'''
+
+["check with an option of the app"]
+words = ['check']
+args = ['--terminal', 'term_x']
+exit = 2
+err = '''
+error: unexpected argument '--terminal' found
+[...]'''
+
+["decision-board with a wrong word"]
+program = 'decision-board'
+words = ['other']
+exit = 2
+
+["grove with a wrong word"]
+program = 'grove'
+words = ['other']
+exit = 2
+
+["mail check"]
+words = ['mail', 'check']
+exit = 2
+err = '''
+error: unrecognized subcommand 'check'
+[...]'''
+
+["mail inbox"]
+words = ['mail', 'inbox']
+exit = 2
+err = '''
+error: unrecognized subcommand 'inbox'
+[...]'''
+
+["mail reply"]
+words = ['mail', 'reply']
+exit = 2
+err = '''
+error: unrecognized subcommand 'reply'
+[...]'''
+
+["option before the word"]
+words = ['--json', 'terminal', 'list']
+exit = 2
+err = '''
+error: unrecognized subcommand 'terminal'
+[...]'''
+
+["serve"]
+words = ['serve']
+exit = 2
+err = '''
+error: 'ikarus serve' requires a subcommand but one was not provided
+[...]'''
+
+["serve with a port"]
+words = ['serve']
+args = ['--port', '1']
+exit = 2
+err = '''
+error: unexpected argument '--port' found
+[...]'''
+
+["slop browser"]
+program = 'slop'
+words = ['browser', 'check']
+exit = 1
+out = '{"reason": "BROWSER_STATE_REFUSED", "result": "BROWSER_BLOCKED"}'
+err = '`ikarus browser` is now `ikarus login`'
+
+["terminal list"]
+words = ['terminal', 'list']
+args = ['--json']
+exit = 2
+err = '''
+error: unrecognized subcommand 'terminal'
+[...]'''
+
+["worker read"]
+words = ['worker', 'read']
+exit = 2
+err = '''
+error: unrecognized subcommand 'read'
+[...]'''
+
+["worker show"]
+words = ['worker', 'show']
+exit = 2
+err = '''
+error: unrecognized subcommand 'show'
+[...]'''
+
+["worker start"]
+words = ['worker', 'start']
+exit = 2
+err = '''
+error: unrecognized subcommand 'start'
+[...]'''
+
+["worker stop"]
+words = ['worker', 'stop']
+exit = 2
+err = '''
+error: unrecognized subcommand 'stop'
+[...]'''
+
+["workspace"]
+words = ['workspace']
+exit = 2
+err = '''
+error: 'ikarus workspace' requires a subcommand but one was not provided
+[...]'''
+
+["workspace cleanup"]
+words = ['workspace', 'cleanup']
+exit = 2
+err = '''
+error: unrecognized subcommand 'cleanup'
+[...]'''

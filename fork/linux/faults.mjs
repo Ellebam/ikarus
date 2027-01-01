@@ -1,13 +1,9 @@
 // Shows that each check of service.mjs turns red: takes one change back out of the built package, or sets one step of a case wrong.
 // As root in the container of service.mjs: node fork/linux/faults.mjs [words of a name]
-import { execFileSync, spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import path from 'node:path'
-import { computeOrcadFullVersion } from '/srv/version/config/scripts/orcad-distribution/server-bundle/orcad-artifact-version.mjs'
+import { changed, PLACE, SERVER } from './package.mjs'
 
-const PLACE = '/srv/faults'
-const SERVER = 'orcad/orcad-server.js'
 const HELPER = 'orcad/daemon-entry.js'
 const COMMAND = 'orcad/out/cli/index.js'
 const BELOW = 'every process of Ikarus lies below its group'
@@ -16,7 +12,7 @@ const worth = (number) => both(/Math\.max\([\w$]+,Number\(\(0,[\w$]+\.readFileSy
 /** `ikarus` and `orca` are places in a package with their faults, `plant` is a wrong step, `red` are the checks that must see it. */
 const faults = {
   'the service stands beside the group': { run: 'groups', ikarus: [[COMMAND, 'Slice=ikarus.slice', 'Slice=app.slice']], red: [BELOW] },
-  'the service has the title of Orca': { run: 'groups', ikarus: [[COMMAND, 'Description=Ikarus server', 'Description=Orca server (orca serve --supervise)']], red: ['a list of services tells both servers apart'] },
+  'the service has the title of Orca': { run: 'groups', ikarus: [[COMMAND, 'Description=Ikarus server\n', 'Description=Orca server (orca serve --supervise)\n']], red: ['a list of services tells both servers apart'] },
   'the file of the service still names Orca': { run: 'groups', ikarus: [[COMMAND, '# Managed by Ikarus (ikarus-serve.service)', '# Managed by Orca (orca-serve.service)']], red: ['the file of the service names its owner'] },
   'the helper of the terminals stands beside the group': { run: 'groups', ikarus: [[SERVER, '--slice=ikarus.slice', '--slice=app.slice']], red: [BELOW] },
   'the host of a terminal stands beside the group': { run: 'groups', ikarus: [[HELPER, '--slice=ikarus.slice', '--slice=app.slice']], red: [BELOW] },
@@ -32,32 +28,6 @@ const faults = {
   'the limit is there from the start': { run: 'memory', plant: { first: '1G' }, red: ['without a limit the same program takes what it wants'] },
   'the limit is too wide': { run: 'memory', plant: { limit: 20 }, red: ['one: the system stopped some of them', 'many: the system stopped some of them'] },
   'a new limit starts everything again': { run: 'memory', plant: { also: ['restart', 'ikarus.slice'] }, red: ['a new limit holds at once and no terminal ends'] }
-}
-
-const sha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
-/** Puts a changed text into a file. A text that is not there exactly once stops the run, so no fault is planted into nothing. */
-function replace(file, from, to, often = false) {
-  const parts = fs.readFileSync(file, 'latin1').split(from)
-  if (often ? parts.length < 2 : parts.length !== 2) throw new Error(`${file} has ${parts.length - 1} places with ${from}`)
-  fs.writeFileSync(file, parts.join(to), 'latin1')
-}
-function changed(app, name, places) {
-  const folder = `${PLACE}/${name}/${app}`
-  fs.mkdirSync(folder, { recursive: true })
-  execFileSync('tar', ['-C', folder, '--strip-components=1', '-xf', `/srv/packages/${app}.tar.gz`])
-  const chain = [SERVER, 'orcad/orcad-boot.js', 'orcad/orcad.js'].map((file) => path.join(folder, file))
-  const known = chain.map(sha)
-  const version = () => computeOrcadFullVersion(path.join(folder, 'orcad'), { target: 'linux-x64-glibc' })
-  const stated = path.join(folder, 'orcad/.version')
-  if (fs.readFileSync(stated, 'utf8').trim() !== version()) throw new Error(`the version of ${app} is made in another way`)
-  for (const [file, from, to] of places) replace(path.join(folder, file), from, to)
-  // Each start file knows the checksum of the next one.
-  for (const at of [0, 1]) if (sha(chain[at]) !== known[at]) replace(chain[at + 1], known[at], sha(chain[at]), true)
-  fs.writeFileSync(stated, version())
-  const archive = `${PLACE}/${name}/${app}.tar`
-  execFileSync('tar', ['-C', path.dirname(folder), '-cf', archive, app])
-  fs.rmSync(folder, { recursive: true })
-  return archive
 }
 
 const words = process.argv.slice(2).join(' ')

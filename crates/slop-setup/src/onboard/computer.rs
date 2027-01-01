@@ -9,6 +9,8 @@ use slop_core::hosts::{self, Part};
 use std::collections::BTreeMap;
 
 const AGAIN: &str = "ikarus onboard";
+/// The first line of the settings that the set-up itself wrote.
+pub(super) const OURS: &str = "# What is special about this computer. `host` and `hosts.json` win over this table when they exist.";
 
 /// Ikarus writes through no link, and without these folders nothing else can work.
 fn linked(home: &Path, paths: &Paths) -> io::Result<()> {
@@ -124,9 +126,7 @@ fn describe(home: &Path, paths: &Paths, steps: &mut Vec<Step>) -> io::Result<Str
         });
         return Ok(format!("{name}, your files in {shown} stay as they are"));
     }
-    let text = format!(
-        "# What is special about this computer. `host` and `hosts.json` win over this table when they exist.\n{table}"
-    );
+    let text = format!("{OURS}\n{table}");
     install::atomic(&file, text.as_bytes(), None)?;
     Ok(format!(
         "{name}, named in {}",
@@ -301,6 +301,9 @@ pub(super) fn all(
         lines.push(format!("{name}: {text}"));
     };
     note("Computer", describe(home, &paths, &mut steps));
+    // Files and timers follow the answer about the notes.
+    let notes = notes::set_up(home, &paths, interactive, &mut steps);
+    note("Notes", notes);
 
     let mut results = vec![];
     match Source::find(home, &mut results) {
@@ -343,23 +346,7 @@ pub(super) fn all(
             |()| "ok".into(),
         )),
     );
-    note(
-        "App",
-        Ok("Ikarus has no app of its own yet, it works in Orca".into()),
-    );
-    note(
-        "Notes",
-        config::load(home).map(|config| {
-            if !config.mainframe() {
-                return "off, no agent gets a folder for notes. Your files stay as they are".into();
-            }
-            let place = config.get("paths.cellar").and_then(|v| v.as_str());
-            format!(
-                "{}, this command leaves them alone",
-                place.unwrap_or_default()
-            )
-        }),
-    );
+    note("App", service::Service::new(home).keep());
     match doctor::needed(home) {
         Ok(needed) => {
             // What is missing comes before what can be improved.
