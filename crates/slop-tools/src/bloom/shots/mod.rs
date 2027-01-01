@@ -1,8 +1,10 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["hologram", "shots"],
-    flags: &[("title", 1)],
+    help: "Turn screenshots into one page for a phone.",
+    on: On::Any,
+    flags: &[("title", 1, "Title of the page")],
 }];
 
 use base64::prelude::*;

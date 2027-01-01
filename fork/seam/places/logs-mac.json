@@ -1,0 +1,7 @@
+{
+  "file": "src/main/observability/logs-directory.ts",
+  "line": "return join(home, 'Library', 'Application Support', 'Orca')",
+  "text": "return join(home, 'Library', 'Application Support', '%data%')",
+  "reason": "The data of Ikarus stands in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

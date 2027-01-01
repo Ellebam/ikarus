@@ -1,16 +1,22 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["check"],
+    help: "Scan --root and outgoing history from origin/HEAD. Add --pr-text FILE to scan a PR. Use --inventory for leak checks alone.",
+    on: On::Any,
     flags: &[
-        ("kind", 1),
-        ("skip", 1),
-        ("report", 1),
-        ("list", 0),
-        ("inventory", 0),
-        ("root", 1),
-        ("pr-text", 1),
-        ("mutate", 0),
+        quality::KIND,
+        quality::SKIP,
+        quality::REPORT,
+        quality::LIST,
+        quality::INVENTORY,
+        quality::ROOT,
+        quality::PR_TEXT,
+        (
+            "mutate",
+            0,
+            "Also plant faults and expect the checks to find them",
+        ),
     ],
 }];
 mod budget;
@@ -21,6 +27,7 @@ mod parity;
 
 use crate::{api::Module, quality, render};
 use clap::ArgMatches;
+use slop_core::OLD;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
@@ -33,17 +40,17 @@ fn invalid(path: &Path, line: usize, why: &str) -> io::Error {
 
 // Workspace declarations and examples can use different spellings of the same CLI.
 fn matches_path(words: &[&str], path: &[&str]) -> bool {
-    words == path || matches!((words, path), (["mainframe", a @ ..], ["cellar", b @ ..]) if a == b)
+    words == path
+        || matches!((words, path), ([new, a @ ..], [old, b @ ..])
+            if a == b && OLD.contains(&(&[], old, new)))
 }
 
 fn flag_id<'a>(command: &Command, flag: &'a str) -> &'a str {
-    if command.path == ["doctor"] && flag == "mainframe" {
-        "cellar"
-    } else if command.path == ["meter", "usage"] && flag == "tool" {
-        "client"
-    } else {
-        flag
-    }
+    OLD.iter()
+        .filter(|(at, ..)| *at == command.path)
+        .filter_map(|(_, old, new)| old.strip_prefix("--").zip(new.strip_prefix("--")))
+        .find(|(_, new)| *new == flag)
+        .map_or(flag, |(old, _)| old)
 }
 
 fn interfaces(root: &Path, modules: &[Module]) -> io::Result<BTreeMap<String, &'static Command>> {
@@ -63,7 +70,7 @@ fn interfaces(root: &Path, modules: &[Module]) -> io::Result<BTreeMap<String, &'
             .flat_map(|cs| cs.iter())
             .find(|c| matches_path(&words, c.path))
             .ok_or_else(error)?;
-        let flags: BTreeSet<_> = declared.flags.iter().map(|(f, _)| *f).collect();
+        let flags: BTreeSet<_> = declared.flags.iter().map(|(f, ..)| *f).collect();
         let wanted = values.as_array().ok_or_else(error)?;
         if flags.len() != wanted.len()
             || flags
@@ -122,7 +129,7 @@ fn reference<'a>(
             if !command
                 .flags
                 .iter()
-                .any(|&(key, arity)| key == flag_id(command, name) && (!value || arity == 1))
+                .any(|&(key, arity, _)| key == flag_id(command, name) && (!value || arity == 1))
             {
                 return Err(invalid(path, 1, "unknown flag"));
             }

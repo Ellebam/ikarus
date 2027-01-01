@@ -92,6 +92,11 @@ impl App {
         home.join(&self.bots)
     }
 
+    /// Where the app keeps its data.
+    pub fn data(&self, home: &Path) -> PathBuf {
+        data(home).join(&self.data)
+    }
+
     /// A call of this app. The launcher of Orca hands over to the program in `ORCA_CLI_COMMAND`, so a name of another
     /// app is taken out. Any other value stays, because the app reads it too.
     pub fn start(&self, program: impl AsRef<OsStr>) -> Command {
@@ -121,18 +126,21 @@ fn marked<'a>(apps: &'a [App], bin: &Path, data: &Path) -> Option<&'a App> {
     })
 }
 
-/// The app that owns a folder named by this process.
-fn owner(bin: &Path) -> Option<&'static App> {
-    let home = PathBuf::from(env::var_os("HOME")?);
-    let data = if cfg!(target_os = "macos") {
+/// The folder of the system in which each app has its own.
+fn data(home: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
         home.join("Library/Application Support")
     } else {
         env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .unwrap_or_else(|| home.join(".config"))
-    };
-    marked(all(), bin, &data)
+    }
+}
+
+/// The app that owns a folder named by this process.
+fn owner(bin: &Path) -> Option<&'static App> {
+    marked(all(), bin, &data(Path::new(&env::var_os("HOME")?)))
 }
 
 fn terminal() -> Option<&'static App> {
@@ -294,6 +302,16 @@ mod tests {
             let found = marked(&apps, bin, Path::new("/data")).map(|a| a.name.as_str());
             assert_eq!(found, name, "{}", bin.display());
         }
+    }
+
+    #[test]
+    fn each_app_keeps_its_data_in_its_own_folder() {
+        let found = apps()
+            .iter()
+            .map(|app| app.data(Path::new("/home/sample")))
+            .collect::<Vec<_>>();
+        let base = data(Path::new("/home/sample"));
+        assert_eq!(found, [base.join("orca"), base.join("second")]);
     }
 
     #[test]

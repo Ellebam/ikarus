@@ -26,7 +26,7 @@ fn census(home: &Path) -> Value {
     )
     .unwrap();
     let mut command = clap::Command::new("census");
-    for (flag, _) in super::COMMANDS[0].flags {
+    for (flag, ..) in super::COMMANDS[0].flags {
         command = command.arg(clap::Arg::new(*flag).long(*flag));
     }
     let args = [

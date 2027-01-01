@@ -1,13 +1,24 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["ci", "rerun"],
-        flags: &[("run", 1), ("cwd", 1), ("status", 0)],
+        help: "Repeat the failed jobs of a CI run once.",
+        on: On::Any,
+        flags: &[
+            ("run", 1, "Number of the CI run"),
+            ("cwd", 1, "Workspace, without it the current folder"),
+            ("status", 0, "Show the state and repeat nothing"),
+        ],
     },
     Command {
         path: &["ci", "watch"],
-        flags: &[("repo", 1), ("seen", 0)],
+        help: "Precheck of a bot automation for a GitHub repository without the Orca app. Exit 0 when others wrote, reviewed, merged or closed something, or when checks ended. Read the news with --seen. It writes only to watches/ in the current folder.",
+        on: On::Any,
+        flags: &[
+            ("repo", 1, "Repository as `owner/name`"),
+            ("seen", 0, "Print the news and mark them as read"),
+        ],
     },
 ];
 

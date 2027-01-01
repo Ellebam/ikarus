@@ -11,13 +11,18 @@ use std::{
 
 use base64::prelude::*;
 use sha2::{Digest, Sha256};
-use slop_core::Command;
+use slop_core::{Command, On};
 
 use words::{Block, Result, Stop, lengths, stop};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["hologram", "build"],
-    flags: &[("words", 1), ("page", 1)],
+    help: "Turn a file of words into one finished page",
+    on: On::Any,
+    flags: &[
+        ("words", 1, "File with the words and blocks"),
+        ("page", 1, "File to write"),
+    ],
 }];
 
 /// What a words file can hold, for the help of the command.

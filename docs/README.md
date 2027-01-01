@@ -108,4 +108,5 @@ Start with [Contributing](../CONTRIBUTING.md).
 | Keep instructions short enough | [Size budgets](budgets.md) |
 | Publish a version | [Releases](releases.md) |
 | Bring a release of Orca in and check it | [Orca import](orca-import.md) |
+| Look up a command, an option or a hook | [All commands](commands.md) |
 | List all tasks | [Taskfile](../Taskfile.yml), or run `task --list-all` |

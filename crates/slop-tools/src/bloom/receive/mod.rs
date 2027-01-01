@@ -1,7 +1,7 @@
 use super::cleanup::{self, MAX, Result};
 use rustix::fs::{self, AtFlags, Mode, OFlags};
 use serde_json::Value;
-use slop_core::Command;
+use slop_core::{Command, On};
 use std::{
     fs::File,
     io::{Read, Write},
@@ -9,7 +9,9 @@ use std::{
 };
 pub const COMMANDS: &[Command] = &[Command {
     path: &["hologram", "receive"],
-    flags: &[("config", 1)],
+    help: "Store a page from standard input on the server.",
+    on: On::Any,
+    flags: &[("config", 1, "Settings file of the page server")],
 }];
 
 pub(crate) fn read(input: impl Read) -> Result<Vec<u8>> {

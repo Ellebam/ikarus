@@ -1,8 +1,13 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "lint"],
-    flags: &[("area", 1), ("shallow", 0)],
+    help: "Look for links that lead nowhere and for conflict copies of notes.",
+    on: On::Any,
+    flags: &[
+        ("area", 1, "Check only this folder of the notes"),
+        ("shallow", 0, "Leave out the folders below the area"),
+    ],
 }];
 
 use crate::repo::{Repo, Result, fail, usage};

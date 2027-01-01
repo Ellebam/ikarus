@@ -1,4 +1,4 @@
-use slop_core::{Command, lock::Lock};
+use slop_core::{Command, On, lock::Lock};
 use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
@@ -8,10 +8,14 @@ use std::{
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["cellar", "status"],
-        flags: &[("porcelain", 0)],
+        help: "Show changed notes, all or the named ones.",
+        on: On::Any,
+        flags: &[("porcelain", 0, "Print one short line per note for programs")],
     },
     Command {
         path: &["cellar", "log"],
+        help: "Show the history of all notes or of the named ones.",
+        on: On::Any,
         flags: &[],
     },
 ];

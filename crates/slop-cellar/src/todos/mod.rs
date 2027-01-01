@@ -1,13 +1,23 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "todos"],
+    help: "Show open tasks of the notes and file new ones.",
+    on: On::Any,
     flags: &[
-        ("fields", 1),
-        ("today", 1),
-        ("add", 1),
-        ("apply", 0),
-        ("root", 1),
+        ("fields", 1, "Show only these fields, several words allowed"),
+        ("today", 1, "Date to count from, as YYYY-MM-DD"),
+        (
+            "add",
+            1,
+            "New tasks as `field: task, task`, fields separated by semicolons",
+        ),
+        ("apply", 0, "Write the change instead of only showing it"),
+        (
+            "root",
+            1,
+            "Folder of the notes, which must be the configured one",
+        ),
     ],
 }];
 

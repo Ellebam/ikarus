@@ -8,7 +8,7 @@ use hyper::{
 };
 use hyper_util::rt::TokioIo;
 use rustix::fs::{Mode, OFlags, openat};
-use slop_core::Command;
+use slop_core::{Command, On};
 use std::os::unix::fs::MetadataExt;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::task::{Context, Poll};
@@ -16,15 +16,22 @@ use std::{convert::Infallible, path::Path, pin::Pin, sync::Arc, time::Duration};
 use std::{fs::File, fs::Metadata, io, io::Read};
 use tokio::time::timeout;
 
-const FLAGS: &[(&str, usize)] = &[("config", 1), ("port", 1)];
+const FLAGS: &[slop_core::Flag] = &[
+    ("config", 1, "Settings file of the page server"),
+    ("port", 1, "Port to listen on"),
+];
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["serve", "holodeck"],
+        help: "Serve the published hologram pages on loopback",
+        on: On::Any,
         flags: FLAGS,
     },
     // Installed units call this name.
     Command {
         path: &["serve", "grove"],
+        help: "Old name of serve holodeck, which installed services call",
+        on: On::Any,
         flags: FLAGS,
     },
 ];

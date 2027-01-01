@@ -6,6 +6,7 @@ use slop_core::api::{
 };
 use slop_transcripts::api::Usage;
 
+pub use crate::workspace::payload::delivered as hooks;
 pub use crate::{
     COMMANDS,
     clients::{bootstrap, verify_opening},
@@ -14,7 +15,7 @@ pub use crate::{
 pub(crate) mod proof;
 pub use crate::board::review::replace as replace_review_question;
 pub use proof::submit as submit_proof;
-pub const LAUNCH_FLAGS: &[(&str, usize)] = crate::launch::COMMANDS[0].flags;
+pub const LAUNCH_FLAGS: &[slop_core::Flag] = crate::launch::COMMANDS[0].flags;
 pub const CHECKS: &[Check] = &[];
 pub const UNITS: &[Unit] = &[];
 

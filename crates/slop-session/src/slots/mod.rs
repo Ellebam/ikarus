@@ -1,17 +1,30 @@
-use slop_core::Command;
+use slop_core::{Command, On};
+
+pub(crate) const SLOT: slop_core::Flag = ("slot", 1, "Number of the slot");
+const HOST: slop_core::Flag = ("host", 1, "Do it on this paired computer");
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["slot", "up"],
-        flags: &[("slot", 1)],
+        help: "Start or recover a session",
+        on: On::Any,
+        flags: &[SLOT],
     },
     Command {
         path: &["slot", "down"],
-        flags: &[("slot", 1), ("force", 0), ("host", 1)],
+        help: "Release the slot of a session.",
+        on: On::Any,
+        flags: &[
+            SLOT,
+            ("force", 0, "Release it although a check failed"),
+            HOST,
+        ],
     },
     Command {
         path: &["slot", "status"],
-        flags: &[("host", 1)],
+        help: "Show the slots of all planets or of one repository.",
+        on: On::Any,
+        flags: &[HOST],
     },
 ];
 

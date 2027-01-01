@@ -1,0 +1,7 @@
+{
+  "file": "resources/linux/bin/orca-ide",
+  "line": "AOT_CANDIDATES+=(\"${XDG_CONFIG_HOME:-$HOME/.config}/orca\" \"${XDG_CONFIG_HOME:-$HOME/.config}/Orca\")",
+  "text": "AOT_CANDIDATES+=(\"\")",
+  "reason": "The command would start a program from this folder before our check has looked at it. It starts a little slower without it.",
+  "test": "fork/test/rehearsal.mjs link"
+}

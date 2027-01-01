@@ -1,0 +1,10 @@
+{
+  "file": "src/main/daemon/daemon-relay-entry.ts",
+  "line": "import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'",
+  "text": [
+    "import '../../shared/ikarus/check-own-folders'",
+    "import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'"
+  ],
+  "reason": "A link into a folder of Orca stops the start before the first write.",
+  "test": "fork/test/rehearsal.mjs link"
+}

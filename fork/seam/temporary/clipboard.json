@@ -1,0 +1,7 @@
+{
+  "file": "src/main/window/clipboard/clipboard-remote-file-staging.ts",
+  "line": "const REMOTE_CLIPBOARD_STAGING_ROOT_NAME = 'orca-clipboard-files'",
+  "text": "const REMOTE_CLIPBOARD_STAGING_ROOT_NAME = '%link%-clipboard-files'",
+  "reason": "Without it both apps would work in the same folder.",
+  "test": "fork/test/identity.test.mjs"
+}

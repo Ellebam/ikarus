@@ -1,0 +1,7 @@
+{
+  "file": "src/main/settings-file/settings-file-path.ts",
+  "line": "return join(home, 'Library', 'Application Support', 'orca')",
+  "text": "return join(home, 'Library', 'Application Support', '%data%')",
+  "reason": "Settings, sign-ins, shortcuts and bots of Ikarus stand in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

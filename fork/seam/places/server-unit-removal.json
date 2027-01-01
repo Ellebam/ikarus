@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/remote-runtime/serve-supervisor/serve-service-unit-removal.ts",
+  "line": "return (await listNames(dir, (file) => /^orca-serve(-[0-9a-f]{8})?\\.service$/.test(file))).map(",
+  "text": "return (await listNames(dir, (file) => /^%link%-serve(-[0-9a-f]{8})?\\.service$/.test(file))).map(",
+  "reason": "Taking Ikarus away leaves the server of Orca.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

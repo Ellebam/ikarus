@@ -1,0 +1,7 @@
+{
+  "file": "src/main/native-chat/conversation-context/agent-session-context-snapshots.ts",
+  "line": "return getOwnedTempStagingRoot(tmpdir(), `orca-handoff-${profile}`)",
+  "text": "return getOwnedTempStagingRoot(tmpdir(), `%link%-handoff-${profile}`)",
+  "reason": "Both apps use the temporary folder of the computer, so a fixed name must be ours.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

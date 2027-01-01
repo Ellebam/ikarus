@@ -1,0 +1,7 @@
+{
+  "file": "config/electron-builder.config.cjs",
+  "line": "protocols: [{ name: 'Orca', schemes: ['orca'] }],",
+  "text": "protocols: [{ name: '%name%', schemes: ['%link%'] }],",
+  "reason": "Links of Orca keep opening Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

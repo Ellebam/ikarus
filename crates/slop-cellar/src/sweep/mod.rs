@@ -1,8 +1,14 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "sweep"],
-    flags: &[("kind", 1)],
+    help: "Save every open change of the notes.",
+    on: On::Any,
+    flags: &[(
+        "kind",
+        1,
+        "Use `scheduled` for the timer, which skips a busy history",
+    )],
 }];
 
 use crate::repo::{Error, Repo, Result, date, fail};

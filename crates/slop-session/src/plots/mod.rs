@@ -1,16 +1,27 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["plots", "list"],
+        help: "List the planets.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["plots", "show"],
-        flags: &[("tasks", 0), ("commit", 0), ("shipping", 0), ("slots", 0)],
+        help: "Show the settings of a planet.",
+        on: On::Any,
+        flags: &[
+            ("tasks", 0, "Show only where its tasks live"),
+            ("commit", 0, "Show only whether agents may commit"),
+            ("shipping", 0, "Show only whether agents may ship"),
+            ("slots", 0, "Show only its slots"),
+        ],
     },
     Command {
         path: &["plots", "declare"],
+        help: "Create the file of a new planet.",
+        on: On::Any,
         flags: &[],
     },
 ];

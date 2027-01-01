@@ -1,8 +1,14 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["dispatch"],
-    flags: &[("open", 0), ("host-name", 0), ("model", 1)],
+    help: "Start a dispatcher, the bot that launches and watches workers.",
+    on: On::Any,
+    flags: &[
+        ("open", 0, "Open it in Orca instead of this terminal"),
+        ("host-name", 0, "Name it after this computer and the tool"),
+        ("model", 1, "Model to start with"),
+    ],
 }];
 
 use crate::{

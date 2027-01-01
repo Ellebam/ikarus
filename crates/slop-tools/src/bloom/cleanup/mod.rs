@@ -1,6 +1,6 @@
 use rustix::fs::{self, AtFlags, FileType, FlockOperation, Mode, OFlags};
 use serde_json::Value;
-use slop_core::Command;
+use slop_core::{Command, On};
 use std::{
     fs::File,
     io::Read,
@@ -11,7 +11,9 @@ use std::{
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["hologram", "cleanup"],
-    flags: &[("config", 1)],
+    help: "Remove published pages that are too old or too many.",
+    on: On::Any,
+    flags: &[("config", 1, "Settings file of the page server")],
 }];
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 /// The limit of one page.

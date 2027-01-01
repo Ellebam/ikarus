@@ -1,0 +1,7 @@
+{
+  "file": "resources/darwin/bin/orca",
+  "line": "AOT_CANDIDATES=(\"${ORCA_USER_DATA_PATH:-}\")",
+  "text": "AOT_CANDIDATES=(\"\")",
+  "reason": "A terminal of Orca names the folder of Orca here, and its program would run.",
+  "test": "fork/test/identity.test.mjs"
+}

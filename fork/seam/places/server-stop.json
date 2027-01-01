@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/remote-runtime/serve-supervisor/serve-bundle-coordination.ts",
+  "line": "return join(homeDir, 'Library', 'Application Support', 'orca')",
+  "text": "return join(homeDir, 'Library', 'Application Support', '%data%')",
+  "reason": "The data of Ikarus stands in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

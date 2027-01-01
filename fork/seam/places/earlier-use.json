@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts",
+  "line": "const ORCA_FOLDER_NAMES = ['orca', 'Orca', 'orca-dev', 'orca-dev-wt']",
+  "text": "const ORCA_FOLDER_NAMES = ['%data%']",
+  "reason": "A computer with Orca counts as new for Ikarus.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

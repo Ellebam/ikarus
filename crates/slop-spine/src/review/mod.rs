@@ -1,19 +1,37 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["review", "run"],
+    help: "Let another model review a plan, a change or the final state.",
+    on: On::Any,
     flags: &[
-        ("direction", 1),
-        ("candidate", 1),
-        ("read-dir", 1),
-        ("mode", 1),
-        ("cwd", 1),
-        ("prompt", 1),
-        ("prompt-file", 1),
-        ("guide", 1),
-        ("effort", 1),
-        ("model", 1),
-        ("allowed-by", 1),
+        (
+            "direction",
+            1,
+            "Pair of worker and reviewer, as `claude-to-codex`",
+        ),
+        ("candidate", 1, "Frozen candidate to review"),
+        (
+            "read-dir",
+            1,
+            "Further folder in the workspace to read, repeatable",
+        ),
+        (
+            "mode",
+            1,
+            "What to review, `plan`, `diff`, `security` or `end`",
+        ),
+        crate::CWD,
+        ("prompt", 1, "Text for the reviewer"),
+        ("prompt-file", 1, "File with the text for the reviewer"),
+        ("guide", 1, "File with the test scenarios, for `diff`"),
+        ("effort", 1, "Effort of the reviewer"),
+        ("model", 1, "Model of the reviewer"),
+        (
+            "allowed-by",
+            1,
+            "Words of the operator that allow one more review",
+        ),
     ],
 }];
 mod evidence;

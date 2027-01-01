@@ -1,8 +1,14 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "drive-sync"],
-    flags: &[("resync", 0)],
+    help: "Sync the notes folder with its Drive remote through rclone.",
+    on: On::Linux,
+    flags: &[(
+        "resync",
+        0,
+        "Download everything into an empty folder before the first sync",
+    )],
 }];
 
 use crate::repo::{Repo, Result, fail, usage};

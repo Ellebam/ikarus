@@ -1,6 +1,6 @@
 use super::*;
 use serde_json::{Value, json};
-use slop_policy::hooks::{CODEX_GUARD, agy_home};
+use slop_policy::hooks::{CODEX_GUARD, Delivered, agy_home};
 
 fn invalid() -> io::Error {
     io::Error::other("invalid home hook configuration, no changes")
@@ -61,6 +61,33 @@ pub(super) fn rewrite(settings: &mut Value) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The hooks that an installation writes, by agent tool and file.
+pub fn delivered() -> io::Result<Vec<Delivered>> {
+    let (_, source, _) = crate::render::workspace::PUBLIC
+        .iter()
+        .find(|(name, ..)| name.ends_with("claude/settings.json"))
+        .ok_or_else(invalid)?;
+    let mut claude: Value = serde_json::from_slice(source)?;
+    rewrite(&mut claude)?;
+    let mut native = json!({});
+    codex(&mut native, Path::new(""))?;
+    let agy = agy_home()
+        .into_iter()
+        .filter_map(|(_, events)| events.as_object().cloned())
+        .flatten()
+        .collect();
+    Ok(vec![
+        ("codex", "~/.codex/hooks.json", native["hooks"].take()),
+        ("agy", "~/.gemini/config/hooks.json", Value::Object(agy)),
+        (
+            "claude",
+            "~/.orca/bots/<bot>/.claude/settings.json",
+            crate::render::bots::hooks(&claude)?,
+        ),
+        ("claude", "~/.claude/settings.json", claude["hooks"].take()),
+    ])
 }
 
 fn codex(value: &mut Value, path: &Path) -> io::Result<Vec<(String, String)>> {

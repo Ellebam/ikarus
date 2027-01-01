@@ -17,7 +17,29 @@ pub mod state;
 pub mod units;
 pub mod validate;
 
+/// The computers that a command works on.
+#[derive(Clone, Copy, PartialEq)]
+pub enum On {
+    Any,
+    Linux,
+}
+
+/// The name of an option, how many values it takes and its sentence of help.
+pub type Flag = (&'static str, usize, &'static str);
+
+/// Old words that still work beside the one used now, as the group or command they stand in, the old and the new word.
+/// Settings files and installed services hold them.
+pub const OLD: &[(&[&str], &str, &str)] = &[
+    (&[], "cellar", "mainframe"),
+    (&[], "bloom", "hologram"),
+    (&["doctor"], "--cellar", "--mainframe"),
+    (&["meter", "usage"], "--client", "--tool"),
+];
+
+/// One command. The program runs, explains and lists its commands from these tables alone.
 pub struct Command {
     pub path: &'static [&'static str],
-    pub flags: &'static [(&'static str, usize)],
+    pub help: &'static str,
+    pub on: On,
+    pub flags: &'static [Flag],
 }

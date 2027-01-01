@@ -1,16 +1,23 @@
-use slop_core::Command;
+use slop_core::{Command, On};
+
+pub(crate) const KIND: slop_core::Flag = ("kind", 1, "Kind of checks to run");
+pub(crate) const SKIP: slop_core::Flag = ("skip", 1, "Check to leave out, repeatable");
+pub(crate) const REPORT: slop_core::Flag = ("report", 1, "File for the result as JSON");
+pub(crate) const LIST: slop_core::Flag = ("list", 0, "Name the checks and run none");
+pub(crate) const INVENTORY: slop_core::Flag = (
+    "inventory",
+    0,
+    "Count the files and run only the leak checks",
+);
+pub(crate) const ROOT: slop_core::Flag = ("root", 1, "Folder to check, without it the current one");
+pub(crate) const PR_TEXT: slop_core::Flag =
+    ("pr-text", 1, "File with the text of a pull request to scan");
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["quality"],
-    flags: &[
-        ("kind", 1),
-        ("skip", 1),
-        ("report", 1),
-        ("list", 0),
-        ("inventory", 0),
-        ("root", 1),
-        ("pr-text", 1),
-    ],
+    help: "Scan --root and outgoing history from origin/HEAD. Add --pr-text FILE to scan a PR. Use --inventory for leak checks alone.",
+    on: On::Any,
+    flags: &[KIND, SKIP, REPORT, LIST, INVENTORY, ROOT, PR_TEXT],
 }];
 
 use regex::Regex;

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/providers/local-pty/local-pty-shell-ready-wrapper-root.ts",
+  "line": "return userDataPath ? join(userDataPath, 'shell-wrappers') : join(tmpdir(), 'orca-shell-wrappers')",
+  "text": "return userDataPath ? join(userDataPath, 'shell-wrappers') : join(tmpdir(), '%link%-shell-wrappers')",
+  "reason": "Without a data folder both apps would replace the same start files of the shell.",
+  "test": "fork/test/identity.test.mjs"
+}

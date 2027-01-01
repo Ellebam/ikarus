@@ -1,7 +1,9 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "adopt"],
+    help: "Take over note changes that another computer already saved in its history.",
+    on: On::Any,
     flags: &[],
 }];
 

@@ -1,13 +1,17 @@
 pub(crate) mod bots;
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["config", "show"],
+        help: "Show the settings in use.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["config", "check"],
+        help: "Check the settings file.",
+        on: On::Any,
         flags: &[],
     },
 ];

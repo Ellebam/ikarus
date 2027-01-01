@@ -83,7 +83,7 @@ Check `ikarus node units --check` for the managed `ikarus-meter` job. On macOS, 
 
 `tokens` holds `input` (new input), `cache_write`, `cache_read`, `output` and `total`, each only as the tool names it. Codex names one total. The total of agy is `input` plus `output`, without `cache_read`.
 
-The meter reads `orca account list` after its other work and copies no account data. A newer reading replaces the line of the same limit week. Two reset times less than one hour apart are the same week. While the meter is off, the percent stays unknown.
+The meter reads Orca's list of accounts after its other work and copies no account data. A newer reading replaces the line of the same limit week. Two reset times less than one hour apart are the same week. While the meter is off, the percent stays unknown.
 
 If a line cannot be written, the command keeps its result and says so on standard error. A killed `ikarus` command, a council run and a limit without a reset time leave no line. Accounts of the same tool are told apart only by their reset time.
 

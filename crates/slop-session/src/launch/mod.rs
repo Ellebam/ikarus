@@ -1,4 +1,4 @@
-use slop_core::{Command, api::planets};
+use slop_core::{Command, On, api::planets};
 
 pub(crate) const WORKSPACE_EXISTS: &str =
     "workspace exists, inspect it, then continue it with --confirm or --redispatch";
@@ -8,40 +8,123 @@ pub(crate) const DEFAULT_TOOL: &str = "claude";
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["launch"],
+    help: "Start or recover a session",
+    on: On::Any,
     flags: &[
-        ("directory", 0),
-        ("tool", 1),
-        ("model", 1),
-        ("kind", 1),
-        ("tier", 2),
-        ("profile", 1),
-        ("set", 1),
-        ("issue", 1),
-        ("issue-id", 1),
-        ("weekly-update", 0),
-        ("weekly-housekeeping", 0),
-        ("repository", 1),
-        ("push-branch", 2),
-        ("managed-by", 1),
-        ("proof-for", 1),
-        ("host", 1),
-        ("remote-binary", 1),
-        ("redispatch", 0),
-        ("take-over", 0),
-        ("repin", 0),
-        ("allow-shipping", 0),
-        ("upgrade", 0),
-        ("reload", 0),
-        ("confirm", 0),
-        ("confirm-timeout", 1),
-        ("abandon", 0),
-        ("handoff", 1),
-        ("note", 1),
-        ("resume", 1),
-        ("preflight", 0),
+        (
+            "directory",
+            0,
+            "Start in a folder of its own without a repository",
+        ),
+        (
+            "tool",
+            1,
+            "Agent tool, `claude`, `codex`, `agy` or `opencode`",
+        ),
+        ("model", 1, "Model of the worker"),
+        ("kind", 1, "Kind of work, which picks the model"),
+        (
+            "tier",
+            2,
+            "Tier `default` or `light` for this start, with the reason",
+        ),
+        (
+            "profile",
+            1,
+            "Named set of models and checks from the settings",
+        ),
+        (
+            "set",
+            1,
+            "Change one setting of the profile as `key=value`, repeatable",
+        ),
+        ("issue", 1, "GitHub issue whose text is the order"),
+        (
+            "issue-id",
+            1,
+            "GitHub issue that belongs to the order from standard input",
+        ),
+        ("weekly-update", 0, "Start the weekly update of the project"),
+        (
+            "weekly-housekeeping",
+            0,
+            "Start the weekly clean-up of the project",
+        ),
+        (
+            "repository",
+            1,
+            "Main checkout of a further repository, repeatable",
+        ),
+        (
+            "push-branch",
+            2,
+            "Main checkout and the remote branch that it ships to",
+        ),
+        (
+            "managed-by",
+            1,
+            "Bot that manages the worker, as `bot:<name>`",
+        ),
+        (
+            "proof-for",
+            1,
+            "Live session that this throwaway session tests for",
+        ),
+        ("host", 1, "Start on this paired computer"),
+        (
+            "remote-binary",
+            1,
+            "Program to use on the paired computer for this start",
+        ),
+        (
+            "redispatch",
+            0,
+            "Restart the worker in its workspace with a new conversation",
+        ),
+        (
+            "take-over",
+            0,
+            "Move a worker whose manager is gone to the calling bot",
+        ),
+        (
+            "repin",
+            0,
+            "Operator-ordered re-pin of the workspace tool, model, effort, support, end reviewer and gate on --redispatch",
+        ),
+        (
+            "allow-shipping",
+            0,
+            "Let this session ship although its planet denies it, on the operator's order",
+        ),
+        (
+            "upgrade",
+            0,
+            "Move the workspace to the installed version on --redispatch",
+        ),
+        (
+            "reload",
+            0,
+            "Write the current rules and skills into the running session",
+        ),
+        ("confirm", 0, "Check a start again that was not confirmed"),
+        (
+            "confirm-timeout",
+            1,
+            "Seconds to wait for the confirmation, 1 to 3600",
+        ),
+        ("abandon", 0, "Stop the worker and give its issue back"),
+        (
+            "handoff",
+            1,
+            "Saved handoff in the workspace, needed by --abandon",
+        ),
+        ("note", 1, "Note whose text is the order"),
+        ("resume", 1, "Claude session to continue on --redispatch"),
+        ("preflight", 0, "Check everything and start nothing"),
     ],
 }];
 pub mod watch;
+use crate::slots::SLOT;
 
 use crate::{api::ResultData, plots};
 use clap::ArgMatches;
@@ -85,7 +168,7 @@ impl Options {
             _ => return Err("expected [repo] planet name".into()),
         };
         let mut flags = BTreeMap::new();
-        for &(key, n) in COMMANDS[0].flags.iter().chain(slot.then_some(&("slot", 1))) {
+        for &(key, n, _) in COMMANDS[0].flags.iter().chain(slot.then_some(&SLOT)) {
             if n == 0 {
                 if m.get_flag(key) {
                     flags.insert(key.into(), vec![]);
@@ -127,8 +210,8 @@ impl Options {
             let n = COMMANDS[0]
                 .flags
                 .iter()
-                .chain(self.slot.then_some(&("slot", 1)))
-                .find(|(k, _)| *k == key)
+                .chain(self.slot.then_some(&SLOT))
+                .find(|(k, ..)| *k == key)
                 .ok_or("unknown launch option")?
                 .1;
             if (n == 0 && !values.is_empty())

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/repositories/default-create-project-parent.ts",
+  "line": "return join(home, 'orca', 'projects')",
+  "text": "return join(home, '%home%', 'projects')",
+  "reason": "New projects of both apps never meet.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

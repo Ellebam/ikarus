@@ -1,0 +1,7 @@
+{
+  "file": "src/main/orcad/browser-providers/orcad-browser-provider.ts",
+  "line": "joinPath(homePath, 'Applications', 'Orca.app', 'Contents', 'MacOS', 'Orca')",
+  "text": "joinPath(homePath, 'Applications', '%name%.app', 'Contents', 'MacOS', '%name%')",
+  "reason": "The server would start the app of Orca as its browser.",
+  "test": "fork/test/identity.test.mjs"
+}

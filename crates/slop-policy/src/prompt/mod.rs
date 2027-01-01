@@ -1,12 +1,16 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["prompt", "show"],
+        help: "Show the approval that a worker waits for.",
+        on: On::Any,
         flags: &[],
     },
     Command {
         path: &["prompt", "answer"],
+        help: "Answer the approval that a worker waits for.",
+        on: On::Any,
         flags: &[],
     },
 ];

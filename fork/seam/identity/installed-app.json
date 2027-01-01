@@ -1,0 +1,7 @@
+{
+  "file": "src/main/uninstall/orca-install-identity.ts",
+  "line": "const ORCA_BUNDLE_ID = 'com.stablyai.orca'",
+  "text": "const ORCA_BUNDLE_ID = '%id%'",
+  "reason": "Ikarus is an app of its own for the system, so its rights, signature and notices are not those of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

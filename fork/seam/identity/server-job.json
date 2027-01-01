@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/remote-runtime/serve-supervisor/serve-bundle-coordination.ts",
+  "line": "export const SERVE_LAUNCHD_LABEL_PREFIX = 'com.stablyai.orca.serve'",
+  "text": "export const SERVE_LAUNCHD_LABEL_PREFIX = '%id%.serve'",
+  "reason": "An update of Orca stops every server whose name starts with its own.",
+  "test": "fork/test/identity.test.mjs"
+}

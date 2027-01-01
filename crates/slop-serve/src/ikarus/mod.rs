@@ -11,7 +11,7 @@ use hyper::{body::Bytes, server::conn::http1, service::service_fn};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use live::Live;
 use serde_json::{Value, json};
-use slop_core::Command;
+use slop_core::{Command, On};
 use std::{
     cell::RefCell, collections::HashMap, convert::Infallible, env, io::Read, rc::Rc, sync::Arc,
     time::Duration,
@@ -24,7 +24,9 @@ use tokio::{
 };
 pub const COMMANDS: &[Command] = &[Command {
     path: &["serve", "ikarus"],
-    flags: &[("port", 1)],
+    help: "Serve the Star Map on loopback.",
+    on: On::Any,
+    flags: &[("port", 1, "Port to listen on, 0 for a free one")],
 }];
 
 type Channel = mpsc::Sender<Bytes>;

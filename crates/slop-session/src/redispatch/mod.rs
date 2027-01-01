@@ -4,36 +4,60 @@ use crate::{
 };
 use clap::ArgMatches;
 use serde_json::{Value, json};
-use slop_core::Command;
+use slop_core::{Command, On};
 use std::path::PathBuf;
 
-const FLAGS: &[(&str, usize)] = &[
-    ("workspace", 1),
-    ("questions-clear", 0),
-    ("windows-clear", 0),
-    ("handoff-checked", 0),
-    ("tool", 1),
-    ("session-id", 1),
-    ("orca-session", 1),
-    ("owner-run", 1),
-    ("self-run", 1),
-    ("host", 1),
+const FLAGS: &[slop_core::Flag] = &[
+    (
+        "workspace",
+        1,
+        "Folder of the worker, without it the current one",
+    ),
+    (
+        "questions-clear",
+        0,
+        "Say that no question to the operator is open",
+    ),
+    (
+        "windows-clear",
+        0,
+        "Say that no window of the worker is open",
+    ),
+    (
+        "handoff-checked",
+        0,
+        "Say that the notes hold a good handoff",
+    ),
+    ("tool", 1, "Agent tool of the worker"),
+    ("session-id", 1, "Session of the tool that was seen"),
+    ("orca-session", 1, "Session in Orca that was seen"),
+    ("owner-run", 1, "Owner of the recovery that the notes name"),
+    ("self-run", 1, "Address of the caller"),
+    ("host", 1, "Paired computer of the worker"),
 ];
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["redispatch", "inspect"],
+        help: "Say whether a worker should ask for its restart.",
+        on: On::Any,
         flags: FLAGS,
     },
     Command {
         path: &["redispatch", "verify"],
+        help: "Check that a worker with a very long chat can be restarted now.",
+        on: On::Any,
         flags: FLAGS,
     },
     Command {
         path: &["redispatch", "stall"],
+        help: "Check that a silent worker on this computer can be restarted now.",
+        on: On::Any,
         flags: FLAGS,
     },
     Command {
         path: &["redispatch", "bot"],
+        help: "Reset the chat of a bot when it became too long.",
+        on: On::Any,
         flags: FLAGS,
     },
 ];

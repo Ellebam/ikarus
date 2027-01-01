@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/agent-launch/startup/claude-agent-teams-tmux-compat.ts",
+  "line": "export const CLAUDE_AGENT_TEAMS_TMUX_DIR = '/tmp/orca-claude-agent-teams/'",
+  "text": "export const CLAUDE_AGENT_TEAMS_TMUX_DIR = '/tmp/%link%-claude-agent-teams/'",
+  "reason": "Both apps use the temporary folder of the computer, so a fixed name must be ours.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

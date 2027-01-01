@@ -1,0 +1,7 @@
+{
+  "file": "src/main/browser/cookies/browser-cookie-import-diagnostics.ts",
+  "line": "_diagLog = join(tmpdir(), 'orca-cookie-import-diag.log')",
+  "text": "_diagLog = join(tmpdir(), '%link%-cookie-import-diag.log')",
+  "reason": "Both apps use the temporary folder of the computer, so a fixed name must be ours.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

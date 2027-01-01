@@ -1,0 +1,7 @@
+{
+  "file": "config/build-plugins/main-cjs-entry-shim.ts",
+  "line": "entry.code = `${createInheritedOrcaIdentityDropBanner()}${createMainCompileCacheEnableBanner()}module.exports = require('./${MAIN_RUNTIME_FILE_NAME}')\\n`",
+  "text": "entry.code = `${createInheritedOrcaIdentityDropBanner()}${ownFoldersBanner()}${createMainCompileCacheEnableBanner()}module.exports = require('./${MAIN_RUNTIME_FILE_NAME}')\\n`",
+  "reason": "A link into a folder of Orca stops the start before the first write.",
+  "test": "fork/test/rehearsal.mjs link"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/bots/core/profile-state-root.ts",
+  "line": "const MACHINE_DATA_ROOT = /^\\.orca-[a-f0-9]{8}$/u",
+  "text": "const MACHINE_DATA_ROOT = /^\\.%link%-[a-f0-9]{8}$/u",
+  "reason": "On another computer, too, each app has a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

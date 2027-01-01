@@ -1,0 +1,7 @@
+{
+  "file": "src/main/theme/external-palette-watcher.ts",
+  "line": "const genericFile = join(configHome, 'orca', 'theme.toml')",
+  "text": "const genericFile = join(configHome, '%data%', 'theme.toml')",
+  "reason": "The data of Ikarus stands in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

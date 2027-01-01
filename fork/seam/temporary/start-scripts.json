@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/shell/launch/startup-command-staging.ts",
+  "line": "export const STAGED_STARTUP_COMMAND_PREFIX = 'orca-launch-'",
+  "text": "export const STAGED_STARTUP_COMMAND_PREFIX = '%link%-launch-'",
+  "reason": "Both apps clean up old files by this name in the folder for all programs, so each would delete those of the other.",
+  "test": "fork/test/identity.test.mjs"
+}

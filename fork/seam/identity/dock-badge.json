@@ -1,0 +1,7 @@
+{
+  "file": "src/main/dock/linux-launcher-badge.ts",
+  "line": "const DEFAULT_LAUNCHER_DESKTOP_FILE = 'orca-ide.desktop'",
+  "text": "const DEFAULT_LAUNCHER_DESKTOP_FILE = '%data%.desktop'",
+  "reason": "The count in the dock of Linux stands at our own icon.",
+  "test": "fork/test/identity.test.mjs"
+}

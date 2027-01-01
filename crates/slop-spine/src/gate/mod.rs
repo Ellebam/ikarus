@@ -2,13 +2,15 @@ use crate::{
     Result,
     profile::{Hook, Resolved},
 };
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub(crate) mod place;
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["spine", "gate"],
-    flags: &[("cwd", 1)],
+    help: "Run the pinned gate on the frozen candidate from its workspace. Use ikarus spine explain to inspect settings.",
+    on: On::Any,
+    flags: &[crate::CWD],
 }];
 
 fn selected(settings: &Resolved) -> Result<(&Hook, &'static str)> {

@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/runtime/serve/supervision/serve-service-unit.ts",
+  "line": "const name = suffix ? `orca-serve-${suffix}.service` : 'orca-serve.service'",
+  "text": "const name = suffix ? `%link%-serve-${suffix}.service` : '%link%-serve.service'",
+  "reason": "Both servers can run on one computer.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

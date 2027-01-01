@@ -1,14 +1,20 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["deliver"],
+    help: "Use --check for readiness across all members. Push the current member with --push-only or supply --title and --body-file for a PR.",
+    on: On::Any,
     flags: &[
-        ("cwd", 1),
-        ("push-only", 0),
-        ("check", 0),
-        ("tag", 1),
-        ("title", 1),
-        ("body-file", 1),
+        crate::CWD,
+        ("push-only", 0, "Push the branch without a pull request"),
+        (
+            "check",
+            0,
+            "Check whether everything is ready and send nothing",
+        ),
+        ("tag", 1, "Tag at this commit to push too, with --push-only"),
+        ("title", 1, "Title of the pull request"),
+        ("body-file", 1, "File with the text of the pull request"),
     ],
 }];
 use crate::{

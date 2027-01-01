@@ -1,14 +1,23 @@
 //! Brings one untouched release of another project into this repository and proves that it is still the same.
-use slop_core::{Command, process};
+use slop_core::{Command, On, process};
+
+const FLAGS: &[slop_core::Flag] = &[
+    ("from", 1, "Repository that has the release"),
+    ("root", 1, "Checkout that gets or has it"),
+];
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["fork", "import"],
-        flags: &[("from", 1), ("root", 1)],
+        help: "Bring one release such as v1.2.3 in: untouched on the branch orca-releases and staged as orca/. Runs nothing of it and pushes nothing. --from names another source.",
+        on: On::Any,
+        flags: FLAGS,
     },
     Command {
         path: &["fork", "verify"],
-        flags: &[("from", 1), ("root", 1)],
+        help: "Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. A moved tag is refused.",
+        on: On::Any,
+        flags: FLAGS,
     },
 ];
 

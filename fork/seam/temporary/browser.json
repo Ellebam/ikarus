@@ -1,0 +1,7 @@
+{
+  "file": "src/main/browser/agent-browser/helper-process/agent-browser-process-environment.ts",
+  "line": "const AGENT_BROWSER_SOCKET_DIRECTORY_PREFIX = 'orca-ab-'",
+  "text": "const AGENT_BROWSER_SOCKET_DIRECTORY_PREFIX = '%link%-ab-'",
+  "reason": "Both apps use the temporary folder of the computer, so a fixed name must be ours.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

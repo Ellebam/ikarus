@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts",
+  "line": "join(home, '.orca'),",
+  "text": "join(home, '%user%'),",
+  "reason": "A computer with Orca counts as new for Ikarus.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

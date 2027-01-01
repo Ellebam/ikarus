@@ -1,20 +1,28 @@
-use slop_core::Command;
+use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
         path: &["spine", "resolve"],
+        help: "Show the tools, models and checks that a new session would get.",
+        on: On::Any,
         flags: &[
-            ("plot", 1),
-            ("profile", 1),
-            ("kind", 1),
-            ("tool", 1),
-            ("set", 1),
-            ("proposal", 1),
+            ("plot", 1, "Planet of the session"),
+            (
+                "profile",
+                1,
+                "Named set of models and checks from the settings",
+            ),
+            ("kind", 1, "Kind of work, which picks the model"),
+            ("tool", 1, "Agent tool of the worker"),
+            ("set", 1, "Change one setting as `key=value`, repeatable"),
+            ("proposal", 1, "Settings as TOML to try"),
         ],
     },
     Command {
         path: &["spine", "explain"],
-        flags: &[("cwd", 1)],
+        help: "Show the tools, models and checks of this session.",
+        on: On::Any,
+        flags: &[crate::CWD],
     },
 ];
 

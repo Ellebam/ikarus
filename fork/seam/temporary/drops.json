@@ -1,0 +1,7 @@
+{
+  "file": "src/main/window/file-drop/dragged-temp-file-copy.ts",
+  "line": "const DRAG_TEMP_COPY_ROOT_NAME = 'orca-drops'",
+  "text": "const DRAG_TEMP_COPY_ROOT_NAME = '%link%-drops'",
+  "reason": "Without it both apps would work in the same folder.",
+  "test": "fork/test/identity.test.mjs"
+}

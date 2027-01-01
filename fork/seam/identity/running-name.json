@@ -1,0 +1,7 @@
+{
+  "file": "src/main/startup/profile-startup/dev-instance-identity.ts",
+  "line": "const BASE_APP_NAME = 'Orca'",
+  "text": "const BASE_APP_NAME = '%name%'",
+  "reason": "Name the running app gives itself.",
+  "test": "fork/test/identity.test.mjs"
+}
