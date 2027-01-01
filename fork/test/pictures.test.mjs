@@ -33,6 +33,7 @@ function world() {
   put('package.json', '{}')
   put('resources/logo.svg', `<svg viewBox="${old.view}"><path d="${old.drawing}"/></svg>`)
   put('resources/build/Assets.car', 'old')
+  for (const name of ['blue', 'watercolor']) put(`src/renderer/src/assets/app-icons/orca-${name}-preview.webp`, 'old')
   put('src/a/Logo.tsx', `<svg viewBox="${old.view}">\n  <g transform="translate(-6.6666669,-70.666669)">\n    <path d="${old.drawing}" />\n</g></svg>\n`)
   put('mobile/src/Logo.tsx', `const aspectRatio = 318.6 / 202.67\n<Svg viewBox="${old.view}"><Path d="${old.drawing}" /></Svg>\n`)
   for (const path of spawnSync(process.execPath, [join(root, 'fork/pictures.mjs'), '--list'], { encoding: 'utf8' }).stdout.trim().split('\n')) if (!existsSync(join(tree, path))) put(path, 'old')
@@ -72,6 +73,7 @@ test('a drawing in the code is ours too, and the layered icon is gone', () => {
     assert.ok(text.includes(`d="${mark}"`) && text.includes('viewBox="0 0 400 400"') && !/318\.6|177\.81|translate/.test(text), text)
   }
   assert.ok(!existsSync(join(w.tree, 'resources/build/Assets.car')))
+  for (const name of ['blue', 'watercolor']) assert.ok(!existsSync(join(w.tree, `src/renderer/src/assets/app-icons/orca-${name}-preview.webp`)), name)
   const before = w.read('src/a/Logo.tsx')
   const again = w.run()
   assert.equal(again.status, 0, again.stderr)
@@ -99,6 +101,9 @@ test('a picture that the release moved stops, and so does a drawing of a new sha
   const more = world()
   more.put('resources/app-icons/orca-new.png', 'new')
   assert.match(more.run().stderr, /orca-new\.png: a new picture/)
+  const small = world()
+  small.put('src/renderer/src/assets/app-icons/orca-new-preview.webp', 'new')
+  assert.match(small.run().stderr, /orca-new-preview\.webp: a new picture/)
 })
 
 test('a source that was changed without drawing it again stops', () => {
@@ -115,9 +120,10 @@ test('the real release: no picture is the one of the makers', { skip: real ? fal
   assert.ok(!readdirSync(join(real, 'resources/build')).includes('Assets.car'))
 })
 
-test('the real release: the Mac is not led to the layered icon, and the settings show our icons', { skip: real ? false : 'needs IKARUS_TREE' }, () => {
+test('the real release: the Mac is not led to the layered icon, and the settings and a browser show our icons', { skip: real ? false : 'needs IKARUS_TREE' }, () => {
   const text = (path) => readFileSync(join(real, path), 'utf8')
   assert.doesNotMatch(text('config/electron-builder.config.cjs'), /CFBundleIconName|'resources\/build\/Assets\.car'/)
   const shown = [...text('src/renderer/src/components/settings/appearance/app-icon-urls.ts').matchAll(/from '(.*)\?url'/g)].map((m) => m[1].replace(/^(\.\.\/)+/, ''))
   assert.deepEqual(shown, ['resources/icon.png', 'resources/app-icons/orca-watercolor.png', 'resources/app-icons/orca-blue.png'])
+  assert.match(text('src/renderer/web-index.html'), /<link rel="icon" type="image\/png" href="\.\.\/\.\.\/resources\/icon\.png" \/>/, 'a browser shows our icon too')
 })

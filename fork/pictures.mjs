@@ -35,10 +35,11 @@ const PICTURES = {
   'mobile/assets/favicon.png': square(48),
   'mobile/assets/notification-icon.png': mark(56, 56, 1, [255, 255, 255])
 }
-/** The layered icon of newer Macs can only be made with the tools of Apple. Without it the Mac takes icon.icns. */
-const LAYERED = 'resources/build/Assets.car'
+/** These go. The layered icon of newer Macs can only be made with the tools of Apple, and without it the Mac takes icon.icns.
+ * The two small ones are not loaded any more (fork/seam/pictures), and a build that still asks for one stops. */
+const GONE = ['resources/build/Assets.car', 'src/renderer/src/assets/app-icons/orca-blue-preview.webp', 'src/renderer/src/assets/app-icons/orca-watercolor-preview.webp']
 /** In these folders each picture shows the mark of the app, so a new one there is a new one for us too. */
-const ONLY_MARKS = ['resources/app-icons', 'resources/tray', 'resources/build']
+const ONLY_MARKS = ['resources/app-icons', 'resources/tray', 'resources/build', 'src/renderer/src/assets/app-icons']
 const LOGO = 'resources/logo.svg'
 const DRAWN = { start: '177.81311', view: '318.60232 202.66667' }
 
@@ -205,7 +206,7 @@ function main() {
   }
   const problems = Object.keys(PICTURES).filter((path) => !existsSync(join(root, path))).map((path) => `${path} is not in the release any more`)
   for (const path of ONLY_MARKS.flatMap((place) => files(root, place))) {
-    if (/\.(png|ico|icns|car|svg|webp)$/.test(path) && path !== LAYERED && !(path in PICTURES)) problems.push(`${path}: a new picture, say in fork/pictures.mjs what it shows`)
+    if (/\.(png|ico|icns|car|svg|webp)$/.test(path) && !GONE.includes(path) && !(path in PICTURES)) problems.push(`${path}: a new picture, say in fork/pictures.mjs what it shows`)
   }
   const drawing = /\bd="([^"]+)"/.exec(readFileSync(join(source, 'mark.svg'), 'utf8'))[1]
   const drawn = new Map()
@@ -227,7 +228,7 @@ function main() {
   for (const [path, text] of drawn) writeFileSync(join(root, path), text)
   // White on dark, as the one before. The app turns it around in the light colours.
   writeFileSync(join(root, LOGO), readFileSync(join(source, 'mark.svg'), 'utf8').replace('<path ', '<path fill="#ffffff" '))
-  rmSync(join(root, LAYERED), { force: true })
+  for (const path of GONE) rmSync(join(root, path), { force: true })
   console.log(`${Object.keys(PICTURES).length} pictures and ${drawn.size} drawings are ours`)
 }
 
