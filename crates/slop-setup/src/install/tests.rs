@@ -444,6 +444,7 @@ fn preview_checks_snapshot_and_manifest_ownership() {
         state: State::default(),
         preview: true,
         ask_souls: false,
+        onward: false,
         changes: vec![],
         actions: vec![],
         detail: Some(0),
@@ -691,5 +692,28 @@ fn an_old_wide_deny_gives_way_to_the_same_deny_with_an_exception() {
             merge(&old, Some(updated.as_bytes())).contains(wide),
             "{path}"
         );
+    }
+}
+
+#[test]
+fn only_leftovers_of_stopped_runs_go() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut child = std::process::Command::new("/bin/true").spawn().unwrap();
+    let dead = child.id();
+    child.wait().unwrap();
+    let entry = |pid: u32, rest: &str, file: &str| {
+        let dir = temp.path().join(format!(".ikarus-tmp-{pid}-{rest}"));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(file), "text").unwrap();
+        dir
+    };
+    let left = entry(dead, "abcdef", "payload");
+    let live = entry(std::process::id(), "abcdef", "payload");
+    let mine = entry(dead, "ghijkl", "letter");
+    let named = entry(dead, "my-own-notes", "payload");
+    sweep(temp.path(), false).unwrap();
+    assert!(!left.exists());
+    for dir in [&live, &mine, &named] {
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 1, "{dir:?}");
     }
 }

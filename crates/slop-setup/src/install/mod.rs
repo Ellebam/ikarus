@@ -93,6 +93,7 @@ struct Install {
     preview: bool,
     detail: Option<usize>,
     ask_souls: bool,
+    onward: bool,
     changes: Vec<String>,
     actions: Vec<Change>,
 }
@@ -103,8 +104,8 @@ mod files;
 mod hooks;
 mod rollback;
 mod settings;
-use files::existing;
-pub(crate) use files::{atomic, parents};
+use files::{PAYLOAD, existing};
+pub(crate) use files::{atomic, parents, sweep, temporary};
 pub use hooks::delivered;
 use rollback::{Change, Entry, Snapshot};
 
@@ -117,6 +118,18 @@ impl Install {
                 .to_string_lossy()
                 .escape_default()
         ))
+    }
+    /// Takes the fault of one entry as a line of the report when the session goes on.
+    fn pass(&mut self, path: &Path, result: io::Result<()>) -> io::Result<()> {
+        match result {
+            Err(e) if self.onward => {
+                self.report("skip", path);
+                let line = self.changes.last_mut().expect("the line above");
+                *line = format!("{line}: {e}");
+                Ok(())
+            }
+            result => result,
+        }
     }
     fn save(&self) -> io::Result<()> {
         atomic(
@@ -133,6 +146,11 @@ fn expand_home(home: &Path, text: &str) -> io::Result<Vec<u8>> {
     serde_json::from_str::<serde_json::Value>(&text)
         .map_err(|_| io::Error::other("invalid bot settings"))?;
     Ok(text.into_bytes())
+}
+
+/// Whether the files for the home come from this folder and not from the program.
+pub(crate) fn checkout(root: &Path) -> bool {
+    workspace::public(root) || root.join("plots/home").is_dir()
 }
 
 pub(crate) struct Distribution {
@@ -163,14 +181,28 @@ impl Distribution {
             .ok()
             .and_then(|exe| exe.parent().and_then(|dir| dir.canonicalize().ok()))
             .is_some_and(|dir| root.canonicalize().ok().as_deref() == Some(dir.as_path()));
+        // A project can have its own `dist`, so only one with files for the home counts.
+        let rendered = || {
+            let dist = root.join("dist");
+            TARGETS.iter().any(|(source, _)| dist.join(source).exists())
+        };
+        // Without a release and without an install there is nothing to compare this home with.
+        let paths = Paths::new(home)?;
+        let known =
+            || paths.data().join("current").exists() || paths.state().join("install.json").exists();
         if rollback.is_some()
-            || workspace::public(root)
-            || root.join("plots/home").is_dir()
+            || checkout(root)
             || (!in_release_dir
+                && (rendered() || !known())
                 && !config::bots::path(&config::bots::overlay(home)?)?.try_exists()?)
         {
             return Self::staged(home, &root.join("dist"), rollback);
         }
+        Self::bundled(home)
+    }
+
+    /// The files that this program brings, together with the private ones of this computer.
+    pub(crate) fn bundled(home: &Path) -> io::Result<Self> {
         // Only the producer has both the bundled sources and the overlay, even on a cache hit.
         let release = slop_core::api::release::Digest::of(&std::env::current_exe()?)?;
         let (dist, manifest) = workspace::produce_with_manifest(&Paths::new(home)?, &release)?;
@@ -181,11 +213,22 @@ impl Distribution {
         })
     }
 
+    /// Installs what it can and names the rest.
+    pub(crate) fn onward(&self, home: &Path, ask: bool) -> io::Result<String> {
+        select(home, self, false, None, None, &[], Approval::Onward(ask))
+    }
+
+    pub(crate) fn apply(&self, home: &Path, ask: bool) -> io::Result<String> {
+        let approval = if ask { Approval::Ask } else { Approval::None };
+        select(home, self, false, None, None, &[], approval)
+    }
+
     pub(crate) fn preview(&self, home: &Path) -> io::Result<String> {
         select(home, self, true, None, None, &[], Approval::None)
     }
 }
 
+#[cfg(test)]
 pub(crate) fn install(
     home: &Path,
     dist: &Path,
@@ -195,6 +238,7 @@ pub(crate) fn install(
 ) -> io::Result<String> {
     apply_selection(home, dist, preview, reset, rollback, &[], false)
 }
+#[cfg(test)]
 pub(crate) fn apply_selection(
     home: &Path,
     dist: &Path,
@@ -224,6 +268,9 @@ enum Approval<'a> {
     Diff,
     Ask,
     Reviewed(&'a str),
+    /// Name an entry that cannot be handled and go on with the rest.
+    /// The value tells whether a person answers questions.
+    Onward(bool),
 }
 
 fn begin(
@@ -252,12 +299,23 @@ fn begin(
         state,
         preview,
         detail: matches!(approval, Approval::Diff).then_some(0),
-        ask_souls: matches!(approval, Approval::Ask),
+        ask_souls: matches!(approval, Approval::Ask | Approval::Onward(true)),
+        onward: matches!(approval, Approval::Onward(_)),
         changes: vec![],
         actions: vec![],
     };
     session.reconcile(false)?;
     session.recover_file()?;
+    if !preview {
+        // A run can stop after its record is saved and before its folder is gone.
+        let entries = session.state.files.keys().chain(session.state.links.keys());
+        let dirs: std::collections::BTreeSet<_> = entries.filter_map(|p| p.parent()).collect();
+        for dir in dirs {
+            if parents(dir, false).is_ok() {
+                sweep(dir, false)?;
+            }
+        }
+    }
     Ok((session, lock))
 }
 
@@ -412,7 +470,8 @@ fn select(
                     .any(|bot| home.join(name) == bot.join("skills"))
         });
     if !skills_only {
-        skills::complete(&roster.refused)?;
+        let refused = skills::complete(&roster.refused);
+        session.pass(&app::orca().bots(home), refused)?;
     }
     if skills_only && source.checkout.is_none() {
         for bot in &link_bots {
@@ -480,16 +539,28 @@ fn select(
     let mut found = false;
     for link in LINKS {
         if selected.is_none() && (names.is_empty() || names.contains(&Path::new(link))) {
-            found |= session.plan_link(link, !names.is_empty())?;
+            let result = session.plan_link(link, !names.is_empty());
+            let result = result.map(|there| found |= there);
+            session.pass(&home.join(link), result)?;
         }
     }
     let config = dist.join("codex/config.toml");
     if selected.is_none() && names.is_empty() && config.is_file() {
         parents(config.parent().unwrap(), false)?;
-        let plan = hooks::plan(home, &config)?;
         files.retain(|(source, _)| source != &config);
-        for (path, original, bytes) in plan {
-            session.plan_file(path, original, bytes, true)?;
+        let mut held = false;
+        for (path, planned) in hooks::plan(home, &config) {
+            let result = planned.and_then(|(original, bytes)| {
+                if held && path.ends_with(".codex/config.toml") {
+                    return Err(io::Error::other("needs .codex/hooks.json first"));
+                }
+                if session.holds(&path, &original, &bytes)? {
+                    held |= path.ends_with(".codex/hooks.json");
+                    return Ok(());
+                }
+                session.plan_file(path.clone(), original, bytes, true)
+            });
+            session.pass(&path, result)?;
         }
         found = true;
     }
@@ -501,21 +572,27 @@ fn select(
         }
         found = true;
         parents(src.parent().unwrap(), false)?;
-        let before = Snapshot::inspect(&path)?;
-        let bytes = if let Some(data) = generated.remove(&path) {
-            data
-        } else if src == config {
-            hooks::settings(&path, &src, vec![])?
-        } else if src == dist.join("claude/settings.json") {
-            hooks::claude(&src)?
-        } else if src.ends_with("settings.json.tmpl") || src.ends_with("bot-settings.json.tmpl") {
-            let text = String::from_utf8(read(&src, false)?)
-                .map_err(|_| io::Error::other("invalid settings template"))?;
-            expand_home(home, &text)?
-        } else {
-            read(&src, false)?
+        let given = generated.remove(&path);
+        let plan = |session: &mut Install| {
+            let before = Snapshot::inspect(&path)?;
+            let bytes = if let Some(data) = given {
+                data
+            } else if src == config {
+                hooks::settings(&path, &src, vec![])?
+            } else if src == dist.join("claude/settings.json") {
+                hooks::claude(&src)?
+            } else if src.ends_with("settings.json.tmpl") || src.ends_with("bot-settings.json.tmpl")
+            {
+                let text = String::from_utf8(read(&src, false)?)
+                    .map_err(|_| io::Error::other("invalid settings template"))?;
+                expand_home(home, &text)?
+            } else {
+                read(&src, false)?
+            };
+            session.plan_file(path.clone(), before, bytes, selected.is_some())
         };
-        session.plan_file(path, before, bytes, selected.is_some())?;
+        let result = plan(&mut session);
+        session.pass(&path, result)?;
     }
     if !found && skills.is_none() {
         return Err(io::Error::other("no matching rendered files"));

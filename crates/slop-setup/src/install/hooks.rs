@@ -214,32 +214,41 @@ fn set(
     Ok(())
 }
 
-pub(super) fn plan(home: &Path, source: &Path) -> io::Result<Vec<(PathBuf, Snapshot, Vec<u8>)>> {
+type Planned = (PathBuf, io::Result<(Snapshot, Vec<u8>)>);
+
+/// Each file has its own result, so that one that cannot be read need not stop the others.
+pub(super) fn plan(home: &Path, source: &Path) -> [Planned; 3] {
     let codex_path = home.join(".codex/hooks.json");
     let agy_path = home.join(".gemini/config/hooks.json");
     let config = home.join(".codex/config.toml");
-    let codex_before = Snapshot::inspect(&codex_path)?;
-    let agy_before = Snapshot::inspect(&agy_path)?;
-    let config_before = Snapshot::inspect(&config)?;
-    let mut codex_hooks = load(&codex_path)?;
-    let mut agy = load(&agy_path)?;
-    if agy.as_object().unwrap().values().any(|v| !v.is_object()) {
-        return Err(invalid());
-    }
-    for (name, hook) in agy_home() {
-        agy[name] = hook;
-    }
-    let registration = codex(&mut codex_hooks, &codex_path)?;
-    let bytes = settings(&config, source, registration)?;
-    Ok(vec![
-        (agy_path, agy_before, serde_json::to_vec_pretty(&agy)?),
-        (
-            codex_path,
-            codex_before,
-            serde_json::to_vec_pretty(&codex_hooks)?,
-        ),
-        (config, config_before, bytes),
-    ])
+    let agy_plan = || {
+        let before = Snapshot::inspect(&agy_path)?;
+        let mut agy = load(&agy_path)?;
+        if agy.as_object().unwrap().values().any(|v| !v.is_object()) {
+            return Err(invalid());
+        }
+        for (name, hook) in agy_home() {
+            agy[name] = hook;
+        }
+        Ok((before, serde_json::to_vec_pretty(&agy)?))
+    };
+    let mut registration = None;
+    let mut codex_plan = || {
+        let before = Snapshot::inspect(&codex_path)?;
+        let mut hooks = load(&codex_path)?;
+        registration = Some(codex(&mut hooks, &codex_path)?);
+        Ok((before, serde_json::to_vec_pretty(&hooks)?))
+    };
+    let (agy, codex) = (agy_plan(), codex_plan());
+    let config_plan = || {
+        let before = Snapshot::inspect(&config)?;
+        // Codex trusts a hook by its hash, so the settings need the hooks first.
+        let registration =
+            registration.ok_or_else(|| io::Error::other("needs .codex/hooks.json first"))?;
+        Ok((before, settings(&config, source, registration)?))
+    };
+    let settings = config_plan();
+    [(agy_path, agy), (codex_path, codex), (config, settings)]
 }
 
 pub(super) fn settings(
@@ -315,15 +324,20 @@ fn registrations_preserve_others_and_their_trust() {
     atomic(&agy, br#"{"other":{"keep":true}}"#, None).unwrap();
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(&hooks, fs::Permissions::from_mode(0o644)).unwrap();
-    let first = plan(&home, &source).unwrap();
+    let planned = |home: &Path, source: &Path| {
+        plan(home, source).map(|(path, planned)| {
+            let (before, bytes) = planned.unwrap();
+            (path, before, bytes)
+        })
+    };
+    let first = planned(&home, &source);
     for (file, _, bytes) in &first {
         atomic(file, bytes, existing(file).unwrap().as_deref()).unwrap();
     }
     assert_eq!(hooks.metadata().unwrap().mode() & 0o777, 0o644);
     let output = |(path, _, bytes)| (path, bytes);
     assert!(
-        plan(&home, &source)
-            .unwrap()
+        planned(&home, &source)
             .into_iter()
             .map(output)
             .eq(first.into_iter().map(output))
@@ -355,7 +369,9 @@ fn registrations_preserve_others_and_their_trust() {
     let bytes = toml::to_string(&disabled).unwrap();
     fs::write(&config, &bytes).unwrap();
     assert!(
-        plan(&home, &source)
+        plan(&home, &source)[2]
+            .1
+            .as_ref()
             .unwrap_err()
             .to_string()
             .contains("disabled")

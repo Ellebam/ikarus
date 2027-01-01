@@ -1,0 +1,33 @@
+name: Empty Linux
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/empty-linux.yml'
+      - '.github/scripts/empty-linux*'
+      - '.github/scripts/empty-linux/**'
+      - 'crates/slop-setup/src/onboard/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: empty-linux-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  set-up:
+    # A copy of the repository gets no nightly run.
+    if: github.event_name != 'schedule' || github.repository_id == '1413165074'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # With debug information the program is over the size that the set-up accepts.
+      - run: CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p slop
+      - name: Set up an empty Linux in a closed container
+        run: .github/scripts/empty-linux.sh target/debug/slop "$GITHUB_STEP_SUMMARY"

@@ -21,7 +21,7 @@ pub fn run(command: &[&str], matches: &ArgMatches, modules: &[Module]) -> Option
         ["node", "gc" | "server-gc"] => crate::gc::run(command[1] == "server-gc"),
         ["node", "schedule"] => crate::units::schedule::run(matches),
         ["node", "units"] => crate::units::run(modules, matches.get_flag("check")),
-        ["onboard"] => crate::onboard::run(matches),
+        ["onboard"] => crate::onboard::run(matches, modules),
         ["doctor"] => crate::doctor::run(matches, modules),
         ["install"] | ["install", "drift"] => crate::install::run(matches, command.len() == 2),
         ["config", "check" | "show"] => crate::config::run(command[1] == "show"),

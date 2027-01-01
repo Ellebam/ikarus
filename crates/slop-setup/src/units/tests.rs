@@ -604,3 +604,61 @@ fn a_recap_set_up_under_the_old_name_keeps_its_settings_and_its_pause() {
         }
     }
 }
+
+#[test]
+fn timers_belong_to_the_home_of_the_login() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap().join("a b");
+    std::fs::create_dir(&home).unwrap();
+    let ready = |line: &str| matches!(owner(&home, line), Session::Ready);
+    assert!(ready(&format!("LANG=C\nHOME={}\n", home.display())));
+    assert!(ready(&format!("HOME=$'{}'\n", home.display())));
+    assert!(!ready(&format!("HOME={}\n", dir.path().display())));
+    assert!(!ready("LANG=C\n"));
+}
+
+#[test]
+fn only_a_new_timer_waits_for_what_it_needs() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let wait = |unit: &Unit, orca| waits(&home, unit, || orca).unwrap();
+    let [meter, weekly, starlog] = WORKSTATION else {
+        panic!("three jobs")
+    };
+    assert!(wait(meter, false).is_some() && wait(meter, true).is_none());
+    assert!(wait(weekly, true).unwrap().contains("weekly.json"));
+    let units = home.join(".config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    // One has its new name, one its old name, and both stay as they are.
+    std::fs::write(units.join("ikarus-meter.timer"), "").unwrap();
+    std::fs::write(units.join("slop-weekly.timer"), "").unwrap();
+    assert!(wait(meter, false).is_none() && wait(weekly, false).is_none());
+    assert!(wait(starlog, true).is_some());
+    std::fs::create_dir_all(home.join(".config/ikarus")).unwrap();
+    std::fs::write(home.join(".config/ikarus/starlog.json"), "{}").unwrap();
+    assert!(wait(starlog, true).is_none());
+}
+
+#[test]
+fn a_timer_that_a_person_changed_is_told_from_an_old_one() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().canonicalize().unwrap();
+    let dir = home.join(".config/systemd/user");
+    for unit in WORKSTATION {
+        assert!(edited(&home, unit).unwrap().is_empty(), "{}", unit.name);
+        let old = former_name(unit.name);
+        for (name, text) in systemd(unit) {
+            // The files of 1.1.0 and 1.2.0.
+            let text = text
+                .replace("KillMode=process\n", "")
+                .replace("schedule starlog", "schedule glean");
+            let path = dir.join(name.replacen(unit.name, &old, 1));
+            install::atomic(&path, text.as_bytes(), None).unwrap();
+        }
+        assert!(edited(&home, unit).unwrap().is_empty(), "{old}");
+        let timer = format!("{old}.timer");
+        let own = std::fs::read_to_string(dir.join(&timer)).unwrap() + "RandomizedDelaySec=60\n";
+        std::fs::write(dir.join(&timer), own).unwrap();
+        assert_eq!(edited(&home, unit).unwrap(), [timer]);
+    }
+}

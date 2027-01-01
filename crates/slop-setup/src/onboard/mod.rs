@@ -2,7 +2,7 @@ use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["onboard"],
-    help: "Set up this computer step by step.",
+    help: "Set up this computer and list what only you can do. Repeat it at any time.",
     on: On::Any,
     flags: &[
         ("headless", 0, "Ask nothing"),
@@ -20,7 +20,7 @@ pub const COMMANDS: &[Command] = &[Command {
     ],
 }];
 
-use crate::{config, install, render};
+use crate::{api::Module, config, install, render};
 use slop_core::{paths::Paths, process};
 use std::{
     io::{self, IsTerminal, Write},
@@ -95,6 +95,7 @@ pub(crate) fn browser(home: &Path, apply: bool) -> io::Result<()> {
 
 mod adopt;
 mod bots;
+mod computer;
 use bots::job;
 
 pub(crate) fn ask(text: &str) -> io::Result<String> {
@@ -105,76 +106,111 @@ pub(crate) fn ask(text: &str) -> io::Result<String> {
     Ok(line.trim().into())
 }
 
-pub(crate) fn run(args: &clap::ArgMatches) -> io::Result<String> {
+/// Where the files for the home and the templates of the bots come from.
+struct Source {
+    /// A rendered checkout. Otherwise the program brings all files.
+    checkout: Option<PathBuf>,
+    files: install::Distribution,
+}
+
+impl Source {
+    fn find(home: &Path, results: &mut Vec<String>) -> io::Result<Self> {
+        let root = std::env::current_dir()?;
+        let checkout = install::checkout(&root).then_some(root);
+        if let Some(root) = &checkout {
+            results.push(render::run(root, false)?);
+        }
+        let files = Self::files(home, checkout.as_deref())?;
+        Ok(Self { checkout, files })
+    }
+
+    fn files(home: &Path, checkout: Option<&Path>) -> io::Result<install::Distribution> {
+        match checkout {
+            Some(root) => install::Distribution::resolve(home, root, None),
+            None => install::Distribution::bundled(home),
+        }
+    }
+}
+
+pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<String> {
     let home = config::home()?;
     if args.get_flag("adopt-existing") {
         return adopt::run(&home, args);
     }
-    let root = std::env::current_dir()?;
-    let dist = root.join("dist");
     let step = args.get_one::<String>("step").map_or("all", String::as_str);
-    if !matches!(step, "all" | "bots" | "browser" | "install") {
-        return Err(io::Error::other("unknown onboarding step"));
-    }
-    let mut results = vec![];
-    let mut checks = vec![];
     let interactive =
         !args.get_flag("headless") && io::stdin().is_terminal() && !args.get_flag("json");
-    if step != "browser" {
-        results.push(render::run(&root, false).map_err(|e| {
-            if e.kind() == io::ErrorKind::NotFound {
-                io::Error::other(format!("{e}, run this in your Ikarus checkout"))
-            } else {
-                e
+    let wanted = args
+        .get_many::<String>("bot")
+        .map(|values| values.collect::<Vec<_>>())
+        .unwrap_or_default();
+    match step {
+        "all" => computer::all(&home, &wanted, interactive, modules),
+        "browser" => browser(&home, true).map(|()| "agent-browser: ok".into()),
+        "bots" | "install" => {
+            let mut results = vec![];
+            let mut source = Source::find(&home, &mut results)?;
+            let mut checks = vec![];
+            if step == "bots" {
+                checks = declare(&home, &mut source, &wanted, interactive)?;
             }
-        })?);
-        if matches!(step, "all" | "bots") {
-            if let Some(values) = args.get_many::<String>("bot") {
-                let values = values.collect::<Vec<_>>();
-                for pair in values.as_chunks::<2>().0 {
-                    job(&home, &dist, pair[0], pair[1], false)?
-                }
-            } else if interactive {
-                loop {
-                    let name = ask(
-                        "Which bot should manage planets? Use Dispatcher for the main bot. Enter to finish.",
-                    )?;
-                    if name.is_empty() {
-                        break;
-                    }
-                    job(
-                        &home,
-                        &dist,
-                        &name,
-                        &ask("Which planets? Separate names with commas.")?,
-                        true,
-                    )?;
-                }
+            if interactive {
+                eprintln!("{}", source.files.preview(&home)?);
             }
-            checks = bots::instructions(&home, &root, interactive)?;
+            results.push(source.files.apply(&home, interactive)?);
+            if !checks.is_empty() {
+                results.push("After bot creation repeat ikarus install.".into());
+                results.extend(checks);
+            }
+            Ok(results.join("\n"))
         }
-        if interactive {
-            eprintln!("{}", install::install(&home, &dist, true, None, None)?);
+        _ => Err(io::Error::other("unknown onboarding step")),
+    }
+}
+
+/// Adds the wanted bots to the list of bots and says how each one comes to life.
+fn declare(
+    home: &Path,
+    source: &mut Source,
+    wanted: &[&String],
+    interactive: bool,
+) -> io::Result<Vec<String>> {
+    let listed = config::bots::path(&config::bots::overlay(home)?)?.try_exists()?;
+    if wanted.is_empty() && !interactive && !listed {
+        return Ok(vec![]);
+    }
+    let unpacked;
+    let root = match &source.checkout {
+        Some(root) => root.clone(),
+        None => {
+            unpacked = tempfile::tempdir()?;
+            let root = unpacked.path().canonicalize()?;
+            render::workspace::unpack(&root)?;
+            root
         }
-        results.push(install::apply_selection(
-            &home,
-            &dist,
-            false,
-            None,
-            None,
-            &[],
-            interactive,
-        )?);
-        if !checks.is_empty() {
-            results.push("After bot creation repeat ikarus install.".into());
-            results.extend(checks);
+    };
+    let add = |name: &str, plots: &str, ask| job(home, &root, &source.files.dist, name, plots, ask);
+    if !wanted.is_empty() {
+        for [name, plots] in wanted.as_chunks::<2>().0 {
+            add(name, plots, false)?;
+        }
+    } else if interactive {
+        loop {
+            let name = ask(
+                "Which bot should manage planets? Use Dispatcher for the main bot. Enter to finish.",
+            )?;
+            if name.is_empty() {
+                break;
+            }
+            add(
+                &name,
+                &ask("Which planets? Separate names with commas.")?,
+                true,
+            )?;
         }
     }
-    if matches!(step, "all" | "browser") {
-        browser(&home, true)?;
-        results.push("agent-browser: ok".into());
-    }
-    Ok(results.join("\n"))
+    source.files = Source::files(home, source.checkout.as_deref())?;
+    bots::instructions(home, &root, interactive)
 }
 
 #[test]
@@ -198,7 +234,7 @@ fn jobs_use_the_checkout_templates_at_runtime() {
     )
     .unwrap();
     fs::write(templates.join("bot.md"), "shared wording").unwrap();
-    job(&home, &dist, "Support", "test", false).unwrap();
+    job(&home, &home, &dist, "Support", "test", false).unwrap();
     let job_path = Paths::new(&home)
         .unwrap()
         .overlay()
@@ -208,5 +244,5 @@ fn jobs_use_the_checkout_templates_at_runtime() {
     let manifest = config::bots::load(&home, &home).unwrap().unwrap();
     assert!(manifest.bots[0].soul.contains("shared wording"));
     fs::write(templates.join("lead.md"), "incomplete").unwrap();
-    assert!(job(&home, &dist, "Other", "test", false).is_err());
+    assert!(job(&home, &home, &dist, "Other", "test", false).is_err());
 }
