@@ -44,7 +44,8 @@ async function account(name) {
     if (!(await until(() => spawnSync('userdel', ['-r', name]) && spawnSync('id', [name]).status !== 0, 20))) broken('the account of the last run stays')
     fs.rmSync(`/home/${name}`, { recursive: true, force: true })
   }
-  execFileSync('useradd', ['-m', '-s', '/bin/bash', name])
+  // On a busy computer useradd gives up after 15 s behind the accounts of the other cases, so they queue up here.
+  execFileSync('flock', ['-w', '120', '/run/accounts', 'useradd', '-m', '-s', '/bin/bash', name])
   const uid = Number(execFileSync('id', ['-u', name], { encoding: 'utf8' }))
   const who = { name, uid, home: `/home/${name}` }
   execFileSync('loginctl', ['enable-linger', name])
