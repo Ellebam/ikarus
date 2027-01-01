@@ -225,12 +225,8 @@ fn a_place_inside_the_notes_is_refused_alike_whether_it_exists_or_not() {
     let asked = |place: &str| {
         let mut c = h.call(&garden, &[WORD]);
         c.env("SLOP_CELLAR", h.root().join(place));
-        // Removing the copy of an older version must not tell it either.
-        notes::old_copy(&h.state());
         let a = h.answer(c.output().unwrap());
         assert_eq!((a.code, a.out.as_str()), (1, ""), "{place}");
-        // What is left of it would tell, so a refused question removes nothing.
-        assert!(h.state().join("shared.json").exists(), "{place}");
         a.err
     };
     let refusal = asked("fields/pond/zanzibar.md");

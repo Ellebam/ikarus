@@ -82,27 +82,15 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     let root = config.get("paths.cellar").and_then(|v| v.as_str());
     let root = PathBuf::from(root.ok_or_else(usage)?);
     let unset = config.source("paths.cellar") == Some(Source::Default);
-    let configured = Config::load(paths, None::<(&str, &str)>)?;
-    let configured = configured.get("paths.cellar").and_then(|v| v.as_str());
-    let configured = PathBuf::from(configured.ok_or_else(usage)?);
-    let allowed = allowed(&root, &configured);
-    // Before the next line, so that no old text stays behind when the notes are off. A refused place changes nothing,
-    // or the files that are left would tell whether it exists.
-    let old = paths.state().join("search");
-    let mut err = std::io::stderr();
-    if allowed && let Err(cause) = notes::forget(&old, [&root, &configured]) {
-        let old = old.display();
-        let _ = writeln!(
-            err,
-            "an old copy of the notes in {old} could not be removed: {cause}"
-        );
-    }
     let off = config.get("features.mainframe").and_then(|v| v.as_bool()) == Some(false);
     if off || unset && !root.try_exists()? {
         return Ok("the mainframe is off, go on without notes\n".into());
     }
+    let configured = Config::load(paths, None::<(&str, &str)>)?;
+    let configured = configured.get("paths.cellar").and_then(|v| v.as_str());
+    let configured = Path::new(configured.ok_or_else(usage)?);
     // The same words whether such a place exists or not, so this comes before the look at it.
-    if !allowed {
+    if !allowed(&root, configured) {
         return Err(fail(
             "this place cannot be searched, give the main folder of the notes",
         ));
@@ -126,6 +114,7 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     dirs.extend(fields.iter().map(|name| format!("fields/{name}")));
     let (notes, unread) = notes::read(&root, &dirs);
     if unread > 0 {
+        let mut err = std::io::stderr();
         let plural = if unread == 1 {
             "note or folder"
         } else {
