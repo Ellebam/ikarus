@@ -4,7 +4,7 @@ use super::*;
 use std::{collections::BTreeMap, os::unix::fs::symlink};
 
 /// Every entry of a folder with its kind, rights, time and bytes.
-fn everything(dir: &Path) -> BTreeMap<PathBuf, String> {
+pub(super) fn everything(dir: &Path) -> BTreeMap<PathBuf, String> {
     let mut all = BTreeMap::new();
     let mut open = vec![dir.to_owned()];
     while let Some(dir) = open.pop() {

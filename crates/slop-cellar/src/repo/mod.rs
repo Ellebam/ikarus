@@ -183,7 +183,7 @@ impl Repo {
         }
         Ok(())
     }
-    fn init(&mut self, bundle: Option<&str>) -> Result<String> {
+    pub fn init(&mut self, bundle: Option<&str>) -> Result<String> {
         if self.dir.symlink_metadata().is_ok() {
             return Err(fail("repository already exists"));
         }
@@ -227,7 +227,9 @@ impl Repo {
             }
             left = self.stage()?;
             self.safe_tree(self.git(&["write-tree"])?.trim())?;
-            self.git(&["commit", "-qm", &format!("Vault baseline {}", date("+%F")?)])?;
+            // A folder of links or other repositories alone has nothing to save yet.
+            let text = format!("Vault baseline {}", date("+%F")?);
+            self.git(&["commit", "--allow-empty", "-qm", &text])?;
         }
         fs::rename(stage.path(), target)?;
         Ok(if left.is_empty() {
@@ -277,7 +279,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[&str]) -> Result<String> {
         return Ok(answer);
     }
     if cmd == "place" {
-        return crate::place::run(&home, args);
+        return crate::place::run(&home, &paths, args);
     }
     // Before anything walks or names other notes.
     if cmd == "search" {

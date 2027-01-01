@@ -1,8 +1,12 @@
+mod change;
+mod copy;
+mod settings;
+
 use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["cellar", "place"],
-    help: "Print the folder of the notes, or that there is none.",
+    help: "Print the folder of the notes, or make, take or move them into the named one.",
     on: On::Any,
     flags: &[],
 }];
@@ -49,14 +53,17 @@ pub(crate) fn off(paths: &Paths, cmd: &str, args: &[&str]) -> Result<Option<Stri
             format!("the mainframe is off, nothing was saved. {kept}"),
         )),
         "init" => Err(fail("the mainframe is off, nothing was made")),
+        "place" if !args.is_empty() => Err(fail("the mainframe is off, nothing was moved")),
         _ => Ok(Some(OFF.into())),
     }
 }
 
-/// The folder that the agents of this computer use.
-pub(crate) fn run(home: &Path, args: &[&str]) -> Result<String> {
-    if !args.is_empty() {
-        return Err(usage());
+/// The folder that the agents of this computer use, or another one for them.
+pub(crate) fn run(home: &Path, paths: &Paths, args: &[&str]) -> Result<String> {
+    match args {
+        [] => {}
+        [folder] if !folder.starts_with('-') => return change::run(home, paths, folder),
+        _ => return Err(usage()),
     }
     let folder = match env::var_os("SLOPMEISTER_VAULT") {
         Some(folder) => PathBuf::from(folder),
