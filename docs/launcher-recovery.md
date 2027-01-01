@@ -8,7 +8,7 @@ Save a nonempty handoff in the workspace. `--abandon --handoff <absolute-notes>`
 
 ## A change before the start
 
-`changed after the check` means that a rule, a right, the kickoff, the release or the chosen model differs from the start sheet, so no tool started. The message names what changed and the next command. For most changes that is `--redispatch`. After a changed rule file it is a launch under a new name, because a restart needs the delivered files as they were. If you put the file back as it was, `--redispatch` works too. A worker that an older release pinned has no second look in its pane until a restart with `--upgrade`.
+`changed after the check` means that a rule, a right, the kickoff, the release or the chosen model differs from the start sheet, so no tool started. The message names what changed and the next command. After a changed kickoff, model or manager that is `--redispatch`. After a changed rule file, right, tool or release it is a launch under a new name, because a restart needs these as they were. If you put them back, `--redispatch` works too. A worker that an older release pinned has no second look in its pane until a restart with `--upgrade`.
 
 ## Switch the worker build
 

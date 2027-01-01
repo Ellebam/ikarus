@@ -8,20 +8,18 @@ use slop_core::api::{release::Digest, state, validate};
 use slop_spine::profile::Choice;
 use std::{fs, path::Path};
 
+const RIGHTS: &[&str] = &[
+    "/grants",
+    "/commit",
+    "/shipping",
+    "/service_actions",
+    "/unattended",
+    "/proof_owner",
+    "/ship_target",
+];
 /// What `look` compares, with the words that name it in a refusal.
 const CHECKED: [(&str, &[&str]); 7] = [
-    (
-        "a right",
-        &[
-            "/grants",
-            "/commit",
-            "/shipping",
-            "/service_actions",
-            "/unattended",
-            "/proof_owner",
-            "/ship_target",
-        ],
-    ),
+    ("a right", RIGHTS),
     ("the manager", &["/manager_run"]),
     ("a rule", &["/files", "/roots", "/exclude_sha256"]),
     ("the Ikarus release", &["/release"]),
@@ -81,7 +79,7 @@ fn kickoff(state: &Value, file: &Path) -> Result<(), String> {
 }
 
 /// The delivered files of the workspace and of its companions.
-pub(crate) fn rules(ws: &Path) -> Result<(), String> {
+fn rules(ws: &Path) -> Result<(), String> {
     let check = || {
         let state = workspace::verify(ws)?;
         if state["directory"] == false {
@@ -92,15 +90,28 @@ pub(crate) fn rules(ws: &Path) -> Result<(), String> {
     check().map_err(|e: String| changed("a rule", &format!(". {e}")))
 }
 
+fn saved(ws: &Path) -> Result<Value, String> {
+    state::load(&workspace::location(ws)?.join("state.json"))
+        .map_err(|_| changed("the saved state", ""))
+}
+
+fn same(saved: &Value, state: &Value, keys: &[&str]) -> bool {
+    keys.iter()
+        .all(|key| saved.pointer(key) == state.pointer(key))
+}
+
+/// Whether a restart can go on. It needs the delivered files, rights, tool and release as they were.
+pub(crate) fn restarts(ws: &Path, state: &Value) -> bool {
+    let fixed =
+        |saved: &Value| same(saved, state, RIGHTS) && same(saved, state, &["/tool", "/release"]);
+    rules(ws).is_ok() && saved(ws).is_ok_and(|saved| fixed(&saved))
+}
+
 /// The last look before a terminal opens. Only the fixed copies count, because the worker runs those.
 pub(crate) fn look(ws: &Path, state: &Value, file: &Path) -> Result<(), String> {
-    let saved: Value = state::load(&workspace::location(ws)?.join("state.json"))
-        .map_err(|_| changed("the saved state", ""))?;
+    let saved = saved(ws)?;
     for (what, keys) in CHECKED {
-        if keys
-            .iter()
-            .any(|key| saved.pointer(key) != state.pointer(key))
-        {
+        if !same(&saved, state, keys) {
             return Err(changed(what, ""));
         }
     }

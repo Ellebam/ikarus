@@ -753,9 +753,9 @@ pub(crate) fn start(
             format_post_write(o, ws, &cause, terminal_note, phase, remote)
         }
     };
-    // A restart needs the delivered files as they were, so after a changed one a new worker goes on.
+    // Where a restart would refuse the change too, a new worker goes on.
     let stale = |cause: String, terminal_note: &str| {
-        if sheet::rules(ws).is_ok() {
+        if sheet::restarts(ws, s) {
             return wrap(cause, terminal_note, RetryPhase::Redispatch);
         }
         let given = claim.map_or(Ok(()), |claim| claim.give_back(ws));

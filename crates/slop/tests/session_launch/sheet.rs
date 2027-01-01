@@ -213,11 +213,21 @@ fn a_change_between_the_sheet_and_the_start_is_refused() {
     let rule = "echo more >>\"$TEST_WS/AGENTS.md\"";
     let program = "file=$(echo \"$HOME\"/.local/share/slop/releases/*/slop); cp -p \"$file\" \"$HOME/kept\"; echo '#' >>\"$file\"";
     for (script, words, back) in [
-        (rule.to_owned(), "a rule changed", "AGENTS.md"),
+        (rule.to_owned(), "a rule changed", ""),
         (
             edit("\"commit\":\"allow\"", "\"commit\":\"deny\""),
             "a right changed",
-            "state.json",
+            "",
+        ),
+        (
+            edit("\"tool\":\"codex\",\"u", "\"tool\":\"claude\",\"u"),
+            "the agent or its model changed",
+            "",
+        ),
+        (
+            edit("\"release\":\"[0-9a-f]*\"", "\"release\":\"0\""),
+            "the Ikarus release changed",
+            "",
         ),
         (
             edit(
@@ -243,7 +253,7 @@ fn a_change_between_the_sheet_and_the_start_is_refused() {
             words,
             "Ikarus starts no worker then",
             "no terminal started",
-            if words == "a rule changed" {
+            if back.is_empty() {
                 "Go on with ikarus launch"
             } else {
                 "--redispatch"
@@ -256,7 +266,8 @@ fn a_change_between_the_sheet_and_the_start_is_refused() {
             assert!(!t.config(&t.ws).join(file).exists(), "{words} {file}");
         }
         plain(&t);
-        if words == "a rule changed" {
+        // A restart refuses these, also later, so the message named a new worker.
+        if back.is_empty() {
             another(t);
             continue;
         }
