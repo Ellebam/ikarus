@@ -282,10 +282,11 @@ fn resume_hook(command: &str) -> Value {
     json!({"SessionStart":[{"matcher":"resume","hooks":[{"type":"command","command":format!("{command} account stop"),"timeout":60}]}]})
 }
 
-/// The hooks that a launch writes into the workspace of a worker. Its program is a pinned release.
+/// The hooks that a launch writes into the workspace of a worker. Its program is a pinned release, shown here
+/// under its usual name. Every other word is the one that a worker gets.
 pub fn delivered(claude: Value) -> Result<Vec<Delivered>, String> {
-    let command = "~/.local/bin/ikarus";
-    Ok(vec![
+    let command = "<program>";
+    let files = [
         (
             "claude",
             "<workspace>/.claude/access-settings.json",
@@ -301,7 +302,15 @@ pub fn delivered(claude: Value) -> Result<Vec<Delivered>, String> {
             "<workspace>/.codex/hooks.json",
             codex_hooks(command)["hooks"].take(),
         ),
-    ])
+    ];
+    files
+        .into_iter()
+        .map(|(tool, file, hooks)| {
+            let shown = hooks.to_string().replace(command, "~/.local/bin/ikarus");
+            let hooks = serde_json::from_str(&shown).map_err(|e| e.to_string())?;
+            Ok((tool, file, hooks))
+        })
+        .collect()
 }
 
 pub fn build(
