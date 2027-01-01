@@ -947,7 +947,7 @@ Look for gaps in the setup of this computer.
 
 ### `ikarus onboard`
 
-Set up this computer step by step.
+Set up this computer and list what only you can do. Repeat it at any time.
 
 - `--headless` Ask nothing
 - `--adopt-existing` Take over the settings of an older setup
