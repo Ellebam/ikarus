@@ -12,7 +12,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # What needs no Mac runs first, and a fault here costs no Mac.
+  names:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Fetch the release and compare its commit
+        run: |
+          read -r url tag commit < <(node -p 'const b=require("./fork/brand.json").base; [b.repository,b.tag,b.commit].join(" ")')
+          git init -q "$RUNNER_TEMP/orca"
+          git -C "$RUNNER_TEMP/orca" fetch -q --depth 1 "$url" "refs/tags/$tag"
+          test "$(git -C "$RUNNER_TEMP/orca" rev-parse 'FETCH_HEAD^{commit}')" = "$commit"
+          git -C "$RUNNER_TEMP/orca" checkout -q --detach FETCH_HEAD
+          echo "$tag is $commit"
+      - name: Put our changes in
+        run: node fork/apply.mjs "$RUNNER_TEMP/orca"
+      - name: Our own tests, and no name of Orca is left
+        run: IKARUS_TREE="$RUNNER_TEMP/orca" node --disable-warning=ExperimentalWarning --test "fork/test/*.test.mjs"
+      - name: Our name in every text that a person reads
+        run: |
+          corepack enable
+          fork/names.sh "$RUNNER_TEMP/orca"
+
   terminal:
+    needs: names
     runs-on: macos-15
     timeout-minutes: 75
     steps:

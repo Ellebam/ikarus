@@ -246,7 +246,8 @@ notes() {
     fresh
     answer none
     [ ! -e Mainframe ] && [ ! -e .slopmeister/vault ] || fail 'a folder was made without notes'
-    ikarus mainframe place | grep -q 'the mainframe is off' || fail 'the answer none did not switch the notes off'
+    ikarus mainframe place >"$out.off"
+    grep -q 'the mainframe is off' "$out.off" || fail 'the answer none did not switch the notes off'
     echo 'Notes: a new folder, a folder of a person, the question, a later move and none'
 }
 # Runs the set-up in a terminal and types these lines. All other questions get Enter.
