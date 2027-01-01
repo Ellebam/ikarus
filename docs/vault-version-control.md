@@ -34,13 +34,24 @@ With `cellar.sync = "drive"`, run `ikarus mainframe adopt -- note.md` on a chang
 
 Use `SLOP_CELLAR` for a temporary choice or configure permanent paths as described below.
 
+### Search index and off switch
+
+`ikarus mainframe search` answers from the notes as they are at that moment. To save time it keeps a copy of the notes it searched in `~/.local/state/slop/search/`, one file for the shared notes and one for each field. Only your login can read them. Each question compares the copy with the folder and reads what has changed. You can delete the folder at any time, and the next question builds it again. Another place for the notes gets a new copy by itself. [Context and ownership](context-layer.md#search-the-notes) says which notes an agent can find.
+
+To work without notes, turn the search off in `~/.config/ikarus/config.toml`. It then says so in one line and reads nothing. The other commands keep working.
+
+```toml
+[features]
+mainframe = false
+```
+
 ## Scheduled history
 
 See [scheduled vault history](vault-history-scheduled.md).
 
 ## Merge a conflict copy
 
-When two hosts commit the same note between two syncs, both commits succeed and the sync puts the older text aside as a [conflict copy](drive-access.md#sync-on-linux). Every `ikarus mainframe` command except `obsidian` then prints one line per copy on stderr, on each host, until the copy is gone. The line names the note, the copy and `git merge-file --union <note> /dev/null <copy>`. The empty base keeps every line of both versions, so a changed line stands there twice and a deleted line is back. Look at the result, commit the note by name, then remove the copy. If the command fails, for example because the note was moved, keep the copy and merge it by hand.
+When two hosts commit the same note between two syncs, both commits succeed and the sync puts the older text aside as a [conflict copy](drive-access.md#sync-on-linux). Every `ikarus mainframe` command except `obsidian` and `search` then prints one line per copy on stderr, on each host, until the copy is gone. The line names the note, the copy and `git merge-file --union <note> /dev/null <copy>`. The empty base keeps every line of both versions, so a changed line stands there twice and a deleted line is back. Look at the result, commit the note by name, then remove the copy. If the command fails, for example because the note was moved, keep the copy and merge it by hand.
 
 For a merge without doubled lines take a committed version of the note from before the edits of both files as base instead of `/dev/null` and leave out `--union`. A base that already holds one side's edit makes the merge revert that edit without a mark. When unsure take an older version, which only marks more overlaps. `task vault:lint` also reports numbered copy candidates such as `note (1).md` when `note.md` exists. Compare them and keep both until reviewed. A matching filename is not deletion authority.
 

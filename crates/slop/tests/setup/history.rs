@@ -389,3 +389,87 @@ fn doctor_separates_unused_features_from_broken_ones() {
         assert!(broken.contains(row), "{broken}");
     }
 }
+
+#[test]
+fn a_commit_with_many_files_is_read_with_few_calls_of_git() {
+    let t = minimal();
+    init(&t, "sha1", "main");
+    let calls = t.root.join("calls");
+    let git = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\nexec /usr/bin/git \"$@\"\n",
+        calls.display()
+    );
+    // A commit writes the files and the next one takes them away, so only the history holds them.
+    let commit = |files: &[(&str, String)]| {
+        for (name, data) in files {
+            put(t.cwd.join(name), data);
+            t.git(&["add", name]);
+        }
+        t.git(&["commit", "-qm", "Write fixture"]);
+        let short = t.git(&["rev-parse", "--short", "HEAD"]);
+        for (name, _) in files {
+            t.git(&["rm", "-q", name]);
+        }
+        t.git(&["commit", "-qm", "Retire fixture"]);
+        short
+    };
+    let names: Vec<_> = (0..200).map(|n| format!("many/{n:03}")).collect();
+    let many: Vec<_> = names.iter().map(|n| (&**n, format!("{n}\n"))).collect();
+    commit(&many);
+    write_program(&t.root.join("tools/git"), git, 0o700);
+    t.ok(&["quality"]);
+    let count = text(&calls)
+        .lines()
+        .filter(|l| l.contains("cat-file"))
+        .count();
+    assert!(count < 20, "{count} calls for 200 files");
+
+    // The limit counts for each file and not for all files of a commit together.
+    let part = || "x\n".repeat(7 << 19);
+    commit(&[("a", part()), ("b", part() + "b"), ("c", part() + "c")]);
+    t.ok(&["quality"]);
+    // The first file in the order of the names is the one that is reported.
+    let hit = |lines: usize| "line\n".repeat(lines) + "SYNTHETIC_99\n";
+    let short = commit(&[("one", hit(3)), ("two", hit(1))]);
+    t.check(
+        &["quality"],
+        &format!("commit:{short}:4: private identifier"),
+    );
+    t.git(&["reset", "-q", "--hard", "HEAD~2"]);
+    commit(&[("large", "x\n".repeat(9 << 20))]);
+    t.check(&["quality"], "file too large");
+}
+
+#[test]
+fn a_reading_that_fails_leaves_no_process_behind() {
+    let t = minimal();
+    init(&t, "sha1", "main");
+    put(t.cwd.join("new"), "new\n");
+    t.git(&["add", "new"]);
+    t.git(&["commit", "-qm", "Add a file"]);
+    // Git starts a helper of its own when a file is missing here and must come from the server.
+    let pid = t.root.join("pid");
+    let git = format!(
+        "#!/bin/sh\ncase \"$*\" in *'cat-file --batch') sleep 300 & echo $! > '{}'; echo broken; wait;; esac\nexec /usr/bin/git \"$@\"\n",
+        pid.display()
+    );
+    write_program(&t.root.join("tools/git"), git, 0o700);
+    t.check(&["quality"], "git cat-file failed");
+    let alive = || {
+        let mut cmd = Command::new("kill");
+        cmd.args(["-0", text(&pid).trim()]);
+        cmd.output().unwrap().status.success()
+    };
+    let start = std::time::Instant::now();
+    while alive() && start.elapsed().as_secs() < 5 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let left = alive();
+    if left {
+        Command::new("kill")
+            .arg(text(&pid).trim())
+            .status()
+            .unwrap();
+    }
+    assert!(!left);
+}

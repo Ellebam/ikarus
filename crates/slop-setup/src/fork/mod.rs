@@ -1,0 +1,507 @@
+//! Brings one untouched release of another project into this repository and proves that it is still the same.
+use slop_core::{Command, On, process};
+
+const FLAGS: &[slop_core::Flag] = &[
+    ("from", 1, "Repository that has the release"),
+    ("root", 1, "Checkout that gets or has it"),
+];
+
+pub const COMMANDS: &[Command] = &[
+    Command {
+        path: &["fork", "import"],
+        help: "Bring one release such as v1.2.3 in: untouched on the branch orca-releases and staged as orca/. Runs nothing of it and pushes nothing. --from names another source.",
+        on: On::Any,
+        flags: FLAGS,
+    },
+    Command {
+        path: &["fork", "verify"],
+        help: "Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. A moved tag is refused.",
+        on: On::Any,
+        flags: FLAGS,
+    },
+];
+
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::{self, Write},
+    os::unix::{ffi::OsStrExt, fs::PermissionsExt},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+const SOURCE: &str = "https://github.com/stablyai/orca";
+/// The release with our changes on the default branch. Checks of our own code leave it out by this name.
+const FOLDER: &str = "orca";
+const LOCK: &str = "orca.lock";
+/// Each commit of this branch holds exactly the files of one release.
+const BRANCH: &str = "orca-releases";
+const LIMIT: usize = 64 * 1024 * 1024;
+const MINUTES: u64 = 15;
+
+#[derive(Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Lock {
+    release: String,
+    /// The tag itself, which has its own ID when it carries a message or a signature.
+    tag: String,
+    commit: String,
+    tree: String,
+    date: String,
+    /// Our commit on the branch of the releases.
+    import: String,
+}
+
+fn bad(text: impl Into<String>) -> io::Error {
+    io::Error::other(text.into())
+}
+
+/// Runs Git without hooks.
+fn git(dir: &Path, args: &[&str]) -> io::Result<String> {
+    git_with(dir, &[], args)
+}
+
+fn git_with(dir: &Path, place: &[(&str, &Path)], args: &[&str]) -> io::Result<String> {
+    let mut cmd = slop_spine::ship::child(dir, "git").map_err(bad)?;
+    cmd.env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .args(["--literal-pathspecs", "-c", "core.hooksPath=/dev/null"])
+        .args(["-c", "core.fsmonitor=false", "-c", "core.autocrlf=false"])
+        .args(["-c", "core.symlinks=true", "-c", "core.quotePath=true"])
+        .args(args);
+    if !place.is_empty() || !dir.join(".git").exists() {
+        // In the temporary repository a setting of the computer could send the fetch elsewhere.
+        cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null");
+    }
+    cmd.envs(place.iter().copied());
+    let out = process::run(&mut cmd, Duration::from_secs(60 * MINUTES), LIMIT)?;
+    if out.code != 0 {
+        let text = String::from_utf8_lossy(&out.stderr);
+        let line = text.lines().last().unwrap_or_default().escape_debug();
+        let name = args
+            .iter()
+            .find(|a| !a.starts_with('-') && !a.contains('='));
+        let name = name.unwrap_or(&args[0]);
+        return Err(bad(format!("git {name} failed: {line}")));
+    }
+    let text = String::from_utf8(out.stdout).map_err(|_| bad("Git answered without UTF-8"))?;
+    // The content of a file or link stays as it is.
+    Ok(match args[0] {
+        "cat-file" => text,
+        _ => text.trim_end_matches('\n').to_owned(),
+    })
+}
+
+/// Asks the source for the tag as it is now. Without `files` only the names of commit and tree come over.
+fn fetch(source: &str, release: &str, files: bool) -> io::Result<(tempfile::TempDir, Lock)> {
+    let parts: Vec<_> = release.trim_start_matches('v').split('.').collect();
+    let number = |s: &&str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if parts.len() != 3 || !parts.iter().all(number) {
+        return Err(bad("give a release such as v1.2.3"));
+    }
+    let private = fs::Permissions::from_mode(0o700);
+    let dir = tempfile::Builder::new().permissions(private).tempdir()?;
+    git(dir.path(), &["init", "-q", "--bare"])?;
+    let mut args = vec!["fetch", "-q", "--depth=1", "--no-tags"];
+    if !files {
+        args.push("--filter=tree:0");
+    }
+    let name = format!("refs/tags/{release}");
+    let refs = format!("{name}:{name}");
+    args.extend(["--", source, &refs]);
+    git(dir.path(), &args)?;
+    let commit = format!("{name}^{{commit}}");
+    let read = |format: &str| {
+        git(
+            dir.path(),
+            &["log", "-1", "--no-show-signature", format, &commit],
+        )
+    };
+    let lock = Lock {
+        release: release.into(),
+        tag: git(dir.path(), &["rev-parse", &name])?,
+        commit: read("--format=%H")?,
+        tree: read("--format=%T")?,
+        date: read("--format=%cI")?,
+        import: String::new(),
+    };
+    Ok((dir, lock))
+}
+
+struct Entry {
+    mode: String,
+    blob: String,
+}
+
+fn entries(dir: &Path, tree: &str) -> io::Result<BTreeMap<String, Entry>> {
+    let mut found = BTreeMap::new();
+    for row in git(dir, &["ls-tree", "-rz", tree])?.split_terminator('\0') {
+        let (head, name) = row.split_once('\t').ok_or_else(|| bad("unreadable tree"))?;
+        let mut head = head.split(' ');
+        let (Some(mode), Some(_), Some(blob)) = (head.next(), head.next(), head.next()) else {
+            return Err(bad("unreadable tree"));
+        };
+        let (mode, blob) = (mode.into(), blob.into());
+        found.insert(name.to_owned(), Entry { mode, blob });
+    }
+    Ok(found)
+}
+
+/// Refuses names and kinds of files that could leave the folder or get lost on another computer.
+fn safe(dir: &Path, files: &BTreeMap<String, Entry>) -> io::Result<()> {
+    let mut seen = BTreeMap::new();
+    for (name, entry) in files {
+        let shown = name.escape_debug();
+        if name.chars().any(char::is_control) {
+            return Err(bad(format!("unsafe file name in the release: {shown}")));
+        }
+        let same = |part: &Path| {
+            let part = part.to_string_lossy().into_owned();
+            *seen.entry(part.to_lowercase()).or_insert(part.clone()) == part
+        };
+        if !Path::new(name).ancestors().all(same) {
+            let why = "two names in the release differ only in upper and lower case";
+            return Err(bad(format!("{why}: {shown}")));
+        }
+        match entry.mode.as_str() {
+            "100644" | "100755" => {}
+            "120000" => {
+                let target = git(dir, &["cat-file", "blob", &entry.blob])?;
+                // A way up is fine only at the start. Behind a name it could start at another link.
+                let up = target.split('/').take_while(|part| *part == "..").count();
+                let rest: Vec<_> = target.split('/').skip(up).collect();
+                if up >= Path::new(name).components().count()
+                    || rest.contains(&"..")
+                    || target.starts_with('/')
+                    || target.chars().any(char::is_control)
+                {
+                    return Err(bad(format!("link leaves the release: {shown}")));
+                }
+            }
+            _ => {
+                return Err(bad(format!(
+                    "neither file nor link in the release: {shown}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
+    if root.join(LOCK).symlink_metadata().is_ok() {
+        let old = load(root)?;
+        let (_, new) = fetch(source, release, false)?;
+        if old.release == new.release && (&old.tag, &old.commit) != (&new.tag, &new.commit) {
+            return Err(bad(moved(&old, &new)));
+        }
+        return Err(bad(format!("{FOLDER}/ holds {} already", old.release)));
+    }
+    if !git(root, &["status", "--porcelain"])?.is_empty() {
+        return Err(bad("commit or remove your changes first"));
+    }
+    let branch = format!("refs/heads/{BRANCH}");
+    if root.join(FOLDER).symlink_metadata().is_ok() || git(root, &["rev-parse", &branch]).is_ok() {
+        return Err(bad(format!(
+            "{FOLDER}/ or the branch {BRANCH} exists without {LOCK}"
+        )));
+    }
+    let (dir, mut lock) = fetch(source, release, true)?;
+    let files = entries(dir.path(), &lock.tree)?;
+    safe(dir.path(), &files)?;
+    // A commit without parents brings the files alone. The release itself would leave its tag, and
+    // its cut history would make this repository a shallow one.
+    let carrier = "refs/heads/carrier";
+    let name = format!("user.name={FOLDER}");
+    let text = format!("Orca {release}");
+    let commit = [
+        "-c",
+        &name,
+        "-c",
+        "user.email=import@example.invalid",
+        "commit-tree",
+        "-m",
+    ];
+    let id = git(dir.path(), &[&commit[..], &[&text, &lock.tree]].concat())?;
+    git(dir.path(), &["update-ref", carrier, &id])?;
+    let from = dir.path().to_str().ok_or_else(|| bad("invalid path"))?;
+    let strict = ["-c", "fetch.fsckObjects=true", "fetch", "-q", "--no-tags"];
+    git(
+        root,
+        &[&strict[..], &["--no-write-fetch-head", "--", from, carrier]].concat(),
+    )?;
+    lock.import = git(root, &["commit-tree", "-m", &text, &lock.tree])?;
+    git(root, &["update-ref", &branch, &lock.import, ""])?;
+    if let Err(e) = place(root, dir.path(), &lock) {
+        // Only the index can hold something now. Another Git can keep it locked.
+        let index = ["rm", "-rqf", "--sparse", "--cached", "--ignore-unmatch"];
+        let _ = git(root, &[&index[..], &["--", FOLDER, LOCK]].concat());
+        git(root, &["update-ref", "-d", &branch, &lock.import])?;
+        if !git(root, &["ls-files", "--", FOLDER, LOCK])?.is_empty() {
+            return Err(bad(format!(
+                "{e}\nthe index still names files of the release, run `git rm -rf --sparse --cached {FOLDER} {LOCK}`"
+            )));
+        }
+        return Err(e);
+    }
+    Ok(format!(
+        "{release} is on the branch {BRANCH} and staged as {FOLDER}/, {} files\ncommit {}\ntree {}\nNothing is pushed. Commit, then run `ikarus fork verify`, with the same --from if you gave one.",
+        files.len(),
+        lock.commit,
+        lock.tree
+    ))
+}
+
+/// Stages the release and puts it on the disk. After an error nothing of it is on the disk, and nothing that
+/// somebody else put there in the meantime is gone.
+fn place(root: &Path, from: &Path, lock: &Lock) -> io::Result<()> {
+    let text = toml::to_string(lock).map_err(|e| bad(e.to_string()))?;
+    let path = root.join(LOCK);
+    fs::File::create_new(&path)?.write_all(text.as_bytes())?;
+    let staged = || {
+        git(root, &["add", "-f", "--", LOCK])?;
+        // A rule of the release could change a file or start a filter of this computer. So the temporary
+        // repository writes the files, where our rule stands above all others and no filter is set up.
+        fs::create_dir_all(from.join("info"))?;
+        let rule = "* -text -eol -crlf -ident -filter -working-tree-encoding\n";
+        fs::write(from.join("info/attributes"), rule)?;
+        let ours = |name: &str| {
+            let args = ["rev-parse", "--path-format=absolute", "--git-path", name];
+            git(root, &args).map(PathBuf::from)
+        };
+        let (index, objects) = (ours("index")?, ours("objects")?);
+        // The files come into a folder of our own, which then moves to its place in one step.
+        let dir = tempfile::Builder::new().prefix(".orca-").tempdir_in(root)?;
+        let place = [
+            ("GIT_DIR", from),
+            ("GIT_WORK_TREE", dir.path()),
+            ("GIT_INDEX_FILE", &index),
+            ("GIT_OBJECT_DIRECTORY", &objects),
+        ];
+        let prefix = format!("--prefix={FOLDER}/");
+        git_with(root, &place, &["read-tree", &prefix, "-u", &lock.tree])?;
+        // This never replaces a folder that holds something.
+        fs::rename(dir.path().join(FOLDER), root.join(FOLDER)).map_err(|e| {
+            if root.join(FOLDER).symlink_metadata().is_ok() {
+                bad(format!("{FOLDER}/ came up during the import"))
+            } else {
+                e
+            }
+        })
+    };
+    staged().inspect_err(|_| {
+        let _ = fs::remove_file(&path);
+    })
+}
+
+fn load(root: &Path) -> io::Result<Lock> {
+    if !git(root, &["status", "--porcelain", "--", LOCK])?.is_empty() {
+        return Err(bad(format!("{LOCK} has changes without a commit")));
+    }
+    let text = git(root, &["cat-file", "blob", &format!("HEAD:{LOCK}")]).map_err(|_| {
+        bad(format!(
+            "no {LOCK} in the last commit, import a release first"
+        ))
+    })?;
+    toml::from_str(&text).map_err(|e| bad(format!("{LOCK}: {}", e.message())))
+}
+
+fn moved(old: &Lock, new: &Lock) -> String {
+    let (release, was, is) = (&old.release, &old.commit, &new.commit);
+    format!(
+        "the tag {release} moved, {LOCK} names commit {was} and the source names {is} (tag {} and {})",
+        old.tag, new.tag
+    )
+}
+
+/// The files that the launcher leaves out of a workspace, because it delivers its own.
+fn delivered(name: &str) -> bool {
+    name.split('/')
+        .any(|part| matches!(part, ".agents" | ".claude" | ".codex" | ".mcp.json"))
+}
+
+/// Compares the files on the disk with the index byte by byte. Git itself would let a changed line end pass.
+fn disk(root: &Path, wrong: &mut Vec<String>) -> io::Result<[usize; 4]> {
+    let [mut files, mut programs, mut links, mut hidden] = [0; 4];
+    let mut folders = BTreeMap::new();
+    let mut plain = vec![];
+    for row in git(root, &["ls-files", "-vsz", "--", FOLDER])?.split_terminator('\0') {
+        let (head, name) = row
+            .split_once('\t')
+            .ok_or_else(|| bad("unreadable index"))?;
+        let head: Vec<_> = head.split(' ').collect();
+        let [flag, mode, blob, "0"] = head[..] else {
+            return Err(bad("unreadable index"));
+        };
+        files += 1;
+        programs += usize::from(mode == "100755");
+        links += usize::from(mode == "120000");
+        let path = root.join(name);
+        let parent = path.parent().unwrap_or(root).to_owned();
+        let real = |dir: &PathBuf| dir.canonicalize().is_ok_and(|real| real == *dir);
+        let real = *folders.entry(parent).or_insert_with_key(real);
+        let meta = path.symlink_metadata().ok().filter(|_| real);
+        let Some(meta) = meta else {
+            if flag.eq_ignore_ascii_case("s") && delivered(name) {
+                hidden += 1;
+            } else {
+                wrong.push(format!("missing on the disk: {}", name.escape_debug()));
+            }
+            continue;
+        };
+        let kind = if meta.is_symlink() {
+            "120000"
+        } else if !meta.is_file() {
+            ""
+        } else if meta.permissions().mode() & 0o100 != 0 {
+            "100755"
+        } else {
+            "100644"
+        };
+        if kind != mode {
+            wrong.push(format!("other kind or right: {}", name.escape_debug()));
+        } else if mode == "120000" {
+            let kept = git(root, &["cat-file", "blob", blob])?;
+            if fs::read_link(&path)?.as_os_str().as_bytes() != kept.as_bytes() {
+                wrong.push(format!("other target of the link: {}", name.escape_debug()));
+            }
+        } else {
+            plain.push((name.to_owned(), blob.to_owned()));
+        }
+    }
+    for part in plain.chunks(500) {
+        let mut args = vec!["hash-object", "--no-filters", "--"];
+        args.extend(part.iter().map(|(name, _)| name.as_str()));
+        let found = git(root, &args)?;
+        if found.lines().count() != part.len() {
+            return Err(bad("unreadable answer of git hash-object"));
+        }
+        for ((name, blob), found) in part.iter().zip(found.lines()) {
+            if blob != found {
+                wrong.push(format!(
+                    "other content on the disk: {}",
+                    name.escape_debug()
+                ));
+            }
+        }
+    }
+    Ok([files, programs, links, hidden])
+}
+
+fn verify(root: &Path, source: &str) -> io::Result<String> {
+    let lock = load(root)?;
+    let (_, now) = fetch(source, &lock.release, false)?;
+    if (&lock.tag, &lock.commit) != (&now.tag, &now.commit) {
+        return Err(bad(moved(&lock, &now)));
+    }
+    let mut wrong = vec![];
+    if (&lock.tree, &lock.date) != (&now.tree, &now.date) {
+        wrong.push(format!(
+            "{LOCK} names another tree or date than the release"
+        ));
+    }
+    let tip = [
+        format!("refs/heads/{BRANCH}"),
+        format!("refs/remotes/origin/{BRANCH}"),
+    ]
+    .iter()
+    .find_map(|name| git(root, &["rev-parse", "-q", "--verify", name]).ok())
+    .ok_or_else(|| bad(format!("no branch {BRANCH}, fetch it from origin")))?;
+    if tip != lock.import {
+        wrong.push(format!(
+            "the branch {BRANCH} ends with another commit than {LOCK} names"
+        ));
+    }
+    let branch = git(root, &["rev-parse", &format!("{tip}^{{tree}}")])?;
+    let index = git(root, &["write-tree", &format!("--prefix={FOLDER}/")])?;
+    let commit = git(root, &["rev-parse", &format!("HEAD:{FOLDER}")])?;
+    for (place, tree) in [
+        (BRANCH, &branch),
+        ("the commit", &commit),
+        ("the index", &index),
+    ] {
+        if *tree == now.tree {
+            continue;
+        }
+        // The branch can be the wrong side, so the release is read by its own name.
+        if git(root, &["cat-file", "-e", &now.tree]).is_err() {
+            wrong.push(format!(
+                "{place} differs, and the files of the release are not here"
+            ));
+            continue;
+        }
+        let (release, ours) = (entries(root, &now.tree)?, entries(root, tree)?);
+        wrong.push(format!("another tree in {place}: {tree}"));
+        for name in release.keys().chain(ours.keys()).collect::<BTreeSet<_>>() {
+            let what = match (release.get(name), ours.get(name)) {
+                (Some(a), Some(b)) if a.blob != b.blob => "other content",
+                (Some(a), Some(b)) if a.mode != b.mode => "other kind or right",
+                (Some(_), None) => "missing",
+                (None, Some(_)) => "not in the release",
+                _ => continue,
+            };
+            wrong.push(format!("{what} in {place}: {}", name.escape_debug()));
+        }
+    }
+    let [files, programs, links, hidden] = disk(root, &mut wrong)?;
+    if !wrong.is_empty() {
+        let more = match wrong.len() {
+            0..=20 => String::new(),
+            n => format!("\nand {} more", n - 20),
+        };
+        wrong.truncate(20);
+        return Err(bad(format!(
+            "{} is changed\n{}{more}",
+            lock.release,
+            wrong.join("\n")
+        )));
+    }
+    let ignored = git(
+        root,
+        &["ls-files", "-ciz", "--exclude-standard", "--", FOLDER],
+    )?;
+    Ok(format!(
+        "{FOLDER}/ and {BRANCH} are {}, {files} files, {programs} of them programs, {links} links, {} that Git would ignore, {hidden} left out by the launcher",
+        lock.release,
+        ignored.split_terminator('\0').count()
+    ))
+}
+
+pub(crate) fn run(matches: &clap::ArgMatches, bring: bool) -> io::Result<String> {
+    let one = |name: &str| {
+        matches
+            .get_many::<String>(name)
+            .and_then(|mut v| v.next_back())
+    };
+    let root = one("root")
+        .map_or_else(|| ".".into(), PathBuf::from)
+        .canonicalize()?;
+    if git(&root, &["rev-parse", "--show-toplevel"])? != root.to_string_lossy() {
+        return Err(bad("--root is not the top of a repository"));
+    }
+    // A relative folder would otherwise be searched from the temporary repository.
+    let source = match one("from").map(String::as_str).unwrap_or(SOURCE) {
+        // Git would repeat a login in its errors.
+        text if text.starts_with("https://") && !text.contains(['@', '?', '#']) => text.to_owned(),
+        text if text.contains("://") => {
+            return Err(bad("give a folder or an https address without a login"));
+        }
+        text => fs::canonicalize(text)?.to_string_lossy().into_owned(),
+    };
+    let words: Vec<_> = matches
+        .get_many::<std::ffi::OsString>("operands")
+        .into_iter()
+        .flatten()
+        .filter_map(|s| s.to_str())
+        .collect();
+    match words[..] {
+        [release] if bring => import(&root, &source, release),
+        [] if !bring => verify(&root, &source),
+        _ => Err(bad(
+            "use `ikarus fork import <release>` or `ikarus fork verify`",
+        )),
+    }
+}

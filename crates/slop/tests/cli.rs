@@ -10,6 +10,9 @@ mod build_version {
     pub fn revision(root: &std::path::Path, env_commit: Option<&str>) -> String {
         resolve_version("1.0.0", root, env_commit).1
     }
+    pub fn watched(root: &Path) -> Vec<String> {
+        sources(root)
+    }
 }
 
 #[test]
@@ -89,6 +92,23 @@ fn build_version_tracks_commit_dirty_override_and_isolation() {
     assert_eq!(build_version::revision(&repo, None), "unreleased");
     assert_eq!(build_version::revision(&repo, Some(short)), "unreleased");
     assert_eq!(build_version::revision(&repo, Some(&sha)), sha);
+    // The imported release is no part of the program, a folder with a similar name is.
+    run_git(&["checkout", "-q", "file.txt"]);
+    for dir in ["orca", "orca-own", "own/orca"] {
+        std::fs::create_dir_all(repo.join(dir)).unwrap();
+        std::fs::write(repo.join(dir).join("part"), "clean\n").unwrap();
+    }
+    run_git(&["add", "orca", "orca-own", "own"]);
+    run_git(&["commit", "-m", "Import"]);
+    let sha = run_git(&["rev-parse", "HEAD"]);
+    assert_eq!(
+        build_version::watched(&repo),
+        ["file.txt", "orca-own/part", "own/orca/part"]
+    );
+    std::fs::write(repo.join("orca/part"), "edited\n").unwrap();
+    assert_eq!(build_version::revision(&repo, None), sha);
+    std::fs::write(repo.join("own/orca/part"), "edited\n").unwrap();
+    assert_eq!(build_version::revision(&repo, None), "unreleased");
     // Explicit SLOP_BUILD_COMMIT overrides git; invalid values yield unknown without falling back.
     assert_eq!(
         build_version::resolve(

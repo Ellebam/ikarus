@@ -203,5 +203,7 @@ fn minimal() -> Setup {
 
 #[path = "setup/bots.rs"]
 mod bots;
+#[path = "setup/fork.rs"]
+mod fork;
 #[path = "setup/history.rs"]
 mod history;

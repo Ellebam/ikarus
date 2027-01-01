@@ -868,6 +868,19 @@ Check a set of test questions about the notes, or run it with an agent.
 
 Ask the Obsidian app for a read, such as search or backlinks, after `--`.
 
+### `ikarus mainframe search`
+
+Find notes by words, the best note first.
+
+- `--field VALUE` One more project whose notes are searched
+
+```text
+Finds notes by words, in German and English. Each line of the answer is
+  <path>:<line>  <date>  <text>
+with the best note first. It searches the notes of your own planet and the shared ones.
+--field adds the notes of one of the operator's own projects.
+```
+
 ### `ikarus render`
 
 Build the files for every agent tool into `dist/`.
@@ -978,6 +991,20 @@ Remove installed versions that nothing uses.
 ### `ikarus node server-gc`
 
 Count the installed versions on a server. It removes none. Works only on Linux.
+
+### `ikarus fork import`
+
+Bring one release such as v1.2.3 in: untouched on the branch orca-releases and staged as orca/. Runs nothing of it and pushes nothing. --from names another source.
+
+- `--from VALUE` Repository that has the release
+- `--root VALUE` Checkout that gets or has it
+
+### `ikarus fork verify`
+
+Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. A moved tag is refused.
+
+- `--from VALUE` Repository that has the release
+- `--root VALUE` Checkout that gets or has it
 
 ### `ikarus serve board`
 

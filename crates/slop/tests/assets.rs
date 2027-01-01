@@ -746,3 +746,46 @@ fn old_name_is_found_in_every_spelling_and_place() {
         assert_eq!(found.len(), count, "{path}: {text}");
     }
 }
+
+#[test]
+fn the_script_check_reads_our_scripts_and_not_the_imported_ones() {
+    let tasks = include_str!("../../../taskfiles/check.yml");
+    let task = tasks.split_once("  lint:shell:\n").unwrap().1;
+    let line = task.split_once("    cmds:\n      - ").unwrap().1;
+    let line = line.lines().next().unwrap();
+    let sandbox = slop_testkit::api::Sandbox::new(Path::new("/usr/bin/false")).unwrap();
+    let repo = sandbox.home();
+    let bin = repo.join("stand-in");
+    fs::create_dir(&bin).unwrap();
+    // It is red for a script with the word `wrong`, as the real one is for a fault.
+    let stub = "#!/bin/sh\nshift 2\n! grep -l wrong \"$@\"\n";
+    slop_testkit::api::write_program(&bin.join("shellcheck"), stub, 0o700);
+    let run = |command: &str| {
+        let mut cmd = Command::new("sh");
+        cmd.current_dir(repo).args(["-c", command]);
+        cmd.env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+        cmd.output().unwrap()
+    };
+    assert!(run("git init -q").status.success());
+    for (file, green) in [
+        ("good.sh", true),
+        ("orca/config/start.sh", true),
+        ("orca-own/start.sh", false),
+        ("tools/orca/start.sh", false),
+        ("start.sh", false),
+    ] {
+        let path = repo.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, if file == "good.sh" { "right" } else { "wrong" }).unwrap();
+        assert!(run(&format!("git add {file}")).status.success());
+        let out = run(line);
+        assert_eq!(out.status.success(), green, "{file} {out:?}");
+        if !green {
+            assert!(
+                String::from_utf8_lossy(&out.stdout).contains(file),
+                "{out:?}"
+            );
+            assert!(run(&format!("git rm -qf {file}")).status.success());
+        }
+    }
+}
