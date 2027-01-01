@@ -179,7 +179,14 @@ fn a_worker_knows_the_commands_of_the_app_that_it_starts_in() {
         panic!("two apps")
     };
     let bin = Path::new(ikarus.program()).parent().unwrap();
-    let data = ikarus.data(Path::new("/home/test"));
+    // A server has its program anywhere, so its data folder names it. Each test home has its own one.
+    let data = ikarus.data(Path::new("/"));
+    let folder = Path::new(if cfg!(target_os = "macos") {
+        "Library/Application Support"
+    } else {
+        ".config"
+    })
+    .join(data.file_name().unwrap());
     let cases = [
         ("slopmeister-plain", "ORCA_CLI_BIN_DIR", None, false),
         (
@@ -192,17 +199,18 @@ fn a_worker_knows_the_commands_of_the_app_that_it_starts_in() {
         (
             "slopmeister-server",
             "ORCA_USER_DATA_PATH",
-            Some(&*data),
+            Some(&*folder),
             true,
         ),
     ];
     let check = |(name, variable, dir, new): (&str, &'static str, Option<&Path>, bool)| {
         let mut t = World::new(name);
         if let Some(dir) = dir {
-            t.env.insert(variable, path(dir).into());
+            // A whole path stays as it is.
+            let dir = t.home.join(dir);
+            t.env.insert(variable, path(&dir).into());
         }
         if variable == "ORCA_USER_DATA_PATH" {
-            t.env.insert("XDG_CONFIG_HOME", "/home/test/.config".into());
             t.env.insert("ORCA_CLI_BIN_DIR", "/srv/server/bin".into());
         }
         let reply = start(&mut t, name, &[]);
