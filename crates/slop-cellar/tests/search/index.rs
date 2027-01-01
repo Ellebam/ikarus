@@ -138,6 +138,20 @@ fn the_answer_comes_also_when_the_index_cannot_be_saved() {
     assert_eq!(h.state().read_dir().unwrap().count(), 0);
 }
 
+#[test]
+fn a_state_folder_that_leads_into_the_notes_gets_no_index() {
+    let h = Home::new();
+    let ws = h.workspace("garden");
+    h.note("knowledge/a.md", "a red barrow");
+    let state = h.state().parent().unwrap().to_owned();
+    fs::create_dir_all(state.parent().unwrap()).unwrap();
+    symlink(h.root().join("knowledge"), &state).unwrap();
+    let a = h.ask(&ws, &["barrow"]);
+    assert_eq!((a.code, a.notes()), (0, vec!["knowledge/a"]));
+    assert!(a.err.contains("lies among the notes"), "{}", a.err);
+    assert_eq!(h.root().join("knowledge").read_dir().unwrap().count(), 1);
+}
+
 /// Prints the times that the pull request names. Run it in a release build on a quiet computer.
 #[test]
 #[ignore = "a measurement"]

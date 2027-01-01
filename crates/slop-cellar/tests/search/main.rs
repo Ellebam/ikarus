@@ -17,7 +17,7 @@ const INDEX: &str = "# Fields
 |---|----|---|
 | The Pond | pond | [[fields/pond/CONTEXT\\|CONTEXT.md]] |
 
-## Own projects and more
+## Own projects and the operator's own work
 
 | Field | ID | Start here |
 |---|----|---|

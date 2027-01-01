@@ -92,7 +92,7 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     for name in fields {
         sets.push((format!("field-{name}.json"), vec![format!("fields/{name}")]));
     }
-    let store = index::Store::open(&paths.state().join("search"));
+    let store = index::Store::open(&paths.state().join("search"), &root);
     let (mut notes, mut unread, mut unsaved) = (Vec::new(), 0, None);
     for (file, dirs) in &sets {
         let found = index::refresh(&store, file, &root, dirs);

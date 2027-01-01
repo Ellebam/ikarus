@@ -222,17 +222,43 @@ fn a_place_inside_the_notes_or_a_heading_below_opens_nothing() {
     c.env("SLOP_CELLAR", h.root().join("fields/pond"));
     let a = h.answer(c.output().unwrap());
     assert_eq!((a.code, a.out.as_str()), (1, ""));
-    // Another list below the heading of the own projects, and an ID in another column.
-    let index = |more: &str| {
-        let text = INDEX.replace("\n## Archived", &format!("{more}\n## Archived"));
-        h.note("fields/_INDEX.md", &text);
-        h.ask(&garden, &["--field", "unlisted", WORD])
+}
+
+#[test]
+fn a_field_list_that_leaves_a_doubt_opens_nothing() {
+    let h = vault();
+    let garden = h.workspace("garden");
+    let asked = |text: &str| {
+        h.note("fields/_INDEX.md", text);
+        h.ask(&garden, &["--field", "unlisted", WORD]).code
     };
-    assert_eq!(index("| New | unlisted | CONTEXT.md |\n").code, 0);
-    let row = "### Left\n\n| New | unlisted | CONTEXT.md |\n";
-    assert_eq!(index(row).code, 1);
-    let twice = "| New | unlisted | CONTEXT.md |\n\n## Left\n\n| unlisted | New | 2025 |\n";
-    assert_eq!(index(twice).code, 1);
+    let row = "| New | unlisted | CONTEXT.md |\n";
+    let list = |more: &str| asked(&INDEX.replace("\n## Archived", &format!("{more}\n## Archived")));
+    assert_eq!(list(row), 0);
+    for more in [
+        // Another list below the same heading.
+        &format!("### Left\n\n{row}"),
+        &format!("\nNo longer ours.\n\n{row}"),
+        // In another column or another shape of a table.
+        &format!("{row}\n## Left\n\n| unlisted | New | 2025 |\n"),
+        &format!("{row}\n## Left\n\n | New | unlisted | 2025 |\n"),
+        &format!("{row}\n## Left\n\nNew | unlisted | 2025\n"),
+        // An example or a remark is no list.
+        &format!("{row}\n```\n## Left\n```\n"),
+        &format!("{row}\n<!-- to be sorted -->\n"),
+    ] {
+        assert_eq!(list(more), 1, "{more}");
+    }
+    for heading in [
+        "## Own projects (archived)",
+        "### Own projects",
+        "Own projects",
+    ] {
+        assert_eq!(asked(&format!("{heading}\n\n{row}")), 1, "{heading}");
+    }
+    let twice = format!("## Own projects\n\n## Own projects\n\n{row}");
+    assert_eq!(asked(&twice), 1);
+    assert_eq!(asked(&format!("## Own projects\n\n{row}")), 0);
 }
 
 #[test]

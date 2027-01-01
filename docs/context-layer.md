@@ -50,7 +50,7 @@ ikarus mainframe search --field garden ladder
 Upper case, umlauts and parts of a word make no difference, so `rechnung` also finds `Steuerrechnung`. A whole word counts more than a part of one. A short word that is part of many others, such as `art`, can therefore bring notes that you did not mean. Give a second word then.
 
 - **Your own planet and the shared notes.** The search reads `fields/<planet>`, `knowledge` and `_system`. The planet comes from the record that the launcher left in the workspace. Words, options and variables cannot name another one.
-- **One more project of the operator.** `--field <name>` adds a field that `fields/_INDEX.md` lists under the heading "Own projects" and in no other table. Every other field is closed. A closed field, one that is not listed and one that does not exist get the same refusal. Without a readable index note every field but your own is closed.
+- **One more project of the operator.** `--field <name>` adds a field from the second column of the table directly below the heading `## Own projects` in `fields/_INDEX.md`. The same ID in any other table closes it, and so does a code block or a comment in that note. Every other field is closed. A closed field, one that is not listed and one that does not exist get the same refusal. Without a readable index note every field but your own is closed.
 - **No planet.** From a folder that no launcher prepared, only the shared notes are searched, and the answer says so.
 - **Left out.** Links, hidden files and the folders `_archived` and `retros` are never searched.
 

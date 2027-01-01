@@ -209,7 +209,7 @@ pub(crate) fn date(format: &str) -> Result<String> {
     }
     Ok(String::from_utf8_lossy(&day.stdout).trim().into())
 }
-fn resolved(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn resolved(path: &Path) -> io::Result<PathBuf> {
     if path.try_exists()? {
         return path.canonicalize();
     }

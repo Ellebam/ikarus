@@ -32,27 +32,41 @@ pub(super) fn asking(cwd: &Path) -> Option<String> {
     (record["version"] == 3 && record["worktree"] == json!(ws)).then(|| plot.to_owned())
 }
 
-/// The IDs that the field index lists as the operator's own and in no other table. Without a readable index, none.
+/// The headings of the list of own projects.
+const OWN: &[&str] = &[
+    "## own projects",
+    "## own projects and the operator's own work",
+];
+
+/// The IDs in the first table directly below the heading of the own projects that no other table names. Any doubt
+/// about the text closes a field.
 pub(super) fn open(root: &Path) -> BTreeSet<String> {
-    let Ok(text) = crate::drive::read(&root.join("fields/_INDEX.md"), 16 * 1024 * 1024) else {
+    let text = crate::drive::read(&root.join("fields/_INDEX.md"), 16 * 1024 * 1024);
+    let text = text.unwrap_or_default();
+    // An example or a remark could have the look of a list.
+    if ["```", "~~~", "<!--"]
+        .iter()
+        .any(|mark| text.contains(mark))
+    {
         return BTreeSet::new();
-    };
+    }
     let (mut own, mut other) = (BTreeSet::new(), BTreeSet::new());
-    let mut table = false;
+    // Only blank lines may stand between the heading and its table, and only rows in it.
+    let (mut before, mut inside, mut seen) = (false, false, false);
     for line in text.lines() {
-        if line.starts_with('#') {
-            let title = line.to_lowercase();
-            table = title.starts_with("## own projects");
-        } else if line.starts_with('|') {
-            // An escaped bar belongs to its cell.
-            let line = line.replace(r"\|", " ");
-            let mut cells = line.split('|').skip(1).map(str::trim);
-            if table {
-                own.extend(cells.nth(1).map(str::to_owned));
-            } else {
-                // In any column, because a doubt closes the field.
-                other.extend(cells.map(str::to_lowercase));
-            }
+        let row = line.starts_with('|');
+        inside = row && (before || inside);
+        before = before && line.trim().is_empty();
+        if !seen && OWN.contains(&line.trim_end().to_lowercase().as_str()) {
+            (before, seen) = (true, true);
+        }
+        // An escaped bar belongs to its cell.
+        let line = line.replace(r"\|", " ");
+        let cells: Vec<_> = line.split('|').map(str::trim).collect();
+        if inside {
+            own.extend(cells.get(2).map(|id| id.to_string()));
+        } else if cells.len() > 1 {
+            other.extend(cells.iter().map(|c| c.to_lowercase()));
         }
     }
     own.retain(|id| is_slug(id, 64) && !other.contains(id));

@@ -36,8 +36,11 @@ pub(super) struct Found {
 pub(super) struct Store(Result<PathBuf, String>);
 
 impl Store {
-    pub(super) fn open(dir: &Path) -> Self {
+    pub(super) fn open(dir: &Path, root: &Path) -> Self {
         let ready = || -> io::Result<()> {
+            if crate::repo::resolved(dir)?.starts_with(root) {
+                return Err(io::Error::other("its folder lies among the notes"));
+            }
             fs::DirBuilder::new()
                 .recursive(true)
                 .mode(0o700)
