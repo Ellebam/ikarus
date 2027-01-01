@@ -13,6 +13,7 @@ use slop_core::api::{
 use std::{ffi::OsString, os::unix::process::CommandExt, process::ExitCode};
 
 /// The process that handed a call to the app. A handed call keeps its number, so a second pass is seen.
+/// The app takes this mark and the next one away when it starts (`typed.ts`), so nothing that it starts has them.
 const HOP: &str = "IKARUS_APP_HOP";
 /// Lets the help of the app name the command that was typed.
 const TYPED: &str = "IKARUS_TYPED";

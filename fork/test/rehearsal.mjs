@@ -792,15 +792,16 @@ async function words() {
   /** Two servers of Ikarus as on two computers, the near one paired with the far one. */
   const pair = async () => {
     const [near, far] = ['near', 'far'].map((name) => account(`words${name}`))
+    // The marks of a terminal that a server made. Its data folder names the app.
+    const inside = (who) => ({ ORCA_CLI_BIN_DIR: path.dirname(command(IKARUS)), ORCA_USER_DATA_PATH: `${who.home}/.config/ikarus-desktop` })
     for (const [n, who] of [near, far].entries()) {
       fs.copyFileSync(program, `${who.home}/bin/ikarus`)
       fs.chmodSync(`${who.home}/bin/ikarus`, 0o755)
-      start(who, 'ikarus', [command(IKARUS), 'serve', '--port', String(7600 + RUN * 10 + n), '--bind', HERE, '--json'])
+      // As a person types it in a terminal of the app.
+      who.server = start(who, 'ikarus', [`${who.home}/bin/ikarus`, 'serve', '--port', String(7600 + RUN * 10 + n), '--bind', HERE, '--json'], inside(who)).pid
     }
     const up = await Promise.all([near, far].map((who) => ready(who, IKARUS, 60)))
     check('words, pair: both servers run', up.every(Boolean), up.join())
-    // The marks of a terminal that a server made. Its data folder names the app.
-    const inside = (who) => ({ ORCA_CLI_BIN_DIR: path.dirname(command(IKARUS)), ORCA_USER_DATA_PATH: `${who.home}/.config/ikarus-desktop` })
     const typed = (who, ...args) => {
       const said = as(who, [`${who.home}/bin/ikarus`, ...args], inside(who))
       return said.stdout + said.stderr
@@ -810,6 +811,13 @@ async function words() {
       const made = typed(who, 'terminal', 'create', '--worktree', `path:${who.home}/work/demo`, '--title', title, '--json')
       if (!made.includes('"ok": true') && !made.includes('"ok":true')) check(`words, pair: a terminal with ${title}`, false, made.slice(0, 300))
     }
+    // The server itself began with the marks of the call. Nothing that it starts may have them, and no terminal.
+    // Only its own user may read the environment of a program here.
+    const read = `for p in $(pgrep -u ${near.name}); do [ $p = ${near.server} ] || { echo "== $p"; tr '\\0' '\\n' < /proc/$p/environ; }; done 2>/dev/null`
+    const environments = as(near, ['sh', '-c', read]).stdout.split(/^== .*$/m).slice(1).map((env) => env.split('\n'))
+    const marked = environments.flatMap((env) => env.filter((one) => /^IKARUS_(APP_HOP|TYPED)=/.test(one)))
+    check('words, pair: a terminal of the server runs', environments.some((env) => env.some((one) => one.startsWith('ORCA_TERMINAL_HANDLE='))), `${environments.length} programs`)
+    check('words, pair: no mark of the call is left in what the server started', marked.length === 0, [...new Set(marked)].join(', '))
     const offer = typed(far, 'pair', '--address', HERE, '--json').match(/[a-z]+:\/\/pair[^"\s]+/)?.[0]
     check('words, pair: the far one gives a code', Boolean(offer))
     if (offer) {

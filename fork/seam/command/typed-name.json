@@ -3,7 +3,7 @@
   "line": "export function resolveInvokedCliCommand(): string {",
   "text": [
     "export function resolveInvokedCliCommand(): string {",
-    "  if (process.env.IKARUS_TYPED === '1') {",
+    "  if (typedAsIkarus) {",
     "    return '%link%'",
     "  }"
   ],

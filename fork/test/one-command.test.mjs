@@ -1,5 +1,6 @@
 // The names that the commands of the app have behind `ikarus`, and who reads them.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
 import path from 'node:path'
@@ -20,6 +21,18 @@ registerHooks({
     url.endsWith('.ts') ? { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(fs.readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) } : next(url, context)
 })
 const load = (file) => import(pathToFileURL(src(file)).href)
+/** This file once more, as a command of the app that starts with these marks. */
+if (process.env.ASKED_AS_COMMAND) {
+  const { reenterPackagedElectron } = await load('cli/runtime/app-launch/packaged-cli-interpreter.ts')
+  const marks = (env) => Object.keys(env).filter((name) => /^IKARUS_(TYPED|APP_HOP)$/.test(name))
+  const left = marks(process.env)
+  const { resolveInvokedCliCommand, withInvokedCliCommand } = await load('cli/orchestration/recovery/runtime-compatibility.ts')
+  let again
+  process.execve = (_program, _words, env) => (again = marks(env))
+  reenterPackagedElectron()
+  console.log(JSON.stringify({ name: resolveInvokedCliCommand(), text: withInvokedCliCommand('Run `orca worktree ps`.'), left, again }))
+  process.exit(0)
+}
 const { COMMAND_SPECS } = await load('cli/specs/index.ts')
 const { specPaths } = await load('cli/discovery/command-spec.ts')
 const { findCommandSpec, normalizeCommandPositionals, parseArgs } = await load('cli/arguments/args.ts')
@@ -87,21 +100,22 @@ test('the two judges of a reading command give the new name the answer of the ol
   assert.ok(reads('ikarus worktree ps') && !reads('ikarus deliver') && !reads('ikarus workspace remove x') && !reads('ikarus'))
 })
 
-test('the help names the command that was typed', async (t) => {
-  const { resolveInvokedCliCommand, withInvokedCliCommand } = await load('cli/orchestration/recovery/runtime-compatibility.ts')
-  const was = { ...process.env }
-  t.after(() => Object.assign(process.env, was))
-  delete process.env.ORCA_CLI_COMMAND
-  delete process.env.IKARUS_TYPED
-  const before = resolveInvokedCliCommand()
-  assert.notEqual(before, 'ikarus')
-  for (const value of ['', '0', 'rm -rf x']) {
-    process.env.IKARUS_TYPED = value
-    assert.equal(resolveInvokedCliCommand(), before)
+test('the help names the command that was typed, and nothing that the command starts has the marks', () => {
+  const asked = (marks) => {
+    const { IKARUS_TYPED, IKARUS_APP_HOP, ORCA_CLI_COMMAND, NODE_TEST_CONTEXT, ...env } = process.env
+    const said = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(import.meta.url)], {
+      env: { ...env, ASKED_AS_COMMAND: '1', ORCA_CLI_ELECTRON_EXECUTABLE: process.execPath, ...marks }, encoding: 'utf8'
+    })
+    assert.equal(said.status, 0, said.stderr)
+    return JSON.parse(said.stdout)
   }
-  process.env.IKARUS_TYPED = '1'
-  process.env.ORCA_CLI_COMMAND = '/x/cli/bin/orca'
-  assert.equal(withInvokedCliCommand('Run `orca worktree ps`.'), 'Run `ikarus worktree ps`.')
+  const before = asked({})
+  assert.notEqual(before.name, 'ikarus')
+  assert.deepEqual([before.left, before.again], [[], []])
+  for (const IKARUS_TYPED of ['', '0', 'rm -rf x']) assert.deepEqual(asked({ IKARUS_TYPED, IKARUS_APP_HOP: '7' }), before)
+  const typed = asked({ IKARUS_TYPED: '1', IKARUS_APP_HOP: '7', ORCA_CLI_COMMAND: '/x/cli/bin/orca' })
+  // Another program of the app that goes on with the same call still knows how it was typed.
+  assert.deepEqual(typed, { name: 'ikarus', text: 'Run `ikarus worktree ps`.', left: [], again: ['IKARUS_TYPED'] })
 })
 
 test('a terminal on a Mac names its own command, so the full path of Orca leads back to it', () => {

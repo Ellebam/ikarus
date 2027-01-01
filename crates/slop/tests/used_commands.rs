@@ -292,6 +292,30 @@ fn a_session_without_rules_for_the_new_names_gets_the_old_one() {
     assert_eq!((seen.exit, &*calls), (Some(2), ""));
 }
 
+/// The command that starts the server becomes it and keeps its number. The stand-in takes away what the app takes away.
+#[test]
+fn a_server_calls_the_app_as_any_other_program() {
+    let file = include_str!("../../../fork/own/src/shared/ikarus/typed.ts");
+    let taken: Vec<_> = file
+        .lines()
+        .filter_map(|line| line.strip_prefix("delete process.env."))
+        .collect();
+    let tools = Tools::new();
+    let home = tools.home(home::Kind::Empty);
+    let script = format!(
+        "#!/bin/sh\nunset none {}\nenv | sed -n 's/^\\(IKARUS_[A-Z_]*\\)=.*/left \\1/p' >>\"$HOME/calls\"\necho \"$*\" >>\"$HOME/calls\"\n[ \"$1\" != serve ] || '{}' terminal list\n",
+        taken.join(" "),
+        tools.ikarus.display()
+    );
+    let program = home.path().join("server");
+    slop_testkit::api::write_program(&program, &script, 0o700);
+    let mut command = home.command(&tools.ikarus, Place::Ikarus);
+    command.arg("serve").env("PLOT_SESSION_ORCA", &program);
+    let seen = home.run(&mut command, "");
+    assert_eq!(seen.calls, ["serve", "terminal list"], "{}", seen.err);
+    assert_eq!(seen.exit, Some(0), "{}", seen.err);
+}
+
 /// A program of the app that gives the call back, once in the same process and once in a new one. It gives up after a
 /// few rounds, so a missing stop is a red test and no endless one.
 #[test]
