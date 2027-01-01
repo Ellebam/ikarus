@@ -551,7 +551,7 @@ fn a_worker_without_a_current_sheet_starts_as_before() {
     // Its start command does not ask for the look.
     let asks = text(&command);
     assert!(asks.contains("PLOT_SESSION_SHEET=1 "), "{asks}");
-    put(&command, asks.replace("PLOT_SESSION_SHEET=1 ", ""));
+    executable(command.clone(), asks.replace("PLOT_SESSION_SHEET=1 ", ""));
     let run = |t: &World| {
         let mut cmd = t.cmd(&t.ws, path(&command));
         let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_other").output();
