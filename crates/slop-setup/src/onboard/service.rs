@@ -269,14 +269,16 @@ impl<'a> Service<'a> {
         let unit = self.units.join(UNIT);
         let stock = match unit.symlink_metadata() {
             Err(e) if e.kind() == io::ErrorKind::NotFound => true,
-            Ok(file) if file.is_file() => stock(&fs::read(&unit)?),
+            Ok(file) if file.is_file() => {
+                stock(&fs::read(&unit).map_err(|e| fault(format!("{}: {e}", unit.display())))?)
+            }
             _ => false,
         };
         if stock {
             return Ok(());
         }
         Err(fault(format!(
-            "You changed {0}. Move your lines into {0}.d/override.conf, delete the changed file and run the command again. Nothing was changed.",
+            "You changed {0}. Move your lines into {0}.d/override.conf, each below the heading of its part such as [Service], delete the changed file and run the command again. Nothing was changed.",
             unit.display()
         )))
     }
@@ -378,7 +380,8 @@ impl<'a> Service<'a> {
     pub(crate) fn take_away(&self) -> io::Result<String> {
         self.ready()?;
         let unit = self.units.join(UNIT).symlink_metadata().is_ok();
-        if !self.known() && !unit {
+        let active = self.property(UNIT, "ActiveState")? == "active";
+        if !self.known() && !unit && !active {
             return Ok("no service is set up, nothing changed".into());
         }
         self.untouched()?;
@@ -408,7 +411,10 @@ impl<'a> Service<'a> {
                 )));
             }
         }
-        // Without its file the service can still run, and the link that starts it at sign-in stays.
+        // Without its file the service can still run, a stop of its group does not reach it then, and the link that starts it at sign-in stays.
+        if !unit && active {
+            self.systemctl(&["stop", UNIT])?;
+        }
         let link = self.units.join("default.target.wants").join(UNIT);
         if link.symlink_metadata().is_ok() {
             fs::remove_file(link)?;
@@ -431,7 +437,9 @@ impl<'a> Service<'a> {
         if versions.is_dir() {
             fs::remove_dir_all(versions)?;
         }
-        fs::remove_dir_all(&self.root)?;
+        if self.root.is_dir() {
+            fs::remove_dir_all(&self.root)?;
+        }
         Ok(text)
     }
 
@@ -484,6 +492,13 @@ impl<'a> Service<'a> {
             changed.push("memory limit written");
         }
         self.systemctl(&["daemon-reload"])?;
+        // The server that runs hides such a fault until its next start.
+        if self.property(UNIT, "LoadState")? == "bad-setting" {
+            return Err(fault(format!(
+                "systemd refuses your lines in {}.d, so the service cannot start again. Run systemctl --user status {UNIT} to see why, correct them and run this again.",
+                self.units.join(UNIT).display()
+            )));
+        }
         if before.as_ref() != Some(&place) {
             self.switch(&place)?;
             changed.push(if before.is_some() {

@@ -304,7 +304,7 @@ const cases = {
       const before = state()
       for (const [what, args] of [['taken away', ['service-off']], ['updated', from(next)], ['looked after', ['service']]]) {
         const answer = onboard(who, ...args)
-        check(`${name}: nothing is ${what} and the command names the file`, !answer.ok && answer.text.startsWith(`You changed ${unit}.`) && state() === before && fs.readFileSync(unit, 'utf8') === text, answer.text)
+        check(`${name}: nothing is ${what} and the command names the file`, !answer.ok && answer.text.startsWith(`You changed ${unit}.`) && answer.text.includes('below the heading of its part such as [Service]') && state() === before && fs.readFileSync(unit, 'utf8') === text, answer.text)
       }
     }
     const own = `${unit}.d/override.conf`
@@ -330,10 +330,20 @@ const cases = {
       check(`without ${name}, set up again it can be taken away and the own settings stay`, back.ok && off.ok && !fs.existsSync(unit) && fs.existsSync(own), `${back.text} | ${off.text}`)
       await setUp(who)
     }
-    fs.rmSync(unit)
-    const last = onboard(who, 'service-off')
-    const links = as(who, ['sh', '-c', `find .config/systemd -name '${UNIT.ikarus}'`]).stdout.trim()
-    check('taken away after the changed file was deleted, nothing of the service is left', last.ok && main(who) === '0' && links === '' && !fs.existsSync(`${who.home}/${OURS}`), `${last.text} ${links}`)
+    const good = fs.readFileSync(own, 'utf8')
+    fs.writeFileSync(own, '[Service]\nExecStart=/bin/true\n')
+    const [hidden, running] = [onboard(who, 'service'), main(who)]
+    check('own lines that systemd refuses are named while the server still runs', !hidden.ok && hidden.text.startsWith(`systemd refuses your lines in ${unit}.d`) && running !== '0', hidden.text)
+    fs.writeFileSync(own, good)
+    const deleted = { 'the file': `rm ${unit}`, 'the file, and systemd looked again': `rm ${unit}; systemctl --user daemon-reload`, 'the file and the program': `rm -r ${unit} ${OURS}; systemctl --user daemon-reload` }
+    for (const [name, way] of Object.entries(deleted)) {
+      await setUp(who)
+      as(who, ['sh', '-c', way])
+      const last = onboard(who, 'service-off')
+      const links = as(who, ['sh', '-c', `find .config/systemd -name '${UNIT.ikarus}'`]).stdout.trim()
+      const left = groups(who).filter((one) => one.line.includes(`/${OURS}/`))
+      check(`a person deleted ${name}: taken away, nothing of the service is left or runs`, last.ok && last.text.startsWith('service and program taken away') && main(who) === '0' && left.length === 0 && links === '' && !fs.existsSync(`${who.home}/${OURS}`), `${last.text} ${links} ${some(left)}`)
+    }
   },
 
   /** A taken port is named in one sentence, no other one is taken, and the service comes to it later. */
