@@ -225,7 +225,7 @@ if (!replace(file, /(let \w+=\w+)&&process\.platform===(["'`])win32\2(\?\(0,\w+\
   'the window has another port': {
     run: ['port', 'window'],
     plant: (copy) => {
-      if (!replace(path.join(copy.app, 'resources/app.asar'), /(wsPort:\w+=)6868\b/g, (_, start) => `${start}6867`, true)) throw new Error('no place for the fault')
+      if (!replace(path.join(copy.app, 'resources/app.asar'), /=6868(?=,\w+=`127\.0\.0\.1`)/g, '=6867', true)) throw new Error('no place for the fault')
     },
     red: [
       ...['address there', 'paired', 'second start'].map((when) => [`port, window, ${when}: one address and our port`, ':6867']),
