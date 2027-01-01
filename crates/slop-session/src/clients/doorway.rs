@@ -22,7 +22,11 @@ fn guest(test: &str, home: &Path, bin: Option<&str>, other: Option<&str>) -> Vec
     for name in ["orca", "second", "dev"] {
         let dir = home.join(name).join("bin");
         fs::create_dir_all(&dir).unwrap();
-        write_program(&dir.join(name), STAND_IN, 0o700);
+        let program = dir.join(name);
+        write_program(&program, STAND_IN, 0o700);
+        // macOS checks a new program at its first start, which can outlast the limit of a call.
+        let mut first = Command::new(&program);
+        first.env_clear().env("HOME", home).output().unwrap();
     }
     let _ = fs::remove_file(home.join("calls"));
     let mut cmd = Command::new(env::current_exe().unwrap());
