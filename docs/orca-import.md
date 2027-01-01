@@ -144,6 +144,30 @@ These files of Orca lose the most in that estimate. The first ten hold about hal
 | `src/main/provider-process/provider-process-spawn.ts` | 3 | 0.9 |
 | `src/main/daemon/process-scopes/terminal-scopes-runtime.ts` | 2 | 0.7 |
 
+## What Orca switches on and Ikarus leaves off
+
+The changes for it stand in `fork/seam/off/`, and `fork/test/off.test.mjs` tries each of them in the changed release.
+
+| Thing | In Orca | In Ikarus | How a person switches it on |
+|---|---|---|---|
+| A chat gets the secrets of its project | Since v1.4.322, without a switch | Off, plain variables still arrive | Settings of the project, below its secrets, "Give project secrets to chats", for all projects of this computer |
+| Claude renews its plugins at each start | Since v1.4.322 | Ikarus does not ask for it | Set `FORCE_AUTOUPDATE_PLUGINS` to `1` in the launch settings of Claude |
+| The plugin system | On since before December, a saved no was turned into a yes once | Off for a new profile, and a saved choice counts | The switch for plugins in the settings |
+| A timer renews the agent programs that the app keeps for itself | On since before December | Off for all of them, `fork/seam/calls/agent-copies.json` | A click on Update |
+| The editor asks schemastore.org, and each address that a JSON file names for it, which entries such a file may have | Since v1.4.309 | Off | "Download JSON schemas" in the settings of the editor |
+| Suggestions for the next message come from another maker's model | Since v1.4.322, off | Stays off, a test holds it | "Suggest next prompt for other agents" in the settings of the chat |
+| Claude deletes files without a question | Since v1.4.326 the app looks whether the user set `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`, it never sets it | The same, a test turns red when the app sets it by itself | The user sets it, Ikarus offers nothing |
+| An agent allows what a worker asks for | Since v1.4.302 also an agent on a paired computer whose user agreed there | The same, a test turns red when more callers may | "Let coordinators approve worker permissions", off at first. Only a person can allow something for a whole session |
+| Agents start with full access | On since before December | On, as in Orca | It is on. Switched off in the set-up with "Yolo mode", or in the settings for agents under "Permissions" |
+
+English and the ten other languages that come with the app work without plugins. Translations from the community are plugins, so a new profile offers none of them until a person switches the plugin system on, and the page for languages says so.
+
+A profile that was taken over from Orca keeps what it has saved for plugins and forms, because nobody can see in it whether a person or the app said yes. Once the plugin system is on, plugins from a catalog renew themselves, as in Orca, unless a person switches that off on the page for plugins. An update that asks for more rights waits for a person.
+
+The switch for secrets counts for chats only. Terminals of a project, and agents started in them, still get its secrets, as in Orca. This counts for a terminal whoever opens it, a person or an agent. So do not use this switch alone to keep a secret from an agent, and give the project only secrets that its agents may know. With the switch on, a chat gets the secrets from the project settings and never those that only `orca.yaml` names. A chat gets its variables when its agent starts, so a running chat keeps what it has until its agent starts again, also after a person has switched it off.
+
+A server without a window has no switch for the secrets in chats yet, and the app in a browser shows none. Its chats get plain variables only.
+
 ## What our own checks do with the folder
 
 | Check | The folder `orca/` at the top |

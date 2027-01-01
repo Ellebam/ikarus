@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/settings/default-global-settings.ts",
+  "line": "editorRemoteJsonSchemas: true,",
+  "text": "editorRemoteJsonSchemas: false,",
+  "reason": "The editor asks another company for the form of a settings file only when a person switches it on.",
+  "test": "fork/test/off.test.mjs"
+}
