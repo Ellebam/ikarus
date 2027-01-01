@@ -120,8 +120,9 @@ impl Reader {
                 "ship"
             }
             ("cargo", ["test", ..]) if self.result.stage() == "plan-review" => "implement",
-            ("slop" | "orca" | "orca-ide", ["mail" | "orchestration", "send", ..])
+            (tool, ["mail" | "orchestration", "send", ..])
                 if tested
+                    && (tool == "slop" || slop_core::api::app::called(tool))
                     && args.windows(2).any(|w| {
                         let subject = w[1].to_ascii_lowercase();
                         w[0] == "--subject"

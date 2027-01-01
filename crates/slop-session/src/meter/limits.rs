@@ -7,8 +7,8 @@ const WEEK_MINUTES: u64 = 7 * 24 * 60;
 
 /// Keeps the current percent of each weekly limit. The answer also holds account data, so copy only these fields.
 pub(super) fn record(state: &Path) -> Result<(), String> {
-    let answer = clients::orca_raw(&["account", "list"], Duration::from_secs(10))
-        .map_err(|e| e.code().to_owned())?;
+    let answer =
+        clients::orca_raw(&["account", "list"], Duration::from_secs(10)).map_err(|e| e.reason())?;
     let mut rows = vec![];
     for (name, tool) in [
         ("claude", "claude"),

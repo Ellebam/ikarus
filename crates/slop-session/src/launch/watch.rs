@@ -29,7 +29,7 @@ fn joining_preserves_peer_and_nudge_and_refuses_owner_change() {
 use crate::{clients::orca, workspace::private};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use slop_core::api::{lock::Lock, state, validate};
+use slop_core::api::{app, lock::Lock, state, validate};
 use std::{
     fs,
     os::unix::fs::{DirBuilderExt, MetadataExt},
@@ -159,7 +159,8 @@ fn verified_owner(run: &str, takeover: bool) -> Result<Value, String> {
         .ok_or("manager requires a local bot")?;
     let handle = std::env::var("ORCA_AGENT_SESSION_ID").map_err(|_| "missing manager chat")?;
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let bots = Path::new(&std::env::var_os("HOME").ok_or("missing HOME")?).join(".orca/bots");
+    let home = std::env::var_os("HOME").ok_or("missing HOME")?;
+    let bots = app::current().bots(Path::new(&home));
     let record = cwd.join("bot.json");
     if !validate::is_word(&handle, 128)
         || cwd.parent() != Some(&bots)
@@ -213,15 +214,16 @@ fn verified_owner(run: &str, takeover: bool) -> Result<Value, String> {
 
 // Only a fresh Home Chat observation under the control lock may move the lease.
 pub(crate) fn rebind(previous: &Value, current: &Value) -> Result<(), String> {
+    const OTHER: &str = "different watch owner";
     let run = current["run"].as_str().ok_or("missing manager")?;
     if previous["workspace"] != current["workspace"]
         || previous["run"] != run
         || !previous["handle"]
             .as_str()
             .is_some_and(|s| validate::is_word(s, 128))
-        || verified_owner(run, true).as_ref() != Ok(current)
+        || verified_owner(run, true).map_err(|e| app::old_or(e, OTHER))? != *current
     {
-        return Err("different watch owner".into());
+        return Err(OTHER.into());
     }
     Ok(())
 }

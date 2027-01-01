@@ -1,4 +1,5 @@
 import {runChild} from './progress.mjs';
+import {orca} from './apps.mjs';
 import {dirname, join} from 'node:path';
 import {open, mkdtemp, readFile, writeFile, realpath, rm} from 'node:fs/promises';
 import {constants} from 'node:fs';
@@ -29,7 +30,7 @@ async function sips(bytes, signal) {
 }
 
 export async function botIcon(name, options = {}) {
-  const home = options.botHome ?? join(homedir(), '.orca/bots'), path = join(home, name.toLowerCase(), 'avatar.png');
+  const home = options.botHome ?? join(homedir(), orca.bots), path = join(home, name.toLowerCase(), 'avatar.png');
   let file;
   try {
     // O_NOFOLLOW guards the file only, so a linked bot folder must not lead out of the bots folder either.

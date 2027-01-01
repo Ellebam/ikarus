@@ -76,11 +76,11 @@ pub const COMMANDS: &[Command] = &[
 
 use clap::ArgMatches;
 use serde_json::{Value, json};
-use std::ffi::OsString;
+use slop_core::api::app;
 use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::time::{Duration, Instant};
-use std::{env, fs, process};
+use std::{env, fs};
 
 const BODY_LIMIT: usize = 256 * 1024;
 const REPLY_LIMIT: usize = 4 * 1024 * 1024;
@@ -172,21 +172,8 @@ pub(crate) fn route(address: &str) -> Result<(Option<&str>, &str, bool)> {
     Ok((host, to, true))
 }
 
-fn binary() -> OsString {
-    env::var_os("PLOT_SESSION_ORCA")
-        .filter(|p| !p.is_empty())
-        .unwrap_or_else(|| {
-            if cfg!(target_os = "macos") {
-                "/Applications/Orca.app/Contents/Resources/bin/orca"
-            } else {
-                "/usr/bin/orca-ide"
-            }
-            .into()
-        })
-}
-
 pub(crate) fn orca(args: &[&str], input: &str, timeout: Duration) -> Result<(i32, Value)> {
-    let mut cmd = process::Command::new(binary());
+    let mut cmd = app::current().start(app::program());
     cmd.env_remove("ORCA_ENVIRONMENT")
         .env_remove("ORCA_PAIRING_CODE")
         .args(args);
@@ -241,17 +228,29 @@ fn message_id(result: &Value, target: Option<&str>) -> Option<String> {
 
 pub(crate) const SETTLE: Duration = Duration::from_secs(40);
 
+/// Whether the error repeats a part of the subject. Orca reads one with a leading dash as a flag.
+fn quotes(error: &Value, args: &[&str]) -> bool {
+    let subject = args.windows(2).find(|a| a[0] == "--subject");
+    let line = error["message"].as_str().and_then(|s| s.lines().next());
+    let mut parts = subject.map_or("", |a| a[1]).lines().map(str::trim);
+    parts.any(|s| !s.is_empty() && (s.starts_with('-') || line.unwrap_or_default().contains(s)))
+}
+
+/// What a too old app lacks for this mail. It refuses such a command before it sends anything.
+fn lacks(error: &Value, args: &[&str]) -> Option<String> {
+    app::lacks(error, args).filter(|_| !quotes(error, args))
+}
+
 /// Names Orca's code and the first line of its reason. The other lines and `data` repeat the command.
 fn refusal(error: &Value, args: &[&str]) -> String {
     let value = |flag| args.windows(2).find(|a| a[0] == flag).map_or("", |a| a[1]);
-    let (to, subject) = (value("--to"), value("--subject"));
+    let to = value("--to");
     let code = error["code"].as_str().filter(|s| id(s, ""));
     let line = error["message"].as_str().and_then(|s| s.lines().next());
     let line = line.unwrap_or_default();
-    // Orca reads a subject with a leading dash as a flag and repeats only a part of it.
-    let mut parts = subject.lines().map(str::trim).filter(|s| !s.is_empty());
-    let quoted = parts.any(|s| s.starts_with('-') || line.contains(s));
-    let reason = Some(line).filter(|s| !s.is_empty() && !quoted);
+    let old = lacks(error, args).map(|lacks| app::too_old(&lacks));
+    let reason = old.as_deref().unwrap_or(line);
+    let reason = Some(reason).filter(|s| !s.is_empty() && !quotes(error, args));
     let mut text = String::from("send refused before enqueue");
     for part in [code, reason].into_iter().flatten() {
         text.push_str(": ");
@@ -318,7 +317,7 @@ fn attempt(
             None => {
                 json!({"sent":"unknown","message_id":null,"send_request_id":number,"error":format!(
             "send outcome unknown; run `{} {} --json`",
-            crate::clients::quote(&binary().to_string_lossy()), show.join(" "))})
+            crate::clients::quote(&app::program().to_string_lossy()), show.join(" "))})
             }
         })
     };
@@ -357,6 +356,7 @@ fn attempt(
             // For a text match require an absent request even if requestSent is false.
             if error["code"] == "request_mismatch"
                 || !runtime && !maybe_sent && data["requestSent"] == false
+                || !maybe_sent && lacks(error, &args).is_some()
             {
                 return Err(refused());
             }

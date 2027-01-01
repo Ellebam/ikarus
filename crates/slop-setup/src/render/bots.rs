@@ -207,10 +207,11 @@ pub(super) fn render(
 }
 
 fn protect_profiles(s: &mut Settings, folder: &str) {
+    let bots = &slop_core::app::orca().bots;
     for dir in [".claude/service-actions", ".slop"] {
         s.permissions
             .deny
-            .push(format!("Edit(/$HOME/.orca/bots/{folder}/{dir}/**)"));
+            .push(format!("Edit(/$HOME/{bots}/{folder}/{dir}/**)"));
     }
 }
 

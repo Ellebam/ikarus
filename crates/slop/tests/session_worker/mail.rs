@@ -325,6 +325,50 @@ fn answered_failures_report_what_orca_knows() {
 }
 
 #[test]
+fn a_too_old_app_is_named_but_never_a_word_of_the_mail() {
+    for (subject, unknown, names) in [
+        ("plain", "--retry-request", true),
+        ("--private", "--private", false),
+        // Looks like an option of ours, but it can just as well be the subject.
+        ("--full", "--full", false),
+    ] {
+        let w = World::new();
+        save_manager(&w);
+        let orca = w.home.join("bin/old-orca");
+        let reply = json!({"ok":false,"error":{"code":"invalid_argument","message":format!("Unknown flag {unknown} for command: orchestration send")}});
+        // An app without our request number does not know the question about it either.
+        let asked = if names { "orca" } else { "request-show" };
+        let script = format!(
+            r#"#!/bin/sh
+echo "$1" >>"$HOME/asked"
+case "$1 $2" in
+    "--version "*) echo 1.4.290; exit ;;
+    *" {asked}") echo '{{"ok":true,"result":{{"state":"absent"}}}}'; exit ;;
+esac
+echo '{reply}'
+exit 1
+"#
+        );
+        write_file(&orca, script, 0o700);
+        let mut cmd = w.slop(&["mail", "send", "--workspace"]);
+        cmd.arg(&w.home)
+            .arg(format!("--subject={subject}"))
+            .args(["--body", "ping", "--wait-ms", "0", "--to", "run:run_other"])
+            .env("PLOT_SESSION_ORCA", &orca)
+            .env("ORCA_TERMINAL_HANDLE", "term_test");
+        let receipt = result(&mut cmd, 1);
+        let error = receipt["error"].as_str().unwrap();
+        let asked = fs::read_to_string(w.home.join("asked")).unwrap();
+        let versions = asked.lines().filter(|l| *l == "--version").count();
+        let sentence =
+            "Orca 1.4.290 does not know `orchestration send --retry-request`, which Ikarus needs";
+        assert_eq!(error.contains(sentence), names, "{subject}: {error}");
+        assert!(!error.contains("--private"), "{error}");
+        assert_eq!(versions, names as usize, "{subject}: {asked}");
+    }
+}
+
+#[test]
 fn success_needs_a_message_number_of_this_mail() {
     let to = ["--to", "run:run_other"];
     let (receipt, calls, _) = settle("no-number", &to, 0);

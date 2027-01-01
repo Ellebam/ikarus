@@ -1,7 +1,7 @@
 use super::{Options, input, pin::Pin, session};
 use crate::{api::Renderer, clients, remote, workspace};
 use serde_json::{Value, json};
-use slop_core::api::{process, release::Digest, state};
+use slop_core::api::{app, process, release::Digest, state};
 use std::{env, path::Path, time::Duration};
 
 const TOOLS: [&str; 3] = ["claude", "codex", "agy"];
@@ -44,7 +44,7 @@ pub(super) fn claude_profile(offline: bool) -> Result<Option<std::path::PathBuf>
         }
         // An older Orca has no Claude accounts.
         Err(e) if e.code() == "invalid_argument" => Value::Null,
-        reply => reply.map_err(|e| e.legacy_message())?,
+        reply => reply.map_err(|e| e.message())?,
     };
     let id = &accounts["activeAccountId"];
     let mut rows = accounts["accounts"].as_array().into_iter().flatten();
@@ -131,7 +131,7 @@ fn host(digest: &Digest, nonce: &str, render: Renderer) -> Result<Value, String>
     if Digest::of(&exe).as_ref().ok() != Some(digest) || Pin::select(None)?.release != *digest {
         return Err("wrong installed candidate".into());
     }
-    clients::orca(&["repo", "list"]).map_err(|_| "Orca unavailable")?;
+    clients::orca(&["repo", "list"]).map_err(|e| app::old_or(e, "Orca unavailable"))?;
     if TOOLS
         .iter()
         .any(|tool| clients::binary(tool, home).is_none())

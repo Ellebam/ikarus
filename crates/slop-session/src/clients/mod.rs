@@ -6,6 +6,7 @@ pub const COMMANDS: &[Command] = &[Command {
 }];
 
 use serde_json::Value;
+use slop_core::api::app;
 use std::{
     fs,
     io::{BufRead, BufReader, Read},
@@ -150,7 +151,13 @@ pub(crate) enum OrcaError {
     Timeout,
     UnreadableReply,
     Truncated,
-    Failed { code: String },
+    Failed {
+        code: String,
+    },
+    /// An older app without this command or option.
+    TooOld {
+        lacks: String,
+    },
 }
 
 impl OrcaError {
@@ -161,31 +168,31 @@ impl OrcaError {
             Self::UnreadableReply => "unreadable_reply",
             Self::Truncated => "truncated",
             Self::Failed { code } => code,
+            Self::TooOld { .. } => "invalid_argument",
         }
     }
 
-    pub(crate) fn legacy_message(&self) -> &'static str {
+    /// The code, or what an older app lacks. The latter asks the app for its version.
+    pub(crate) fn reason(&self) -> String {
         match self {
-            Self::Unavailable => "Orca unavailable",
-            Self::Timeout => "Orca timed out",
-            Self::UnreadableReply => "invalid Orca response",
-            Self::Truncated | Self::Failed { .. } => "Orca request failed or truncated",
+            Self::TooOld { lacks } => app::too_old(lacks),
+            _ => self.code().into(),
         }
     }
-}
 
-pub(crate) fn orca_program() -> std::ffi::OsString {
-    std::env::var_os("PLOT_SESSION_ORCA").unwrap_or_else(|| {
-        if cfg!(target_os = "macos") {
-            "/Applications/Orca.app/Contents/Resources/bin/orca".into()
-        } else {
-            "/usr/bin/orca-ide".into()
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::Unavailable => "Orca unavailable".into(),
+            Self::Timeout => "Orca timed out".into(),
+            Self::UnreadableReply => "invalid Orca response".into(),
+            Self::Truncated | Self::Failed { .. } => "Orca request failed or truncated".into(),
+            Self::TooOld { .. } => self.reason(),
         }
-    })
+    }
 }
 
 pub(crate) fn orca_raw(args: &[&str], timeout: std::time::Duration) -> Result<Value, OrcaError> {
-    let mut cmd = std::process::Command::new(orca_program());
+    let mut cmd = app::current().start(app::program());
     cmd.env_remove("ORCA_ENVIRONMENT")
         .env_remove("ORCA_PAIRING_CODE")
         .args(args)
@@ -198,6 +205,9 @@ pub(crate) fn orca_raw(args: &[&str], timeout: std::time::Duration) -> Result<Va
     let mut body: Value =
         serde_json::from_slice(&output.stdout).map_err(|_| OrcaError::UnreadableReply)?;
     if output.code != 0 || body["ok"] != true {
+        if let Some(lacks) = app::lacks(&body["error"], args) {
+            return Err(OrcaError::TooOld { lacks });
+        }
         let code = body["error"]["code"]
             .as_str()
             .map(str::trim)
@@ -216,7 +226,7 @@ pub(crate) fn orca_raw(args: &[&str], timeout: std::time::Duration) -> Result<Va
 }
 
 pub(crate) fn orca(args: &[&str]) -> Result<Value, String> {
-    orca_raw(args, std::time::Duration::from_secs(30)).map_err(|e| e.legacy_message().into())
+    orca_raw(args, std::time::Duration::from_secs(30)).map_err(|e| e.message())
 }
 
 pub(crate) fn quote(text: &str) -> String {
@@ -246,6 +256,8 @@ pub(crate) fn binary(tool: &str, home: &Path) -> Option<std::path::PathBuf> {
 }
 
 mod command;
+#[cfg(test)]
+mod doorway;
 mod inbox;
 mod native;
 pub(crate) mod policy;

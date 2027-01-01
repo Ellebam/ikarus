@@ -1,6 +1,6 @@
 use super::{probe, read};
 use serde_json::Value;
-use slop_core::{names, paths::Paths};
+use slop_core::{app, names, paths::Paths};
 use std::{fs, os::unix::fs::MetadataExt, path::Path, time::Duration};
 
 const FIRST_INSTALL: &str = "follow First install in docs/releases.md";
@@ -117,9 +117,10 @@ fn json(path: &Path) -> Value {
 }
 
 fn orca() -> [String; 2] {
-    let cli = std::env::var("PLOT_SESSION_ORCA").unwrap_or_else(|_| super::bots::CLI.into());
+    let set = app::stand_in().and_then(|p| p.into_string().ok());
+    let cli = set.unwrap_or_else(|| app::orca().program().into());
     let ask = |args: &[&str]| {
-        probe(&cli, args)
+        super::ask(&cli, args)
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
             .filter(|v| v["ok"] == true)
             .map(|v| v["result"].clone())

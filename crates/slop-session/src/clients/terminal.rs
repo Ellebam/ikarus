@@ -856,7 +856,7 @@ pub(crate) fn start(
             match create_terminal(ws, s["directory"] == true, &o.name, &file("command")) {
                 Ok(created) => created,
                 Err(err) => {
-                    let cause = format!("orca terminal create failed ({})", err.code());
+                    let cause = format!("orca terminal create failed ({})", err.reason());
                     return Err(match poll_created_terminal(ws, &err) {
                         ObservedTerminal::Observed(handles) => {
                             let list = handles.join(", ");
