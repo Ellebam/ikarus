@@ -189,6 +189,41 @@ test('the answer screen', { timeout: 600_000 }, async (t) => {
       assert.equal(sent.length, 1)
     }))
 
+  await t.test('nobody answers before each picture was seen, and a document leads to the board page', async () => {
+    const question = { number: 7, title: 'Which colour?', context: '', recommendation: '', options: ['Blue', 'Green'], input: { type: 'single' }, table: null, actions: null, approve_all: false, images: [{ position: 1 }, { position: 2 }] }
+    const dot = (colour) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="90"><rect width="1400" height="90" fill="${colour}"/></svg>`)}`
+    const asked = []
+    let second = null
+    const bridge = { questions: () => ({ state: 'ready', questions: [question] }), answer: () => 'stored', picture: (...words) => (asked.push(words.join()), words[1] === 1 ? dot('red') : second), boardPage: () => 'https://board.example.com/' }
+    await show({ id: `${SCREEN}:live`, query: { number: '7' }, width: 390, bridge }, async (page) => {
+      const send = page.getByRole('button', { name: 'Send answer' })
+      await tick(page, 'Green')
+      await page.getByRole('img', { name: 'Picture 1' }).waitFor()
+      await page.getByRole('alert').getByText('Picture 2 did not load.').waitFor()
+      await page.waitForTimeout(700)
+      assert.ok(await send.isDisabled(), 'one picture is missing')
+      second = 'data:image/png;base64,AAAA'
+      await press(page, 'Try again')
+      await page.getByRole('alert').waitFor()
+      assert.ok(await send.isDisabled(), 'a picture that cannot be drawn was not seen')
+      second = dot('blue')
+      await press(page, 'Try again')
+      await page.getByRole('img', { name: 'Picture 2' }).waitFor()
+      const width = () => page.getByRole('img', { name: 'Picture 1' }).evaluate((one) => one.getBoundingClientRect().width)
+      assert.ok((await width()) < 390)
+      await press(page, 'Picture 1, show in full size')
+      assert.equal(await width(), 1400)
+      assert.deepEqual(asked.sort(), ['7,1', '7,2', '7,2', '7,2'])
+      await send.click()
+      await status(page).getByText('Saved.').waitFor()
+    })
+    Object.assign(question, { images: [], context: '#!opendil/v1\n<Text>One</Text>' })
+    await show({ id: `${SCREEN}:live`, query: { number: '7' }, bridge }, async (page) => {
+      assert.equal(await page.getByRole('link', { name: 'Open the board page' }).getAttribute('href'), 'https://board.example.com/')
+      assert.equal(await page.getByRole('button', { name: 'Send answer' }).count(), 0)
+    })
+  })
+
   await t.test('nothing is cut off at 390 and 1440, in light and dark', async () => {
     const source = readFileSync(path.join(tree, `src/renderer/src/${SCREEN}.fixture.tsx`), 'utf8')
     const names = [...source.matchAll(/^export const (\w+)/gm)].map(([, name]) => name).filter((name) => !['live', 'pair'].includes(name))

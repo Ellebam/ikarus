@@ -8,5 +8,10 @@ export const questionOf = (link: unknown): number | null => {
   return number ? Number(number) : null
 }
 
-/** What our window gets beside the board: the number of a link, once, a sign that one has come, and the page of the board of today. */
-export type QuestionLinks = { take: () => Promise<number | null>; onArrive: (ring: () => void) => void; boardPage: () => Promise<string | null> }
+/** What our window gets beside the board: the number of a link, once, a sign that one has come, the page of the board of today and a screenshot of a question. */
+export type QuestionLinks = {
+  take: () => Promise<number | null>
+  onArrive: (ring: () => void) => void
+  boardPage: () => Promise<string | null>
+  picture: (number: number, position: number) => Promise<string | null>
+}

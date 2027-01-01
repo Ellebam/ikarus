@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BoardBridge, BoardOutcome, BoardQuestion } from '#shared/ikarus/board-answer'
+import type { QuestionLinks } from '#shared/ikarus/question-link'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { AnswerScreen } from './AnswerScreen'
 
@@ -19,10 +20,13 @@ const ask = (more: Partial<BoardQuestion>): BoardQuestion => ({
 })
 // As large as the window, less the edge of the frame around an example.
 const inWindow = (page: ReactNode) => <div className="h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)]">{page}</div>
+// A drawn screenshot, twice as wide as the page.
+const PICTURE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="500"><rect width="1400" height="500" fill="#dbe7f3"/><text x="60" y="270" font-size="80" fill="#1d3b53">The calendar in May</text></svg>')}`
+const LINKS = { boardPage: async () => 'https://board.example.com/', picture: async (_: number, position: number) => (position === 1 ? PICTURE : null) }
 const LONG = 'a'.repeat(40)
 const show = (more: Partial<BoardQuestion>, outcome: BoardOutcome = 'stored') => {
   const question = ask(more)
-  return defineFixture({ render: () => inWindow(<AnswerScreen question={question} send={async () => outcome} onClose={() => {}} />) })
+  return defineFixture({ render: () => inWindow(<AnswerScreen question={question} send={async () => outcome} links={LINKS} onClose={() => {}} />) })
 }
 
 export const single = show({})
@@ -50,15 +54,17 @@ export const marks = show({
   recommendation: '**Yes**, see https://example.com/why.',
   options: ['Move `calendar.json`', '1. Keep it, see [the page](https://example.com/keep)']
 })
+/** The first picture is there, the second did not come. */
+export const pictures = show({ title: 'Is this page good?', images: [{ position: 1 }, { position: 2 }] })
 export const elsewhere = show({ context: '#!opendil/v1\n<Text>One</Text>' })
 
 function Live() {
-  const board = (window as unknown as { ikarus: { board: BoardBridge } }).ikarus.board
+  const { board, links } = (window as unknown as { ikarus: { board: BoardBridge; links: QuestionLinks } }).ikarus
   const [questions, setQuestions] = useState<BoardQuestion[]>([])
   const [number, setNumber] = useState(() => Number(new URLSearchParams(location.search).get('number')))
   useEffect(() => void board.questions().then((list) => setQuestions(list.questions)), [board])
   const question = questions.find((one) => one.number === number)
-  return question ? <AnswerScreen key={number} question={question} send={board.answer} onClose={() => setNumber(0)} /> : <p>No question</p>
+  return question ? <AnswerScreen key={number} question={question} send={board.answer} links={links} onClose={() => setNumber(0)} /> : <p>No question</p>
 }
 function Pair() {
   const [first, setFirst] = useState(true)

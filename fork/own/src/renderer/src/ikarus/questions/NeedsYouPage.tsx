@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BoardBridge, BoardList, BoardQuestion } from '#shared/ikarus/board-answer'
+import type { QuestionLinks } from '#shared/ikarus/question-link'
 import { Button } from '@/components/ui/button'
 import { AnswerScreen } from './AnswerScreen'
+import { BoardPageLink } from './BoardPageLink'
 import { QuestionLine } from './QuestionText'
 import { plainTitle, sortQuestions } from './sort-questions'
 
@@ -38,10 +40,10 @@ function Part({ title, questions, open }: { title: string; questions: BoardQuest
   )
 }
 
-export type NeedsYouPageProps = { board: BoardBridge | undefined; boardPage?: () => Promise<string | null>; shown: number | null; show: (number: number | null) => void; onClose: () => void; waiting?: ReactNode }
+export type NeedsYouPageProps = { board: BoardBridge | undefined; links?: Pick<QuestionLinks, 'boardPage' | 'picture'>; shown: number | null; show: (number: number | null) => void; onClose: () => void; waiting?: ReactNode }
 
 /** Everything that waits for the person at this computer. */
-export function NeedsYouPage({ board, boardPage, shown, show, onClose, waiting }: NeedsYouPageProps) {
+export function NeedsYouPage({ board, links, shown, show, onClose, waiting }: NeedsYouPageProps) {
   const [list, setList] = useState<BoardList | null>(null)
   // The question stays on the screen while its answer is typed, also when a newer list no longer has it.
   const [open, setOpen] = useState<BoardQuestion | null>(null)
@@ -58,11 +60,6 @@ export function NeedsYouPage({ board, boardPage, shown, show, onClose, waiting }
     const timer = setInterval(() => void load(), EVERY_MS)
     return () => clearInterval(timer)
   }, [load])
-  const [page, setPage] = useState<string | null>(null)
-  const refused = list?.state === 'refused'
-  useEffect(() => {
-    if (refused) void boardPage?.().then(setPage, () => setPage(null))
-  }, [refused, boardPage])
   useEffect(() => {
     if (shown === null) setOpen(null)
     else if (open?.number !== shown) setOpen(list?.questions.find(({ number }) => number === shown) ?? null)
@@ -73,7 +70,7 @@ export function NeedsYouPage({ board, boardPage, shown, show, onClose, waiting }
     show(null)
     void load()
   }
-  if (open && open.number === shown) return <AnswerScreen key={open.number} question={open} send={board.answer} onClose={back} onSaved={() => void load()} />
+  if (open && open.number === shown) return <AnswerScreen key={open.number} question={open} send={board.answer} links={links} onClose={back} onSaved={() => void load()} />
   const { questions, suggestions } = sortQuestions(list?.questions ?? [])
   const missing = shown !== null && list?.state === 'ready'
   return (
@@ -86,7 +83,7 @@ export function NeedsYouPage({ board, boardPage, shown, show, onClose, waiting }
         {missing ? <p role="alert" className="text-sm">Question {shown} is not open any more.</p> : null}
         {list === null ? <p role="status" className="text-sm text-muted-foreground">Loading</p> : null}
         {list && list.state !== 'ready' ? <p role="status" className="text-sm">{SAID[list.state]}</p> : null}
-        {refused && page ? <a href={page} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center rounded-md border border-border px-3 py-2.5 text-sm font-medium hover:bg-accent/60">Open the board page</a> : null}
+        {list?.state === 'refused' ? <BoardPageLink find={links?.boardPage} /> : null}
         {list?.state === 'ready' && questions.length === 0 ? <p role="status" className="text-sm">The board has no question for you.</p> : null}
         <Part title="Questions" questions={questions} open={show} />
         {waiting}

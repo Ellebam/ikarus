@@ -6,6 +6,7 @@ import { BRAND } from '#shared/ikarus/brand'
 import type { BoardBridge, BoardDraft } from '#shared/ikarus/board-answer'
 import { boardAddress, openBoard } from './board'
 import { boardPage } from './board-page'
+import { boardPicture } from './board-picture'
 import { onlyOurWindow } from './only-our-window'
 import { registerQuestionLink } from './question-link'
 
@@ -29,6 +30,10 @@ export function registerBoardCalls(): void {
   ipcMain.handle('ikarus:board:page', (event) => {
     onlyOurWindow(event)
     return boardPage(boardAddress(folder))
+  })
+  ipcMain.handle('ikarus:board:picture', (event, number: number, position: number) => {
+    onlyOurWindow(event)
+    return boardPicture(boardAddress(folder), number, position)
   })
   registerQuestionLink()
 }

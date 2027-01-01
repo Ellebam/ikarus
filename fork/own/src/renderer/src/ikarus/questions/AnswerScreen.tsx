@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { answerForm } from '#shared/ikarus/board-answer'
 import type { BoardDraft, BoardOutcome, BoardQuestion } from '#shared/ikarus/board-answer'
+import type { QuestionLinks } from '#shared/ikarus/question-link'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { AnswerChoices } from './AnswerChoices'
+import { BoardPageLink } from './BoardPageLink'
 import { dropDraft, keepDraft, readDraft } from './drafts'
+import { QuestionPictures } from './QuestionPictures'
 import { QuestionLine, QuestionText } from './QuestionText'
 
 // A click meant for the page before must not land on a button of this one.
@@ -25,9 +28,9 @@ const CLOSED: readonly BoardOutcome[] = ['stored', 'taken', 'removed', 'gone']
 
 type Action = { kind: string; target: Record<string, unknown>; text?: string; command: string }
 
-/** Parts that this screen cannot show yet. Nobody should answer a question without seeing all of it. */
-const needsBoardPage = (question: BoardQuestion): boolean =>
-  question.context.startsWith('#!opendil/') || (Array.isArray(question.images) && question.images.length > 0)
+/** A document needs the reader of the board. Nobody should answer a question without seeing all of it. */
+const needsBoardPage = (question: BoardQuestion): boolean => question.context.startsWith('#!opendil/')
+const picturesOf = ({ images }: BoardQuestion): number[] => (Array.isArray(images) ? images.map((_, index) => index + 1) : [])
 
 function Table({ headers, rows }: { headers: string[]; rows: string[][] }) {
   return (
@@ -51,6 +54,7 @@ const CODE = 'overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs le
 export type AnswerScreenProps = {
   question: BoardQuestion
   send: (number: number, draft: BoardDraft) => Promise<BoardOutcome>
+  links?: Pick<QuestionLinks, 'boardPage' | 'picture'>
   onClose: () => void
   onSaved?: () => void
 }
@@ -61,11 +65,13 @@ export function AnswerScreen(props: AnswerScreenProps) {
 }
 
 /** "Saved" stands here only after the board said so. */
-function OneQuestion({ question, send, onClose, onSaved }: AnswerScreenProps) {
+function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenProps) {
   const [draft, setDraft] = useState(() => readDraft(question))
   const [outcome, setOutcome] = useState<BoardOutcome | null>(null)
   const [busy, setBusy] = useState(false)
   const [settled, setSettled] = useState(false)
+  const [seen, setSeen] = useState<readonly number[]>([])
+  const onShown = useCallback((position: number) => setSeen((all) => (all.includes(position) ? all : [...all, position])), [])
   const sending = useRef(false)
   useEffect(() => {
     const timer = setTimeout(() => setSettled(true), SETTLE_MS)
@@ -74,7 +80,9 @@ function OneQuestion({ question, send, onClose, onSaved }: AnswerScreenProps) {
 
   const closed = outcome !== null && CLOSED.includes(outcome)
   const elsewhere = needsBoardPage(question)
+  const pictures = picturesOf(question)
   const locked = busy || closed
+  const waits = locked || !settled || pictures.some((position) => !seen.includes(position))
   const change = (part: BoardDraft): void => {
     const next = { ...draft, ...part }
     setDraft(next)
@@ -111,10 +119,14 @@ function OneQuestion({ question, send, onClose, onSaved }: AnswerScreenProps) {
         <h1 id="ikarus-question" className="text-lg leading-6 font-semibold wrap-anywhere"><QuestionLine>{question.title}</QuestionLine></h1>
       </header>
       {elsewhere ? (
-        <p role="note" className="text-sm">This question has a document or pictures. Read and answer it on the board page.</p>
+        <>
+          <p role="note" className="text-sm">This question has a document. Read and answer it on the board page.</p>
+          <BoardPageLink find={links?.boardPage} />
+        </>
       ) : (
         <>
           {question.context ? <QuestionText>{question.context}</QuestionText> : null}
+          {pictures.length > 0 ? <QuestionPictures number={question.number} positions={pictures} load={links?.picture} onShown={onShown} /> : null}
           {table ? <Table {...table} /> : null}
           {question.recommendation ? (
             <div className="border-l-2 border-border pl-3 text-sm leading-6 wrap-anywhere">
@@ -137,13 +149,13 @@ function OneQuestion({ question, send, onClose, onSaved }: AnswerScreenProps) {
                   </dl>
                   {action.text ? <pre className={CODE}>{action.text}</pre> : null}
                   <pre className={CODE}>{action.command}</pre>
-                  <Button type="button" variant="outline" className="justify-self-start" disabled={locked || !settled} onClick={() => void submit({ note, action: index + 1 })}>
+                  <Button type="button" variant="outline" className="justify-self-start" disabled={waits} onClick={() => void submit({ note, action: index + 1 })}>
                     Approve {index + 1}
                   </Button>
                 </section>
               ))}
               {question.approve_all ? (
-                <Button type="button" variant="outline" className="justify-self-start" disabled={locked || !settled} onClick={() => void submit({ note, action: 'all' })}>
+                <Button type="button" variant="outline" className="justify-self-start" disabled={waits} onClick={() => void submit({ note, action: 'all' })}>
                   Approve all
                 </Button>
               ) : null}
@@ -160,7 +172,7 @@ function OneQuestion({ question, send, onClose, onSaved }: AnswerScreenProps) {
       <p role="status" className="min-h-5 text-sm leading-5">{busy ? 'Sending' : said ? SAID[said] : ''}</p>
       <footer className="flex flex-wrap gap-2">
         {elsewhere || closed ? null : (
-          <Button type="button" disabled={locked || !settled || !ready} onClick={() => void submit(words)}>
+          <Button type="button" disabled={waits || !ready} onClick={() => void submit(words)}>
             {actions ? 'Send note without approval' : 'Send answer'}
           </Button>
         )}

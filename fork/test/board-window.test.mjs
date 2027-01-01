@@ -28,7 +28,7 @@ registerHooks({
       ? { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) }
       : next(url, context)
 })
-const CHANNELS = ['ikarus:board:answer', 'ikarus:board:page', 'ikarus:board:questions', 'ikarus:question:take']
+const CHANNELS = ['ikarus:board:answer', 'ikarus:board:page', 'ikarus:board:picture', 'ikarus:board:questions', 'ikarus:question:take']
 const read = (file) => readFileSync(path.join(tree, file), 'utf8')
 
 test('only the main page of a window of the app reaches the board', async () => {
@@ -58,7 +58,7 @@ test('only the main page of a window of the app reaches the board', async () => 
   }
 })
 
-test('a page sees these five calls and nothing else', async () => {
+test('a page sees these six calls and nothing else', async () => {
   await import(at('src/preload/api/ikarus/bridge.ts'))
   assert.deepEqual(Object.keys(electron.shown), ['ikarus'])
   assert.deepEqual(Object.keys(electron.shown.ikarus), ['board', 'links'])
@@ -66,14 +66,15 @@ test('a page sees these five calls and nothing else', async () => {
   assert.deepEqual(Object.keys(board).sort(), ['answer', 'questions'])
   board.questions()
   board.answer(7, { choice: 1 }, 'more')
-  assert.deepEqual(Object.keys(links).sort(), ['boardPage', 'onArrive', 'take'])
+  assert.deepEqual(Object.keys(links).sort(), ['boardPage', 'onArrive', 'picture', 'take'])
   links.take('more')
   links.boardPage('more')
+  links.picture(7, 2, 'more')
   let rings = 0
   links.onArrive((...words) => { rings += 1; assert.deepEqual(words, [], 'the sign carries nothing') })
   electron.heard['ikarus:question:arrived']({}, 7, 'more')
   assert.equal(rings, 1)
-  assert.deepEqual(electron.sent, [['ikarus:board:questions'], ['ikarus:board:answer', 7, { choice: 1 }], ['ikarus:question:take'], ['ikarus:board:page']])
+  assert.deepEqual(electron.sent, [['ikarus:board:questions'], ['ikarus:board:answer', 7, { choice: 1 }], ['ikarus:question:take'], ['ikarus:board:page'], ['ikarus:board:picture', 7, 2]])
 })
 
 test('a link hands over one number once, and no other form of it counts', async () => {
@@ -113,5 +114,5 @@ test('the start of the app registers the calls, and no other part knows them', (
   }
   for (const folder of ['src', 'mobile', 'packages'].filter((one) => existsSync(path.join(tree, one)))) look(folder)
   // The server for paired computers and phones, the command and the relay are not among them.
-  assert.deepEqual(users.filter((file) => !file.startsWith('src/renderer/src/')).sort(), ['src/main/ikarus/board-calls.ts', 'src/main/ikarus/board.ts', 'src/main/startup/main-process-ipc-bootstrap.ts', 'src/preload/api/ikarus/bridge.ts'])
+  assert.deepEqual(users.filter((file) => !file.startsWith('src/renderer/src/')).sort(), ['src/main/ikarus/board-calls.ts', 'src/main/ikarus/board-picture.ts', 'src/main/ikarus/board.ts', 'src/main/startup/main-process-ipc-bootstrap.ts', 'src/preload/api/ikarus/bridge.ts'])
 })

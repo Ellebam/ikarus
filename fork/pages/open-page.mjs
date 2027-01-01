@@ -21,7 +21,7 @@ const packages = createRequire(path.join(tree, 'package.json'))
 const THEMES = ['light', 'dark']
 export const EACH = THEMES.flatMap((theme) => [390, 1440].map((width) => ({ theme, width })))
 
-const NOTHING = { take: () => null, boardPage: () => null }
+const NOTHING = { take: () => null, boardPage: () => null, picture: () => null }
 
 /** Serves the examples of the pages and gives back a way to open one of them. */
 export async function openPages(t) {
@@ -46,11 +46,11 @@ export async function openPages(t) {
     watch?.(page)
     page.setDefaultTimeout(10_000)
     const held = { page, bridge: NOTHING }
-    for (const name of ['questions', 'answer', 'take', 'boardPage']) await page.exposeFunction(`ours_${name}`, (...words) => held.bridge[name](...words))
+    for (const name of ['questions', 'answer', 'take', 'boardPage', 'picture']) await page.exposeFunction(`ours_${name}`, (...words) => held.bridge[name](...words))
     await page.addInitScript(() => {
       window.ikarus = {
         board: { questions: () => window.ours_questions(), answer: (...words) => window.ours_answer(...words) },
-        links: { take: () => window.ours_take(), onArrive: (ring) => (window.ring = ring), boardPage: () => window.ours_boardPage() }
+        links: { take: () => window.ours_take(), onArrive: (ring) => (window.ring = ring), boardPage: () => window.ours_boardPage(), picture: (...words) => window.ours_picture(...words) }
       }
     })
     await page.goto(`${base}?worker=1`, { timeout: 90_000 })

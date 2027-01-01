@@ -10,7 +10,8 @@ const board: BoardBridge = {
 const links: QuestionLinks = {
   take: () => ipcRenderer.invoke('ikarus:question:take'),
   onArrive: (ring) => void ipcRenderer.on('ikarus:question:arrived', () => ring()),
-  boardPage: () => ipcRenderer.invoke('ikarus:board:page')
+  boardPage: () => ipcRenderer.invoke('ikarus:board:page'),
+  picture: (number, position) => ipcRenderer.invoke('ikarus:board:picture', number, position)
 }
 
 contextBridge.exposeInMainWorld('ikarus', { board, links })
