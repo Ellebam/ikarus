@@ -3,6 +3,7 @@ mod list;
 mod remote;
 
 use clap::{Arg, ArgAction, Command};
+use slop_core::api::On;
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
@@ -32,16 +33,21 @@ fn add(parent: &mut Command, path: &'static [&'static str], from: &slop_core::ap
     }
     let slot = from.path == ["slot", "up"];
     let page = from.path == ["browser", "run"];
-    let mut command = std::mem::take(node)
-        .about(from.help)
-        .subcommand_required(false)
-        .arg(
+    let help = match from.on {
+        On::Any => from.help.to_owned(),
+        On::Linux => format!("{}. Works only on Linux.", from.help.trim_end_matches('.')),
+    };
+    let mut command = std::mem::take(node).about(help).subcommand_required(false);
+    // The list takes no other words.
+    if *from.path != ["commands"] {
+        command = command.arg(
             Arg::new("operands")
                 .num_args(0..)
                 .trailing_var_arg(page)
                 .allow_hyphen_values(page)
                 .value_parser(clap::value_parser!(OsString)),
         );
+    }
     let after = match *from.path {
         ["action", "jira-read"] => Some(
             "Supported options (see docs/service-actions.md):\n  \
@@ -273,10 +279,6 @@ fn main() -> ExitCode {
         return remote::dispatch();
     }
     if path == ["commands"] {
-        if matches.contains_id("operands") {
-            eprintln!("ikarus commands takes no other words, it prints the whole list");
-            return ExitCode::from(2);
-        }
         return list::run(&root, parsed.get_flag("json"));
     }
     let _ = slop_core::api::planets::SOURCE.set(slop_setup::api::planet_names);

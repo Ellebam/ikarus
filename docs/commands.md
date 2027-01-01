@@ -2,7 +2,7 @@
 
 The program prints this page with `ikarus commands`. Do not edit it by hand. `ikarus commands --json` gives the same list to other programs.
 
-A command works on a Mac and on Linux when nothing else stands there. Every command also takes `--json` and `--help`.
+A command works on a Mac and on Linux when nothing else stands there. Every command also takes `--json` and `--help`. The commands of `op` hand `--help` on to 1Password, so use `ikarus help op run` there.
 
 ## Commands
 
@@ -1036,7 +1036,7 @@ Gather a snapshot of this computer for the Star Map.
 
 ### `ikarus receive`
 
-Take a snapshot of another computer over SSH and store it.
+Store the snapshot that another computer sends over SSH on standard input.
 
 ### `ikarus hologram build`
 

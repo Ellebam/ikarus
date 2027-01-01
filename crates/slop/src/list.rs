@@ -3,7 +3,11 @@ use crate::api;
 use clap::Command;
 use serde_json::{Value, json};
 use slop_core::api::{OLD, On};
-use std::{fmt::Write, process::ExitCode};
+use std::{
+    fmt::Write,
+    io::{ErrorKind, Write as _},
+    process::ExitCode,
+};
 
 pub const COMMANDS: &[&[slop_core::api::Command]] = &[&[slop_core::api::Command {
     path: &["commands"],
@@ -162,7 +166,18 @@ fn list(cli: &Command) -> Result<Value, String> {
         .iter()
         .map(|(word, help)| json!({"words":word,"help":help}))
         .collect();
-    Ok(json!({"commands":commands,"old":old,"programs":programs,"inner":inner,"hooks":hooks()?}))
+    // A command of its own has only these two.
+    let node = cli.find_subcommand("commands").ok_or("missing command")?;
+    let everywhere: Vec<_> = node
+        .get_arguments()
+        .filter_map(|arg| {
+            Some(json!({"name":format!("--{}", arg.get_long()?),
+                "help":arg.get_help().map(ToString::to_string)}))
+        })
+        .collect();
+    Ok(
+        json!({"everywhere":everywhere,"commands":commands,"old":old,"programs":programs,"inner":inner,"hooks":hooks()?}),
+    )
 }
 
 /// The guide `docs/commands.md`, word for word.
@@ -173,7 +188,14 @@ fn page(list: &Value) -> Result<String, std::fmt::Error> {
         "# All commands\n\nThe program prints this page with `ikarus commands`. Do not edit it by hand. \
          `ikarus commands --json` gives the same list to other programs.\n\n\
          A command works on a Mac and on Linux when nothing else stands there. \
-         Every command also takes `--json` and `--help`.\n\n## Commands\n",
+         Every command also takes ",
+    );
+    let both: Vec<_> = rows("everywhere")
+        .map(|o| format!("`{}`", text(&o["name"])))
+        .collect();
+    write!(out, "{}. ", both.join(" and "))?;
+    out.push_str(
+        "The commands of `op` hand `--help` on to 1Password, so use `ikarus help op run` there.\n\n## Commands\n",
     );
     for row in rows("commands") {
         let words: Vec<_> = row["words"]
@@ -262,8 +284,14 @@ pub fn run(cli: &Command, as_json: bool) -> ExitCode {
     });
     match result {
         Ok(text) => {
-            print!("{text}");
-            ExitCode::SUCCESS
+            // A reader such as `head` can stop early.
+            match std::io::stdout().write_all(text.as_bytes()) {
+                Err(e) if e.kind() != ErrorKind::BrokenPipe => {
+                    eprintln!("the list of commands cannot be written: {e}");
+                    ExitCode::FAILURE
+                }
+                _ => ExitCode::SUCCESS,
+            }
         }
         Err(error) => {
             eprintln!("the list of commands cannot be made: {error}");

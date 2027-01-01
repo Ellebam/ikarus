@@ -460,3 +460,38 @@ fn the_guide_with_all_commands_is_what_the_program_prints() {
     assert_eq!(word.status.code(), Some(2), "{word:?}");
     assert!(word.stdout.is_empty(), "{word:?}");
 }
+
+#[test]
+fn the_list_ends_quietly_when_its_reader_stops_and_names_what_every_command_takes() {
+    let slop = || {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_slop"));
+        cmd.env_clear();
+        cmd
+    };
+    for json in [&[][..], &["--json"]] {
+        let (read, write) = std::io::pipe().unwrap();
+        drop(read);
+        let out = slop()
+            .arg("commands")
+            .args(json)
+            .stdout(write)
+            .output()
+            .unwrap();
+        assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    }
+    let out = slop().args(["commands", "--json"]).output().unwrap();
+    let list: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let names: Vec<_> = list["result"]["everywhere"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["--json", "--help"]);
+    let help = |words: &[&str]| {
+        let out = slop().arg("help").args(words).output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(!help(&["commands"]).contains("operands"));
+    assert!(help(&["node", "server-gc"]).contains("Works only on Linux."));
+}

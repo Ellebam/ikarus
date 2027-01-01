@@ -31,10 +31,10 @@ fn known() -> HashMap<String, BTreeSet<String>> {
                 .map(|o| text(&o["name"])),
         );
         // Some commands read their options themselves and name them in the text below their help.
-        for word in text(&command["more"]).split(|c: char| !c.is_ascii_alphanumeric() && c != '-') {
-            if word.starts_with("--") {
-                options.insert(word.to_owned());
-            }
+        // A text in backticks there calls another command.
+        for part in text(&command["more"]).split('`').step_by(2) {
+            let words = part.split(|c: char| !c.is_ascii_alphanumeric() && c != '-');
+            options.extend(words.filter(|w| w.starts_with("--")).map(str::to_owned));
         }
         known.insert(words.join(" "), options);
     }
@@ -194,6 +194,7 @@ fn every_command_in_a_text_is_in_the_list() {
         "ikarus install drift --all",
         "ikarus board pickup --missing",
         "ikarus cellar missing",
+        "ikarus action jira-write --transitions DEMO-1",
         "repository add /demo",
     ] {
         assert!(check(bad, &known).is_err(), "{bad}");
