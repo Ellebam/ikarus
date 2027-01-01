@@ -1,0 +1,7 @@
+{
+  "file": "src/main/node-runtime/managed-runtime-auto-updater.ts",
+  "line": "if ((!runtime.refreshPin && !pinned) || host.busy() || !host.enabled()) {",
+  "text": "if (runtime.label || (!runtime.refreshPin && !pinned) || host.busy() || !host.enabled()) {",
+  "reason": "An agent program that Ikarus keeps for itself is renewed by a click of the user and not by a timer.",
+  "test": "fork/test/calls.mjs"
+}
