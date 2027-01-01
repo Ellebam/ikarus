@@ -1,0 +1,7 @@
+{
+  "file": "src/main/backend/core-runtime-activation.ts",
+  "line": "if (bindHost !== null) {",
+  "text": "if (bindHost !== null && host.options.bind !== undefined) {",
+  "reason": "The line would name an address that the server does not use.",
+  "test": "fork/test/rehearsal.mjs port"
+}

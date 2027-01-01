@@ -1,0 +1,11 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-parts.ts",
+  "line": "pinnedBindHost: pinnedBindHost ?? null,",
+  "text": [
+    "get pinnedBindHost() {",
+    "  return ownBindHost(pinnedBindHost)",
+    "},"
+  ],
+  "reason": "There is always one fixed address, so start and pairing never take all addresses.",
+  "test": "fork/test/rehearsal.mjs port"
+}

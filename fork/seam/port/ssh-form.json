@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/settings/runtime-environments/ssh-access/RuntimeSshAccessControl.tsx",
+  "line": "const DEFAULT_REMOTE_PORT = '6768'",
+  "text": "const DEFAULT_REMOTE_PORT = '%port%'",
+  "reason": "The form offers our port.",
+  "test": "fork/test/rehearsal.mjs port"
+}

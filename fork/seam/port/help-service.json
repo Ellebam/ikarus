@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/specs/serve.ts",
+  "line": "'orca serve service install --port 6768 --bind 127.0.0.1 --dry-run'",
+  "text": "'orca serve service install --port %port% --bind 127.0.0.1 --dry-run'",
+  "reason": "The help says what we do.",
+  "test": "fork/test/rehearsal.mjs port"
+}

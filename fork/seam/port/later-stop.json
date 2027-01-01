@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts",
+  "line": "const pendingExposure = host.listener.fenceExposure()",
+  "text": [
+    "await stopListeningLater(host)",
+    "const pendingExposure = host.listener.fenceExposure()"
+  ],
+  "reason": "A stop also ends the new try.",
+  "test": "fork/test/rehearsal.mjs port"
+}

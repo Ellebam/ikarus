@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-parts.ts",
+  "line": "import { LiveTransports } from './live-transports'",
+  "text": [
+    "import { ownBindHost } from '../../../ikarus/own-listener'",
+    "import { LiveTransports } from './live-transports'"
+  ],
+  "reason": "The one private address of this computer.",
+  "test": "fork/test/rehearsal.mjs port"
+}

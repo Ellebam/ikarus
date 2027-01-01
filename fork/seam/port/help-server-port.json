@@ -1,0 +1,7 @@
+{
+  "file": "src/main/orcad/serve-startup/orcad-command-arguments.ts",
+  "line": "Defaults to ${DEFAULT_WS_PORT}, with a fallback if unavailable.",
+  "text": "Defaults to ${DEFAULT_WS_PORT}. A taken port is tried again and never changed.",
+  "reason": "The help says what we do.",
+  "test": "fork/test/rehearsal.mjs port"
+}

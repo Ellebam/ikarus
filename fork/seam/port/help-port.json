@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/specs/serve.ts",
+  "line": "'With --port, serve exits with an error when that port is already in use. Without it, serve uses 6768 and moves to another port when 6768 is taken.',",
+  "text": "'Serve uses port %port%, or the one of --port, and no other. While that port is taken it says so and tries again, and local clients work on.',",
+  "reason": "The help says what we do.",
+  "test": "fork/test/rehearsal.mjs port"
+}

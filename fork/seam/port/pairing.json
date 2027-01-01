@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/rpc/server/pairing/pairing-offer-prerequisites.ts",
+  "line": "'WebSocket pairing is unavailable. Inspect preceding runtime errors and choose an unused --port if the listener failed.'",
+  "text": "whyNotListening() ?? 'Ikarus does not listen for other computers right now.'",
+  "reason": "The answer to a pairing says why.",
+  "test": "fork/test/rehearsal.mjs port"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts",
+  "line": "'start' | 'rememberStartedPort' | 'fenceExposure' | 'forgetSocketAttachment'",
+  "text": "'start' | 'bindHost' | 'rememberStartedPort' | 'fenceExposure' | 'forgetSocketAttachment'",
+  "reason": "The new try asks for the address of this moment.",
+  "test": "fork/test/rehearsal.mjs port"
+}

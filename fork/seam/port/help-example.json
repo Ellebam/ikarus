@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/specs/serve.ts",
+  "line": "'orca serve --port 6768 --bind 100.64.1.20 --pairing-address 100.64.1.20',",
+  "text": "'orca serve --port %port% --bind 100.64.1.20 --pairing-address 100.64.1.20',",
+  "reason": "The help says what we do.",
+  "test": "fork/test/rehearsal.mjs port"
+}
