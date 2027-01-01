@@ -1009,6 +1009,12 @@ Compare orca/ and the branch orca-releases with the release as the source has it
 - `--from VALUE` Repository that has the release
 - `--root VALUE` Checkout that gets or has it
 
+### `ikarus fork check`
+
+Look for secrets, private words, licences and the name of Orca in a folder with a release, or without one in all that this branch changes in orca/. Lets through only what fork/reviewed.toml names.
+
+- `--root VALUE` Checkout that gets or has it
+
 ### `ikarus serve board`
 
 Serve the Board on its own sockets or locally.
