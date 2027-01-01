@@ -16,6 +16,7 @@ The workspace builds `ikarus` and its alias `slop`. The [binary](../crates/slop/
 | Transcript reading and timing | [slop-transcripts](../crates/slop-transcripts) |
 | Board, collector and receiver | [slop-serve](../crates/slop-serve) |
 | Browser and CI integrations | [slop-tools](../crates/slop-tools) |
+| Sign-in for our own relay, a program of its own that nothing starts yet | [slop-account](../crates/slop-account) |
 
 ## The way of one task
 

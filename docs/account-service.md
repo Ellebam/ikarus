@@ -1,0 +1,100 @@
+# Account service for our own relay
+
+`ikarus-account` decides which people and computers may use a relay of our own. The unchanged command, server and relay of Orca sign in there as they do at Orca.
+
+[Overview](../README.md) · [All documentation](README.md) · [Bring a release of Orca in](orca-import.md)
+
+> [!NOTE]
+> The service runs nowhere yet and nothing in Ikarus starts it. It was proved in a closed container with invented people, computers and phones.
+
+## How a computer gets in
+
+1. You run `orca-ide auth login` on the computer. It shows a code and a link.
+2. You open the link in your private network, type the code and see which computer asks, from which address and since when.
+3. You tap yes. The computer is signed in, and its phones reach it over the relay.
+
+The link alone names no request, so nobody can send you a link that only needs a yes. Confirm only a code that you read on your own screen.
+
+## Who gets in
+
+One list decides. Everybody else is refused, and no password is kept anywhere.
+
+```sh
+ikarus-account --data <folder> allow <name>
+ikarus-account --data <folder> remove <name>
+ikarus-account --data <folder> show
+```
+
+The name is the one under which the private network knows the person. The list is read in every call, so the commands work while the service runs. `remove` ends every sign-in of the account at once. `allow` brings the same account back, but each computer needs a new tap.
+
+## Start it
+
+```sh
+ikarus-account --data <folder> serve --sockets <folder> --issuer https://<open name> --page https://<private name>
+```
+
+The service opens no network port. It answers on three sockets, and each lies in a folder of its own inside the folder for the sockets.
+
+| Folder | Who may reach it | What it answers |
+|---|---|---|
+| `open/` | The front on the internet | The calls of the computers. It must put the address of the caller into `X-Client-Address` and overwrite what came in. |
+| `private/` | The front on the private network | The page for the tap. It must put the name of the person into `Tailscale-User-Login` and overwrite what came in. |
+| `relay/` | The relay | Only the public key, at `/jwks` |
+
+Make each folder before the start. It belongs to the user of the service, has mode `0750` and a group of its own, and each front is in its own group only. The service refuses to start when other users can reach a folder. Whoever reaches `private/` can confirm a sign-in, so never put the open front or the relay into that group. Each front must forward the host name unchanged.
+
+The data folder belongs to the service alone, with mode `0700`. It holds the database and the signing key. The service makes both on its first start. Passes and codes lie in the database as hashes only, and the log holds none of them.
+
+On the computers, `ORCA_CLOUD_API_URL` names the open address, `ORCA_CLOUD_AUTH_URL` the private one and `ORCA_RELAY_URL` the relay.
+
+## What ends when
+
+| What | How long |
+|---|---|
+| Request with its code | 10 minutes, one answer |
+| Access pass | 1 hour |
+| Relay pass | 5 minutes |
+| Sign-in | 30 days after its last renewal. Orca renews a running computer by itself. |
+| Old renewal pass after a lost answer | 5 minutes, as long as nobody used the new pass |
+
+An older renewal pass ends the whole sign-in, because then two sides hold it. The real computer needs a new tap too.
+
+After a sign-out or `remove` every pass is refused at once. A running Orca notices and hangs up within seconds (measured 15). A changed computer that ignores it can hold an open connection until its last relay pass ends and one minute more (measured 6 minutes). New connections need a new relay pass and are refused.
+
+## Limits
+
+| What | Limit |
+|---|---|
+| Requests for a sign-in, for each address | 5 open and 20 in 10 minutes |
+| Calls without a valid pass, for each address | 300 a minute |
+| Renewals and other calls, for each sign-in | 60 a minute |
+| Wrong codes, for each person | 10 in 15 minutes |
+
+An IPv6 network of 64 bits counts as one address. When the database is locked, full or broken, the service lets nobody in and answers that it is not available. Computers stay signed in and try again.
+
+Clocks may differ by a few minutes. Keep the clock of the relay right, because a phone that is paired for the first time compares it with its own.
+
+## When the signing key was stolen
+
+There is one key. Whoever holds it can write a relay pass for any account, but cannot sign in, renew or confirm anything with it.
+
+1. Stop the service.
+2. Delete `signing-key.der` in the data folder.
+3. Start the service, which makes a new key.
+4. Restart the relay, which otherwise trusts the old key for up to 10 minutes, and for up to 30 when it cannot reach the service.
+
+Passes of the old key are refused from then on. Computers stay signed in and come back by themselves, in the test after 16 seconds. Until then no phone reaches them over the relay.
+
+When the database was stolen too, run `remove` and `allow` for each person and tap once for each computer. The hashes cannot be turned back into passes, but the database names people, computers and addresses.
+
+## Left out
+
+Signing in through the button in the window of Orca, which needs another way through the browser. Use the command instead. Taking away a single phone, backup and the setup on a server are separate work.
+
+## Prove it
+
+On Linux with Docker, `crates/slop-account/proof/run.sh` fetches the release of Orca that [brand.json](../fork/brand.json) names into a container without any network and runs every part with it. Keys are made for each run. `run.sh <part>` runs one part, such as `round`, `cross` or `kill:renewal`. `run.sh linger:deaf` measures how long an open connection lives on, which takes some minutes. The crate's own tests run without Docker.
+
+```sh
+cargo test --locked -p slop-account
+```
