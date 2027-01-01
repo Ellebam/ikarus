@@ -1,5 +1,8 @@
 //! Starts the real program and speaks to its three sockets, as the fronts and the relay do.
 
+mod project;
+mod second;
+
 use base64::prelude::*;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, jwk::JwkSet};
 use serde_json::{Value, json};
@@ -7,7 +10,10 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, Permissions},
     io::{Read, Write},
-    os::unix::{fs::PermissionsExt, net::UnixStream},
+    os::unix::{
+        fs::{MetadataExt, PermissionsExt},
+        net::{UnixListener, UnixStream},
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -25,6 +31,8 @@ struct Service {
     home: tempfile::TempDir,
     child: Option<Child>,
     address: String,
+    /// More words for the start, such as those for a project.
+    more: Vec<String>,
 }
 
 struct Answer {
@@ -58,6 +66,7 @@ impl Service {
             home,
             child: None,
             address: "192.0.2.1".into(),
+            more: Vec::new(),
         };
         for login in [ANN, BEN] {
             service.done(&["connect", login]);
@@ -91,7 +100,7 @@ impl Service {
         let run = self.home.path().join("run");
         let args = ["serve", "--issuer", ISSUER, "--page", PAGE, "--sockets"];
         let mut command = program(&self.data(), &args);
-        command.arg(run);
+        command.arg(run).args(&self.more);
         command
     }
 
@@ -229,6 +238,18 @@ impl Service {
         let answer = self.post(REQUESTS, None, &start_body());
         assert_eq!(answer.status, 200, "{}", answer.body);
         answer.json()
+    }
+
+    /// A request from an address of its own, because one address may ask only a few times.
+    fn sent_from(&self, n: usize) -> Value {
+        let address = format!("198.51.100.{n}");
+        let headers = [
+            ("host", "login.example.invalid"),
+            ("x-client-address", &*address),
+        ];
+        let call = format!("POST {REQUESTS}");
+        self.send("open", &call, &headers, &start_body().to_string())
+            .json()
     }
 
     fn looked(&self, login: &str, code: &str) -> Answer {
@@ -784,6 +805,10 @@ fn the_page_takes_only_its_own_forms_from_a_known_person() {
         "",
     );
     assert_eq!(link.status, 404, "a link leads to no question");
+    for path in ["/mail", "/prove"] {
+        let status = s.page(ANN, path, &format!("form={}", form(&s.opened(ANN))));
+        assert_eq!(status.status, 404, "no second proof without a project");
+    }
 
     // A form value works once, for one person and for one purpose.
     let value = form(&s.opened(ANN));
@@ -1093,6 +1118,50 @@ fn the_service_starts_only_behind_closed_doors() {
         before,
         "a new key after a theft"
     );
+}
+
+#[test]
+fn one_folder_has_one_service_at_a_time() {
+    let mut s = Service::new();
+    let socket = s.socket("open");
+    let lock = s.data().join("service.lock");
+    // The queue of this socket is full, so a second start that asks it would wait for ever.
+    let kept = socket.with_extension("kept");
+    fs::rename(&socket, &kept).unwrap();
+    let busy = UnixListener::bind(&socket).unwrap();
+    rustix::net::listen(&busy, 0).unwrap();
+    let waiting = UnixStream::connect(&socket).unwrap();
+    let before = fs::metadata(&socket).unwrap().ino();
+    let begun = Instant::now();
+    assert!(s.refused_start().contains("already runs in this folder"));
+    assert!(begun.elapsed() < Duration::from_secs(10));
+    assert_eq!(fs::metadata(&socket).unwrap().ino(), before);
+    drop((waiting, busy));
+    fs::rename(&kept, &socket).unwrap();
+    assert_eq!(s.send("relay", "GET /jwks", &[], "").status, 200);
+    // The system gives the lock of a killed service back. Its file stays.
+    s.stop();
+    assert!(lock.exists());
+    s.start();
+    s.stop();
+    let elsewhere = s.data().join("elsewhere");
+    fs::rename(&lock, &elsewhere).unwrap();
+    let nowhere = s.data().join("nowhere");
+    for target in [&elsewhere, &nowhere] {
+        std::os::unix::fs::symlink(target, &lock).unwrap();
+        assert!(s.refused_start().contains("service.lock"));
+        fs::remove_file(&lock).unwrap();
+    }
+    assert!(!nowhere.exists(), "a file was made through the link");
+    fs::rename(&elsewhere, &lock).unwrap();
+    fs::set_permissions(&lock, Permissions::from_mode(0o640)).unwrap();
+    assert!(s.refused_start().contains("service.lock"));
+    fs::set_permissions(&lock, Permissions::from_mode(0o600)).unwrap();
+    // A folder of its own does not help a second service that wants the same sockets.
+    s.start();
+    let (data, other) = (s.data(), s.home.path().join("other"));
+    fs::rename(&data, &other).unwrap();
+    assert!(s.refused_start().contains("another service answers here"));
 }
 
 #[test]

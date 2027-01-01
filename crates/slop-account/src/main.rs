@@ -4,13 +4,15 @@ mod key;
 mod limits;
 mod open;
 mod page;
+mod project;
 mod server;
 mod store;
 
 use clap::{Arg, ArgMatches, Command, value_parser};
+use rustix::fs::OFlags;
 use std::{
-    fs,
-    os::unix::fs::{DirBuilderExt, MetadataExt},
+    fs::{self, File, OpenOptions, TryLockError},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     process::ExitCode,
     sync::Arc,
@@ -44,13 +46,41 @@ fn private_file(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn open_store(data: &Path) -> Result<Store> {
+fn private_folder(data: &Path) -> Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(data)?;
-    private_file(data)?;
+    private_file(data)
+}
+
+fn open_store(data: &Path) -> Result<Store> {
+    private_folder(data)?;
     Store::open(&data.join("account.db"))
+}
+
+/// Lets one service at a time run in `data`. The system gives the lock back when the process ends, however it ends.
+fn only_service(data: &Path) -> Result<File> {
+    private_folder(data)?;
+    let path = data.join("service.lock");
+    let say = |e: std::io::Error| format!("{}: {e}", path.display());
+    let file = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(OFlags::NOFOLLOW.bits() as i32)
+        .open(&path)
+        .map_err(say)?;
+    private_file(&path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(format!(
+            "another service already runs in this folder, {}",
+            data.display()
+        )
+        .into()),
+        Err(TryLockError::Error(e)) => Err(say(e).into()),
+    }
 }
 
 fn serve(args: &ArgMatches, data: &Path) -> Result<()> {
@@ -59,14 +89,30 @@ fn serve(args: &ArgMatches, data: &Path) -> Result<()> {
     if issuer == page {
         return Err("the page needs an address of its own, apart from the open one".into());
     }
+    let project = match args.get_one::<String>("project") {
+        None => None,
+        Some(address) => {
+            let address = open::origin(address)?;
+            if address == issuer || address == page {
+                return Err("the project has an address of its own".into());
+            }
+            let ca = args.get_one::<PathBuf>("project-ca");
+            let project =
+                project::Project::new(&address, text("project-key"), ca.map(PathBuf::as_path))?;
+            Some(Arc::new(project))
+        }
+    };
     let sockets = args
         .get_one::<PathBuf>("sockets")
         .ok_or("no folder for the sockets")?;
+    // Held until the end, and taken before anything of a running service is touched.
+    let _lock = only_service(data)?;
     let desk = server::Desk::open(open_store(data)?, OPEN_CONNECTIONS);
     let signer = key::Signer::open(&data.join("signing-key.der"), &issuer)?;
     let private = Arc::new(page::Page::new(
         desk.beside(INNER_CONNECTIONS),
         page.clone(),
+        project,
     )?);
     let open = Arc::new(open::Open::new(desk, signer, &issuer, page));
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -170,7 +216,30 @@ fn run() -> Result<()> {
                     "Folder with the folders open, private and relay",
                 ))
                 .arg(url("issuer", "Address of the open side"))
-                .arg(url("page", "Address of the private page")),
+                .arg(url("page", "Address of the private page"))
+                .arg(
+                    url(
+                        "project",
+                        "Address of the project at Supabase, the second proof",
+                    )
+                    .required(false)
+                    .requires("project-key"),
+                )
+                .arg(
+                    Arg::new("project-key")
+                        .long("project-key")
+                        .value_name("KEY")
+                        .requires("project")
+                        .help("Public key of the project, sb_publishable_..."),
+                )
+                .arg(
+                    Arg::new("project-ca")
+                        .long("project-ca")
+                        .value_name("FILE")
+                        .value_parser(value_parser!(PathBuf))
+                        .requires("project")
+                        .help("Trust only the certificates in this file for the project"),
+                ),
         )
         .subcommand(
             Command::new("connect")

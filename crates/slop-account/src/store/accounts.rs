@@ -81,6 +81,12 @@ impl Name {
     }
 }
 
+impl std::fmt::Display for Name {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
+}
+
 /// The account that a name leads to, when it may do something.
 pub(super) fn member(db: &Connection, name: &Name) -> rusqlite::Result<Option<Account>> {
     db.query_row(
