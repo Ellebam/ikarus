@@ -120,6 +120,7 @@ impl Claim {
                 || previous["repository"] != self.repo.name
                 || previous["workspace"] != json!(ws)
                 || !matches!(previous["phase"].as_str(), Some("pending" | "claimed"))
+                    && !(previous["phase"] == "released" && previous["delivery"].is_null())
             {
                 return Err("workspace already assigned".into());
             }
@@ -148,6 +149,19 @@ impl Claim {
             "kickoff_sha256":crate::workspace::hash(text.trim_end_matches('\n').as_bytes()),"previous_deliveries":history,
             "phase":if previous["phase"]=="claimed"{"claimed"}else{"pending"}});
         state::save(&path, &receipt).map_err(|_| "cannot save issue receipt".into())
+    }
+    /// Lets another worker take the issue after a start that never delivered its kickoff.
+    pub fn give_back(&self, ws: &Path) -> Result<(), String> {
+        let path = config(ws)?.join("issue.json");
+        if !path.try_exists().map_err(|e| e.to_string())? {
+            return Ok(());
+        }
+        let mut r: Value = state::load(&path).map_err(|_| "invalid issue receipt")?;
+        if r["phase"] == "pending" && r["delivery"].is_null() {
+            r["phase"] = "released".into();
+            state::save(&path, &r).map_err(|_| "cannot give the issue back")?;
+        }
+        Ok(())
     }
     pub fn confirm(&self, ws: &Path, proof: &Value) -> Result<(), String> {
         let path = config(ws)?.join("issue.json");

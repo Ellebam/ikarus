@@ -444,6 +444,7 @@ mod models;
 mod recovery;
 pub(crate) use recovery::timestamp_utc;
 mod session;
+pub(crate) mod sheet;
 pub(crate) mod tier;
 pub(crate) use session::{execute, prepare};
 pub(crate) fn run(

@@ -93,6 +93,7 @@ function main() {
   for (const path of own) {
     if (!path.split(/[\\/]/).includes('ikarus')) problems.push(`${path}: our files stand in a folder named ikarus`)
   }
+  const { calls } = JSON.parse(readFileSync(join(fork, 'calls.json'), 'utf8'))
   if (problems.length > 0) throw new Error(problems.join('\n'))
 
   for (const [file, content] of changed) writeFileSync(join(tree, file), content)
@@ -106,6 +107,9 @@ function main() {
     `// Made from fork/brand.json.\nexport const BRAND = ${JSON.stringify(brand, null, 2)} as const
 ${namesOfOrca(tree)}`
   )
+  const off = calls.filter((call) => call.word === 'off' && !call.closed).flatMap((call) => call.to)
+  const ours = Object.fromEntries(calls.filter((call) => call.word === 'ours').map((call) => [call.variable, `https://${call.to[0]}`]))
+  writeFileSync(join(tree, 'src/shared/ikarus/calls.ts'), `// Made from fork/calls.json.\nexport const OFF = ${JSON.stringify(off, null, 2)} as const\nexport const OURS: Record<string, string> = ${JSON.stringify(ours, null, 2)}\n`)
   console.log(`${seams.length} changes in ${changed.size} files and ${own.length} files of ours`)
 }
 

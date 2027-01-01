@@ -799,6 +799,19 @@ fn slow_reader_ten_workers_and_incomplete_reads() {
     );
     let path_env = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
 
+    // macOS checks a new program at its first start, for seconds when many tests run at once. That
+    // must not count for the time limit of the first read, so each step of the program runs once here.
+    let first = world
+        .command(bin.join("git").to_str().unwrap())
+        .env("TEST_REAL_GIT", &real_git)
+        .env("TEST_SEEN", &seen_dir)
+        .env("TEST_SLOW_GIT", "1")
+        .current_dir(home)
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(first.status.success(), "{first:?}");
+
     // 1. Slow reader (>8s across 10 workers): all 10 rows come back with real values and lsof runs once.
     let start = std::time::Instant::now();
     let mut cmd = world.slop(&["worker", "status", "--environment", "local"]);

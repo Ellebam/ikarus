@@ -17,6 +17,7 @@ function world(seams, own = {}) {
   }
   cpSync(join(fork, 'apply.mjs'), join(root, 'fork/apply.mjs'))
   cpSync(join(fork, 'brand.json'), join(root, 'fork/brand.json'))
+  cpSync(join(fork, 'calls.json'), join(root, 'fork/calls.json'))
   put('tree/src/a.ts', "const keep = 1\n  const id = 'theirs'\nsame()\nsame()\n")
   mkdirSync(join(root, 'fork/seam'), { recursive: true })
   for (const [name, seam] of Object.entries(seams)) {
@@ -85,4 +86,5 @@ test('own files and the names arrive in the tree', () => {
   assert.equal(w.run().status, 0)
   assert.equal(w.read('src/shared/ikarus/x.ts'), 'export const x = 1\n')
   assert.match(w.read('src/shared/ikarus/brand.ts'), /"id": "ae\.ikarus\.desktop"/)
+  assert.match(w.read('src/shared/ikarus/calls.ts'), /OFF = \[\s+"\*\.orca\.dev"/)
 })

@@ -53,6 +53,15 @@ fn claim_preserves_delivery_and_rejects_a_changed_prompt() {
     assert_eq!(r["phase"], "pending");
     assert_eq!(r["plot"], "demo");
     assert_eq!(claim.repo.records().unwrap(), [r.clone()]);
+    // Only a start that never delivered its kickoff gives the issue back or takes it again.
+    claim.give_back(&ws).unwrap();
+    assert_eq!(state::load::<Value>(&path).unwrap(), r);
+    r["phase"] = "released".into();
+    state::save(&path, &r).unwrap();
+    assert_eq!(
+        claim.pending(&ws, "demo", &kickoff).unwrap_err(),
+        "workspace already assigned"
+    );
     fs::write(kickoff, "changed").unwrap();
     assert_eq!(
         crate::clients::verify(&r).unwrap_err(),
