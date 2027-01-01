@@ -22,6 +22,7 @@ const runs = {
     'wide-address': [[/^pairing: Ikarus on one waits on one address/, 1]],
     'no-note': [[/^note: an agent found, wrote and saved it/, 1], [/^note: the app shows it/, 1]],
     'app-writes-note': [[/^watch, hour on one: no unknown place touched: .*planted\.md/, 1]],
+    'switch-writes': [[/^(first start|way back): the switch of the status on (one|two) changes nothing of Orca/, 4]],
     'own-command': [[/^way back: the button that removes the app leaves Orca alone/, 1]],
     'a-file': [[/^way back: nothing of Ikarus is left on (one|two)/, 2]],
     'orca-off': [[/^way back: Orca on (one|two) answers and reaches/, 2], [/^way back: a task of Orca from (one|two) came back/, 2]],
@@ -29,7 +30,8 @@ const runs = {
     WrongColour: [[/^tasks: WrongColour\d+ from one in ikarus came back/, 1]]
   },
   4: {
-    'both-off': [[/^off: (orca|ikarus) on (one|two) is off/, 4], [/^off, (orca|ikarus) on (one|two): (orca|ikarus) on (one|two) goes on/, 8], [/^off, (orca|ikarus) on (one|two): a task of (orca|ikarus) goes there and back/, 4]],
+    // The other app goes off, so the one that should be off still answers.
+    'wrong-off': [[/^off: (orca|ikarus) on (one|two) is off/, 4], [/^off, (orca|ikarus) on (one|two): (orca|ikarus) on (one|two) goes on/, 8], [/^off, (orca|ikarus) on (one|two): a task of (orca|ikarus) goes there and back/, 4], [/^While\d+ in (orca|ikarus) from (one|two) to (one|two): one of its (briefs|questions|answers|results):/, 16]],
     StartTwice: [on('StartTwice', 'briefs'), on('StartTwice', 'questions')],
     AnswerTwice: [on('AnswerTwice', 'answers')],
     BothApps: [on('BothApps', 'briefs'), [/^BothApps\d+: only in ikarus/, 1]]

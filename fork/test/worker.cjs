@@ -57,10 +57,10 @@ function take(text) {
     return
   }
   note('typed', { text })
-  // A second answer comes a moment later, and an agent that has ended reads none.
-  if (task && !task.done && fault('AnswerTwice')) spawnSync('sleep', ['8'])
   const mail = orca('orchestration', 'check', '--terminal', process.env.ORCA_TERMINAL_HANDLE)
-  for (const message of mail.result?.messages ?? []) {
+  const messages = mail.result?.messages ?? []
+  // The app holds a repeated answer back, so this fault doubles it where the agent reads.
+  for (const message of task && fault('AnswerTwice') ? [...messages, ...messages] : messages) {
     note('mail', { task: task?.id, message })
     const colour = /The colour is (\w+)/.exec(message.body ?? '')?.[1]
     if (!task || task.done || !colour) continue

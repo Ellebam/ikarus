@@ -217,7 +217,9 @@ const steps = {
   async state() {
     const who = person()
     const log = fs.readFileSync(`${STORE}/logs/ikarus.log`, 'utf8')
-    return { shared: shared(who), held: [...new Set([...log.matchAll(/^Ikarus leaves (\S+) as it is/gm)].map((match) => path.basename(match[1])))] }
+    const scripts = path.join(who.home, '.orca/agent-hooks')
+    const ofOrca = Object.fromEntries(fs.readdirSync(scripts, { withFileTypes: true }).filter((entry) => entry.isFile()).map(({ name }) => [`~/.orca/agent-hooks/${name}`, content(path.join(scripts, name))]))
+    return { shared: shared(who), theirs: { ...shared(who), ...ofOrca }, held: [...new Set([...log.matchAll(/^Ikarus leaves (\S+) as it is/gm)].map((match) => path.basename(match[1])))] }
   },
 
   /** After the computer itself started again. The folder for short-lived files is empty then, as on a Linux that is in use. */
@@ -272,6 +274,7 @@ const steps = {
       'app-writes-note': () => ours(`require('node:fs').writeFileSync(process.env.HOME + '/.slop/cellar/planted.md', '')`),
       'a-call': () => ours(`require('node:dns').lookup('planted.example', () => {})`),
       'own-command': () => as(who, ['ln', '-sfn', `${IKARUS.app}/resources/bin/orca-ide`, '.local/bin/orca-ide']),
+      'switch-writes': () => as(who, ['sh', '-c', 'echo >> ~/.claude/settings.json']),
       'a-rest': () => live('exec sleep 900'),
       'a-file': () => fs.writeFileSync(`${who.home}/.config/ikarus-left`, '')
     }

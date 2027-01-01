@@ -105,9 +105,7 @@ async function begin(near, app, word, more = '', far = farOf(near)) {
 }
 async function finish(task) {
   const { near, app, word } = task
-  const reply = () => near.ask(app, 'orchestration', 'reply', '--id', task.question, '--body', `The colour is red${word}`, '--run', near.run[app], '--from', near.lead[app])
-  if (task.question) task.reply = await reply()
-  if (word.startsWith('AnswerTwice')) await reply()
+  if (task.question) task.reply = await near.ask(app, 'orchestration', 'reply', '--id', task.question, '--body', `The colour is red${word}`, '--run', near.run[app], '--from', near.lead[app])
   task.result = task.reply?.ok && (await until(async () => results(await inbox(near, app), word)[0]))
   task.took = since(task.at)
   return task
@@ -199,6 +197,28 @@ await phase('first start, Orca first', async () => {
   })
 })
 
+/** Switches the status of the agents in Ikarus. That status comes through the scripts of Orca, so no setting of an agent and no script of Orca may change. */
+async function status(near, when, words) {
+  const old = (await near.step('state')).theirs
+  for (const word of words) {
+    const said = await near.ask('ikarus', 'agent', 'hooks', word)
+    if (!said.ok) broken(`Ikarus on ${near.name} does not switch the status ${word}: ${JSON.stringify(said.error)}`)
+  }
+  await plant('switch-writes', near)
+  await wait(2000)
+  const now = await near.step('state')
+  const changed = [...new Set([...Object.keys(old), ...Object.keys(now.theirs)])].filter((place) => old[place] !== now.theirs[place])
+  check(`${when}: the switch of the status on ${near.name} changes nothing of Orca and of the agents`, Object.keys(old).length > 0 && !changed.length, changed.join(', ') || 'nothing to compare')
+  return now
+}
+// As the page says, directly after the first start. Without it nobody wakes a worker that waits when Ikarus starts again.
+await phase('the status of the agents on in Ikarus', async () => {
+  await each(both, async (near) => {
+    const now = await status(near, 'first start', FAULTS.has('no-writers') ? [] : ['on', 'off', 'on'])
+    check(`shared places: writers on ${near.name} came and were held`, ['.claude', '.codex', '.gemini'].every((name) => now.held.some((place) => place.startsWith(name))), now.held.join(', ') || 'none came')
+  })
+})
+
 await phase('pairing', async () => {
   const keys = new Set()
   await each(apps, async (app) => {
@@ -241,21 +261,12 @@ await phase('a note', async () => {
   await plant('a-call')
 })
 
-// As the page says: the status of the agents is switched on in Ikarus too. Without it nobody wakes a worker that waits when the app starts again.
-await phase('the writers of the app at shared places', async () => {
-  await each(both, async (near) => {
-    for (const word of FAULTS.has('no-writers') ? [] : ['on', 'off', 'on']) await near.ask('ikarus', 'agent', 'hooks', word)
-    await wait(2000)
-    const now = await near.step('state')
-    check(`shared places: writers on ${near.name} came and were held`, ['.claude', '.codex', '.gemini'].every((name) => now.held.some((place) => place.startsWith(name))), now.held.join(', ') || 'none came')
-  })
-})
-
 /** One app on one computer is off while a question is open there, and everybody else goes on. */
 async function off(near, app) {
   const other = app === 'orca' ? 'ikarus' : 'orca'
   const open = await begin(one, app, 'Open')
-  const ended = await near.step('stop', { app: FAULTS.has('both-off') ? other : app })
+  const stopped = FAULTS.has('wrong-off') ? other : app
+  const ended = await near.step('stop', { app: stopped })
   check(`off: ${app} on ${near.name} is off`, ended.ended > 0 && !ended.still.length && !(await answers(near, app)), ended)
   say(`    ${app} on ${near.name} was gone after ${(ended.ms / 1000).toFixed(1)} s`)
   check(`off, ${app} on ${near.name}: ${app} on ${near.other} goes on`, await answers(farOf(near), app))
@@ -266,12 +277,12 @@ async function off(near, app) {
   check(`off, ${app} on ${near.name}: a task of ${other} goes there and back`, arrived(meanwhile), why(meanwhile))
   const from = Date.now()
   if (FAULTS.has('slow-back')) await wait(61000)
-  const up = await near.start(app)
+  const up = await near.start(stopped)
   const back = await line(app, from)
   note(`restart of the app: ${app} on ${near.name} answers again`, up.ok ? up.ms : undefined)
   note(`restart of the app: ${app} on ${near.name} reaches ${near.other} again`, back)
   check(`off, ${app} on ${near.name}: back within a minute`, back < 60000, back === undefined ? 'never' : `${back} ms`)
-  await lead(near, app)
+  await lead(near, stopped)
   await finish(open)
   check(`off, ${app} on ${near.name}: the open task ${open.word} ends`, arrived(open), why(open))
 }
@@ -340,6 +351,7 @@ await phase('the way back', async () => {
   const button = await one.step('removal')
   check('way back: the button that removes the app leaves Orca alone', button.ended === 'committed' && button.command === null && !/orca/i.test(button.advice ?? '') && button.changed.length === 0 && button.scripts > 0, button)
   await each(both, async (near) => {
+    await status(near, 'way back', ['off'])
     await near.step('leave', { kind: near.kind })
     await plant('a-rest', near)
     await plant('a-file', near)

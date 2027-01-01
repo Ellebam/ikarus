@@ -25,9 +25,9 @@ The command line program `ikarus` is something else. Its settings lie in `~/.con
 ## Start it
 
 1. Start Ikarus. Orca may run already or start later, both orders work.
-2. Add your project under its folder.
-3. Connect from the Mac, not the other way. Make the code in Ikarus on the Linux computer and paste it into Ikarus on the Mac. Ikarus has keys of its own and knows none of the computers that Orca knows. The code begins with `orca://` in both apps, so paste it into the app that it is for.
-4. Switch on "Agent status hooks" under Settings → Agents in Ikarus on each computer. In a new Ikarus it is off. Leave it on in Orca as well, because the scripts belong to Orca and Ikarus hears your agents through them. Without it, a worker that waits for your answer while Ikarus starts again is not woken by the answer.
+2. Switch on "Agent status hooks" under Settings → Agents in Ikarus, on each computer. In a new Ikarus it is off, and without it a worker that waits for your answer while Ikarus starts again is not woken by the answer. Leave it on in Orca as well, because the scripts belong to Orca and Ikarus hears your agents through them. The switch changes no file of Orca and no settings of your agents.
+3. Add your project under its folder.
+4. Connect from the Mac, not the other way. Make the code in Ikarus on the Linux computer and paste it into Ikarus on the Mac. Ikarus has keys of its own and knows none of the computers that Orca knows. The code begins with `orca://` in both apps, so paste it into the app that it is for.
 
 Ikarus waits for other computers and phones on one private address, by default the Tailscale address of the computer. It refuses public addresses.
 
@@ -80,33 +80,34 @@ The full list of calls is in [`fork/calls.json`](../fork/calls.json).
 
 First save your work. Commit or copy what you want to keep from `~/ikarus/workspaces`, because the way back removes that folder. The branches stay in your projects.
 
-1. Quit Ikarus, and stop its server if you started one. If you set the server up as a service, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` first.
-2. Look at what still runs. The terminals of Ikarus live on after the app.
+1. Switch off "Agent status hooks" under Settings → Agents in Ikarus, on each computer. Leave it on in Orca.
+2. Quit Ikarus, and stop its server if you started one. If you set the server up as a service, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` first.
+3. Look at what still runs. The terminals of Ikarus live on after the app.
 
    ```bash
    pgrep -u "$(id -un)" -af '/opt/Ikarus/'
    ```
 
-3. End it. Each terminal and agent in Ikarus ends with it, and nothing of Orca does.
+4. End it. Each terminal and agent in Ikarus ends with it, and nothing of Orca does.
 
    ```bash
    pkill -u "$(id -un)" -f '/opt/Ikarus/'
    ```
 
-4. Remove the package if you installed one, as `sudo apt remove ikarus-desktop` or `sudo dnf remove ikarus-desktop`.
-5. Remove the folders of Ikarus. Keep the names as they stand here. The command line program `ikarus` keeps files with similar names in `/tmp`.
+5. Remove the package if you installed one, as `sudo apt remove ikarus-desktop` or `sudo dnf remove ikarus-desktop`.
+6. Remove the folders of Ikarus. Keep the names as they stand here. The command line program `ikarus` keeps files with similar names in `/tmp`.
 
    ```bash
    rm -rf ~/.config/ikarus-desktop ~/.cache/ikarus-desktop ~/.local/share/ikarus-desktop ~/.ikarus ~/ikarus
    rm -rf "/tmp/.ikarus-daemon-$(id -u)" "/tmp/ikarus-clipboard-files-$(id -u)" /tmp/ikarus-jcode
    ```
 
-6. Tell Git in each project that the folders are gone.
+7. Tell Git in each project that the folders are gone.
 
    ```bash
    git worktree prune
    ```
 
-7. Look at Orca. It answers, its computers are still paired and its chats are there.
+8. Look at Orca. It answers, its computers are still paired and its chats are there.
 
-On a computer with a server of its own folder, put that folder in the place of `/opt/Ikarus/` in steps 2 and 3, and remove it at the end.
+On a computer with a server of its own folder, put that folder in the place of `/opt/Ikarus/` in steps 3 and 4, and remove it at the end.
