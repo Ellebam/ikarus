@@ -130,6 +130,15 @@ pub(crate) fn look(ws: &Path, state: &Value, file: &Path) -> Result<(), String> 
     kickoff(state, &fs::read_to_string(file).unwrap_or_default())
 }
 
+/// A tab gets the time of its start with its command. It is an old one when a later start wrote the record.
+pub(crate) fn newest(start: &Value) -> Result<(), String> {
+    let own = std::env::var("PLOT_SESSION_START").unwrap_or_default();
+    if own.parse().is_ok_and(|own: u64| start["time"] != own) {
+        return Err("this tab belongs to an older start".into());
+    }
+    Ok(())
+}
+
 /// The same look in the new pane, right before the agent program starts. `text` is the kickoff as
 /// that program gets it.
 pub(crate) fn pane(ws: &Path, text: &str) -> Result<(), String> {
@@ -139,6 +148,7 @@ pub(crate) fn pane(ws: &Path, text: &str) -> Result<(), String> {
         state::load::<Value>(&dir.join(name)).map_err(|_| record())
     };
     let pending = load("pending.json")?;
+    newest(&pending)?;
     let look = || {
         let state = load("state.json")?;
         let found = json!(checked(&state));

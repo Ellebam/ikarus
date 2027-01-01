@@ -5,8 +5,22 @@ use super::{
 };
 use std::time::{Duration, Instant};
 
+/// The next start looks at the list of tabs this many times before the late tab takes its first step.
+const LOOKS: &str = r#"looks() { grep -c '^terminal list' "$PLOT_SESSION_STATE_DIR/calls"; }
+first=$(looks); n=0
+while [ $(($(looks) - first)) -lt $wait ] && [ $n -lt 200 ]; do n=$((n + 1)); sleep 0.1; done"#;
+
+/// The launcher ended just now. A busy computer otherwise uses up the time in which its tab can still come.
+fn just_now(t: &World) {
+    let file = t.config(&t.ws).join("pending.json");
+    let mut start = read(&file);
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
+    start["time"] = json!(now as u64);
+    put(&file, start.to_string());
+}
+
 /// A start whose launcher ends right after Orca opened the tab, before it gets the handle. The tab takes its first
-/// step after this time.
+/// step after this many looks of the next start.
 fn cut(t: &World, wait: &str) {
     cut_with(t, wait, &TOOL);
 }
@@ -15,7 +29,7 @@ fn cut_with(t: &World, wait: &str, args: &[&str]) {
     let node = "node \"$TEST_ORCA\" \"$@\"";
     let text = format!(
         "#!/bin/sh\nif [ \"$1 $2\" = \"terminal create\" ]; then\n\
-         : >\"$PLOT_SESSION_STATE_DIR/live\"\nkill -9 $PPID\nsleep {wait}\n{node} >\"$HOME/pane\" 2>&1\n\
+         : >\"$PLOT_SESSION_STATE_DIR/live\"\nwait={wait}\nkill -9 $PPID\n{LOOKS}\n{node} >\"$HOME/pane\" 2>&1\n\
          echo ended >>\"$HOME/pane\"\nexit\nfi\nexec {node}\n"
     );
     executable(t.tools.join("orca"), text);
@@ -23,6 +37,7 @@ fn cut_with(t: &World, wait: &str, args: &[&str]) {
     let command = ["launch", path(&t.repo), "slopmeister", name];
     let out = run_with_input(t.cmd(&t.home, SLOP).args(command).args(args), t.kickoff);
     assert_eq!(out.status.code(), None, "{out:?}");
+    just_now(t);
     plain(t);
 }
 
@@ -53,7 +68,7 @@ fn goes_on(wait: &str, way: &str) {
         tab(&t);
     }
     let first = number(&t);
-    let reply = t.launch(&[&TOOL[..], &[way]].concat());
+    let reply = patient(&t, &[&TOOL[..], &[way]].concat());
     assert_eq!(reply["ok"], true, "{wait} {way} {reply}");
     assert_eq!(number(&t), first, "{wait} {way}");
     tab(&t);
@@ -69,7 +84,7 @@ fn goes_on(wait: &str, way: &str) {
 #[test]
 fn a_launch_cut_after_the_tab_goes_on_with_one_worker() {
     std::thread::scope(|s| {
-        for wait in ["0", "2"] {
+        for wait in ["0", "1"] {
             for way in ["--confirm", "--redispatch"] {
                 s.spawn(move || goes_on(wait, way));
             }
@@ -109,11 +124,24 @@ fn a_foreign_tab_and_an_old_command_take_nothing_over() {
 
     // With a known terminal it runs again as before, and the record stays. Without one a tab takes the start only when
     // the sheet is the one of the start.
-    rerun(&t, "term_other");
+    let (ran, error) = rerun(&t, "term_other");
+    assert!(ran, "{error}");
     assert_eq!(handle(&t), own);
     let record = t.state.join("slopmeister-foreign.orca");
     let pending = t.config(&t.ws).join("pending.json");
     let saved = read(&pending);
+    // Outside a tab of the app it starts nothing then either, unless an older release made the start.
+    for (app, runs) in [(saved["app"].clone(), false), (Value::Null, true)] {
+        let mut row = saved.clone();
+        row["app"] = app;
+        put(&pending, row.to_string());
+        for handle in ["", "no terminal"] {
+            let (ran, error) = rerun(&t, handle);
+            assert_eq!(ran, runs, "{error}");
+            assert_eq!(error.contains("has no handle"), !runs, "{error}");
+            assert_eq!(error.contains("--redispatch"), !runs, "{error}");
+        }
+    }
     for (key, value, taken) in [
         ("sheet", json!("0"), false),
         ("app", Value::Null, false),
@@ -215,6 +243,7 @@ fn a_tab_that_the_list_shows_late_is_found_before_another_opens() {
     let t = world("slopmeister-unlisted");
     cut(&t, "0");
     tab(&t);
+    just_now(&t);
     let list = "echo x >>\"$HOME/looks\"; if [ $(wc -l <\"$HOME/looks\") -lt 5 ]; then\n\
                 echo '{\"ok\":true,\"result\":{\"truncated\":false,\"terminals\":[]}}'; exit; fi";
     during(&t, "terminal list", list, false);
@@ -230,8 +259,15 @@ fn a_tab_that_the_list_shows_late_is_found_before_another_opens() {
     assert_eq!(calls(&t, "terminal create"), 2);
 }
 
+/// `World::launch` waits three seconds for the worker. A tab that comes late can need more on a busy computer.
+fn patient(t: &World, args: &[&str]) -> Value {
+    let name = t.ws.file_name().unwrap().to_str().unwrap();
+    let base = ["launch", path(&t.repo), "slopmeister", name];
+    t.reply(&t.home, &[&base[..], args].concat())
+}
+
 fn restart_open(t: &World) {
-    let reply = t.launch(&[&TOOL[..], &["--redispatch"]].concat());
+    let reply = patient(t, &[&TOOL[..], &["--redispatch"]].concat());
     assert_eq!(reply["ok"], true, "{reply}");
 }
 
@@ -400,15 +436,144 @@ fn a_restart_waits_for_a_tab_that_nobody_sees_yet() {
     let t = world("slopmeister-unseen");
     let node = "node \"$TEST_ORCA\" \"$@\"";
     let late = format!(
-        "kill -9 $PPID; sleep 4; {node} >\"$HOME/pane\" 2>&1; echo ended >>\"$HOME/pane\"; exit"
+        "wait=2; kill -9 $PPID\n{LOOKS}\n{node} >\"$HOME/pane\" 2>&1; echo ended >>\"$HOME/pane\"; exit"
     );
     during(&t, "terminal create", &late, false);
     let name = ["launch", path(&t.repo), "slopmeister", "slopmeister-unseen"];
     let out = run_with_input(t.cmd(&t.home, SLOP).args(name).args(TOOL), t.kickoff);
     assert_eq!(out.status.code(), None, "{out:?}");
+    just_now(&t);
     plain(&t);
     restart_open(&t);
     tab(&t);
     assert_eq!(calls(&t, "terminal create"), 2);
     assert_eq!(calls(&t, "terminal close"), 1);
+}
+
+/// Notes the command that each new tab gets.
+const NOTE: &str =
+    "(while [ $# -gt 0 ]; do [ \"$1\" != --command ] || echo \"$2\" >>\"$HOME/tabs\"; shift; done)";
+
+/// Two restarts of one worker at the same moment. The second one waits for its turn or is refused before it opens a
+/// tab, so two tabs never get the same word.
+#[test]
+fn two_starts_at_the_same_moment_never_get_the_same_word() {
+    let t = world("slopmeister-pair");
+    let reply = patient(&t, &TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+    during(&t, "terminal create", NOTE, false);
+    let again = [&TOOL[..], &["--redispatch"]].concat();
+    let replies = std::thread::scope(|s| {
+        [(); 2]
+            .map(|()| s.spawn(|| patient(&t, &again)))
+            .map(|run| run.join().unwrap())
+    });
+    let (went, refused): (Vec<_>, Vec<_>) = replies.iter().partition(|r| r["ok"] == true);
+    for reply in refused {
+        let error = reply["error"].as_str().unwrap();
+        assert!(error.contains("launch busy"), "{reply}");
+    }
+    assert!(!went.is_empty(), "{replies:?}");
+    restart_open(&t);
+    let tabs = text(t.home.join("tabs"));
+    let mut tabs: Vec<&str> = tabs.lines().collect();
+    assert_eq!(tabs.len(), went.len() + 1, "{replies:?}");
+    let started = read(t.config(&t.ws).join("pending.json"))["time"].to_string();
+    assert!(
+        tabs.last().unwrap().ends_with(&format!(" {started}")),
+        "{tabs:?}"
+    );
+    tabs.dedup();
+    assert_eq!(tabs.len(), went.len() + 1);
+    assert_eq!(calls(&t, "terminal create"), tabs.len() + 1);
+    assert_eq!(calls(&t, "terminal close"), tabs.len());
+}
+
+/// An older release opened this tab. Its command names no word and its record no app, so the tab goes on as before.
+#[test]
+fn a_tab_of_an_older_release_goes_on_without_a_word() {
+    let t = world("slopmeister-wordless");
+    let reply = patient(&t, &TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let command = t.state.join("slopmeister-wordless.command");
+    let now = text(&command);
+    let word = "PLOT_SESSION_START=\"${1-}\" ";
+    assert!(now.contains(word), "{now}");
+    executable(command, now.replace(word, ""));
+    let pending = t.config(&t.ws).join("pending.json");
+    let mut row = read(&pending);
+    row.as_object_mut().unwrap().remove("app");
+    put(&pending, row.to_string());
+    let own = handle(&t);
+    for terminal in ["term_again", ""] {
+        let (ran, error) = rerun(&t, terminal);
+        assert!(ran, "{error}");
+    }
+    assert_eq!(handle(&t), own);
+    restart_open(&t);
+    assert_eq!(opened(&t), "Orca");
+}
+
+fn opened(t: &World) -> Value {
+    read(t.config(&t.ws).join("pending.json"))["app"].clone()
+}
+
+/// The tab of a cut start opens when the next start has its own for a while. A tab that its app opens again has another
+/// handle and is still the right one.
+#[test]
+fn a_tab_that_comes_after_the_next_start_starts_no_agent() {
+    let t = world("slopmeister-older");
+    let agent = "#!/bin/sh\necho \"$*\" >>\"$HOME/agent\"\nenv >>\"$HOME/agent\"\n";
+    executable(t.home.join(".local/bin/codex"), agent);
+    let note = NOTE;
+    let cut = format!("{note}\nkill -9 $PPID; exit");
+    during(&t, "terminal create", &cut, false);
+    let name = ["launch", path(&t.repo), "slopmeister", "slopmeister-older"];
+    let out = run_with_input(t.cmd(&t.home, SLOP).args(name).args(TOOL), t.kickoff);
+    assert_eq!(out.status.code(), None, "{out:?}");
+    during(&t, "terminal create", note, false);
+    restart_open(&t);
+    let tabs = text(t.home.join("tabs"));
+    let tabs: Vec<&str> = tabs.lines().collect();
+    assert_eq!(tabs.len(), 2);
+    let open = |tab: &str, handle: &str| {
+        let _ = fs::remove_file(t.home.join("agent"));
+        let mut cmd = t.cmd(&t.ws, "/bin/sh");
+        let cmd = cmd.args(["-c", tab]).env("ORCA_TERMINAL_HANDLE", handle);
+        let error = String::from_utf8(cmd.output().unwrap().stderr).unwrap();
+        (t.home.join("agent").exists(), error)
+    };
+    let (own, run) = (handle(&t), t.state.join("slopmeister-older.run"));
+    let inbox = fs::read(&run).ok();
+    let (ran, error) = open(tabs[0], "term_late");
+    assert!(!ran && error.contains("an older start"), "{error}");
+    assert_eq!((handle(&t), fs::read(&run).ok()), (own, inbox));
+    let (ran, error) = open(tabs[1], "term_again");
+    assert!(ran, "{error}");
+    // The agent sees neither the word nor its name.
+    let seen = text(t.home.join("agent"));
+    let word = tabs[1].rsplit_once(' ').unwrap().1;
+    assert!(seen.contains("Check it.") && seen.contains("PATH="));
+    assert!(!seen.contains(word) && !seen.contains("PLOT_SESSION_START"));
+
+    // It also leaves a start alone that waits for its own tab.
+    let pending = t.config(&t.ws).join("pending.json");
+    let (saved, record) = (text(&pending), t.state.join("slopmeister-older.orca"));
+    let mut row = read(&pending);
+    row["terminal"] = Value::Null;
+    put(&pending, row.to_string());
+    fs::remove_file(&record).unwrap();
+    let (ran, error) = open(tabs[0], "term_late");
+    assert!(!ran && !record.exists(), "{error}");
+    put(&pending, saved);
+
+    // The next start comes while the tab is between its first and its last look. Its launcher hears nothing of it.
+    let next = format!(
+        "sed 's/\"time\":[0-9]*/\"time\":1/' '{0}' >\"$HOME/next\"; cat \"$HOME/next\" >'{0}'",
+        path(&pending)
+    );
+    during(&t, "terminal list", &next, false);
+    let (ran, error) = open(tabs[1], "term_again");
+    assert!(!ran && error.contains("an older start"), "{error}");
+    assert!(!t.config(&t.ws).join("refused.json").exists());
 }

@@ -708,7 +708,7 @@ fn create_terminal_with<F>(
     ws: &Path,
     directory: bool,
     title: &str,
-    command: &Path,
+    command: &str,
     window: std::time::Duration,
     sleep_step: std::time::Duration,
     mut call: F,
@@ -720,7 +720,6 @@ where
     // The window limits when a call may start. Each call keeps its full time.
     let deadline = Instant::now() + window;
     let selector = format!("path:{}", ws.display());
-    let quoted = quote(&command.to_string_lossy());
     let mut retries = 0u32;
     loop {
         match call(
@@ -732,7 +731,7 @@ where
                 "--title",
                 title,
                 "--command",
-                &quoted,
+                command,
             ],
             Duration::from_secs(30),
         ) {
@@ -770,7 +769,7 @@ fn create_terminal(
     ws: &Path,
     directory: bool,
     title: &str,
-    command: &Path,
+    command: &str,
 ) -> Result<(String, u32), super::OrcaError> {
     create_terminal_with(
         ws,
@@ -981,8 +980,9 @@ pub(crate) fn start(
                 RetryPhase::Redispatch,
             )
         })?;
+        let tab = quote(&file("command").to_string_lossy()) + " " + &start["time"].to_string();
         let (handle, retries) =
-            match create_terminal(ws, s["directory"] == true, &o.name, &file("command")) {
+            match create_terminal(ws, s["directory"] == true, &o.name, tab.as_str()) {
                 Ok(created) => created,
                 Err(err) => {
                     let cause = format!("orca terminal create failed ({})", err.reason());
@@ -1121,7 +1121,7 @@ mod tests {
     #[test]
     fn selector_not_found_stops_at_deadline_and_never_retries_other_errors() {
         let ws = Path::new("/tmp/repo/.worktrees/slopmeister-test");
-        let cmd = Path::new("/tmp/test.command");
+        let cmd = "'/tmp/test.command' 1";
         // Only the second create call outlasts the window, so a slow host still gets two.
         let window = std::time::Duration::from_secs(2);
         let mut seen = Vec::new();

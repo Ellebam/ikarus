@@ -79,15 +79,19 @@ fn own(ws: &Path, records: &Path) -> Result<(), String> {
     let (Some(state), Some(start)) = (load("state.json"), load("pending.json")) else {
         return Ok(());
     };
-    if start["app"].is_string() && start["app"] != app::current().name {
+    if start["app"].is_null() {
+        return Ok(());
+    }
+    if start["app"] != app::current().name {
         return Err("this start belongs to another app".into());
+    }
+    sheet::newest(&start)?;
+    let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
+    if !valid(&handle, "term_") {
+        return Err("this tab has no handle. Use --redispatch or a tab of the app".into());
     }
     if !open(&start) || sheet::of(&state, &start).is_none() {
         return Ok(());
-    }
-    let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
-    if !valid(&handle, "term_") {
-        return Err("this tab has no handle".into());
     }
     let task = state["task"].as_str().ok_or("missing task")?;
     if take(&records.join(format!("{task}.orca")), &handle)? != handle {
