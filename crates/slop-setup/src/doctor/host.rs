@@ -286,17 +286,11 @@ pub(super) fn rows(home: &Path, secrets: bool) -> Vec<String> {
         private_files(home),
         "check owner and private modes",
     ));
-    let meter = [
-        "Library/Application Support/orca/plugins",
-        ".config/orca/plugins",
-    ]
-    .map(|p| home.join(p).join("ellebam.context-meter"));
-    rows.push(if meter.iter().any(|p| p.exists()) {
+    let meter = app::orca().data(home).join("plugins/ellebam.context-meter");
+    rows.push(if meter.exists() {
         row(
             "context-meter",
-            meter
-                .iter()
-                .any(|p| children(p).any(|v| v.join("src/reader.mjs").is_file()))
+            children(&meter).any(|v| v.join("src/reader.mjs").is_file())
                 && super::executable("node"),
             "check plugin reader and node",
         )

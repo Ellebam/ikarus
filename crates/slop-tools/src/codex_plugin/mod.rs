@@ -14,6 +14,7 @@ pub const COMMANDS: &[Command] = &[
 mod cache;
 mod rpc;
 use serde_json::{Value, json};
+use slop_core::api::app;
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::os::unix::fs::MetadataExt;
@@ -25,16 +26,7 @@ const LIMIT: u64 = 16 * 1024 * 1024;
 fn roots(home: &Path) -> Result<BTreeSet<PathBuf>> {
     let data = env::var_os("ORCA_USER_DATA_PATH")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            if cfg!(target_os = "macos") {
-                home.join("Library/Application Support/orca")
-            } else {
-                env::var_os("XDG_CONFIG_HOME")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| home.join(".config"))
-                    .join("orca")
-            }
-        });
+        .unwrap_or_else(|| app::current().data(home));
     let mut roots = BTreeSet::from([home.join(".codex"), data.join("codex-runtime-home/home")]);
     if let Some(path) = env::var_os("CODEX_HOME").filter(|p| !p.is_empty()) {
         roots.insert(PathBuf::from(path));
