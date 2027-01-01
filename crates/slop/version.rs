@@ -20,6 +20,15 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8(out.stdout).ok())?
 }
 
+/// Everything but the imported release, which is no part of this program.
+const OURS: [&str; 3] = ["--", ".", ":(exclude,top)orca"];
+
+/// The files that change the program when they change.
+fn sources(root: &Path) -> Vec<String> {
+    let list = git(root, &[&["ls-files", "-z"], &OURS[..]].concat()).unwrap_or_default();
+    list.split_terminator('\0').map(str::to_owned).collect()
+}
+
 fn resolve_version(pkg: &str, root: &Path, env_commit: Option<&str>) -> (String, String) {
     let head = if env_commit.is_none() && root.join(".git").exists() {
         git(root, &["rev-parse", "HEAD"])
@@ -33,8 +42,11 @@ fn resolve_version(pkg: &str, root: &Path, env_commit: Option<&str>) -> (String,
         return (format!("{pkg} (unknown)"), "unreleased".into());
     };
     let dirty = env_commit.is_none()
-        && git(root, &["status", "--porcelain", "--untracked-files=no"])
-            .is_none_or(|s| !s.is_empty());
+        && git(
+            root,
+            &[&["status", "--porcelain", "--untracked-files=no"], &OURS[..]].concat(),
+        )
+        .is_none_or(|s| !s.is_empty());
     let suffix = if dirty { "-dirty" } else { "" };
     let revision = if !dirty && commit.len() == 40 {
         commit

@@ -1,0 +1,48 @@
+# Bring a release of Orca into this repository
+
+Two commands copy one untouched release of Orca into this repository and prove later that it is still the same. Nothing of the release runs, no hook, no script and no file rule.
+
+[Overview](../README.md) · [All documentation](README.md) · [Orca and bots](orca.md)
+
+> [!NOTE]
+> No release is in this repository yet. The commands were tried with a real release in a throwaway copy.
+
+## Where the files are
+
+| Place | What it holds |
+|---|---|
+| Branch `orca-releases` | One commit for the release, with exactly its files |
+| Folder `orca/` | The same files on the branch where you ran the import |
+| `orca.lock` | The release, its tag, commit, tree and date, and our commit on the branch |
+
+The tag and the history of Orca stay outside, so a tag of Orca never starts a release of Ikarus.
+
+## Import
+
+Start on a task branch without open changes.
+
+```sh
+ikarus fork import v1.4.329
+git commit -m "Bring Orca v1.4.329 in"
+ikarus fork verify
+```
+
+The import pushes nothing. Push the branch `orca-releases` together with your commit, because `verify` needs both. `--from <address or folder>` reads another source than the public Orca repository.
+
+The import stops before it changes anything when the release holds a part of another repository, a link that leaves the release, a control character in a name, or two names that differ only in upper and lower case. It also stops when `orca/` is there already. A newer release over an older one is not built yet.
+
+## Verify
+
+`ikarus fork verify` asks the source again and compares the tag, the branch, the folder in Git and each file on the disk. It reads bytes, rights and links itself, because Git hides a changed line end when a rule of the release allows it. It names up to 20 differences.
+
+A worker's checkout lacks the instruction files of other tools, such as `.claude`, because the launcher delivers its own. `verify` counts them and compares them in Git only. Any other missing file is an error.
+
+## What our own checks do with the folder
+
+| Check | The folder `orca/` at the top |
+|---|---|
+| `ikarus quality` | Read in full, also in older commits |
+| The watch over workers | Read in full, up to 250,000 files |
+| Freeze, gate and delivery | Read in full |
+| `task lint:shell` | Left out, the scripts are not ours |
+| The build of `ikarus` and the mark `-dirty` in its version | Left out, the folder is no part of the program |

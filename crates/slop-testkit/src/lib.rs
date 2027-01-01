@@ -57,6 +57,16 @@ pub fn one_test_ran(out: &Output) {
     );
 }
 
+#[test]
+fn a_renamed_inner_test_is_no_green_run() {
+    let ran = |summary: &str| {
+        let out = Command::new("echo").arg(summary).output().unwrap();
+        std::panic::catch_unwind(|| one_test_ran(&out)).is_ok()
+    };
+    assert!(ran("test result: ok. 1 passed; 0 failed"));
+    assert!(!ran("test result: ok. 0 passed; 0 failed; 1 filtered out"));
+}
+
 /// The text to send with these `slop` arguments. The other commands of the session tests do not read it.
 pub fn text_for<'a>(args: &[&str], text: &'a str) -> &'a str {
     let without = [

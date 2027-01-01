@@ -2565,3 +2565,30 @@ fn files_of_one_folder_all_count_and_a_linked_folder_never_does() {
     std::fs::write(ws.join("b"), "file").unwrap();
     assert!(after("demo/a/two", 0o600).is_string());
 }
+
+#[test]
+fn a_change_is_seen_in_a_very_large_tree() {
+    // One tree goes over the old limit of files, the other one over the old limit of Git's answer.
+    for (count, folder) in [(50_100, "a"), (40_000, &*"b".repeat(240))] {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path().canonicalize().unwrap();
+        let git = |args: &[&str], input: &str| {
+            let mut cmd = std::process::Command::new("git");
+            let out = slop_testkit::api::run_with_input(cmd.current_dir(&ws).args(args), input);
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap().trim().to_owned()
+        };
+        git(&["init", "-q"], "");
+        let blob = git(&["hash-object", "-w", "--stdin"], "text");
+        let list = (0..count).map(|n| format!("100644 {blob}\t{folder}/{n:05}\n"));
+        git(&["update-index", "--index-info"], &list.collect::<String>());
+        let last = ws.join(folder).join(format!("{:05}", count - 1));
+        std::fs::create_dir(ws.join(folder)).unwrap();
+        std::fs::write(&last, "text").unwrap();
+        let work = || activity::read(&ws, now()).unwrap()["workAt"].as_u64();
+        let before = work().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&last, "changed").unwrap();
+        assert!(work().unwrap() > before, "{count} files");
+    }
+}

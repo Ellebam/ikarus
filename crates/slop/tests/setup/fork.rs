@@ -1,0 +1,185 @@
+use super::*;
+
+/// An invented release with everything that a copy can lose: a program, a link, a file that Git ignores and line
+/// ends that a rule of the release would change.
+fn release(t: &Setup) -> PathBuf {
+    let dir = t.root.join("release");
+    let git = |args: &[&str]| t.git(&[&["-C", dir.to_str().unwrap()], args].concat());
+    fs::create_dir(&dir).unwrap();
+    git(&["init", "-qb", "main"]);
+    put(dir.join("README.md"), "Invented\n");
+    put(dir.join(".gitignore"), "kept.log\n");
+    put(dir.join("kept.log"), "tracked all the same\n");
+    put(dir.join("lines.txt"), "one\r\ntwo\r\n");
+    put(dir.join("bin/start"), "#!/bin/sh\n");
+    mode(dir.join("bin/start"), 0o700);
+    symlink("../README.md", dir.join("bin/readme")).unwrap();
+    git(&["add", "-f", "."]);
+    // The rule comes after the file, so the release keeps bytes that a new `git add` would change.
+    put(dir.join(".gitattributes"), "*.txt text eol=lf\n");
+    git(&["add", ".gitattributes"]);
+    git(&["commit", "-qm", "Release"]);
+    git(&["tag", "-am", "First", "v1.0.0"]);
+    dir
+}
+
+fn imported() -> (Setup, PathBuf) {
+    let t = ours();
+    let from = release(&t);
+    t.ok(&["fork", "import", "v1.0.0", "--from", path(&from)]);
+    t.git(&["commit", "-qm", "Bring the release in"]);
+    (t, from)
+}
+
+fn ours() -> Setup {
+    let mut t = Setup::new();
+    t.cwd = t.root.join("ours");
+    fs::create_dir(&t.cwd).unwrap();
+    t.git(&["init", "-qb", "main"]);
+    for (key, value) in [("user.name", "Tester"), ("user.email", "test@example.test")] {
+        t.git(&["config", key, value]);
+    }
+    put(t.cwd.join("own"), "own\n");
+    t.git(&["add", "."]);
+    t.git(&["commit", "-qm", "Start"]);
+    t
+}
+
+fn path(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+#[test]
+fn a_release_comes_in_whole_and_alone() {
+    let t = ours();
+    let from = release(&t);
+    // A filter that the rules of a release could name must not start.
+    let mark = t.root.join("started");
+    let command = format!("sh -c 'touch {}; cat'", mark.display());
+    t.git(&["config", "filter.trap.smudge", &command]);
+    put(
+        from.join(".gitattributes"),
+        "*.txt text eol=lf\nREADME.md filter=trap\n",
+    );
+    t.git(&[
+        "-C",
+        path(&from),
+        "commit",
+        "-qm",
+        "Name a filter",
+        "--",
+        ".gitattributes",
+    ]);
+    t.git(&["-C", path(&from), "tag", "v1.0.1"]);
+    // A setting of the computer must not send the fetch to another address.
+    let other = format!("[url \"/nowhere/\"]\ninsteadOf = {}\n", path(&from));
+    put(t.home.join(".gitconfig"), other);
+
+    t.ok(&["fork", "import", "v1.0.1", "--from", path(&from)]);
+    t.git(&["commit", "-qm", "Bring the release in"]);
+    let tree = t.git(&["-C", path(&from), "rev-parse", "v1.0.1^{tree}"]);
+    assert_eq!(t.git(&["rev-parse", "HEAD:orca"]), tree);
+    assert_eq!(t.git(&["rev-parse", "orca-releases^{tree}"]), tree);
+    assert_eq!(t.git(&["rev-list", "--count", "orca-releases"]), "1");
+    assert_eq!(t.git(&["tag"]), "");
+    assert_eq!(t.git(&["rev-parse", "--is-shallow-repository"]), "false");
+    assert_eq!(
+        fs::read(t.cwd.join("orca/lines.txt")).unwrap(),
+        b"one\r\ntwo\r\n"
+    );
+    assert!(!mark.exists());
+    let answer = t.ok(&["fork", "verify", "--from", path(&from)]);
+    assert!(
+        answer.contains("7 files, 1 of them programs, 1 links, 1 that Git would ignore"),
+        "{answer}"
+    );
+}
+
+#[test]
+fn each_change_of_the_release_is_named() {
+    let (t, from) = imported();
+    let verify = ["fork", "verify", "--from", path(&from)];
+    let lines = t.cwd.join("orca/lines.txt");
+    // Git shows no change here, because its rule for this file hides the line ends.
+    fs::write(&lines, "one\ntwo\r\n").unwrap();
+    t.check(&verify, "other content on the disk: orca/lines.txt");
+    fs::write(&lines, "one\r\ntwo\r\n").unwrap();
+    t.ok(&verify);
+
+    let start = t.cwd.join("orca/bin/start");
+    mode(&start, 0o600);
+    t.check(&verify, "other kind or right: orca/bin/start");
+    mode(&start, 0o700);
+    let link = t.cwd.join("orca/bin/readme");
+    fs::remove_file(&link).unwrap();
+    t.check(&verify, "missing on the disk: orca/bin/readme");
+    symlink("start", &link).unwrap();
+    t.check(&verify, "other target of the link: orca/bin/readme");
+    fs::remove_file(&link).unwrap();
+    symlink("../README.md", &link).unwrap();
+    t.ok(&verify);
+
+    // A hidden file is fine only where the launcher puts its own.
+    t.git(&["update-index", "--skip-worktree", "orca/kept.log"]);
+    fs::remove_file(t.cwd.join("orca/kept.log")).unwrap();
+    t.check(&verify, "missing on the disk: orca/kept.log");
+    t.git(&["update-index", "--no-skip-worktree", "orca/kept.log"]);
+    t.git(&["rm", "-q", "orca/kept.log"]);
+    t.git(&["commit", "-qm", "Lose a file"]);
+    t.check(&verify, "missing in orca: kept.log");
+    t.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    t.ok(&verify);
+
+    // The branch must hold the release, also when the folder does.
+    let wrong = t.git(&["commit-tree", "-m", "Wrong", "HEAD^{tree}"]);
+    let right = t.git(&["rev-parse", "orca-releases"]);
+    t.git(&["update-ref", "refs/heads/orca-releases", &wrong]);
+    t.check(&verify, "missing in orca-releases: README.md");
+    t.git(&["update-ref", "refs/heads/orca-releases", &right]);
+    t.ok(&verify);
+}
+
+#[test]
+fn a_moved_tag_is_refused() {
+    let (t, from) = imported();
+    let source = path(&from);
+    let verify = ["fork", "verify", "--from", source];
+    t.ok(&verify);
+    // A new tag on the same commit is another tag too.
+    t.git(&["-C", source, "tag", "-fam", "Again", "v1.0.0"]);
+    t.check(&verify, "the tag v1.0.0 moved");
+    t.check(
+        &["fork", "import", "v1.0.0", "--from", source],
+        "the tag v1.0.0 moved",
+    );
+}
+
+#[test]
+fn an_unsafe_release_leaves_nothing_behind() {
+    let t = ours();
+    let from = release(&t);
+    let source = path(&from);
+    let blob = t.git(&["-C", source, "rev-parse", "HEAD:README.md"]);
+    let commit = t.git(&["-C", source, "rev-parse", "HEAD"]);
+    put(from.join("target"), "../../outside");
+    let link = t.git(&["-C", source, "hash-object", "-w", "target"]);
+    for (entry, why) in [
+        (format!("160000,{commit},part"), "neither file nor link"),
+        (format!("120000,{link},bin/out"), "link leaves the release"),
+        (format!("100644,{blob},line\nend"), "unsafe file name"),
+        (format!("100644,{blob},readme.MD"), "upper and lower case"),
+    ] {
+        t.git(&["-C", source, "update-index", "--add", "--cacheinfo", &entry]);
+        t.git(&["-C", source, "commit", "-qm", "Unsafe"]);
+        t.git(&["-C", source, "tag", "-f", "v2.0.0"]);
+        t.check(&["fork", "import", "v2.0.0", "--from", source], why);
+        assert_eq!(t.git(&["status", "--porcelain"]), "");
+        assert_eq!(t.git(&["branch", "--list", "orca-releases"]), "");
+        t.git(&["-C", source, "reset", "-q", "--hard", "v1.0.0"]);
+    }
+    t.check(
+        &["fork", "import", "main", "--from", source],
+        "such as v1.2.3",
+    );
+    t.ok(&["fork", "import", "v1.0.0", "--from", source]);
+}

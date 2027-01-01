@@ -1,10 +1,12 @@
 use super::{BUNDLE, LIMIT, MANIFEST, SOURCE, bundle, scan};
 use regex::Regex;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use slop_core::{api::validate::is_git_sha, process, state};
 use std::{
-    fs, io,
+    fs,
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::Command,
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     time::Duration,
 };
 
@@ -19,7 +21,7 @@ fn child(tool: impl AsRef<std::ffi::OsStr>) -> Command {
     cmd
 }
 
-fn git(root: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
+fn command(root: &Path) -> Command {
     let mut cmd = child("git");
     cmd.current_dir(root);
     cmd.args([
@@ -30,14 +32,86 @@ fn git(root: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
         "-c",
         "core.hooksPath=/dev/null",
     ]);
-    let out = process::run(cmd.args(args), Duration::from_secs(30), LIMIT)?;
+    cmd
+}
+
+fn failed(name: &str) -> io::Error {
+    io::Error::other(format!(
+        "git {name} failed, check --root and fetch complete history"
+    ))
+}
+
+const WAIT: Duration = Duration::from_secs(30);
+
+fn git(root: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
+    let out = process::run(command(root).args(args), WAIT, LIMIT)?;
     if out.code != 0 {
-        return Err(io::Error::other(format!(
-            "git {} failed, check --root and fetch complete history",
-            args[0]
-        )));
+        return Err(failed(args[0]));
     }
     Ok(out.stdout)
+}
+
+/// An answer of Git that ends with an error when nothing comes for `WAIT`.
+struct Answer(ChildStdout);
+
+impl Read for Answer {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let wait = Timespec::try_from(WAIT).map_err(io::Error::other)?;
+        if poll(&mut [PollFd::new(&self.0, PollFlags::IN)], Some(&wait))? == 0 {
+            return Err(failed("cat-file"));
+        }
+        self.0.read(buf)
+    }
+}
+
+/// One Git that hands out file after file. A start for each file takes minutes for a large commit.
+struct Blobs {
+    child: Child,
+    ask: ChildStdin,
+    answer: BufReader<Answer>,
+}
+
+impl Blobs {
+    fn new(root: &Path) -> io::Result<Self> {
+        let mut child = command(root)
+            .args(["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let ask = child.stdin.take().expect("piped stdin");
+        let answer = BufReader::new(Answer(child.stdout.take().expect("piped stdout")));
+        Ok(Self { child, ask, answer })
+    }
+
+    fn read(&mut self, id: &str) -> io::Result<Vec<u8>> {
+        let bad = || failed("cat-file");
+        writeln!(self.ask, "{id}").map_err(|_| bad())?;
+        let mut head = String::new();
+        self.answer.read_line(&mut head)?;
+        let size = head
+            .strip_prefix(id)
+            .and_then(|s| s.strip_prefix(" blob "))
+            .and_then(|s| s.trim_end().parse::<usize>().ok())
+            .ok_or_else(bad)?;
+        if size > LIMIT {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        // Git ends each file with one line end of its own.
+        let mut data = vec![0; size + 1];
+        self.answer.read_exact(&mut data).map_err(|_| bad())?;
+        if data.pop() != Some(b'\n') {
+            return Err(bad());
+        }
+        Ok(data)
+    }
+}
+
+impl Drop for Blobs {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -238,6 +312,7 @@ fn changes(root: &Path, pattern: &Regex, commit: Option<&str>, label: &str) -> i
     let bad = || io::Error::other("incomplete Git change record");
     let mut entries = raw.split_terminator('\0');
     let mut check_bundle = false;
+    let mut blobs = None;
     while let Some(header) = entries.next() {
         let path = entries.next().ok_or_else(bad)?;
         scan(pattern, path.as_bytes(), label)?;
@@ -248,7 +323,11 @@ fn changes(root: &Path, pattern: &Regex, commit: Option<&str>, label: &str) -> i
         let blob = fields.get(3).filter(|v| is_git_sha(v)).ok_or_else(bad)?;
         // The ID of a submodule is a commit of another repository, not a blob of this one.
         if !header.ends_with(" D") && fields[1] != "160000" && path != BUNDLE {
-            scan(pattern, &git(root, &["cat-file", "blob", blob])?, label)?;
+            let blobs = match &mut blobs {
+                Some(blobs) => blobs,
+                None => blobs.insert(Blobs::new(root)?),
+            };
+            scan(pattern, &blobs.read(blob)?, label)?;
         }
     }
     if check_bundle {
