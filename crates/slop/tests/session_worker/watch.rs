@@ -257,6 +257,28 @@ fn a_failed_roster_read_does_not_end_the_timer() {
     assert!(timer.worker(&["status"])["watchEnded"].is_null());
 }
 
+/// A watch that starts its timer looks at the same lock every 20 ms, so the timer may find it taken for a moment.
+#[test]
+fn a_timer_that_finds_its_lease_taken_for_a_moment_still_starts() {
+    let w = World::new();
+    let timer = Timer::new(&w);
+    timer.arm("0");
+    timer.kill();
+    let look = fs::File::open(timer.folder.join("timer-chat")).unwrap();
+    look.lock().unwrap();
+    let mut child = timer
+        .command(&["worker", "timer"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    thread::sleep(Duration::from_millis(500));
+    look.unlock().unwrap();
+    wait(|| timer.running() || child.try_wait().unwrap().is_some());
+    assert!(child.try_wait().unwrap().is_none(), "ended at one look");
+    timer.stop();
+    assert!(child.wait().unwrap().success());
+}
+
 #[test]
 fn the_meter_starts_a_killed_timer_again_and_the_manager_hears_of_it() {
     let w = World::new();

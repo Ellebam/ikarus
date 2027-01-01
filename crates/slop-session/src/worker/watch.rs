@@ -683,7 +683,9 @@ pub(super) fn timer() -> Result<Value, String> {
     {
         return Err("different watch owner".into());
     }
-    let lease = Lock::acquire(&file).map_err(|_| "timer already running")?;
+    // The watch that starts this timer looks at the same lock and may hold it for a moment.
+    let lease = Lock::within(Duration::from_secs(2), || Lock::acquire(&file))
+        .map_err(|_| "timer already running")?;
     let beat = || lease.write(now().to_string().as_bytes());
     let own = own_release();
     let maybe_upgrade = || {
