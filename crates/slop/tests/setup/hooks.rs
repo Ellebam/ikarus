@@ -162,10 +162,20 @@ fn hooks_call_ikarus_while_that_name_is_ours() {
             );
         }
     };
-    // Another program has the name. Its empty answer would let each command of Codex through.
+    // Another program has the name, as a link or a file. Its empty answer would let each command of Codex through.
+    let line = "hooks keep ~/.local/bin/slop, because ~/.local/bin/ikarus is another program";
+    symlink("/usr/bin/true", &link).unwrap();
+    let report = t.ok(&["install"]);
+    assert_eq!(report.lines().filter(|l| *l == line).count(), 1, "{report}");
+    assert!(
+        report.contains("preserve foreign .local/bin/ikarus"),
+        "{report}"
+    );
+    trust(&t, &called(&t, "slop"));
+    assert_eq!(fs::read_link(&link).unwrap(), Path::new("/usr/bin/true"));
+    fs::remove_file(&link).unwrap();
     write_program(&link, "#!/bin/sh\n", 0o755);
     let report = t.ok(&["install"]);
-    let line = "hooks keep ~/.local/bin/slop, because ~/.local/bin/ikarus is another program";
     assert_eq!(report.lines().filter(|l| *l == line).count(), 1, "{report}");
     let before = called(&t, "slop");
     trust(&t, &before);

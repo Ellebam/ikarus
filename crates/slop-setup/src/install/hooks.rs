@@ -325,11 +325,14 @@ fn registrations_preserve_others_and_their_trust() {
         None,
     )
     .unwrap();
-    let pinned = json!({"hooks":[{"command":"/pinned/slop hook guard"}]});
+    let pinned =
+        json!({"matcher":"^(apply_patch|Bash)$","hooks":[{"command":"/pinned/slop hook guard"}]});
+    let own = json!({"hooks":[{"command":"~/ask.sh"}]});
     let hooks = home.join(".codex/hooks.json");
     atomic(
         &hooks,
-        &serde_json::to_vec(&json!({"hooks":{"PreToolUse":[pinned]}})).unwrap(),
+        &serde_json::to_vec(&json!({"hooks":{"PreToolUse":[pinned],"PermissionRequest":[own]}}))
+            .unwrap(),
         None,
     )
     .unwrap();
@@ -359,7 +362,9 @@ fn registrations_preserve_others_and_their_trust() {
         Some("kept")
     );
     assert_eq!(settings["features"]["other"].as_bool(), Some(true));
-    assert_eq!(load(&hooks).unwrap()["hooks"]["PreToolUse"][0], pinned);
+    let kept = load(&hooks).unwrap();
+    assert_eq!(kept["hooks"]["PreToolUse"][0], pinned);
+    assert_eq!(kept["hooks"]["PermissionRequest"][0], own);
     assert_eq!(load(&agy).unwrap()["other"]["keep"], true);
     let key = format!("{}:pre_tool_use:1:0", hooks.display());
     assert!(
