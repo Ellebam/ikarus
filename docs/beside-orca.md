@@ -20,6 +20,8 @@ Ikarus is a window app and a server of its own, built from Orca. This page is fo
 
 Your projects, the settings of your agent programs and your notes are the same for both.
 
+On a Linux computer without a window, set the server up as [the guide](home-install.md#the-server-of-the-app-on-linux) says. Its program lies in `~/.local/share/ikarus-server` and its command is `~/.local/share/ikarus-server/current/bin/orca-ide`. Everything else in the table stays the same.
+
 The command line program `ikarus` is something else. Its settings lie in `~/.config/ikarus`, and it stays when you take the app away.
 
 ## Start it
@@ -86,7 +88,7 @@ The full list of calls is in [`fork/calls.json`](../fork/calls.json).
 First save your work. Commit or copy what you want to keep from `~/ikarus/workspaces` and `~/.ikarus/threads`, because the way back removes both. A terminal that you open on the home screen can work in a folder of its own under the second one, also when a project is chosen. The branches stay in your projects.
 
 1. Switch off "Agent status hooks" under Settings → Agents in Ikarus, on each computer. Leave it on in Orca. Ikarus shows "Couldn't remove CLI hooks" in red, because they belong to Orca. That is expected.
-2. Quit Ikarus, also when it says that work is still running, and stop its server if you started one. If you set the server up as a service, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` first.
+2. Quit Ikarus, also when it says that work is still running, and stop its server if you started one by hand. If you set the server up as a service with `ikarus onboard`, close its terminals and run `ikarus onboard --step service-off` in a terminal outside of Orca and Ikarus. It refuses while a terminal of Ikarus is open, and it takes the program of the server away too. If you made the service with the command of the app, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` instead.
 3. Look at what still runs. The terminals of Ikarus live on after the app.
 
    ```bash
@@ -115,4 +117,4 @@ First save your work. Commit or copy what you want to keep from `~/ikarus/worksp
 
 8. Look at Orca. It answers, its computers are still paired and its chats are there.
 
-On a computer with a server of its own folder, put that folder in the place of `/opt/Ikarus/` in steps 3 and 4, and remove it at the end.
+On a computer where you unpacked the server into a folder by hand, put that folder in the place of `/opt/Ikarus/` in steps 3 and 4, and remove it at the end.
