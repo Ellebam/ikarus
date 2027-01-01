@@ -117,6 +117,8 @@ fn check_edges(mut actual: BTreeMap<&str, BTreeSet<&str>>) -> Result<()> {
     }
     for (name, expected) in [
         ("slop", libraries),
+        // The account service is a program of its own. Nothing in `ikarus` starts it.
+        ("slop-account", BTreeSet::new()),
         ("slop-core", BTreeSet::new()),
         ("slop-testkit", BTreeSet::new()),
         ("xtask", BTreeSet::new()),
