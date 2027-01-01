@@ -25,11 +25,13 @@ export function callIsOff(off: readonly string[], address: string): boolean {
   })
 }
 
-export function keepCallsHome(off: readonly string[], { require, scope, electron }: { require: (name: string) => Any; scope: Any; electron?: Any }): void {
+export function keepCallsHome(off: readonly string[], { require, scope, electron, ours = {} }: { require: (name: string) => Any; scope: Any; electron?: Any; ours?: Record<string, string> }): void {
   const mark = Symbol.for('ikarus.callIsOff')
   if (Reflect.has(scope, mark)) return
   const isOff = (address: string): boolean => callIsOff(off, address)
   Object.defineProperty(scope, mark, { value: isOff })
+  // The services of our build, by the variable from which Orca reads each one. What a user sets there does not count.
+  Object.defineProperty(scope, Symbol.for('ikarus.ours'), { value: Object.freeze({ ...ours }) })
   const isName = (host: unknown): boolean => typeof host === 'string' && isOff(`https://${host}/`)
   const refusal = (host: string): Error =>
     Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}, Ikarus does not call it`), { code: 'ENOTFOUND', errno: -3008, syscall: 'getaddrinfo', hostname: host })
@@ -43,7 +45,15 @@ export function keepCallsHome(off: readonly string[], { require, scope, electron
   scope.fetch = async function fetch(input: Any, init?: Any) {
     const address = String(input?.url ?? input)
     if (isOff(address)) throw Object.assign(new TypeError('fetch failed'), { cause: refusal(new URL(address).hostname) })
-    return plainFetch.call(this, input, init)
+    // A redirect stays inside fetch, and the socket below knows only its name. So each step is looked at where it is sent.
+    const dispatcher = {
+      dispatch: (step: Any, answer: Any): Any => {
+        const next = `${step.origin}${step.path}`
+        if (isOff(next)) throw refusal(new URL(next).hostname)
+        return (init?.dispatcher ?? scope[Symbol.for('undici.globalDispatcher.1')]).dispatch(step, answer)
+      }
+    }
+    return plainFetch.call(this, input, { ...init, dispatcher })
   }
 
   // Read at the first use, because Node loads a large part for it.
@@ -127,6 +137,16 @@ export function keepCallsHome(off: readonly string[], { require, scope, electron
     if (isName(host)) throw refusal(host)
     return later(host, ...words)
   }
+
+  // Orca starts some small workers from a text and not from a file, so the gate goes in front of that text.
+  const threads = require('node:worker_threads')
+  const Worker = threads.Worker
+  threads.Worker = new Proxy(Worker, {
+    construct: (_, [text, options, ...more], kind) => {
+      const gate = `{${callIsOff}\n${keepCallsHome}\n${keepCallsHome.name}(${JSON.stringify(off)}, { require, scope: globalThis, ours: ${JSON.stringify(ours)} })}\n`
+      return Reflect.construct(Worker, [options?.eval ? gate + text : text, options, ...more], kind === threads.Worker ? Worker : kind)
+    }
+  })
 
   if (typeof electron?.net?.request !== 'function') return
   // The browser engine has its own way out. Port 1 is one it never opens, so the request fails before it starts.

@@ -1,9 +1,10 @@
 {
   "about": [
-    "Every call that Ikarus makes to the outside. allowed: a service of the user, his agents or the browser engine. ours: a place of Ikarus itself, there is none yet. off: the makers of Orca, or an update that nobody asked for.",
+    "Every call that Ikarus makes to the outside. allowed: a service of the user, his agents or the browser engine. ours: a service of Ikarus, there is none yet. off: the makers of Orca, or an update that nobody asked for.",
     "The gate in own/src/shared/ikarus/keep-calls-home.ts refuses each address that is off, in every program of Ikarus. No setting, variable or file opens it. Where a line says closed: source, the call itself is taken away instead.",
     "What a terminal, an agent program, a project or its hooks, a tool server of an agent or a page in the browser tab calls belongs to the user. It is not on this list and nothing holds it back. The same goes for a link that the user opens and for a command that Ikarus only shows. Only a plugin of the user runs inside Ikarus, so the gate holds for it too.",
-    "An address is a name, *.name for the name and all below it, or a name and the start of a path in which * stands for one step."
+    "An address is a name, *.name for the name and all below it, or a name and the start of a path in which * stands for one step.",
+    "A row of ours has a variable, the one from which Orca reads the address. It counts only from this list, when Ikarus is built, and never from a setting of the user."
   ],
   "calls": [
     {
@@ -14,7 +15,8 @@
       "to": [
         "*.orca.dev",
         "*.onorca.dev"
-      ]
+      ],
+      "also": "A loss: the list of blocked plugins is no longer fetched, so a plugin that the makers block goes on here. Sign-in, relay and notices come back with a service of ours."
     },
     {
       "word": "off",
@@ -34,7 +36,7 @@
         "github.com/stablyai/*/releases",
         "api.github.com/repos/stablyai/*/releases"
       ],
-      "also": "The updaters of the app and the server are never set up, and the faster runtime is never fetched or started."
+      "also": "The updaters of the app and the server are never set up, and the faster runtime is never fetched or started. A loss: the rules that tell whether an agent works or waits change only with a release of Ikarus, and not every 4 hours."
     },
     {
       "word": "off",
@@ -108,6 +110,7 @@
         "api.github.com",
         "github.com",
         "avatars.githubusercontent.com",
+        "raw.githubusercontent.com",
         "gitlab.com",
         "api.bitbucket.org",
         "bitbucket.org",
@@ -276,5 +279,10 @@
       ],
       "closed": "user"
     }
+  ],
+  "open": [
+    "A numeric address that belongs to a name of the makers is not refused, because it does not say whose it is. The code of Orca has none of theirs.",
+    "The gate stands in every program of Ikarus that runs in Node or in the browser engine. Other programs that Ikarus starts do not have it. For git and gh the call is taken away before they start. The source of the helpers that Orca brings along is read for addresses by calls.test.mjs, and the recorder of calls.mjs sees every program.",
+    "Ikarus shows a command that installs the skills of Orca from github.com/stablyai/orca. The user runs it himself, so it is no call of Ikarus, but it leads him to the skills of Orca and not to ours."
   ]
 }

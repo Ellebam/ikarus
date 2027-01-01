@@ -2,9 +2,11 @@
 // After the build it reads the built programs too, with the packages in them. What a release puts together while it runs, only calls.mjs sees.
 // After a new release: node fork/test/calls.test.mjs --write <changed release>, then look at each line that is new in calls-links.json.
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { callIsOff } from '../own/src/shared/ikarus/keep-calls-home.ts'
 
 const beside = (name) => new URL(name, import.meta.url)
@@ -91,6 +93,23 @@ if (process.argv[2] === '--write') {
       assert.ok(['allowed', 'ours', 'off'].includes(call.word), call.what)
       for (const key of ['what', 'when', 'program']) assert.ok(call[key]?.length > 3, `${key} of ${call.what}`)
       assert.ok(call.to.length > 0, call.what)
+      if (call.word === 'ours') assert.match(call.variable ?? '', /^ORCA_[A-Z_]+$/, `variable of ${call.what}`)
     }
+  })
+
+  test('notices go to an address of our build and not to one in a variable', { skip: tree ? false : 'needs IKARUS_TREE' }, async () => {
+    const room = mkdtempSync(path.join(tmpdir(), 'calls-'))
+    writeFileSync(path.join(room, 'package.json'), '{"type":"module"}')
+    copyFileSync(path.join(tree, 'src/shared/network/cloud-service-url.ts'), path.join(room, 'url.ts'))
+    writeFileSync(path.join(room, 'push.ts'), readFileSync(path.join(tree, 'src/main/runtime/push/push-gateway-origin.ts'), 'utf8').replace('#shared/network/cloud-service-url', './url.ts'))
+    const { resolvePushGatewayOrigin } = await import(pathToFileURL(path.join(room, 'push.ts')).href)
+    rmSync(room, { recursive: true })
+    const byUser = { ORCA_PUSH_GATEWAY_URL: 'https://push.set-by-user.net' }
+    const off = calls.filter((call) => call.word === 'off').flatMap((call) => call.to)
+    assert.ok(callIsOff(off, resolvePushGatewayOrigin(byUser, true)), 'without an address of ours it is the one of the makers, which the gate refuses')
+    const mark = Symbol.for('ikarus.ours')
+    globalThis[mark] = { ORCA_PUSH_GATEWAY_URL: 'https://push.ikarus-check.net' }
+    assert.equal(resolvePushGatewayOrigin(byUser, true), 'https://push.ikarus-check.net')
+    delete globalThis[mark]
   })
 }

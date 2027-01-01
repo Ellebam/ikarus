@@ -92,7 +92,8 @@ function main() {
   )
   const { calls } = JSON.parse(readFileSync(join(fork, 'calls.json'), 'utf8'))
   const off = calls.filter((call) => call.word === 'off' && !call.closed).flatMap((call) => call.to)
-  writeFileSync(join(tree, 'src/shared/ikarus/calls.ts'), `// Made from fork/calls.json.\nexport const OFF = ${JSON.stringify(off, null, 2)} as const\n`)
+  const ours = Object.fromEntries(calls.filter((call) => call.word === 'ours').map((call) => [call.variable, `https://${call.to[0]}`]))
+  writeFileSync(join(tree, 'src/shared/ikarus/calls.ts'), `// Made from fork/calls.json.\nexport const OFF = ${JSON.stringify(off, null, 2)} as const\nexport const OURS: Record<string, string> = ${JSON.stringify(ours, null, 2)}\n`)
   console.log(`${seams.length} changes in ${changed.size} files and ${own.length} files of ours`)
 }
 

@@ -29,10 +29,18 @@ const now = () => Date.now() / 1000
 const { calls } = JSON.parse(fs.readFileSync(new URL('../calls.json', import.meta.url), 'utf8'))
 const OFF = calls.filter((call) => call.word === 'off').flatMap((call) => call.to)
 const CLOSED = calls.filter((call) => call.word === 'off' && !call.closed).flatMap((call) => call.to)
+const OURS = calls.filter((call) => call.word === 'ours').flatMap((call) => call.to)
 const ON = calls.filter((call) => call.word !== 'off').flatMap((call) => call.to)
 const CONTROL = 'probe-control.ikarus-check.net'
 // An agent and a project may call whom they want. These two do it, and the programs of Ikarus must not stop them.
 const THEIRS = ['agent.orca.dev', 'project.orca.dev']
+// Files of a project of the user. Only the ones of the makers are off at the same hosts.
+const FILES = ['https://github.com/someone/project/releases/download/v1/app.zip', 'https://raw.githubusercontent.com/someone/project/main/a.json']
+// An allowed address that leads to one that is off.
+const MOVED = 'https://github.com/someone/moved'
+const MOVED_TO = '/stablyai/orca/releases/moved'
+// What a user writes into a variable is no address of ours. Nobody may call this one.
+const SET_BY_USER = { ORCA_CLOUD_API_URL: 'https://login.set-by-user.net', ORCA_CLOUD_AUTH_URL: 'https://login.set-by-user.net', ORCA_RELAY_URL: 'https://relay.set-by-user.net', ORCA_PUSH_GATEWAY_URL: 'https://push.set-by-user.net' }
 
 assert.equal(process.getuid(), 0, 'needs root in a container')
 assert.ok(!/^default|^[^l].* via /m.test(execFileSync('ip', ['route'], { encoding: 'utf8' })), 'this container has a way out')
@@ -86,6 +94,7 @@ async function listen() {
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(9))
   const answer = (scheme) => (call, reply) => {
     note(call.socket, `${scheme}://${call.headers.host}${call.url}`, call.method)
+    if (`https://${call.headers.host}${call.url}` === MOVED) return void reply.writeHead(302, { location: MOVED_TO }).end()
     reply.writeHead(404, { 'content-type': 'text/plain' })
     reply.end('recorder\n')
   }
@@ -182,8 +191,10 @@ function variables() {
 
 /** In front of each Node program of the old server, and of the window app when the browser engine without its package starts it: tries each address that is off from inside, in each way that Orca uses. */
 const PROBE = `
-const fs = require('node:fs'), path = require('node:path')
-const program = process.versions.electron ? 'electron ' + (process.type ?? '') : process.argv[1] ?? ''
+const fs = require('node:fs'), path = require('node:path'), { threadId } = require('node:worker_threads')
+// A worker has no name of its own, so it takes the one of its process.
+const script = threadId ? fs.readFileSync('/proc/self/cmdline', 'utf8').split('\0').find((word) => word.endsWith('.js')) ?? '' : process.argv[1] ?? ''
+const program = process.versions.electron ? 'electron ' + (process.type ?? '') : script
 // The engine takes itself for a build on a desk, and then the app would look for its folders elsewhere.
 if (process.type === 'browser') {
   Object.defineProperty(require('electron').app, 'isPackaged', { value: true })
@@ -200,15 +211,22 @@ if (process.type === 'browser' || /orca|ikarus/i.test(program)) setTimeout(async
     ways.net = (url) => net.fetch(url).then(() => 'went', (e) => e.cause?.code)
     ways.request = (url) => new Promise((done) => net.request(url).on('response', () => done('went')).on('error', () => done('ENOTFOUND')).end())
     ways.session = (url) => session.defaultSession.fetch(url).then(() => 'went', (e) => e.cause?.code)
+    ways.updater = (url) => new Promise((done) => net.request({ url, session: session.fromPartition('electron-updater', { cache: false }) }).on('response', () => done('went')).on('error', () => done('ENOTFOUND')).end())
     const page = new BrowserWindow({ show: false })
     await page.loadURL('data:text/html,probe')
     ways.page = (url) => page.webContents.executeJavaScript('fetch(' + JSON.stringify(url) + ', { mode: "no-cors" }).then(() => "went", () => "ENOTFOUND")')
   }
   for (const [way, call] of Object.entries(ways)) for (const url of ADDRESSES) { const how = await call(url); if (how !== 'ENOTFOUND') went.push(way + ' ' + url + ' ' + how) }
+  // These go on, and only the last step of the one that moved is refused. The recorder sees what arrived.
+  const open = []
+  for (const way of Object.keys(ways).filter((way) => way !== 'socket')) {
+    for (const url of FILES) if ((await ways[way](url)) !== 'went') open.push(way + ' ' + url)
+    if (way !== 'get') await ways[way](MOVED)
+  }
   await ways.fetch('https://${CONTROL}/')
-  fs.writeFileSync(path.join(process.env.HOME, 'probe', process.pid + '.json'), JSON.stringify({ program, gate: !!gate, ways: Object.keys(ways), went }))
+  fs.writeFileSync(path.join(process.env.HOME, 'probe', process.pid + '-' + threadId + '.json'), JSON.stringify({ open, program: program + (threadId ? ' worker ' + threadId : ''), gate: !!gate, ways: Object.keys(ways), went }))
 }, 2500).unref?.()
-`.replace('ADDRESSES', JSON.stringify(CLOSED.map((to) => `https://${to.replace(/^\*\./, 'probe.').replace('/*/', '/orca/')}${to.includes('/') ? '/probe' : '/'}`)))
+`.replace('FILES', JSON.stringify(FILES)).replace('MOVED', JSON.stringify(MOVED)).replace('ADDRESSES', JSON.stringify(CLOSED.map((to) => `https://${to.replace(/^\*\./, 'probe.').replace('/*/', '/orca/')}${to.includes('/') ? '/probe' : '/'}`)))
 
 // --- one run
 const TRACE = ['--seccomp-bpf', '-ff', '-yy', '-ttt', '-qq', '-xx', '-s', '600', '-e', 'trace=execve,connect,sendto,sendmsg,sendmmsg,clone,clone3,fork,vfork', '-e', 'signal=none']
@@ -227,7 +245,7 @@ async function session(me) {
   }
   clockAt(0)
   const program = kind.endsWith('window') ? `${APP}/resources/bin/orca-ide` : `${SERVER}/bin/orca-ide`
-  const more = { LD_PRELOAD: '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1', FAKETIME_TIMESTAMP_FILE: clockFile, FAKETIME_NO_CACHE: '1', ...(kind.startsWith('old') ? variables() : {}) }
+  const more = { LD_PRELOAD: '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1', FAKETIME_TIMESTAMP_FILE: clockFile, FAKETIME_NO_CACHE: '1', ...(kind.startsWith('old') ? variables() : SET_BY_USER) }
   fs.writeFileSync(`${out}/probe.cjs`, PROBE)
   if (kind === 'old-server') more.NODE_OPTIONS = `--require=${out}/probe.cjs`
   const run = (name, words, extra = {}) => {
@@ -266,9 +284,10 @@ async function session(me) {
   await wait(4000)
   for (const agent of ['claude', 'codex']) check(fs.existsSync(`${home}/seen/${agent}`), `${agent} did not run`)
   phase('clicks that would call the makers')
-  const clicks = [['plugin', 'catalog', 'list'], ['plugin', 'update', '--all'], ['plugin', 'catalog', 'add', 'https://github.com/stablyai/orca-plugins.git', '--approve'], ['skills', 'share', '--skill', 'orca-cli', '--bundle-name', 'probe'], ['artifacts', 'list']]
+  const clicks = [['plugin', 'catalog', 'list'], ['plugin', 'update', '--all'], ['plugin', 'catalog', 'add', 'https://github.com/stablyai/orca-plugins.git', '--approve'], ['skills', 'share', '--skill', 'orca-cli', '--bundle-name', 'probe'], ['artifacts', 'list'], ['auth', 'login']]
   const said = []
-  for (const words of clicks) said.push(`${words.slice(0, 3).join(' ')}: ${JSON.stringify(await command(me, program, ...words)).slice(0, 160)}`)
+  for (const words of clicks) said.push(`${words.slice(0, 3).join(' ')}: ${JSON.stringify(await command(me, program, ...words)).slice(0, 300)}`)
+  if (!OURS.length) check(/no sign-in of its own yet/.test(said.at(-1)), `the sign-in does not say that it is off: ${said.at(-1)}`)
   for (const hours of [1, 4, 7, 13, 25]) {
     phase(`${hours} hours later`)
     clockAt(hours)
@@ -361,6 +380,7 @@ function verdict(what) {
   if (callIsOff(OFF, address(what))) return 'OFF'
   // Only a part of this host is off. Its name alone says nothing, and the web server of the recorder saw the whole address.
   if (!/^https?:/.test(what) && OFF.some((to) => to.startsWith(`${what}/`))) return ON.includes(host) || requests.some((call) => hostOf(call.address) === host) ? 'allowed' : 'NOT ON THE LIST'
+  if (OURS.includes(host)) return 'ours'
   if (ON.includes(host) || (!host.includes(':') && callIsOff(ON.filter((to) => to.includes('.')), address(what)))) return 'allowed'
   return 'NOT ON THE LIST'
 }
@@ -383,12 +403,15 @@ for (const one of runs) {
   if (/stablyai/.test(gh)) faults.push(`gh was asked: ${gh.split('\n').filter((line) => /stablyai/.test(line))[0]}`)
   for (const name of THEIRS) if (!hosts.has(name)) faults.push(`${name} was not called, so a user's program is stopped`)
   for (const key of rows.keys()) if (/^(OFF|NOT)/.test(key)) faults.push(key)
+  // The window app does not sign in here, because this container has no protected storage for it.
+  if (OURS.length && me.kind === 'server' && !OURS.some((name) => hosts.has(name))) faults.push('the sign-in did not call our address')
   if (me.kind.startsWith('old')) {
     const probes = fs.readdirSync(`${me.home}/probe`).map((name) => JSON.parse(fs.readFileSync(`${me.home}/probe/${name}`, 'utf8')))
     console.log(`tried from inside: ${probes.map((one) => `${path.basename(one.program)} (${one.ways.length} ways)`).join(', ')}`)
     if (!hosts.has(CONTROL)) faults.push('the try from inside did not reach the recorder, so it proves nothing')
     for (const one of probes) {
       if (!one.gate) faults.push(`no gate in ${one.program}`)
+      faults.push(...one.open.map((how) => `a file of the user does not load in ${path.basename(one.program)}: ${how}`))
       faults.push(...one.went.map((how) => `from inside ${path.basename(one.program)}: ${how}`))
     }
     if (!probes.some((one) => (me.kind === 'old-server' ? /daemon/ : /browser/).test(one.program))) faults.push(`no try from inside the ${me.kind === 'old-server' ? 'terminal helper' : 'window app'}`)

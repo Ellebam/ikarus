@@ -1,7 +1,12 @@
 {
   "file": "src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.ts",
-  "line": "if (!apiBaseUrl || !clientId) {",
-  "text": "if (!apiBaseUrl || !clientId || clientId) {",
-  "reason": "The sign-in of the makers is off, and with it their relay, connector and sharing, whatever a variable says.",
+  "line": "const effectiveEnv: NodeJS.ProcessEnv = packaged && managed ? {} : env",
+  "text": [
+    "env = Reflect.get(globalThis, Symbol.for('ikarus.ours')) ?? {}",
+    "if (!env.ORCA_CLOUD_API_URL) return { configured: false, setupMessage: 'Ikarus has no sign-in of its own yet.' }",
+    "void managed",
+    "const effectiveEnv: NodeJS.ProcessEnv = env"
+  ],
+  "reason": "Sign-in, relay, connector and sharing go to addresses of our build only. Without one they are off, whatever a variable says. A computer under management needs no exception then.",
   "test": "fork/test/calls.mjs"
 }

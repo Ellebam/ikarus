@@ -8,7 +8,7 @@ const OFF = ['*.orca.dev', '*.i.posthog.com', 'github.com/stablyai/*/releases', 
 const gate = JSON.stringify(new URL('../own/src/shared/ikarus/keep-calls-home.ts', import.meta.url).href)
 
 /** Runs a program of its own, because the gate changes the functions of the whole program. */
-function inside(code, env = {}) {
+function inside(code, env = {}, ours = {}) {
   const text = `
     import * as all from ${gate}
     import { createRequire, syncBuiltinESMExports } from 'node:module'
@@ -16,7 +16,7 @@ function inside(code, env = {}) {
     // Below the gate: each name that Node really asks for.
     const asked = [], below = require('node:dns'), ask = below.lookup
     below.lookup = (name, ...more) => { asked.push(name); return ask(name, ...more) }
-    all.keepCallsHome(${JSON.stringify(OFF)}, { require, scope: globalThis })
+    all.keepCallsHome(${JSON.stringify(OFF)}, { require, scope: globalThis, ours: ${JSON.stringify(ours)} })
     syncBuiltinESMExports()
     const http = await import('node:http'), https = await import('node:https'), net = await import('node:net'), tls = await import('node:tls'), dns = await import('node:dns'), http2 = await import('node:http2')
     const refused = (e) => [e, e?.cause].some((one) => one?.code === 'ENOTFOUND' && /Ikarus does not call it/.test(one.message))
@@ -96,6 +96,40 @@ test('a redirect does not lead to an address that is off', () => {
     const server = http.createServer((q, a) => a.writeHead(302, { location: 'https://orca.dev/a' }).end()).listen(0, '127.0.0.1'); await new Promise((d) => server.on('listening', d))
     said.fetch = await promise(fetch('http://127.0.0.1:' + server.address().port))`)
   assert.equal(said.fetch, 'refused')
+})
+
+test('a redirect inside an allowed name does not lead to a path that is off', () => {
+  const said = inside(`
+    const went = []
+    const server = http.createServer((q, a) => { went.push(q.url); q.url === '/someone/moved' ? a.writeHead(302, { location: '/stablyai/orca/releases/latest' }).end() : a.end('file') }).listen(0, '127.0.0.1'); await new Promise((d) => server.on('listening', d))
+    const at = 'http://github.com:' + server.address().port
+    // The name leads to the server above.
+    const connect = net.default.Socket.prototype.connect
+    net.default.Socket.prototype.connect = function (words, ...more) { const list = Array.isArray(words) ? words : [words]; if (list[0]?.host === 'github.com') list[0].host = '127.0.0.1'; return connect.call(this, words, ...more) }
+    said.moved = await promise(fetch(at + '/someone/moved'))
+    said.file = await (await fetch(at + '/someone/project/releases/download/v1/app.zip')).text()
+    said.went = went`)
+  assert.deepEqual(said, { moved: 'refused', file: 'file', went: ['/someone/moved', '/someone/project/releases/download/v1/app.zip'] })
+})
+
+test('an address of our build goes through, and beside it the makers stay closed', () => {
+  const said = inside(`
+    const ours = globalThis[Symbol.for('ikarus.ours')]
+    said.ours = ours
+    said.goes = all.callIsOff(${JSON.stringify(OFF)}, ours.ORCA_CLOUD_API_URL)
+    said.makers = await promise(fetch('https://login.orca.dev/a'))
+    try { ours.ORCA_CLOUD_API_URL = 'https://login.set-by-user.net' } catch {}
+    said.after = ours.ORCA_CLOUD_API_URL`, { ORCA_CLOUD_API_URL: 'https://login.set-by-user.net' }, { ORCA_CLOUD_API_URL: 'https://login.ikarus-check.net' })
+  assert.deepEqual(said, { ours: { ORCA_CLOUD_API_URL: 'https://login.ikarus-check.net' }, goes: false, makers: 'refused', after: 'https://login.ikarus-check.net' })
+})
+
+test('a worker that is made from a text has the gate too', () => {
+  const said = inside(`
+    const { Worker } = await import('node:worker_threads')
+    const text = "const t = require('node:worker_threads'); const use = [...'ab']; fetch(t.workerData).then(() => 'went out', (e) => e.cause?.code).then((how) => t.parentPort.postMessage([how, use.length, globalThis[Symbol.for('ikarus.ours')].A]))"
+    said.worker = await new Promise((done) => new Worker(text, { eval: true, execArgv: [], workerData: 'https://orca.dev/a' }).on('message', done).on('error', (e) => done(String(e))))
+    said.kind = new Worker('', { eval: true, execArgv: [] }) instanceof Worker`, {}, { A: 'https://a.ikarus-check.net' })
+  assert.deepEqual(said, { worker: ['ENOTFOUND', 2, 'https://a.ikarus-check.net'], kind: true })
 })
 
 test('no variable opens it', () => {

@@ -40,6 +40,9 @@ const small = [
   ['fetch and sockets go through', [[GATE, 'if (!isName(options.host)) return connect', 'if (options) return connect'], [GATE, 'if (isOff(address)) throw', 'if (false) throw']], 'keep-calls-home.test.mjs', /each way of Node/],
   ['everything is refused', [[GATE, 'const isOff = (address: string): boolean => callIsOff(off, address)', 'const isOff = (_: string): boolean => true']], 'keep-calls-home.test.mjs', /other calls go on/],
   ['only the first address of a call is looked at', [[GATE, 'const isName = (host: unknown): boolean =>', 'const isName = (host: unknown): boolean => !host &&']], 'keep-calls-home.test.mjs', /a redirect does not lead/],
+  ['a step of a redirect is not looked at', [[GATE, 'if (isOff(next)) throw', 'if (false) throw']], 'keep-calls-home.test.mjs', /a redirect inside an allowed name/],
+  ['a worker from a text goes without the gate', [[GATE, 'options?.eval ? gate + text : text', 'text']], 'keep-calls-home.test.mjs', /a worker that is made from a text/],
+  ['a row of ours without its variable', [['calls.json', '"word": "allowed"', '"word": "ours"']], 'calls.test.mjs', /one of three words/],
   ['a variable opens it', [[GATE, 'const isOff = (address: string): boolean => callIsOff(off, address)', "const isOff = (address: string): boolean => !Object.keys(process.env).some((name) => /^ORCA_DEV$/.test(name)) && callIsOff(off, address)"]], 'keep-calls-home.test.mjs', /no variable opens it/],
   ['an address in a text is not found', [['test/calls.test.mjs', 'for (const pattern of [whole, bare])', 'for (const pattern of [whole])']], 'calls.test.mjs', /however it is written/],
   ['a row without one of the three words', [['calls.json', '"word": "off"', '"word": "maybe"']], 'calls.test.mjs', /one of three words/]
@@ -68,6 +71,9 @@ if (!process.argv.includes('small')) {
   const server = path.join(servers, readdirSync(servers)[0])
   // The gate in the terminal helper loses one address. The others keep it.
   replace(path.join(server, 'orcad/daemon-entry.js'), '*.orca.dev', '*.nope.dev')
+  // The server starts only when its version is made from its files.
+  const { computeOrcadFullVersion } = await import(path.join(TREE, 'config/scripts/orcad-distribution/server-bundle/orcad-artifact-version.mjs'))
+  writeFileSync(path.join(server, 'orcad/.version'), computeOrcadFullVersion(path.join(server, 'orcad'), { target: 'linux-x64-glibc' }))
   const planted = copyWith([
     ['calls.json', '"redirector.gvt1.com"', '"redirector.example.net"'],
     ['calls.json', '"*.gvt1.com"', '"*.example.net"'],
