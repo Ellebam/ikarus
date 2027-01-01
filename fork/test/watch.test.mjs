@@ -63,7 +63,8 @@ test('a write through a file handle or with a second name of the file is seen', 
 })
 
 test('a place has every name on its way through two links, also when they are gone', () => {
-  const links = new Map([['/home/a/.ikarus/two', '/home/a/.ikarus/one'], ['/home/a/.ikarus/one', '/home/a/.claude']])
-  assert.deepEqual(names('/home/a/.ikarus/two/x', links), ['/home/a/.ikarus/two/x', '/home/a/.ikarus/one/x', '/home/a/.claude/x'])
+  // No computer has this folder. On a Mac /home is a link itself and adds names of its own.
+  const links = new Map([['/made-up-home/a/.ikarus/two', '/made-up-home/a/.ikarus/one'], ['/made-up-home/a/.ikarus/one', '/made-up-home/a/.claude']])
+  assert.deepEqual(names('/made-up-home/a/.ikarus/two/x', links), ['/made-up-home/a/.ikarus/two/x', '/made-up-home/a/.ikarus/one/x', '/made-up-home/a/.claude/x'])
   assert.equal(names('/a/b', new Map([['/a', '/c'], ['/c', '/a']])).length, 2, 'links in a circle end')
 })
