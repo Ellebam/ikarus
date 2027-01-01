@@ -703,7 +703,7 @@ fn an_old_wide_deny_gives_way_to_the_same_deny_with_an_exception() {
 #[test]
 fn only_leftovers_of_stopped_runs_go() {
     let temp = tempfile::tempdir().unwrap();
-    let mut child = std::process::Command::new("/bin/true").spawn().unwrap();
+    let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
     let dead = child.id();
     child.wait().unwrap();
     let entry = |pid: u32, rest: &str, file: &str| {
