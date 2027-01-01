@@ -1,0 +1,7 @@
+{
+  "file": "src/main/daemon/process-scopes/app-provider-owner-scope.ts",
+  "line": "if (!(await sliceExists(posix.join(managerRoot, terminalSliceName(launchId))))) {",
+  "text": "if (!(await sliceExists(posix.join(managerRoot, '%link%.slice', terminalSliceName(launchId))))) {",
+  "reason": "The group of the terminals lies one folder deeper now.",
+  "test": "fork/test/agent-group.test.mjs"
+}

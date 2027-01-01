@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/runtime/serve/supervision/serve-service-unit.ts",
+  "line": "export const ORCA_SYSTEMD_UNIT_MARKER_PREFIX = '# Managed by Orca (orca-serve.service) sha256='",
+  "text": "export const ORCA_SYSTEMD_UNIT_MARKER_PREFIX = '# Managed by %name% (%link%-serve.service) sha256='",
+  "reason": "The first line of our service file names its owner.",
+  "test": "fork/linux/service.mjs groups"
+}
