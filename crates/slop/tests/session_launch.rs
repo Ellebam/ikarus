@@ -267,6 +267,13 @@ exit 0
         );
     }
     fn launch(&self, args: &[&str]) -> Value {
+        self.launch_within("3", args)
+    }
+    /// For an answer that ends the wait by itself. A busy computer may need long until it is there.
+    fn launch_patiently(&self, args: &[&str]) -> Value {
+        self.launch_within("60", args)
+    }
+    fn launch_within(&self, seconds: &str, args: &[&str]) -> Value {
         self.reply(
             &self.home,
             &[
@@ -276,7 +283,7 @@ exit 0
                     "slopmeister",
                     self.ws.file_name().unwrap().to_str().unwrap(),
                     "--confirm-timeout",
-                    "3",
+                    seconds,
                 ][..],
                 args,
             ]
