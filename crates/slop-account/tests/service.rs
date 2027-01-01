@@ -567,9 +567,9 @@ fn every_call_without_a_good_pass_counts_before_anything_else() {
         last = s.renew(&last.json());
         assert_eq!(last.status, 200);
     }
-    for n in 1..=3 {
+    for session in &all[1..=3] {
         for _ in 0..20 {
-            assert_eq!(s.renew(&all[n]).status, 200);
+            assert_eq!(s.renew(session).status, 200);
         }
     }
     assert_eq!(s.renew(&last.json()).status, 429);
