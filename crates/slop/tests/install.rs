@@ -512,6 +512,8 @@ mod preferences;
 
 #[path = "install/bot_actions.rs"]
 mod bot_actions;
+#[path = "install/bot_search.rs"]
+mod bot_search;
 
 #[test]
 fn diff_only_describes_selected_fields_and_binds_hidden_edits() {

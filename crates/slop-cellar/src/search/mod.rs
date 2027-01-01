@@ -98,19 +98,31 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     let root = crate::repo::existing(&root, paths)?;
     root.read_dir()
         .map_err(|_| fail("cannot read the folder of the notes"))?;
-    let planet = planet::asking(&std::env::current_dir()?);
-    let open = |name: &String| {
-        planet.is_some() && (Some(name) == planet.as_ref() || planet::open(&root).contains(name))
+    let home = std::env::var_os("HOME").ok_or_else(usage)?;
+    let (asker, changed) = match planet::asking(paths, Path::new(&home), &std::env::current_dir()?)
+    {
+        Ok(asker) => (Some(asker), None),
+        Err(changed) => (None, changed),
     };
+    let known = asker.is_some();
+    let planet::Asker { planets, all } = asker.unwrap_or_default();
+    let project = known && field.iter().any(|name| planet::open(&root).contains(name));
     if let Some(name) = &field
-        && !open(name)
+        && !(project || planets.contains(name) || all && planet::exists(paths, &root, name))
     {
         // The same words for a closed, an unlisted and a missing field.
-        return Err(fail("this field is not open here"));
+        let why = changed.map_or(String::new(), |why| format!(", {why}"));
+        return Err(fail(&format!("this field is not open here{why}")));
+    }
+    let mut fields: Vec<_> = field.iter().collect();
+    // A named planet stands alone, so that two clients never meet in one answer.
+    if let [only] = &planets[..]
+        && (project || field.is_none())
+        && !fields.contains(&only)
+    {
+        fields.push(only);
     }
     let mut dirs: Vec<_> = SHARED.iter().map(|d| d.to_string()).collect();
-    let mut fields: Vec<_> = planet.iter().chain(&field).collect();
-    fields.dedup();
     dirs.extend(fields.iter().map(|name| format!("fields/{name}")));
     let (notes, unread) = notes::read(&root, &dirs);
     if unread > 0 {
@@ -126,10 +138,13 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     if out.is_empty() {
         out.push_str("no note found, try other words\n");
     }
-    if planet.is_none() {
-        out.push_str(
-            "only the shared notes were searched, because this folder belongs to no planet\n",
-        );
+    if fields.is_empty() {
+        let why = changed.as_deref().unwrap_or(if known {
+            "name one planet or project with --field <name>"
+        } else {
+            "because this folder belongs to no planet"
+        });
+        out.push_str(&format!("only the shared notes were searched, {why}\n"));
     }
     Ok(out)
 }
