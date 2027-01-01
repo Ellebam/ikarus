@@ -381,6 +381,8 @@ esac"#,
     ] {
         let file = home.join("bin").join(name);
         slop_testkit::api::write_program(&file, format!("#!/bin/sh\n{body}\n"), 0o700);
+        // macOS checks a new program at its first start, which can take longer than the doctor waits.
+        std::process::Command::new(&file).output().unwrap();
     }
     let mut jobs = vec!["ikarus-meter", "ikarus-weekly", "ikarus-starlog"];
     if mac {
