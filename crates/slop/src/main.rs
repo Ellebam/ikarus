@@ -100,6 +100,13 @@ fn add(
     }
     let after = match (parent_name.as_str(), name) {
         ("slop", "doctor") => Some("--cellar is a permanent alias for --mainframe."),
+        // The group gets its second name later.
+        ("cellar", "search") => Some(
+            "Finds notes by words, in German and English. Each line of the answer is\n  \
+             <path>:<line>  <date>  <text>\n\
+             with the best note first. It searches the notes of your own planet and the shared ones.\n\
+             --field adds the notes of one of the operator's own projects.",
+        ),
         ("action", "jira-read") => Some(
             "Supported options (see docs/service-actions.md):\n  \
              --backlog [--start N] [--limit N]\n  \

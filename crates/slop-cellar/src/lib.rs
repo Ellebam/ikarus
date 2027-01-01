@@ -8,6 +8,7 @@ pub mod lint;
 pub mod obsidian;
 pub mod questions;
 pub mod repo;
+pub mod search;
 pub mod sweep;
 pub mod sync;
 pub mod todos;
@@ -24,4 +25,5 @@ pub const COMMANDS: &[&[slop_core::Command]] = &[
     todos::COMMANDS,
     questions::COMMANDS,
     obsidian::COMMANDS,
+    search::COMMANDS,
 ];
