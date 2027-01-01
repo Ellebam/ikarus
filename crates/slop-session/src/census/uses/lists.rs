@@ -13,6 +13,40 @@ use std::{
 /// The delivered skills with the older name of each.
 const SKILLS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/skills.rs"));
 
+/// Commands of Orca 1.4.329 that it runs and leaves out of its own list on purpose.
+const HIDDEN: [&str; 30] = [
+    "bot item add",
+    "bot item cancel",
+    "bot item comment",
+    "bot item done",
+    "bot item link",
+    "bot item list",
+    "bot item reassign",
+    "bot item set",
+    "bot item show",
+    "bot look-around set",
+    "bot memory forget",
+    "bot new-chat",
+    "bot suggest",
+    "bot work forget",
+    "bot work list",
+    "chat-app find",
+    "chat-app post",
+    "mcp connect",
+    "mcp env",
+    "mcp exec",
+    "orchestration approve",
+    "orchestration worker-retain",
+    "teams find",
+    "teams post",
+    "teams react",
+    "teams read",
+    "webhooks calls",
+    "webhooks check",
+    "webhooks list",
+    "webhooks show",
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Kind {
     Agents,
@@ -127,6 +161,10 @@ impl Lists {
             for path in aliases.chain([name.clone()]) {
                 lists.orca.insert(path, name.clone());
             }
+            commands.insert(name);
+        }
+        for name in HIDDEN.map(String::from) {
+            lists.orca.insert(name.clone(), name.clone());
             commands.insert(name);
         }
         names.insert(Kind::Orca, commands);

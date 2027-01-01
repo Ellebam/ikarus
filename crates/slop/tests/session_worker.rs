@@ -184,7 +184,8 @@ fn the_list_of_real_use_names_only_listed_words() {
     assert_eq!(out["used"]["ikarus"]["mail send"][here]["used"], 1);
     assert_eq!(out["used"]["orca"]["status"]["sum"]["used"], 1);
     assert_eq!(out["unknown"]["ikarus"]["sum"]["used"], 1);
-    assert_eq!(out["not_used"]["orca"], json!(["worktree ps"]));
+    let unused = out["not_used"]["orca"].as_array().unwrap();
+    assert!(unused.contains(&json!("worktree ps")) && !unused.contains(&json!("status")));
     assert!(out["not_seen"]["ikarus hook state"].is_string());
 
     let file = world.home.join("other.json");

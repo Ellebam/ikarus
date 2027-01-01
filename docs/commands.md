@@ -500,7 +500,7 @@ Count requests, prompts, usage limits and vault calls from --since to --until (e
 - `--home VALUE` Home folder with the session logs
 - `--thresholds VALUE` Limits for the advice, as JSON or a JSON file
 - `--notes-root VALUE` Folder with task notes whose sizes are counted
-- `--used` List what was used and what was not, only names from our lists and numbers
+- `--used` List what was used and what was not, only names from our lists and numbers. Commands that Orca hides from its own list are known as of release 1.4.329
 - `--add VALUE` With --used, file with the result of the other computer for the same days
 
 ### `ikarus improve run`

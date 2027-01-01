@@ -18,13 +18,14 @@ const COMPUTERS: [&str; 2] = ["mac", "linux"];
 const STATES: [&str; 3] = ["present", "missing", "unreadable"];
 const SOURCES: [&str; 5] = ["claude", "codex", "orca", "agy", "opencode"];
 
-const NOTES: [&str; 7] = [
+const NOTES: [&str; 8] = [
     "not_used means that no agent used it in a session log that could be read, and that no hook and no service that we can see starts it.",
     "Calls by hand, by timers and by scripts are in no session log and not in these numbers. The same is true for what Ikarus and Orca call themselves.",
     "not_seen names commands without a count that something outside the logs starts or that cannot run on the counted computers.",
     "failed is a failed or refused call that only this command can have ended. unclear is a call whose own end the log does not show, such as in the middle of a script, so failed is the least number.",
     "A call in a loop counts once. A call that only asks for help does not count.",
     "unknown counts words that are in no list. For skills it has the typed words that start with a slash, too. other_skills is the number of different skills outside our list.",
+    "Orca leaves some commands out of its own list. Those of version 1.4.329 are known here, a newer one counts as unknown.",
     "The sessions of OpenCode are counted, the commands in them are not.",
 ];
 

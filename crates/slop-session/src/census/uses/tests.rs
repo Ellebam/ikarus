@@ -93,6 +93,8 @@ fn the_shell_reader_finds_each_command_and_no_text() {
             vec!["orchestration check"],
         ),
         ("orca --environment far status", vec!["status"]),
+        // Orca leaves this one out of its own list.
+        ("orca bot item set 1 --ask x", vec!["bot item set"]),
         // Text, comments and here documents run nothing.
         (
             "echo 'ikarus mail send' \"orca status\" # ikarus doctor",

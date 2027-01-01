@@ -23,7 +23,7 @@ pub const COMMANDS: &[Command] = &[Command {
         (
             "used",
             0,
-            "List what was used and what was not, only names from our lists and numbers",
+            "List what was used and what was not, only names from our lists and numbers. Commands that Orca hides from its own list are known as of release 1.4.329",
         ),
         (
             "add",
