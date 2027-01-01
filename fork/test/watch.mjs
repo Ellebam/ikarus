@@ -1,5 +1,5 @@
 // Reads what a program opened for writing, made, renamed or removed, and says to whom each place belongs.
-import { readdirSync, readFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, readlinkSync } from 'node:fs'
 import path from 'node:path'
 
 const CALLS =
@@ -70,6 +70,29 @@ export function readWatch(prefix, home) {
   const roots = [...files.keys()].filter((pid) => !children.has(pid))
   for (const pid of roots) follow(pid, home)
   return { programs, changed, links, lost: files.size }
+}
+
+const linkOnDisk = (place) => {
+  try {
+    return lstatSync(place).isSymbolicLink() ? path.resolve(path.dirname(place), readlinkSync(place)) : undefined
+  } catch {
+    return undefined
+  }
+}
+/** Every name that a place has on its way through links, also through ones that were made in the watch and are gone. */
+export function names(place, links = new Map()) {
+  const found = [place]
+  for (let at = 0; at < found.length && found.length < 40; at++) {
+    const steps = found[at].split('/')
+    for (let n = 2; n <= steps.length; n++) {
+      const here = steps.slice(0, n).join('/')
+      for (const target of new Set([links.get(here), linkOnDisk(here)])) {
+        const next = target && path.join(target, ...steps.slice(n))
+        if (next && !found.includes(next)) found.push(next)
+      }
+    }
+  }
+  return found
 }
 
 /** own, orca, shared (files of the agents that both apps use), throwaway, desktop, or other. */

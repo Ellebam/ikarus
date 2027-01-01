@@ -1,0 +1,10 @@
+{
+  "file": "electron.vite.config.ts",
+  "line": "createDarkBuildMarkerPlugin(),",
+  "text": [
+    "sharedFilesPlugin(),",
+    "createDarkBuildMarkerPlugin(),"
+  ],
+  "reason": "Every program of the app and the server starts with the guard, so no writer, also none of a later release, changes a file that Orca uses too.",
+  "test": "fork/test/rehearsal.mjs watch"
+}
