@@ -122,24 +122,44 @@ impl Service {
         }
     }
 
-    /// Why a start was refused.
+    /// Why a start was refused. When it goes on instead, the caller is named with what was seen.
+    #[track_caller]
     fn refused_start(&self) -> String {
+        let wrote = self.home.path().join("wrote");
         let mut child = self
             .serving()
-            .stdout(Stdio::null())
+            .stdout(File::create(&wrote).unwrap())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
         let end = Instant::now() + Duration::from_secs(20);
-        while child.try_wait().unwrap().is_none() {
+        let late = loop {
+            if child.try_wait().unwrap().is_some() {
+                break false;
+            }
             if Instant::now() > end {
                 child.kill().unwrap();
-                panic!("the service started");
+                child.wait().unwrap();
+                break true;
             }
             std::thread::sleep(Duration::from_millis(10));
-        }
+        };
         let mut text = String::new();
         child.stderr.unwrap().read_to_string(&mut text).unwrap();
+        if late {
+            let out = fs::read_to_string(&wrote).unwrap();
+            let state = if out.lines().any(|line| line == "ready") {
+                "was listening"
+            } else if out.is_empty() && text.is_empty() {
+                "had written nothing"
+            } else {
+                "was not listening yet"
+            };
+            panic!(
+                "a start that must be refused had not ended after 20 seconds, the service {state}, \
+                 output {out:?}, errors {text:?}"
+            );
+        }
         text
     }
 
