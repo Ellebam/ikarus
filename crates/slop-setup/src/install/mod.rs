@@ -94,6 +94,8 @@ struct Install {
     detail: Option<usize>,
     ask_souls: bool,
     onward: bool,
+    /// Keeps a part of Ikarus that somebody changed in a shared file.
+    keeps: bool,
     changes: Vec<String>,
     actions: Vec<Change>,
 }
@@ -104,8 +106,8 @@ mod files;
 mod hooks;
 mod rollback;
 mod settings;
+pub(crate) use files::{HELD, atomic, parents, sweep, temporary, temporary_name};
 use files::{PAYLOAD, existing};
-pub(crate) use files::{atomic, parents, sweep, temporary};
 pub use hooks::delivered;
 use rollback::{Change, Entry, Snapshot};
 
@@ -149,8 +151,20 @@ fn expand_home(home: &Path, text: &str) -> io::Result<Vec<u8>> {
 }
 
 /// Whether the files for the home come from this folder and not from the program.
-pub(crate) fn checkout(root: &Path) -> bool {
+fn checkout(root: &Path) -> bool {
     workspace::public(root) || root.join("plots/home").is_dir()
+}
+
+/// The same for a command that a person runs in any folder. Any project can have a folder `plots/home`.
+pub(crate) fn sure_checkout(root: &Path) -> bool {
+    checkout(root)
+        && [
+            "assets/permissions.toml",
+            "permissions.toml",
+            "src/permissions.toml",
+        ]
+        .iter()
+        .any(|name| root.join(name).is_file())
 }
 
 pub(crate) struct Distribution {
@@ -219,8 +233,7 @@ impl Distribution {
     }
 
     pub(crate) fn apply(&self, home: &Path, ask: bool) -> io::Result<String> {
-        let approval = if ask { Approval::Ask } else { Approval::None };
-        select(home, self, false, None, None, &[], approval)
+        select(home, self, false, None, None, &[], Approval::Step(ask))
     }
 
     pub(crate) fn preview(&self, home: &Path) -> io::Result<String> {
@@ -256,7 +269,7 @@ pub(crate) fn apply_selection(
         rollback,
         names,
         if ask_souls {
-            Approval::Ask
+            Approval::Step(true)
         } else {
             Approval::None
         },
@@ -266,11 +279,12 @@ pub(crate) fn apply_selection(
 enum Approval<'a> {
     None,
     Diff,
-    Ask,
     Reviewed(&'a str),
     /// Name an entry that cannot be handled and go on with the rest.
     /// The value tells whether a person answers questions.
     Onward(bool),
+    /// One step of the set-up. It stops at a fault and keeps what somebody changed.
+    Step(bool),
 }
 
 fn begin(
@@ -299,8 +313,9 @@ fn begin(
         state,
         preview,
         detail: matches!(approval, Approval::Diff).then_some(0),
-        ask_souls: matches!(approval, Approval::Ask | Approval::Onward(true)),
+        ask_souls: matches!(approval, Approval::Onward(true) | Approval::Step(true)),
         onward: matches!(approval, Approval::Onward(_)),
+        keeps: matches!(approval, Approval::Onward(_) | Approval::Step(_)),
         changes: vec![],
         actions: vec![],
     };

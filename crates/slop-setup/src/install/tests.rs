@@ -445,6 +445,7 @@ fn preview_checks_snapshot_and_manifest_ownership() {
         preview: true,
         ask_souls: false,
         onward: false,
+        keeps: false,
         changes: vec![],
         actions: vec![],
         detail: Some(0),
@@ -707,9 +708,9 @@ fn only_leftovers_of_stopped_runs_go() {
         fs::write(dir.join(file), "text").unwrap();
         dir
     };
-    let left = entry(dead, "abcdef", "payload");
-    let live = entry(std::process::id(), "abcdef", "payload");
-    let mine = entry(dead, "ghijkl", "letter");
+    let left = entry(dead, "abcdefabcdefabcdefabcdef", "payload");
+    let live = entry(std::process::id(), "abcdefabcdefabcdefabcdef", "payload");
+    let mine = entry(dead, "ghijklghijklghijklghijkl", "letter");
     let named = entry(dead, "my-own-notes", "payload");
     sweep(temp.path(), false).unwrap();
     assert!(!left.exists());

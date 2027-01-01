@@ -227,8 +227,8 @@ impl Install {
         let dir = path.parent().unwrap();
         parents(dir, true)?;
         sweep(dir, false)?;
-        let tmp = tempfile::Builder::new()
-            .prefix(&temporary())
+        let tmp = temporary()
+            .prefix(&temporary_name())
             .permissions(fs::Permissions::from_mode(0o700))
             .tempdir_in(dir)?;
         let staged = tmp.path().join(PAYLOAD);

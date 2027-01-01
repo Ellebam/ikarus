@@ -1,10 +1,20 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
+/// The line for a shared file whose part of Ikarus somebody changed.
+pub(crate) const HELD: &str = "preserve changed part of Ikarus, replace it with ikarus install, in";
 const TEMPORARY: &str = ".ikarus-tmp-";
 pub(super) const PAYLOAD: &str = "payload";
 
+/// Nobody writes a name with this many random letters by hand.
+const RANDOM: usize = 24;
+
 /// A temporary name carries the process that made it, so that a later run knows what a stopped one left.
-pub(crate) fn temporary() -> String {
+pub(crate) fn temporary() -> tempfile::Builder<'static, 'static> {
+    let mut builder = tempfile::Builder::new();
+    builder.rand_bytes(RANDOM);
+    builder
+}
+pub(crate) fn temporary_name() -> String {
     format!("{TEMPORARY}{}-", std::process::id())
 }
 
@@ -24,7 +34,9 @@ pub(crate) fn sweep(dir: &Path, own: bool) -> io::Result<()> {
         let maker = name
             .to_str()
             .and_then(|s| s.strip_prefix(TEMPORARY)?.split_once('-'))
-            .filter(|(_, rest)| rest.len() == 6)
+            .filter(|(_, rest)| {
+                rest.len() == RANDOM && rest.bytes().all(|b| b.is_ascii_alphanumeric())
+            })
             .and_then(|(pid, _)| rustix::process::Pid::from_raw(pid.parse().ok()?));
         let Some(maker) = maker else { continue };
         if rustix::process::test_kill_process(maker) != Err(rustix::io::Errno::SRCH) {
@@ -98,9 +110,7 @@ pub(crate) fn atomic(path: &Path, data: &[u8], before: Option<&[u8]>) -> io::Res
     let parent = path.parent().unwrap();
     parents(parent, true)?;
     sweep(parent, false)?;
-    let mut tmp = tempfile::Builder::new()
-        .prefix(&temporary())
-        .tempfile_in(parent)?;
+    let mut tmp = temporary().prefix(&temporary_name()).tempfile_in(parent)?;
     tmp.write_all(data)?;
     if before.is_some()
         && [
@@ -221,29 +231,47 @@ impl Install {
         before: &Snapshot,
         bytes: &[u8],
     ) -> io::Result<bool> {
-        if !self.onward || self.state.owns(path, before) {
+        if !self.keeps || self.state.owns(path, before) {
             return Ok(false);
         }
         let Some(old) = existing(path)? else {
             return Ok(false);
         };
+        let toml = path.extension().is_some_and(|ext| ext == "toml");
         let value = |data: &[u8]| -> io::Result<serde_json::Value> {
-            if path.extension().is_some_and(|ext| ext == "toml") {
+            if toml {
                 let text = std::str::from_utf8(data).map_err(io::Error::other)?;
-                let mut table: toml::Table = toml::from_str(text).map_err(io::Error::other)?;
-                // Trust follows the hooks file, which has its own check.
-                if let Some(hooks) = table.get_mut("hooks").and_then(|v| v.as_table_mut()) {
-                    hooks.remove("state");
-                }
+                let table: toml::Table = toml::from_str(text).map_err(io::Error::other)?;
                 serde_json::to_value(table).map_err(io::Error::other)
             } else {
                 serde_json::from_slice(data).map_err(io::Error::other)
             }
         };
-        if old.is_empty() || keeps(&value(&old)?, &value(bytes)?) {
+        if old.is_empty() {
             return Ok(false);
         }
-        self.report("hold", path);
+        let (mut old, mut new) = (value(&old)?, value(bytes)?);
+        let mut distrusted = false;
+        if toml {
+            let trust = |settings: &mut serde_json::Value| {
+                let hooks = settings.get_mut("hooks").and_then(|v| v.as_object_mut());
+                hooks.and_then(|v| v.remove("state")).unwrap_or_default()
+            };
+            let (old, new) = (trust(&mut old), trust(&mut new));
+            // A new hook needs new trust. Trust that is gone for the same hook was taken away by a person.
+            distrusted = self.state.files.contains_key(path)
+                && !self
+                    .actions
+                    .iter()
+                    .any(|c| c.path.ends_with(".codex/hooks.json"))
+                && new
+                    .as_object()
+                    .is_some_and(|new| new.keys().any(|key| old[key]["trusted_hash"].is_null()));
+        }
+        if !distrusted && keeps(&old, &new) {
+            return Ok(false);
+        }
+        self.report(HELD, path);
         Ok(true)
     }
 

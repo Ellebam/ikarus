@@ -79,6 +79,8 @@ fn every_hook_of_a_set_up_without_bots_can_be_called() {
 #[test]
 fn an_empty_home_gets_what_the_guide_promises() {
     let t = empty();
+    // A project of somebody else with a folder that Ikarus knows too.
+    fs::create_dir_all(t.cwd.join("plots/home")).unwrap();
     let out = t.ok(&["onboard", "--headless"]);
     let guide = text(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/home-install.md"));
     let promised: Vec<_> = guide
@@ -234,6 +236,7 @@ fn a_changed_hook_of_ikarus_stays_and_is_named() {
     assert_ne!(longer, text(&agy));
     put(&agy, &longer);
     let out = t.ok(&["onboard", "--headless"]);
+    t.ok(&["onboard", "--headless", "--step", "install"]);
     assert_eq!(text(&agy), longer);
     assert!(
         out.contains("The part of Ikarus in ~/.gemini/config/hooks.json"),
@@ -243,6 +246,25 @@ fn a_changed_hook_of_ikarus_stays_and_is_named() {
     assert!(text(&codex).contains("\"other\""));
     t.ok(&["install"]);
     assert_ne!(text(&agy), longer);
+
+    // Trust that a person took from a hook comes back only on their word.
+    let settings = t.home.join(".codex/config.toml");
+    let given = text(&settings);
+    let taken: String = given
+        .lines()
+        .filter(|line| !line.starts_with("trusted_hash"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    assert_ne!(taken.trim(), given.trim());
+    put(&settings, &taken);
+    let out = t.ok(&["onboard", "--headless"]);
+    assert_eq!(text(&settings), taken);
+    assert!(
+        out.contains("The part of Ikarus in ~/.codex/config.toml"),
+        "{out}"
+    );
+    t.ok(&["install"]);
+    assert!(text(&settings).contains("trusted_hash"));
 }
 
 /// Only the files that are missing are written, and the groups of a known computer are its owner's choice.

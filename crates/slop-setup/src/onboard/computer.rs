@@ -152,9 +152,9 @@ fn kept(home: &Path, lines: &str, steps: &mut Vec<Step>) -> Vec<String> {
                 text: format!("~/{path} has text of yours and stays. Replace it only if you want the one of Ikarus."),
                 how: format!("ikarus install --reset {path}"),
             });
-        } else if let Some(path) = line.strip_prefix("hold ") {
+        } else if let Some(path) = line.strip_prefix(install::HELD) {
             steps.push(Step {
-                text: format!("The part of Ikarus in ~/{path} was changed, so the file stays. Replace that part only if you want the one of Ikarus."),
+                text: format!("The part of Ikarus in ~/{} was changed, so the file stays. Replace that part only if you want the one of Ikarus.", path.trim_start()),
                 how: "ikarus install".into(),
             });
         } else if let Some(path) = line.strip_prefix("preserve foreign ") {
@@ -300,7 +300,16 @@ pub(super) fn all(
     let browser = browser(home, false).or_else(|_| browser(home, true));
     note(
         "Browser for sign-ins",
-        Ok(browser.map_or_else(|e| format!("left out, optional, {e}"), |()| "ok".into())),
+        Ok(browser.map_or_else(
+            |e| {
+                let e = e.to_string().replace(
+                    "task browser:install",
+                    "task browser:install in a copy of the repository",
+                );
+                format!("left out, optional, {e}")
+            },
+            |()| "ok".into(),
+        )),
     );
     note(
         "App",
@@ -327,13 +336,13 @@ pub(super) fn all(
     if steps.is_empty() {
         lines.push("Only you can do this (0): nothing is left.".into());
     } else {
-        lines.push(format!("\nOnly you can do this ({}):", steps.len()));
+        lines.push(format!(
+            "\nDo the list below, then run {AGAIN} again. It changes only what is missing."
+        ));
+        lines.push(format!("Only you can do this ({}):", steps.len()));
         for (i, step) in steps.iter().enumerate() {
             lines.push(format!("{}. {}\n   {}", i + 1, step.text, step.how));
         }
-        lines.push(format!(
-            "Run {AGAIN} again after that. It changes only what is missing."
-        ));
     }
     let text = lines.join("\n");
     if failed {

@@ -359,8 +359,8 @@ pub(super) fn produce_at(
     crate::install::parents(&base, true)?;
     private(&base)?;
     crate::install::sweep(&base, true)?;
-    let stage = tempfile::Builder::new()
-        .prefix(&crate::install::temporary())
+    let stage = crate::install::temporary()
+        .prefix(&crate::install::temporary_name())
         .tempdir_in(&base)?;
     let root = stage.path();
     let public = || -> io::Result<()> {

@@ -116,7 +116,7 @@ struct Source {
 impl Source {
     fn find(home: &Path, results: &mut Vec<String>) -> io::Result<Self> {
         let root = std::env::current_dir()?;
-        let checkout = install::checkout(&root).then_some(root);
+        let checkout = install::sure_checkout(&root).then_some(root);
         if let Some(root) = &checkout {
             results.push(render::run(root, false)?);
         }
