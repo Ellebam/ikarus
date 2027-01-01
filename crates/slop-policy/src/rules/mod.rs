@@ -1,4 +1,7 @@
+mod named;
 mod wrapped;
+pub(crate) use named::here;
+pub use named::{named, programs};
 use serde::Deserialize;
 use slop_core::api::{Unavailable, names};
 use std::collections::HashSet;
@@ -111,7 +114,7 @@ pub const SOURCE: &str = include_str!("../../../../assets/permissions.toml");
 
 pub fn parse(source: &str) -> Result<Policy, Unavailable> {
     let mut policy: Policy = toml::from_str(source).map_err(|_| Unavailable)?;
-    let prefix = regex::Regex::new(r"^[A-Za-z0-9_./-]+(?: [A-Za-z0-9_.:-]+)*$").unwrap();
+    let prefix = regex::Regex::new(r"^(?:~/)?[A-Za-z0-9_./@+-]+(?: [A-Za-z0-9_.:-]+)*$").unwrap();
     let token = regex::Regex::new(r"^[A-Za-z0-9_.%-]+$").unwrap();
     // The Claude form needs one plain word after the prefix.
     let word = regex::Regex::new(r"^ [a-z]+$").unwrap();
@@ -121,6 +124,7 @@ pub fn parse(source: &str) -> Result<Policy, Unavailable> {
         if rule.prefix.is_some() == rule.prefixes.is_some()
             || rule.prefixes().next().is_none()
             || rule.why.trim().is_empty()
+            || !named::narrow(rule)
             || (rule.allow_unless.is_some() && rule.ask_when.is_some())
             || rule.deny_tokens.is_some() && rule.decision == Action::Deny
             || rule.except.as_ref().is_some_and(|e| {

@@ -1,0 +1,6 @@
+release = "v1.4.329"
+tag = "fc0571f2741f8896d05bcc6f28cacf6a904f3b86"
+commit = "5295be1d143c49f3fa2756b27820b05b69a9fdff"
+tree = "2191d57a56bfafb0484cb6a194331c5c4966cc6a"
+date = "2026-12-31T09:33:53Z"
+import = "42e5df013c8ef4b3ccd022c07d16c5ca89ce0f67"
