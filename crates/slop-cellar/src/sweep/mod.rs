@@ -14,13 +14,13 @@ pub const COMMANDS: &[Command] = &[Command {
 use crate::repo::{Error, Repo, Result, date, fail};
 
 pub(crate) fn run(r: &mut Repo, scheduled: bool) -> Result<String> {
-    if r.root.join("_system").read_dir().is_err() {
+    if !r.reachable() {
         return Ok("skipped: no access\n".into());
     }
     let tmp = tempfile::tempdir_in(&r.dir)?;
     r.index = Some(tmp.path().join("index"));
     r.git(&["read-tree", "HEAD"])?;
-    r.git(&["add", "-A"])?;
+    r.stage()?;
     let count = |s: String| s.matches('\0').count();
     let deleted = count(r.git(&[
         "diff",
