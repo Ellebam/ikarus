@@ -49,7 +49,7 @@ If you trust the script, run `sh install.sh`. Run the one line again to update. 
 
 ### Build from source
 
-On other computers, build from source. Automated tests do not cover them. You need [Rust](https://rustup.rs), Git and a C compiler. For Git and the compiler, run `xcode-select --install` on a Mac or `sudo apt install git curl build-essential` on Ubuntu or Debian.
+Build from source on other computers, which automated tests do not cover, and for what the latest release lacks. `ikarus fork`, which proves that our [copy of Orca](docs/orca-import.md) is unchanged, is not in release 2.0.0 and comes from `main` until the next release. You need [Rust](https://rustup.rs), Git and a C compiler. For Git and the compiler, run `xcode-select --install` on a Mac or `sudo apt install git curl build-essential` on Ubuntu or Debian. The clone takes about 640 MB, because it holds Orca too.
 
 ```sh
 git clone https://github.com/Ellebam/ikarus.git
