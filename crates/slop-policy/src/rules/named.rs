@@ -4,6 +4,7 @@ use super::{Action, Policy, Rule, SOURCE, parse};
 use slop_core::api::{
     Unavailable,
     app::{self, App, words},
+    names::NAMES,
 };
 use std::path::Path;
 
@@ -12,7 +13,12 @@ pub fn programs(home: &Path, binary: Option<&Path>) -> Result<Vec<String>, Unava
     let text = |path: &Path| path.to_str().map(str::to_owned).ok_or(Unavailable);
     let mut list = vec!["slop".to_owned()];
     if let Some(binary) = binary {
-        list.push(text(binary)?);
+        // A rule stands once under the first name and covers the other one.
+        list.push(if binary.file_name().is_some_and(|name| name == NAMES[1]) {
+            text(&binary.with_file_name(NAMES[0]))?
+        } else {
+            text(binary)?
+        });
     }
     list.push(text(&home.join(".local/bin/slop"))?);
     list.push("~/.local/bin/slop".to_owned());
@@ -71,7 +77,10 @@ pub(crate) fn here(home: &Path) -> Result<Policy, Unavailable> {
     if std::ptr::eq(app::current(), app::orca()) {
         return parse(SOURCE);
     }
-    let binary = std::env::current_exe().ok();
+    // On a Mac this is the link that started the program.
+    let binary = std::env::current_exe()
+        .map(|file| file.canonicalize().unwrap_or(file))
+        .ok();
     parse(&named(
         SOURCE,
         app::current(),

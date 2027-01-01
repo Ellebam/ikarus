@@ -353,7 +353,7 @@ pub(crate) fn validate(
     let binary = crate::workspace::home()?.release(&release);
     let source = crate::workspace::payload::rules(dist, &binary, home)?;
     if tool == "agy" {
-        policy::check_agy(&source, home)?;
+        policy::check_agy(&crate::workspace::payload::delivered_rules(dist)?, home)?;
         let (config, denies) = policy::agy(&source, home, ws, s)?;
         Ok(Policy::Agy(config, denies))
     } else {

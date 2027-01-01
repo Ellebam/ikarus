@@ -241,3 +241,67 @@ fn a_worker_knows_the_commands_of_the_app_that_it_starts_in() {
         }
     });
 }
+
+/// On a Mac the program sees the link that started it, here the file itself has that place.
+#[test]
+fn the_guards_work_under_each_name_of_the_installed_program() {
+    let t = World::new("slopmeister-guard-names");
+    let home = t.root.join("installed");
+    let [orca, ikarus] = slop_core::api::app::all() else {
+        panic!("two apps")
+    };
+    let rules =
+        slop_policy::api::render(slop_policy::api::Tool::Agy, slop_policy::rules::SOURCE).unwrap();
+    let settings = home.join(slop_policy::hooks::AGY_SETTINGS);
+    put(&settings, rules);
+    fs::set_permissions(&settings, fs::Permissions::from_mode(0o600)).unwrap();
+    let release = home.join(".local/share/slop/releases/x/slop");
+    let folder = home.join(".local/bin");
+    for file in [&release, &folder.join("slop"), &folder.join("ikarus")] {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_slop"), file).unwrap();
+    }
+    let ask = |program: &Path, app: &slop_core::api::app::App, command: &str| {
+        let event =
+            json!({"cwd":home,"toolCall":{"name":"run_command","args":{"CommandLine":command}}});
+        let mut child = Command::new(program)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env(
+                "ORCA_CLI_BIN_DIR",
+                Path::new(app.program()).parent().unwrap(),
+            )
+            .args(["hook", "agy-guard"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(event.to_string().as_bytes()).unwrap();
+        drop(input);
+        let out = child.wait_with_output().unwrap();
+        let answer: Value = serde_json::from_slice(&out.stdout).unwrap();
+        answer["decision"] == "allow"
+    };
+    for program in [&release, &folder.join("slop"), &folder.join("ikarus")] {
+        for app in [orca, ikarus] {
+            assert!(
+                ask(program, app, "echo hello"),
+                "{} {}",
+                program.display(),
+                app.name
+            );
+        }
+        for name in ["slop", "ikarus"] {
+            for file in [folder.join(name), program.with_file_name(name)] {
+                let command = format!("{} terminal send --text x", file.display());
+                assert!(
+                    !ask(program, ikarus, &command),
+                    "{} {command}",
+                    program.display()
+                );
+            }
+        }
+    }
+}

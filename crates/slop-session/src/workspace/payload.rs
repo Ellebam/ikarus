@@ -233,18 +233,22 @@ pub(super) fn agreements(
     Ok(files)
 }
 
-/// The rules of this delivery, in Ikarus also under the names that the commands of the app have there.
-pub(crate) fn rules(dist: &Path, binary: &Path, home: &Path) -> Result<String, String> {
-    let invalid = |_| "invalid workspace permissions";
+/// The rules of this delivery as the installed settings have them, which know the names of Orca only.
+pub(crate) fn delivered_rules(dist: &Path) -> Result<String, String> {
     let file = dist.join("permissions.toml");
-    let source = if file
+    if file
         .symlink_metadata()
         .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
     {
-        slop_policy::rules::SOURCE.into()
-    } else {
-        String::from_utf8(super::read(&file)?).map_err(|_| "invalid workspace permissions")?
-    };
+        return Ok(slop_policy::rules::SOURCE.into());
+    }
+    String::from_utf8(super::read(&file)?).map_err(|_| "invalid workspace permissions".into())
+}
+
+/// The rules of this delivery, in Ikarus also under the names that the commands of the app have there.
+pub(crate) fn rules(dist: &Path, binary: &Path, home: &Path) -> Result<String, String> {
+    let invalid = |_| "invalid workspace permissions";
+    let source = delivered_rules(dist)?;
     let programs = slop_policy::rules::programs(home, Some(binary)).map_err(invalid)?;
     Ok(slop_policy::rules::named(&source, app::current(), &programs).map_err(invalid)?)
 }
