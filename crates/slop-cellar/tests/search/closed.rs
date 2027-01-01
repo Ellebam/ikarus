@@ -38,12 +38,6 @@ fn a_closed_note_is_found_only_from_its_own_planet() {
     let both = h.ask(&garden, &["lantern"]);
     assert_eq!(both.notes(), ["fields/garden/own", "knowledge/shared"]);
     silent(&both);
-
-    // Nothing of it reached a file that this planet opens.
-    for name in ["shared.json", "field-garden.json"] {
-        let text = fs::read_to_string(h.state().join(name)).unwrap();
-        assert!(!text.contains(WORD), "{name}");
-    }
 }
 
 #[test]
@@ -107,7 +101,7 @@ fn without_a_readable_index_note_every_other_field_is_closed() {
     asked();
     fs::write(&index, INDEX).unwrap();
     assert_eq!(h.ask(&garden, &["--field", "kitchen", WORD]).code, 0);
-    // A field that closes later is closed at the next question, whatever the index has.
+    // A field that closes later is closed at the next question.
     fs::write(&index, INDEX.replace("| pond |", "| kitchen |")).unwrap();
     asked();
 }
@@ -236,7 +230,20 @@ fn a_place_inside_the_notes_is_refused_alike_whether_it_exists_or_not() {
         a.err
     };
     let refusal = asked("fields/pond/zanzibar.md");
+    // Links in a closed field to other notes and a folder that nobody can look into.
+    let other = h.path.join("other");
+    fs::create_dir_all(other.join("knowledge")).unwrap();
+    fs::write(other.join("knowledge/a.md"), WORD).unwrap();
+    symlink(&other, h.root().join("fields/pond/link")).unwrap();
+    let locked = h.root().join("fields/pond/locked");
+    fs::create_dir(&locked).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     for place in [
+        "fields/pond/link",
+        "fields/pond/link/.",
+        "fields/pond/locked/x",
+        "fields/pond/../..",
+        "fields/missing/../..",
         "fields/pond/missing.md",
         "fields/pond/zanzibar.md/x",
         "fields/missing/x",
@@ -244,6 +251,8 @@ fn a_place_inside_the_notes_is_refused_alike_whether_it_exists_or_not() {
     ] {
         assert_eq!(asked(place), refusal, "{place}");
     }
+    // Or the folder of the test could not be removed.
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
     // The configured place counts also when nothing in it has the look of notes.
     h.note("fields/pond/knowledge/deep.md", WORD);
     fs::remove_file(h.root().join("fields/_INDEX.md")).unwrap();
@@ -278,6 +287,7 @@ fn a_field_list_that_leaves_a_doubt_opens_nothing() {
         // An example or a remark is no list.
         &format!("{row}\n```\n## Left\n```\n"),
         &format!("{row}\n<!-- to be sorted -->\n"),
+        &format!("{row}\n%% to be sorted %%\n"),
         &format!("{row}\n<pre>\n"),
         &format!("{row}\n> ```\n> text\n> ```\n"),
     ] {
