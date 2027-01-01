@@ -323,7 +323,7 @@ fn a_program_alone_is_never_allowed() {
         "/release/slop",
         ORCA[0],
         "orca",
-        "git",
+        "/usr/local/bin/orca-ide",
     ] {
         assert!(
             slop_policy::rules::parse(&rule(prefix, "allow")).is_err(),
@@ -342,7 +342,13 @@ fn a_program_alone_is_never_allowed() {
             "{prefix}"
         );
     }
-    assert!(slop_policy::rules::parse(&rule("ikarus app tab", "allow")).is_ok());
+    // Another program alone is the choice of the person who wrote the rule.
+    for prefix in ["ikarus app tab", "git", "jq", "/usr/bin/rg", "git app"] {
+        assert!(
+            slop_policy::rules::parse(&rule(prefix, "allow")).is_ok(),
+            "{prefix}"
+        );
+    }
 }
 
 #[test]

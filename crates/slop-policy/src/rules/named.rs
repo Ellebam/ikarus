@@ -25,7 +25,7 @@ pub fn programs(home: &Path, binary: Option<&Path>) -> Result<Vec<String>, Unava
     Ok(list)
 }
 
-/// Whether an allowed rule names a command and not only a program.
+/// Whether an allowed rule names a command and not only our program or one of an app.
 pub(super) fn narrow(rule: &Rule) -> bool {
     let opens =
         rule.decision == Action::Allow || rule.allow_unless.is_some() || rule.terminal_input;

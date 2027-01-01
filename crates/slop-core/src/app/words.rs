@@ -131,14 +131,18 @@ pub fn forms(program: &str, command: &str) -> Vec<String> {
     forms
 }
 
-/// Whether these first words name only a program and no command, so that a rule for them would cover all commands.
+/// Whether these first words name only our program or one of an app and no command, so that a rule for them would cover
+/// all its commands. Other programs are not our business.
 pub fn bare(command: &str) -> bool {
-    let words: Vec<&str> = command.split(' ').collect();
-    let least = match words[..] {
-        [program, APP, ..] if names::is(program) => 3,
-        _ => 2,
-    };
-    words.len() < least
+    let file = |path: &str| path.rsplit('/').next().map(str::to_owned);
+    match command.split(' ').collect::<Vec<_>>()[..] {
+        [program] => {
+            let mut apps = super::all().iter().flat_map(|app| app.programs());
+            names::is(program) || apps.any(|app| file(app) == file(program))
+        }
+        [program, APP] => names::is(program),
+        _ => false,
+    }
 }
 
 #[test]
@@ -217,10 +221,18 @@ fn a_program_alone_is_no_command() {
         "ikarus app",
         "~/.local/bin/ikarus app",
         "/usr/bin/orca-ide",
+        "orca-ide",
+        "/opt/Ikarus/resources/bin/orca-ide",
     ] {
         assert!(bare(command), "{command}");
     }
-    for command in ["ikarus deliver", "ikarus app terminal", "git app"] {
+    for command in [
+        "ikarus deliver",
+        "ikarus app terminal",
+        "git app",
+        "git",
+        "/usr/bin/jq",
+    ] {
         assert!(!bare(command), "{command}");
     }
 }
