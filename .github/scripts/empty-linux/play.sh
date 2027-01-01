@@ -186,6 +186,8 @@ notes_of_a_person() {
     chmod 640 "$folder/a.md"
 }
 sums() { (cd "$1" && find . -printf '%M %T@ %p -> %l\n' | sort && find . -type f -print0 | sort -z | xargs -0 sha256sum); }
+# A copy gives folders and links a new time. Every file keeps its own.
+copied() { sums "$1" | sed -E 's/^([dl][^ ]*) [0-9.]+ /\1 /' | sort; }
 # Agents, commands and history all know this folder, and the history lies outside it.
 settled() {
     local folder=$1 seen
@@ -227,10 +229,12 @@ notes() {
     answer
     ! grep -q 'Where should your notes live' "$out.asked" || fail 'the question came twice'
     # Another place later. The old folder stays.
+    copied "$folder" >"$out.copy"
     ikarus mainframe place "$HOME/Later" >"$out.moved"
     grep -qF "$folder" "$out.moved" || fail 'the old folder is not named'
     settled "$HOME/Later"
-    for place in "$folder" "$HOME/Later"; do sums "$place" | diff "$out.mine" - || fail "$place differs after the move"; done
+    sums "$folder" | diff "$out.mine" - || fail 'the move changed the old folder'
+    copied "$HOME/Later" | diff "$out.copy" - || fail 'the moved notes differ'
     fresh
     answer none
     [ ! -e Mainframe ] && [ ! -e .slopmeister/vault ] || fail 'a folder was made without notes'
@@ -253,7 +257,7 @@ moved() {
             ! -path "$HOME/.local/share" ! -path "$HOME/.local/share/slop" ! -path "$HOME/.local/share/slop/current" \
             ! -path "$HOME/.local/share/slop/releases" ! -path "$HOME/.local/share/slop/releases/*" -delete
         notes_of_a_person "$old"
-        sums "$old" >"$out.mine"
+        copied "$old" >"$out.mine"
         mkdir -p .config/ikarus
         printf '# mine\n[paths]\nsessions = "~/s"\n' >.config/ikarus/config.toml
         [ "$kind" = agents ] || ikarus mainframe init >/dev/null
@@ -261,7 +265,7 @@ moved() {
     fresh
     before
     strace -qq -y -e signal=none -o "$out.trace" -e trace="$calls" "$HOME/.local/bin/ikarus" mainframe place "$new" >/dev/null
-    sums "$new" | diff "$out.mine" - || fail 'the move changed the notes'
+    copied "$new" | diff "$out.mine" - || fail 'the move changed the notes'
     awk '{ call = $0; sub(/\(.*/, "", call); n[call]++ }
         call == "openat" && !/O_CREAT|O_TMPFILE/ { next }
         call == "write" && /^write\([12],|^write\(1</ { next }
@@ -277,8 +281,7 @@ moved() {
         ikarus mainframe place "$new" >"$out.run" 2>&1 || fail "no move after a stop at $call $n: $(cat "$out.run")"
         [ "$(cat "$new/late.md" 2>/dev/null)" = late ] || fail "the late note is gone after a stop at $call $n"
         rm "$new/late.md"
-        sums "$new" | grep -v ' \./\? -> $' >"$out.have"
-        grep -v ' \./\? -> $' "$out.mine" | diff - "$out.have" || fail "other notes after a stop at $call $n"
+        copied "$new" | diff "$out.mine" - || fail "other notes after a stop at $call $n"
         [ -z "$(find . -maxdepth 2 -name '*ikarus-move*')" ] || fail "a leftover after a stop at $call $n"
         settled "$new"
         count=$((count + 1))

@@ -280,14 +280,14 @@ fn steps(
     }
     let mut grants = Vec::new();
     // The files with the rights of a worker stay as they were at its start, so its mark counts and not the switch.
+    let wanted = target.get("mainframe").and_then(|v| v.as_bool()) != Some(false);
+    let switch = (prior.is_none() && wanted)
+        .then(|| Config::load(&paths, []).map(|config| config.mainframe()))
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let notes = match &prior {
         Some(saved) => saved["mainframe"] != false,
-        None => {
-            target.get("mainframe").and_then(|v| v.as_bool()) != Some(false)
-                && Config::load(&paths, [])
-                    .map_err(|e| e.to_string())?
-                    .mainframe()
-        }
+        None => switch == Some(true),
     };
     let vault = notes
         .then(|| {
@@ -729,7 +729,7 @@ fn steps(
         }
         // The steps above keep the facts of the old sheet. A re-pin saves its new ones with the new sheet.
         if launching {
-            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff);
+            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff, switch);
         }
         if let (Some(guard), Some(info)) = (repin_guard, repin.as_ref()) {
             repin_record = Some(super::recovery::apply_repin(
@@ -768,7 +768,7 @@ fn steps(
         }
         if launching {
             state["sheet"] = kept.clone();
-            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff);
+            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff, switch);
         }
         match &repo {
             Some(repo) => workspace::undo(repo, &ws, &o.name)?,
@@ -880,7 +880,7 @@ fn steps(
         if !lines.is_empty() && !kickoff.is_empty() {
             let text = format!("\n\n{} {}", lines.join(" "), workspace::service::WITHOUT);
             kickoff.push_str(&text);
-            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff);
+            super::sheet::renew(&mut state, &settings.roles["worker"], &kickoff, switch);
             state::save(&dir.join("state.json"), &state).map_err(|_| "cannot persist session")?;
         }
         warnings.extend(lines);
