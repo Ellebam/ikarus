@@ -1,5 +1,79 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
+/// The line for a shared file whose part of Ikarus somebody changed.
+pub(crate) const HELD: &str = "preserve changed part of Ikarus, replace it with ikarus install, in";
+const TEMPORARY: &str = ".ikarus-tmp-";
+pub(super) const PAYLOAD: &str = "payload";
+
+/// Nobody writes a name with this many random letters by hand.
+const RANDOM: usize = 24;
+
+/// A temporary name carries the process that made it, so that a later run knows what a stopped one left.
+pub(crate) fn temporary() -> tempfile::Builder<'static, 'static> {
+    let mut builder = tempfile::Builder::new();
+    builder.rand_bytes(RANDOM);
+    builder
+}
+pub(crate) fn temporary_name() -> String {
+    format!("{TEMPORARY}{}-", std::process::id())
+}
+
+/// Clears what stopped runs left in this folder. In a folder of a person it takes only what `commit` and `atomic` put there.
+pub(crate) fn sweep(dir: &Path, own: bool) -> io::Result<()> {
+    let gone = |result: io::Result<()>| match result {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    };
+    let entries = match fs::read_dir(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let maker = name
+            .to_str()
+            .and_then(|s| s.strip_prefix(TEMPORARY)?.split_once('-'))
+            .filter(|(_, rest)| {
+                rest.len() == RANDOM && rest.bytes().all(|b| b.is_ascii_alphanumeric())
+            })
+            .and_then(|(pid, _)| rustix::process::Pid::from_raw(pid.parse().ok()?));
+        let Some(maker) = maker else { continue };
+        if rustix::process::test_kill_process(maker) != Err(rustix::io::Errno::SRCH) {
+            continue;
+        }
+        let (path, meta) = (entry.path(), entry.metadata()?);
+        if meta.is_symlink() || meta.uid() != rustix::process::getuid().as_raw() {
+            continue;
+        }
+        if !meta.is_dir() {
+            gone(fs::remove_file(path))?;
+        } else if own {
+            gone(fs::remove_dir_all(path))?;
+        } else {
+            gone(fs::remove_file(path.join(PAYLOAD)))?;
+            match fs::remove_dir(path) {
+                // Anything else in there is not from Ikarus.
+                Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => (),
+                result => gone(result)?,
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether a merge keeps all that was there and only adds to it.
+fn keeps(before: &serde_json::Value, after: &serde_json::Value) -> bool {
+    use serde_json::Value::{Array, Object};
+    match (before, after) {
+        (Object(before), Object(after)) => before
+            .iter()
+            .all(|(key, old)| after.get(key).is_some_and(|new| keeps(old, new))),
+        (Array(before), Array(after)) => before.iter().all(|old| after.contains(old)),
+        _ => before == after,
+    }
+}
+
 pub(crate) fn parents(dir: &Path, create: bool) -> io::Result<()> {
     let mut path = PathBuf::new();
     for part in dir.components() {
@@ -38,7 +112,8 @@ pub(super) fn existing(path: &Path) -> io::Result<Option<Vec<u8>>> {
 pub(crate) fn atomic(path: &Path, data: &[u8], before: Option<&[u8]>) -> io::Result<()> {
     let parent = path.parent().unwrap();
     parents(parent, true)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    sweep(parent, false)?;
+    let mut tmp = temporary().prefix(&temporary_name()).tempfile_in(parent)?;
     tmp.write_all(data)?;
     if before.is_some()
         && [
@@ -179,6 +254,66 @@ impl Install {
             });
         }
         Ok(())
+    }
+
+    /// Without a person's word, the part of Ikarus in a shared file changes only while the file is as Ikarus left it.
+    pub(super) fn holds(
+        &mut self,
+        path: &Path,
+        before: &Snapshot,
+        bytes: &[u8],
+    ) -> io::Result<bool> {
+        if !self.keeps || self.state.owns(path, before) {
+            return Ok(false);
+        }
+        let Some(old) = existing(path)? else {
+            return Ok(false);
+        };
+        let toml = path.extension().is_some_and(|ext| ext == "toml");
+        let json = |data: &[u8]| -> io::Result<serde_json::Value> {
+            serde_json::from_slice(data).map_err(io::Error::other)
+        };
+        let value = |data: &[u8]| {
+            if toml {
+                let text = std::str::from_utf8(data).map_err(io::Error::other)?;
+                let table: toml::Table = toml::from_str(text).map_err(io::Error::other)?;
+                serde_json::to_value(table).map_err(io::Error::other)
+            } else {
+                json(data)
+            }
+        };
+        if old.is_empty() {
+            return Ok(false);
+        }
+        let (mut old, mut new) = (value(&old)?, value(bytes)?);
+        // A new name of the program is no change by a person.
+        hooks::rename(&mut old, self.hooks);
+        let known = self.state.files.contains_key(path);
+        let taken = if toml {
+            let trust = |settings: &mut serde_json::Value| {
+                let hooks = settings.get_mut("hooks").and_then(|v| v.as_object_mut());
+                hooks.and_then(|v| v.remove("state")).unwrap_or_default()
+            };
+            let (old, new) = (trust(&mut old), trust(&mut new));
+            // A new hook needs new trust. Trust that is gone for the same hook was taken away by a person.
+            let mut same = true;
+            let hooks = |c: &&Change| c.path.ends_with(".codex/hooks.json");
+            if let Some(change) = self.actions.iter().find(hooks) {
+                let mut saved = json(&existing(&change.path)?.unwrap_or(b"{}".into()))?;
+                hooks::rename(&mut saved, self.hooks);
+                same = saved == json(&change.bytes)?;
+            }
+            same && new
+                .as_object()
+                .is_some_and(|new| new.keys().any(|key| old[key]["trusted_hash"].is_null()))
+        } else {
+            !keeps(&new, &old)
+        };
+        if !(known && taken) && keeps(&old, &new) {
+            return Ok(false);
+        }
+        self.report(HELD, path);
+        Ok(true)
     }
 
     pub(super) fn plan_file(
