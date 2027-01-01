@@ -425,6 +425,42 @@ fn a_remote_start_refuses_a_changed_rule_too() {
     );
 }
 
+#[test]
+fn a_refused_folder_session_names_another_folder_session() {
+    let name = "slopmeister-folder";
+    let mut t = world(name);
+    t.ws = t.root.join("sessions").join(name);
+    t.env.insert("TEST_WS", path(&t.ws).into());
+    let script = "echo more >>\"$TEST_WS/AGENTS.md\"";
+    during(&t, "terminal create", script, true);
+    let args = ["launch", "slopmeister", name, "--directory"];
+    let args = [&args[..], &TOOL, &["--confirm-timeout", "3"]].concat();
+    let refused = t.reply(&t.home, &args);
+    let error = refused["error"].as_str().unwrap_or_default();
+    let next = format!("Go on with ikarus launch slopmeister {name}-<new-name> --directory");
+    assert!(
+        error.contains("a rule changed") && error.contains(&next),
+        "{refused}"
+    );
+}
+
+/// The worker runs already, so a look at it says what it said before and stops nothing.
+#[test]
+fn a_confirmation_refuses_a_changed_kickoff_as_before() {
+    let t = world("slopmeister-look");
+    let reply = t.launch(&TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let file = t.state.join("slopmeister-look.md");
+    put(&file, format!("{}\nmore", text(&file)));
+    let refused = t.launch(&["--confirm"]);
+    let error = refused["error"].as_str().unwrap_or_default();
+    assert!(
+        error.starts_with("kickoff changed;") && !error.contains("starts no worker"),
+        "{refused}"
+    );
+    assert!(t.state.join("live").exists());
+}
+
 /// The pane looks at nothing else, so a failed inbox still gives the notice of before.
 #[test]
 fn a_worker_without_a_current_sheet_starts_as_before() {
