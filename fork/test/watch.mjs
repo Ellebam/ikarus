@@ -13,7 +13,7 @@ const text = (quoted) => JSON.parse(`"${quoted.replace(/\\([0-7]{1,3})/g, (_, n)
 /** One line of strace: the places it changed, or nothing when it only read or failed. */
 export function places(line, cwd = '/?') {
   const call = /^(\w+)\(/.exec(line)?.[1]
-  if (!call || /^(execve|f?chdir|clone3?|v?fork)$/.test(call) || / = -1 E[A-Z]+/.test(line) || / = \?$/.test(line)) return []
+  if (!call || /^(execve|connect|f?chdir|clone3?|v?fork)$/.test(call) || / = -1 E[A-Z]+/.test(line) || / = \?$/.test(line)) return []
   if (/^(open|creat)/.test(call)) {
     if (call !== 'creat' && !/O_WRONLY|O_RDWR|O_CREAT|O_TRUNC/.test(line)) return []
     const opened = / = \d+<(.*)>$/.exec(line)?.[1]
@@ -37,8 +37,8 @@ export function places(line, cwd = '/?') {
   return call.startsWith('symlink') ? found.slice(1) : found
 }
 
-/** Goes through every process from its parent down, because a relative name needs the folder it stood in. */
-export function readWatch(prefix, home) {
+/** Goes through every process from its parent down, because a relative name needs the folder it stood in. What a program in byRight does, and what it starts, is not judged. */
+export function readWatch(prefix, home, byRight) {
   const folder = path.dirname(prefix)
   const files = new Map()
   for (const name of readdirSync(folder)) {
@@ -47,17 +47,19 @@ export function readWatch(prefix, home) {
   const programs = new Set()
   const changed = new Map()
   const links = new Map()
-  const follow = (pid, from) => {
+  const follow = (pid, from, free = false) => {
     const lines = files.get(pid)
     files.delete(pid)
     let cwd = from
     for (const line of lines) {
       const program = /^execve\("([^"]*)".* = 0$/.exec(line)?.[1]
       if (program) programs.add(program)
+      if (program && byRight?.test(program)) free = true
       const went = /^chdir\("((?:[^"\\]|\\.)*)"\) += 0$/.exec(line)?.[1] ?? /^fchdir\(\d+<(.*)>\) += 0$/.exec(line)?.[1]
       if (went !== undefined) cwd = path.resolve(cwd, text(went))
       const child = /^(?:clone3?|v?fork)\(.* = (\d+)/.exec(line)?.[1]
-      if (child && files.has(child)) follow(child, cwd)
+      if (child && files.has(child)) follow(child, cwd, free)
+      if (free) continue
       for (const place of places(line, cwd)) {
         if (!changed.has(place)) changed.set(place, line)
       }
