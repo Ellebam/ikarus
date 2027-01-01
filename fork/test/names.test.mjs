@@ -24,7 +24,7 @@ const WORDS = {
   files: []
 }
 
-function world(files, words = {}) {
+function world(files, words = {}, packages = 'tree/node_modules') {
   const root = mkdtempSync(join(tmpdir(), 'ikarus-names-'))
   after(() => rmSync(root, { recursive: true }))
   const put = (path, text) => {
@@ -38,7 +38,8 @@ function world(files, words = {}) {
   put('fork/words.json', JSON.stringify({ ...WORDS, ...words }))
   put('tree/package.json', '{}')
   put('tree/src/base.ts', "export const a = 'Ask Orca Cloud'\nexport const b = `[Orca: ${a}]`\nb.startsWith('[Orca: ')\nexport const c = 'Orca Helper.app'\n")
-  symlinkSync(parser, join(root, 'tree/node_modules'))
+  mkdirSync(dirname(join(root, packages)), { recursive: true })
+  symlinkSync(parser, join(root, packages))
   for (const [path, text] of Object.entries(files)) put(`tree/${path}`, text)
   const run = (...more) => spawnSync(process.execPath, [join(root, 'fork/names.mjs'), join(root, 'tree'), ...more], { encoding: 'utf8' })
   return { run, put, read: (path) => readFileSync(join(root, 'tree', path), 'utf8') }
@@ -102,6 +103,29 @@ test('a visible text gets our name beside an escape, in capitals and in the Germ
   })
   assert.equal(w.read('src/a.ts'), "say('Sorry.\\nIkarus stops. Ask \\'Ikarus\\' again')\nt('auto.a', 'IKARUS')\nt('auto.b', 'Send X-Orca-Token to Ikarus')\n")
   assert.equal(w.read('src/renderer/src/i18n/locales/de.json'), '{\n  "a": "In \\"Ikarus\\" und\\nIkarus",\n  "b": "Ikarus’ Server",\n  "c": "IKARUS hier",\n  "d": "X-Orca-Token: 1",\n  "e": "ein ws://-Ikarus-Server",\n  "f": "ORCA_HOME"\n}\n')
+})
+
+test('endings and words that follow the sound of the name fit ours in Turkish and Spanish', { skip }, () => {
+  const tr = 'src/renderer/src/i18n/locales/tr.json'
+  const es = 'mobile/locales/es.json'
+  const endings = { 'yı': 'u', 'nın': 'un', da: 'ta', dan: 'tan', ya: 'a', daki: 'taki', 'sı': 'u', 'sında': 'unda', 'nızın': 'unuzun' }
+  for (const [mark, other] of [["'", '’'], ['’', "'"]]) {
+    const text = (name, own) => `{ "a": "${Object.entries(endings).map(([from, to]) => `${name}${mark}${own ? to : from} x`).join(', ')}", "b": "${name} Mobile${other}ı" }\n`
+    const w = changed({ [tr]: text('Orca', false), [es]: '{ "a": "Git y Orca. Y Orca y tú. Muy Orca y Orcas" }\n'.replace(' y Orcas', '') })
+    assert.equal(w.read(tr), text('Ikarus', true))
+    assert.equal(w.read(es), '{ "a": "Git e Ikarus. E Ikarus y tú. Muy Ikarus" }\n')
+    assert.match(w.run('--check').stdout, /^0 files/, 'a second run finds nothing')
+  }
+  refused({ [tr]: '{ "a": "Orca\'lar" }\n' }, /tr\.json:1: .*ending/)
+  const code = "say('Orca\\'da y Orca')\n"
+  assert.equal(changed({ 'src/a.ts': code }).read('src/a.ts'), code.replaceAll('Orca', 'Ikarus'), 'only in files of that language')
+})
+
+test('the packages of the phone app alone are enough', { skip }, () => {
+  const w = world({ 'src/a.ts': "say('Hello Orca')\n" }, {}, 'tree/mobile/node_modules/.pnpm/node_modules')
+  const result = w.run()
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(w.read('src/a.ts'), "say('Hello Ikarus')\n")
 })
 
 test('a script inside a page is no text', { skip }, () => {
