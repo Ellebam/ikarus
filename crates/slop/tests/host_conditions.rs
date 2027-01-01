@@ -243,7 +243,7 @@ fn shared_umask_0002_repairs_keeper_config() {
             .env("SLOPMEISTER_SESSION_WORKSPACE", &t.repo)
             .env("PATH", &path)
             .args([
-                "browser",
+                "login",
                 "start",
                 "--profile",
                 &profile,

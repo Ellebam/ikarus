@@ -41,8 +41,8 @@ fn invalid(path: &Path, line: usize, why: &str) -> io::Error {
 // Workspace declarations and examples can use different spellings of the same CLI.
 fn matches_path(words: &[&str], path: &[&str]) -> bool {
     words == path
-        || matches!((words, path), ([new, a @ ..], [old, b @ ..])
-            if a == b && OLD.contains(&(&[], old, new)))
+        || matches!((words, path), ([one, a @ ..], [two, b @ ..])
+            if a == b && (OLD.contains(&(&[], two, one)) || OLD.contains(&(&[], one, two))))
 }
 
 fn flag_id<'a>(command: &Command, flag: &'a str) -> &'a str {

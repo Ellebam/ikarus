@@ -236,7 +236,7 @@ fn turn_end(command: &str) -> Value {
 }
 
 pub(crate) fn codex_hooks(command: &str) -> Value {
-    let guard = slop_policy::hooks::CODEX_GUARD.replace("\"$HOME/.local/bin/slop\"", command);
+    let guard = slop_policy::hooks::codex_guard(command);
     json!({"hooks":{"PreToolUse":[{"matcher":"^(apply_patch|Bash)$","hooks":[{"type":"command","command":guard,"timeout":30}]}],"PermissionRequest":[{"hooks":[{"type":"command","command":format!("{command} hook notice"),"timeout":300}]}],"Stop":[turn_end(command)]}})
 }
 
@@ -249,18 +249,19 @@ fn claude_hooks(mut hooks: Value, command: &str, ws_arg: &str) -> Result<Value, 
         for group in groups.as_array_mut().ok_or("invalid hook groups")? {
             for hook in group["hooks"].as_array_mut().ok_or("invalid hooks")? {
                 if let Some(text) = hook["command"].as_str().map(str::to_owned) {
-                    if text.contains("slopmeister-prompt notice")
-                        || text.contains("slop hook notice")
-                    {
+                    // Settings of another repository can hold an earlier name.
+                    let fixed = ["ikarus hook", "slop hook", "slopmeister-prompt"]
+                        .iter()
+                        .fold(text, |text, name| {
+                            text.replace(
+                                &format!("~/.local/bin/{name} "),
+                                &format!("{command} hook "),
+                            )
+                        });
+                    if fixed.contains(&format!("{command} hook notice")) {
                         hook["timeout"] = json!(300);
                     }
-                    hook["command"] = json!(
-                        text.replace(
-                            "~/.local/bin/slopmeister-prompt",
-                            &format!("{command} hook")
-                        )
-                        .replace("~/.local/bin/slop hook", &format!("{command} hook"))
-                    );
+                    hook["command"] = json!(fixed);
                 }
             }
         }
@@ -281,10 +282,11 @@ fn resume_hook(command: &str) -> Value {
     json!({"SessionStart":[{"matcher":"resume","hooks":[{"type":"command","command":format!("{command} account stop"),"timeout":60}]}]})
 }
 
-/// The hooks that a launch writes into the workspace of a worker. Its program is a pinned release.
+/// The hooks that a launch writes into the workspace of a worker. Its program is a pinned release, shown here
+/// under its usual name. Every other word is the one that a worker gets.
 pub fn delivered(claude: Value) -> Result<Vec<Delivered>, String> {
-    let command = "~/.local/bin/slop";
-    Ok(vec![
+    let command = "<program>";
+    let files = [
         (
             "claude",
             "<workspace>/.claude/access-settings.json",
@@ -300,7 +302,15 @@ pub fn delivered(claude: Value) -> Result<Vec<Delivered>, String> {
             "<workspace>/.codex/hooks.json",
             codex_hooks(command)["hooks"].take(),
         ),
-    ])
+    ];
+    files
+        .into_iter()
+        .map(|(tool, file, hooks)| {
+            let shown = hooks.to_string().replace(command, "~/.local/bin/ikarus");
+            let hooks = serde_json::from_str(&shown).map_err(|e| e.to_string())?;
+            Ok((tool, file, hooks))
+        })
+        .collect()
 }
 
 pub fn build(
@@ -492,4 +502,28 @@ pub fn write(ws: &Path, files: &Files) -> Result<(), String> {
             .map_err(|e| error(e.error))?;
     }
     Ok(())
+}
+
+#[test]
+fn a_worker_calls_its_fixed_program_whatever_name_the_settings_have() {
+    let hooks = |program: &str| {
+        let state = format!("~/.local/bin/{program} state >/dev/null 2>&1; exit 0");
+        let notice = format!("~/.local/bin/{program} notice");
+        let group =
+            |command: &str| json!([{"hooks":[{"type":"command","command":command,"timeout":10}]}]);
+        let source = json!({"Stop":group(&state),"PermissionRequest":group(&notice),"Other":group("~/a.sh")});
+        claude_hooks(source, "/pinned/slop", "/work").unwrap()
+    };
+    let fixed = hooks("ikarus hook");
+    assert_eq!(
+        fixed["Stop"][0]["hooks"][0]["command"],
+        "/pinned/slop hook state >/dev/null 2>&1; exit 0"
+    );
+    let notice = &fixed["PermissionRequest"][0]["hooks"][0];
+    assert_eq!(notice["command"], "/pinned/slop hook notice");
+    assert_eq!(notice["timeout"], 300);
+    assert_eq!(fixed["Other"][0]["hooks"][0]["command"], "~/a.sh");
+    for old in ["slop hook", "slopmeister-prompt"] {
+        assert_eq!(hooks(old), fixed);
+    }
 }

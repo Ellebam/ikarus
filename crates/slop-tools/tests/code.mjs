@@ -1,4 +1,4 @@
-// One fill over three pages. The code arrives through the real `ikarus browser code` while it waits.
+// One fill over three pages. The code arrives through the real `ikarus login code` while it waits.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomInt } from 'node:crypto'
@@ -14,7 +14,7 @@ const digits = length => String(randomInt(10 ** (length - 1), 10 ** length))
 
 async function hand(state, text) {
   const env = {HOME: state, PATH: process.env.PATH, SLOPMEISTER_SESSION_WORKSPACE: process.cwd()}
-  const child = spawn(binary, ['browser', 'code', state], {env, stdio: ['pipe', 'pipe', 'inherit']})
+  const child = spawn(binary, ['login', 'code', state], {env, stdio: ['pipe', 'pipe', 'inherit']})
   // Without a waiting fill the program ends before it reads its input.
   let unread
   child.stdin.on('error', error => { unread = error })
@@ -81,7 +81,7 @@ async function run(boxes, max, wait, act) {
     // A snapshot could hold the code and a second fill could take it, so both stay closed before the wait too.
     const env = {HOME: state, PATH: process.env.PATH, SLOPMEISTER_SESSION_WORKSPACE: process.cwd()}
     for (const args of [['run', state, 'snapshot'], ['fill', state, '--step', '{}']]) {
-      const other = spawn(binary, ['browser', ...args], {env})
+      const other = spawn(binary, ['login', ...args], {env})
       assert.match(String((await once(other.stdout, 'data'))[0]), /BROWSER_CODE_WAITING/)
     }
     const fill = operate([page], {action: 'fill', steps, code: {folder: work, wait, parent: process.ppid}})

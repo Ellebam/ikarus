@@ -443,6 +443,7 @@ fn bot_reset_uses_current_conversation() {
         &home.join(".local/bin/slop"),
         r#"#!/bin/sh
 echo "$*" >> "$HOME/hook-calls"
+echo "${0##*/}" > "$HOME/hook-name"
 exec "$TEST_SLOP" "$@"
 "#,
         0o700,
@@ -478,8 +479,16 @@ exec "$TEST_SLOP" "$@"
     assert!(hook("compact").is_empty());
     save(21);
     assert!(hook("compact").contains("slop redispatch bot"));
-    std::os::unix::fs::symlink("slop", home.join(".local/bin/ikarus")).unwrap();
+    let called = || fs::read_to_string(home.join("hook-name")).unwrap();
+    // Another program behind the new name is never asked.
+    let link = home.join(".local/bin/ikarus");
+    write_file(&link, "#!/bin/sh\n", 0o700);
     assert!(hook("compact").contains("slop redispatch bot"));
+    assert_eq!(called(), "slop\n");
+    fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink("slop", &link).unwrap();
+    assert!(hook("compact").contains("slop redispatch bot"));
+    assert_eq!(called(), "ikarus\n");
     fs::create_dir_all(bot.join(".claude")).unwrap();
     fs::write(
         bot.join(".claude/settings.json"),

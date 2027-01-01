@@ -149,6 +149,21 @@ fn notes_examples_accept_either_spelling_but_only_declared_commands() {
     put(&skill, example.replace("cellar commit", "mainframe sweep"));
     t.ok(&["render"]);
     t.check(&["check"], "unknown command");
+    // A workspace of the release before declares the word that the program has given up.
+    for word in ["browser", "login"] {
+        put(
+            &rules,
+            declarations.replace("mainframe commit", &format!("{word} close")),
+        );
+        for used in ["browser", "login"] {
+            put(
+                &skill,
+                example.replace("cellar commit", &format!("{used} close")),
+            );
+            t.ok(&["render"]);
+            t.lean_check();
+        }
+    }
 }
 
 #[test]
