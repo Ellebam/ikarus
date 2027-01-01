@@ -262,6 +262,8 @@ fn a_field_list_that_leaves_a_doubt_opens_nothing() {
     let row = "| New | unlisted | CONTEXT.md |\n";
     let list = |more: &str| asked(&INDEX.replace("\n## Archived", &format!("{more}\n## Archived")));
     assert_eq!(list(row), 0);
+    // A placeholder in a sentence is harmless.
+    assert_eq!(list(&format!("{row}\nSee `plots/<name>/`.\n")), 0);
     for more in [
         // Another list below the same heading.
         &format!("### Left\n\n{row}"),
@@ -277,6 +279,7 @@ fn a_field_list_that_leaves_a_doubt_opens_nothing() {
         &format!("{row}\n```\n## Left\n```\n"),
         &format!("{row}\n<!-- to be sorted -->\n"),
         &format!("{row}\n<pre>\n"),
+        &format!("{row}\n> ```\n> text\n> ```\n"),
     ] {
         assert_eq!(list(more), 1, "{more}");
     }
@@ -299,6 +302,8 @@ fn a_field_list_that_leaves_a_doubt_opens_nothing() {
         "| New | unlisted | CONTEXT.md |\n|---|----|---|\n",
         &format!("| Field | ID | Start here |\n|---|\n{row}"),
         &format!("| | | |\n|---|----|---|\n{row}"),
+        "| Field | ID | Start here\n|---|----|---\n| New | unlisted | CONTEXT.md\n",
+        "| Field | ID | Start here |\n|---|----|---|\n| New | unlisted | CONTEXT.md | x\n",
         &format!("| Field | ID | Start here |\n|---|:|---|\n{row}"),
     ] {
         assert_eq!(asked(&format!("## Own projects\n\n{table}")), 1, "{table}");

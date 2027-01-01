@@ -50,8 +50,8 @@ pub(super) fn open(root: &Path) -> BTreeSet<String> {
     let text = crate::drive::read(&root.join("fields/_INDEX.md"), 16 * 1024 * 1024);
     let text = text.unwrap_or_default();
     // An example, a remark or HTML could have the look of a list.
-    let foreign = |l: &str| ["```", "~~~", "<"].iter().any(|m| l.trim().starts_with(m));
-    if text.contains("<!--") || text.lines().any(foreign) {
+    let marked = ["```", "~~~", "<!--"].iter().any(|m| text.contains(m));
+    if marked || text.lines().any(|l| l.trim().starts_with('<')) {
         return BTreeSet::new();
     }
     let (mut rows, mut other) = (Vec::new(), BTreeSet::new());
@@ -83,7 +83,13 @@ pub(super) fn open(root: &Path) -> BTreeSet<String> {
     {
         return BTreeSet::new();
     }
-    rows.filter(|row| row.len() == head.len())
+    // Each line ends with a bar, so its last cell is empty.
+    let closed =
+        |row: &Vec<String>| row.len() == head.len() && row.last().is_some_and(|c| c.is_empty());
+    if !closed(&head) || !closed(&below) {
+        return BTreeSet::new();
+    }
+    rows.filter(closed)
         .map(|mut row| row.swap_remove(2))
         .filter(|id| is_slug(id, 64) && !other.contains(id))
         .collect()
