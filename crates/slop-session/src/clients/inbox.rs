@@ -54,9 +54,15 @@ pub fn bootstrap() -> Result<(), (u8, String)> {
         Ok((ws, records(Path::new(&home))))
     };
     let (ws, records) = here().map_err(|e| (REFUSED, e))?;
-    let kickoff = || std::io::read_to_string(std::io::stdin()).unwrap_or_default();
-    crate::launch::sheet::pane(&ws, kickoff).map_err(|e| (REFUSED, e))?;
-    inbox(&ws, &records).map_err(|e| (1, format!("task inbox unavailable: {e}")))
+    // The start command of an older release does not ask for the look and pipes no kickoff.
+    let kickoff = std::env::var_os("PLOT_SESSION_SHEET")
+        .map(|_| std::io::read_to_string(std::io::stdin()).unwrap_or_default());
+    let inbox = inbox(&ws, &records);
+    // The look comes last, because the inbox can take seconds.
+    if let Some(kickoff) = kickoff {
+        crate::launch::sheet::pane(&ws, &kickoff).map_err(|e| (REFUSED, e))?;
+    }
+    inbox.map_err(|e| (1, format!("task inbox unavailable: {e}")))
 }
 
 fn inbox(ws: &Path, records: &Path) -> Result<(), String> {

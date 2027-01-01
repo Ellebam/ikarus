@@ -130,21 +130,15 @@ pub(crate) fn look(ws: &Path, state: &Value, file: &Path) -> Result<(), String> 
     kickoff(state, &fs::read_to_string(file).unwrap_or_default())
 }
 
-/// The same look in the new pane, right before the agent program starts. `text` gives the kickoff as
-/// that program gets it. A try of an older release names no sheet, so there is nothing to compare.
-pub(crate) fn pane(ws: &Path, text: impl FnOnce() -> String) -> Result<(), String> {
+/// The same look in the new pane, right before the agent program starts. `text` is the kickoff as
+/// that program gets it.
+pub(crate) fn pane(ws: &Path, text: &str) -> Result<(), String> {
+    let record = || changed("the record of this start", "");
     let load = |name: &str| {
         let dir = workspace::location(ws)?;
-        state::load::<Value>(&dir.join(name)).map_err(|_| changed("the record of this start", ""))
+        state::load::<Value>(&dir.join(name)).map_err(|_| record())
     };
-    // A worker from before the sheet may lack the record too.
-    let pending = load("pending.json").or_else(|e| match load("state.json") {
-        Ok(state) if state.get("sheet").is_none() => Ok(Value::Null),
-        _ => Err(e),
-    })?;
-    if pending.get("sheet").is_none() {
-        return Ok(());
-    }
+    let pending = load("pending.json")?;
     let look = || {
         let state = load("state.json")?;
         let found = json!(checked(&state));
@@ -153,8 +147,9 @@ pub(crate) fn pane(ws: &Path, text: impl FnOnce() -> String) -> Result<(), Strin
                 return Err(changed(what, ""));
             }
         }
+        of(&state, &pending).ok_or_else(record)?;
         rules(ws)?;
-        kickoff(&state, &text())
+        kickoff(&state, text)
     };
     look().inspect_err(|cause| {
         // Only this note tells the launcher that no worker runs. Without it the start is unconfirmed.

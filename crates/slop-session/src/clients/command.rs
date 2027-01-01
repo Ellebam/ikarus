@@ -322,6 +322,6 @@ pub(crate) fn script(
     let notice = quote(super::NOTICE);
     let refused = super::inbox::REFUSED;
     Ok(format!(
-        "{enter}{vault}\nnotice=''\ntext=$(cat {file}) || exit 1\nprintf '%s' \"$text\" | PLOT_SESSION_STATE_DIR={records} {slop} __inbox\ncase $? in\n0) ;;\n1|2) notice={notice} ;;\n{refused}) exit 1 ;;\n*) echo 'the check could not run. Ikarus starts no worker then' >&2; exit 1 ;;\nesac\n{op}exec env SLOPMEISTER_SESSION_WORKSPACE={ws} TMPDIR={scratch} CLAUDE_CODE_TMPDIR={scratch} {command} {prompt} \"$text$notice\"\n"
+        "{enter}{vault}\nnotice=''\ntext=$(cat {file}) || exit 1\nprintf '%s' \"$text\" | PLOT_SESSION_SHEET=1 PLOT_SESSION_STATE_DIR={records} {slop} __inbox\ncase $? in\n0) ;;\n1|2) notice={notice} ;;\n{refused}) exit 1 ;;\n*) echo 'the check could not run. Ikarus starts no worker then' >&2; exit 1 ;;\nesac\n{op}exec env SLOPMEISTER_SESSION_WORKSPACE={ws} TMPDIR={scratch} CLAUDE_CODE_TMPDIR={scratch} {command} {prompt} \"$text$notice\"\n"
     ))
 }

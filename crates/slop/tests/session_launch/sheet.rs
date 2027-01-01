@@ -323,6 +323,9 @@ fn the_pane_refuses_what_changed_after_the_terminal_opened() {
         "s/\"release\":\"[0-9a-f]*\"/\"release\":\"0\"/",
     );
     let record = edit("pending.json", "s/^.//");
+    let partial = edit("pending.json", "s/\"sheet\":\"[0-9a-f]*\",//");
+    // The pane asks Orca for its tabs while it sets up the inbox.
+    let inbox = "[ ! -e \"$HOME/pane\" ] || echo more >>\"$TEST_WS/AGENTS.md\"";
     let program = "chmod a-x \"$HOME\"/.local/share/slop/releases/*/slop";
     let kickoff = "echo more >>\"$PLOT_SESSION_STATE_DIR/slopmeister-pane.md\"";
     for (script, words, way) in [
@@ -335,12 +338,15 @@ fn the_pane_refuses_what_changed_after_the_terminal_opened() {
             "the Ikarus release changed",
             "Go on with ikarus launch",
         ),
+        (&partial, "the record of this start", "--redispatch"),
+        (inbox, "a rule changed", "Go on with ikarus launch"),
         // Without the record or the program nobody can look, and the launcher does not know why.
         (&record, "the record of this start", "--confirm"),
         (program, "the check could not run", "--confirm"),
     ] {
         let t = world("slopmeister-pane");
-        during(&t, "terminal create", script, true);
+        let call = ["terminal create", "terminal list"][usize::from(script == inbox)];
+        during(&t, call, script, true);
         let refused = t.launch(&TOOL);
         let error = refused["error"].as_str().unwrap_or_default();
         let known = way != "--confirm";
@@ -542,6 +548,10 @@ fn a_worker_without_a_current_sheet_starts_as_before() {
     let confirm = t.launch(&["--confirm"]);
     assert_eq!(confirm["ok"], true, "{confirm}");
     let command = t.state.join("slopmeister-before.command");
+    // Its start command does not ask for the look.
+    let asks = text(&command);
+    assert!(asks.contains("PLOT_SESSION_SHEET=1 "), "{asks}");
+    put(&command, asks.replace("PLOT_SESSION_SHEET=1 ", ""));
     let run = |t: &World| {
         let mut cmd = t.cmd(&t.ws, path(&command));
         let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_other").output();
