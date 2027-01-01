@@ -359,6 +359,61 @@ fn a_refused_start_gives_its_issue_back() {
     assert_eq!(read(first)["phase"], "claimed");
 }
 
+/// A refusal on the other computer names a command that goes on there, and gives the issue back.
+#[test]
+fn a_remote_start_refuses_a_changed_rule_too() {
+    let t = world("slopmeister-far");
+    fs::remove_file(t.tools.join("gh")).unwrap();
+    executable(t.tools.join("gh"), super::claims::GH);
+    let origin = "https://github.com/example/demo.git";
+    t.git(&t.repo, &["remote", "add", "origin", origin]);
+    let sender = t.root.join("sender");
+    put(sender.join(".ssh/slopmeister-remote.conf"), "Host sample\n");
+    let config = t.home.join(".config/slop");
+    put(config.join("host"), "sample");
+    put(
+        config.join("hosts.json"),
+        r#"{"agent_hosts":{"hosts":{"sample":{}}}}"#,
+    );
+    put(
+        config.join("config.toml"),
+        "[features]\norca=true\ngithub=true\n",
+    );
+    executable(
+        t.home.join(".local/bin/ssh"),
+        "#!/bin/sh\nexport HOME=\"$TEST_REMOTE_HOME\"\nexec \"$TEST_SLOP\" remote-stdio\n",
+    );
+    during(
+        &t,
+        "terminal create",
+        "echo more >>\"$TEST_WS/AGENTS.md\"",
+        true,
+    );
+    let mut command = t.cmd(&t.home, SLOP);
+    command
+        .env("HOME", &sender)
+        .env("TEST_REMOTE_HOME", &t.home)
+        .args(["launch", path(&t.repo), "slopmeister", "slopmeister-far"])
+        .args(["--host", "sample", "--issue-id", "17"])
+        .args(["--confirm-timeout", "3"])
+        .args(TOOL);
+    let out = run_with_input(&mut command, t.kickoff);
+    let error = String::from_utf8(out.stderr).unwrap();
+    for part in [
+        "a rule changed",
+        "Go on with ikarus launch",
+        "--host sample",
+        "slopmeister-far-<new-name>",
+    ] {
+        assert!(error.contains(part), "{part} {error}");
+    }
+    assert!(!error.contains("--redispatch"), "{error}");
+    assert_eq!(
+        read(t.config(&t.ws).join("issue.json"))["phase"],
+        "released"
+    );
+}
+
 /// The pane looks at nothing else, so a failed inbox still gives the notice of before.
 #[test]
 fn a_worker_without_a_current_sheet_starts_as_before() {

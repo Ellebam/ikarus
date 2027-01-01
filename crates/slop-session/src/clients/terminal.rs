@@ -755,7 +755,7 @@ pub(crate) fn start(
     };
     // A restart needs the delivered files as they were, so after a changed one a new worker goes on.
     let stale = |cause: String, terminal_note: &str| {
-        if remote || sheet::rules(ws).is_ok() {
+        if sheet::rules(ws).is_ok() {
             return wrap(cause, terminal_note, RetryPhase::Redispatch);
         }
         let given = claim.map_or(Ok(()), |claim| claim.give_back(ws));
