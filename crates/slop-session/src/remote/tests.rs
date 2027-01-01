@@ -13,6 +13,18 @@ fn lost_reply_after_write_is_one_uncertain_mutation() {
     assert_eq!(frame.payload()["name"], "example");
 }
 
+/// Mail goes to the app this way. The app can answer and close before it takes the whole mail.
+#[test]
+fn an_answer_counts_when_the_other_side_closes_at_once() {
+    let mail = vec![b'x'; 1 << 20];
+    for round in 0..50 {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "printf answer"]);
+        let out = input(&mut cmd, &mail, Duration::from_secs(30), 64).unwrap();
+        assert_eq!((out.code, out.stdout), (0, b"answer".to_vec()), "{round}");
+    }
+}
+
 #[test]
 fn mismatched_reply_cannot_confirm_or_disclose_diagnostics() {
     for mutate in [true, false] {

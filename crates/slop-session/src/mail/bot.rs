@@ -21,7 +21,8 @@ pub(super) fn workspace(path: &str) -> Result<()> {
 fn inspect(args: &[&str]) -> Result<Value> {
     let (code, mut v) = orca(args, "", Duration::from_secs(15))?;
     if code != 0 || v["ok"] != true || v["result"]["truncated"] == true {
-        return Err("unable to verify rostered worker terminals from Orca");
+        let unable = "unable to verify rostered worker terminals from Orca";
+        return Err(super::old_or(&v, args, unable));
     }
     Ok(v["result"].take())
 }

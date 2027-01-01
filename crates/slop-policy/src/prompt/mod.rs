@@ -274,11 +274,8 @@ pub(crate) fn notice(home: &Path, event: &Value) -> Option<Value> {
     {
         return None;
     }
-    let orca = if cfg!(target_os = "macos") {
-        "/Applications/Orca.app/Contents/Resources/bin/orca"
-    } else {
-        "/usr/bin/orca-ide"
-    };
+    // The answer can allow an action, so only Orca is asked until a launch also names its app.
+    let orca = slop_core::api::app::orca().program();
     Request {
         home,
         workspace: &workspace,

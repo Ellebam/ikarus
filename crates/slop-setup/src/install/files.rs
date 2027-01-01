@@ -162,7 +162,7 @@ impl Install {
         let relative = path.strip_prefix(&self.home).map_err(io::Error::other)?;
         let tool = settings::tool(relative);
         let soul = path.ends_with("SOUL.md");
-        let bot = relative.starts_with(".orca/bots");
+        let bot = relative.starts_with(&app::orca().bots);
         let mut mode = if path.extension().is_some_and(|ext| ext == "sh") {
             0o700
         } else {

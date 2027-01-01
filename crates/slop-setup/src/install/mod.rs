@@ -30,7 +30,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use slop_core::{lock::Lock, paths::Paths};
+use slop_core::{app, lock::Lock, paths::Paths};
 use std::{
     collections::BTreeMap,
     fs,

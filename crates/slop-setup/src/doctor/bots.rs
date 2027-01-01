@@ -1,18 +1,14 @@
 use crate::{install::skills, quality::read};
 use serde_json::Value;
+use slop_core::app;
 use std::{
     collections::BTreeMap,
     io,
     path::{Path, PathBuf},
 };
 
-pub(crate) const CLI: &str = if cfg!(target_os = "macos") {
-    "/Applications/Orca.app/Contents/Resources/bin/orca"
-} else {
-    "/usr/bin/orca-ide"
-};
 fn repositories() -> Option<BTreeMap<String, PathBuf>> {
-    let data = super::probe(CLI, &["repo", "list", "--json"])?;
+    let data = super::ask(app::orca().program(), &["repo", "list", "--json"])?;
     let result: Value = serde_json::from_slice(&data).ok()?;
     if result["ok"] != true || result["result"]["truncated"] == true {
         return None;

@@ -1,6 +1,6 @@
 use crate::tier::{self, Result};
 use serde_json::Value;
-use slop_core::api::{hex, hosts, paths::Paths, release::Digest, validate};
+use slop_core::api::{app, hex, hosts, paths::Paths, release::Digest, validate};
 use std::{
     env, fs,
     io::Read,
@@ -13,10 +13,11 @@ pub(crate) fn installed() -> Result<Option<Value>> {
     let Some(home) = env::var_os("HOME").map(std::path::PathBuf::from) else {
         return Ok(None);
     };
-    let root = home.join(".orca/bots");
-    if !cwd.starts_with(&root) || cwd == root {
+    // Each app, because no variable may turn a bot home into an ordinary folder.
+    let mut roots = app::all().iter().map(|app| app.bots(&home));
+    let Some(root) = roots.find(|root| cwd.starts_with(root) && cwd != *root) else {
         return Ok(None);
-    }
+    };
     if cwd.parent() != Some(&root) {
         return Err("unverified bot home: current directory is not a bot home");
     }
@@ -117,4 +118,57 @@ pub(crate) fn installed() -> Result<Option<Value>> {
         return Err("unverified bot home: binary release mismatch");
     }
     Ok(Some(profile))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::installed;
+    use slop_core::api::app::{self, App};
+    use std::{env, fs, process::Command};
+
+    // Runs this test again in each folder, as a program that knows a second app.
+    #[test]
+    fn a_folder_with_bots_of_any_known_app_needs_a_verified_bot() {
+        const NAME: &str =
+            "op::bot::tests::a_folder_with_bots_of_any_known_app_needs_a_verified_bot";
+        if let Ok(expected) = env::var("TWO_APPS_ANSWER") {
+            let app = |dir: &str| {
+                let program = format!("/opt/{dir}/bin/{dir}");
+                App::new(dir, &program, dir, &format!(".{dir}/bots"))
+            };
+            app::know(vec![app("orca"), app("second")]);
+            let answer = match installed() {
+                Ok(None) => "ordinary folder",
+                Ok(Some(_)) => "bot",
+                Err(reason) => reason,
+            };
+            return assert_eq!(answer, expected);
+        }
+        let temp = slop_testkit::api::TestHome::new().unwrap();
+        let home = temp.path().canonicalize().unwrap();
+        let chat = "unverified bot home: missing or invalid chat session id";
+        let nested = "unverified bot home: current directory is not a bot home";
+        for (folder, answer) in [
+            (".second/bots/agent", chat),
+            (".orca/bots/agent", chat),
+            (".second/bots/agent/work", nested),
+            (".orca/bots/agent/work", nested),
+            (".second/bots", "ordinary folder"),
+            (".second/bots-old/agent", "ordinary folder"),
+            (".third/bots/agent", "ordinary folder"),
+        ] {
+            let folder = home.join(folder);
+            fs::create_dir_all(&folder).unwrap();
+            let out = Command::new(env::current_exe().unwrap())
+                .env("HOME", &home)
+                .env("TWO_APPS_ANSWER", answer)
+                .env_remove("ORCA_AGENT_SESSION_ID")
+                .current_dir(&folder)
+                .args(["--exact", NAME])
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{} {out:?}", folder.display());
+            slop_testkit::api::one_test_ran(&out);
+        }
+    }
 }

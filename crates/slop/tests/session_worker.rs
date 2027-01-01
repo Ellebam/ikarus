@@ -279,6 +279,7 @@ fn a_file_saved_during_the_status_call_keeps_its_time() {
     let row = json!({"type":"assistant","cwd":works[1],"sessionId":id,"timestamp":"NOW","isApiErrorMessage":true,"error":"authentication_failed","message":{"model":"<synthetic>","content":[{"type":"text","text":"Login expired. Please run /login"}]}});
     let git = format!(
         r#"#!/bin/sh
+[ $# -gt 0 ] || exit 0
 if mkdir "$HOME/once" 2>/dev/null; then
     sleep 1.1
     echo note >"$HOME/second/second-NOTES.md"
@@ -289,6 +290,9 @@ fi
         log.display()
     );
     write_file(&home.join("fake-bin/git"), git, 0o700);
+    // A Mac checks a new program at its first start. With a busy computer that ate the 3 seconds of the call.
+    let first = std::process::Command::new(home.join("fake-bin/git")).status();
+    assert!(first.unwrap().success());
     write_file(&home.join("fake-bin/lsof"), "#!/bin/sh\n", 0o700);
     let path = std::env::var("PATH").unwrap();
     let path = format!("{}:{path}", home.join("fake-bin").display());

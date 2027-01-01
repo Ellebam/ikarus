@@ -97,8 +97,11 @@ fn allowed(home: &Path, path: &Path) -> io::Result<bool> {
     {
         return Ok(false);
     }
-    let parts: Vec<_> = relative.split('/').collect();
-    if let [".orca", "bots", bot, rest @ ..] = parts.as_slice()
+    let bots = relative
+        .strip_prefix(&app::orca().bots)
+        .and_then(|s| s.strip_prefix('/'));
+    let parts: Vec<_> = bots.into_iter().flat_map(|s| s.split('/')).collect();
+    if let [bot, rest @ ..] = parts.as_slice()
         && !matches!(*bot, "" | "." | "..")
     {
         match rest {

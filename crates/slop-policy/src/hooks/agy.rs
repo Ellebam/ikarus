@@ -3,13 +3,15 @@ use crate::render;
 use crate::rules::{self, Policy};
 use regex::Regex;
 use serde_json::{Value, json};
+use slop_core::api::app;
 use std::path::Path;
 
-fn bot(cwd: &Path, home: &Path) -> bool {
+pub(super) fn bot(cwd: &Path, home: &Path) -> bool {
     if !cwd.is_absolute() || !cwd.is_dir() {
         return false;
     }
-    let (Ok(dir), Ok(root)) = (cwd.canonicalize(), home.join(".orca/bots").canonicalize()) else {
+    let bots = app::orca().bots(home);
+    let (Ok(dir), Ok(root)) = (cwd.canonicalize(), bots.canonicalize()) else {
         return false;
     };
     dir != root && dir.starts_with(root)

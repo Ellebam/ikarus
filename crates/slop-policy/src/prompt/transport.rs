@@ -51,7 +51,7 @@ impl<'a> Route<'a> {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new(self.orca);
+        let mut cmd = slop_core::api::app::orca().start(self.orca);
         cmd.env_remove("ORCA_ENVIRONMENT")
             .env_remove("ORCA_PAIRING_CODE")
             .args(args)

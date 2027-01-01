@@ -1,4 +1,5 @@
 use super::*;
+use slop_core::api::app;
 const ERROR: &str = "BROWSER_ORCA_UNAVAILABLE";
 pub(super) fn profile_id(value: &str) -> Result<()> {
     if slop_core::api::validate::is_uuid_lower(value) {
@@ -10,7 +11,7 @@ pub(super) fn profile_id(value: &str) -> Result<()> {
 
 impl Browser {
     fn orca_call(&self, argv: &[&str], create: bool) -> Result<Value> {
-        let mut cmd = Cmd::new("orca");
+        let mut cmd = app::current().start(app::on_path());
         cmd.args(argv)
             .arg("--json")
             .args(["--environment", "local"]);
