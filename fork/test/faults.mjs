@@ -80,6 +80,12 @@ const faults = {
     plant: openGuard,
     red: [...points.map((name) => [name, '.codex/config.toml']), [touched('shared'), '/.claude.json'], ['watch, shared: writers of Orca came and were held', 'held:'], ['watch, shared: the removal leaves the scripts of Orca', 'removed'], ['watch, shared: no folder of Orca touched', '/.orca/agent-hooks/']]
   },
+  'the guard does not learn where a linked setting lies': {
+    run: ['watch', 'dotfiles'],
+    plant: allWith('ikarus.keepSharedFiles', /(["'`]realpat)h(["'`],\s*["'`]readlin)k(?=["'`])/g, '$1X$2X'),
+    red: [...['first start', 'status on', 'status off', 'command alone'].map((when) => [`watch, dotfiles, ${when}: all files of others have the same checksum`, '~/dotfiles/gemini-hooks.json']), ['watch, dotfiles: no file there was opened to write', '/dotfiles/']],
+    exact: true
+  },
   'a setting opens the guard': {
     run: ['watch', 'settings'],
     plant: (copy) => {

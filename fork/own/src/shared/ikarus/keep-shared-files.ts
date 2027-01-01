@@ -37,6 +37,8 @@ export function keepSharedFiles(brand: SharedFilesBrand, host: SharedFilesHost):
   const told = new Set<string>()
   /** Shared files that were opened to read. Rights and times can be changed through such a file. */
   const openToRead = new Set<string>()
+  /** Settings of agents that the user keeps elsewhere by a link, by their real place. True for a folder. */
+  const keptElsewhere = new Map<string, boolean>()
 
   const linkAt = (place: string): string | undefined => {
     try {
@@ -137,6 +139,18 @@ export function keepSharedFiles(brand: SharedFilesBrand, host: SharedFilesHost):
     return undefined
   }
 
+  /** A kept file goes with its short-lived neighbours, such as settings.json.bak. */
+  const kept = (place: string): string | undefined => {
+    for (const [one, isFolder] of keptElsewhere) {
+      const name = path.basename(place)
+      const near = [`${path.basename(one)}.`, `.${path.basename(one)}.`].some((start) => name.startsWith(start))
+      if (inside(place, one) || (!isFolder && near && path.dirname(place) === path.dirname(one))) {
+        return one
+      }
+    }
+    return undefined
+  }
+
   /** The folder that makes a place one of others, or nothing when this program may write there. */
   const shared = (place: string): string | undefined => {
     if (isOurs(place)) {
@@ -158,7 +172,30 @@ export function keepSharedFiles(brand: SharedFilesBrand, host: SharedFilesHost):
         return folder
       }
     }
-    return moved(place)
+    return kept(place) ?? moved(place)
+  }
+  /**
+   * A writer that looks up where a linked setting really lies writes to that place and not through the link.
+   * So the place is kept from then on. Skills and texts that are linked from a project of the user stay his.
+   */
+  const learn = (given: unknown): void => {
+    const word = asText(given)
+    const passed = word === undefined ? [] : way(word)
+    if (passed.length < 2 || /[\\/]skills([\\/]|$)|\.md$/i.test(passed[0]) || !passed.some(shared)) {
+      return
+    }
+    // The folder of an agent itself, such as .codex or .config/opencode, and no folder further below.
+    const isAgent = passed.some((one) => {
+      const top = homes.find((folder) => inside(one, folder))
+      const name = top === undefined ? '' : path.relative(top, one)
+      return name.startsWith('.') && !above.test(name) && above.test(path.dirname(name) === '.' ? '.config' : path.dirname(name))
+    })
+    for (const one of passed.filter((place) => !shared(place))) {
+      const isFolder = thing(one)?.isDirectory() ?? false
+      if (!isFolder || isAgent) {
+        keptElsewhere.set(one, isFolder)
+      }
+    }
   }
   /** A folder of others that lies below this place and would go with it. */
   const below = (place: string): string | undefined =>
@@ -303,6 +340,24 @@ export function keepSharedFiles(brand: SharedFilesBrand, host: SharedFilesHost):
       continue
     }
     Reflect.set(fs, mark, (place: string) => way(place).some(shared))
+    for (const name of ['realpath', 'readlink']) {
+      for (const [holder, call] of [[fs, `${name}Sync`], [fs, name], [fs.promises, name]] as const) {
+        const real: unknown = Reflect.get(holder, call)
+        if (typeof real !== 'function') {
+          continue
+        }
+        const learning = (read: unknown) => (...words: unknown[]): unknown => {
+          learn(words[0])
+          return Reflect.apply(read as Any, holder, words)
+        }
+        const held = Object.defineProperty(learning(real), 'name', { value: call })
+        const native: unknown = Reflect.get(real, 'native')
+        if (typeof native === 'function') {
+          Reflect.set(held, 'native', learning(native))
+        }
+        Reflect.set(holder, call, held)
+      }
+    }
     for (const [name, look] of Object.entries(looks)) {
       for (const [holder, call, way] of [
         [fs, `${name}Sync`, 'sync'],

@@ -438,6 +438,40 @@ async function watch() {
       check('watch, settings: all files of others have the same checksum', changed.length === 0, changed.join(', '))
       await stop(who)
     },
+    dotfiles: async () => {
+      // The user keeps settings of agents in a project and links to them. Writers of Orca look up the real place and write there.
+      const who = account('watch7')
+      await orcaWithHooks(who, 6777)
+      await stop(who)
+      const kept = [['.claude/settings.json', 'dotfiles/claude-settings.json'], ['.claude.json', 'dotfiles/claude.json'], ['.gemini/config/hooks.json', 'dotfiles/gemini-hooks.json'], ['.codex', 'dotfiles/codex']]
+      as(who, ['sh', '-c', `touch .claude.json && [ -s .claude.json ] || echo '{}' > .claude.json; mkdir dotfiles; ${kept.map(([from, to]) => `mv ${from} ${to} && ln -s "$HOME/${to}" ${from}`).join(' && ')}`])
+      if (!kept.every(([from, to]) => fs.existsSync(path.join(who.home, to)) && fs.lstatSync(path.join(who.home, from)).isSymbolicLink())) broken('no settings behind links')
+      const first = snapshot(who)
+      const point = (when) => {
+        const changed = ofOthers(who, first)
+        check(`watch, dotfiles, ${when}: all files of others have the same checksum`, changed.length === 0, changed.map((place) => place.replace(who.home, '~')).join(', '))
+      }
+      startWatched(who, 'dotfiles', [[command(IKARUS), 'serve', '--port', '6877', '--bind', HERE, '--json'], {}])
+      if (!(await ready(who, IKARUS, 45))) broken('Ikarus did not start')
+      await cli(who, IKARUS, 'repo', 'add', '--path', `${who.home}/work/demo`)
+      await cli(who, IKARUS, 'worktree', 'create', '--repo', `path:${who.home}/work/demo`, '--name', 'dotfiles-claude', '--agent', 'claude')
+      await wait(3000)
+      point('first start')
+      for (const word of ['on', 'off']) {
+        await cli(who, IKARUS, 'agent', 'hooks', word)
+        await wait(2500)
+        point(`status ${word}`)
+      }
+      await stop(who)
+      for (const word of ['on', 'off']) await cli(who, IKARUS, 'agent', 'hooks', word)
+      point('command alone')
+      const touched = who.traces
+        .flatMap((trace) => [...readWatch(trace, who.home).changed.keys()])
+        .filter((place) => place.startsWith(`${who.home}/dotfiles/`))
+        // A writer makes a short-lived file beside the settings before it is refused, and takes it away again.
+        .filter((place) => !/\/\.[^/]*\.tmp$/.test(place) || fs.existsSync(place))
+      check('watch, dotfiles: no file there was opened to write', touched.length === 0, [...new Set(touched)].slice(0, 12).join(', '))
+    },
     hears: async () => {
       // Both apps run. Each agent reports through the scripts that Orca wrote, and only the app of its terminal hears it.
       const who = account('watch5')

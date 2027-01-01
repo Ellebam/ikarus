@@ -192,6 +192,56 @@ test('an agent folder that the user keeps elsewhere by a link is shared, also th
   fs.writeFileSync(at('dotfiles/claude.json'), 'mine')
 })
 
+test('a writer that looks up where a linked setting lies is held there too', async () => {
+  const ways = {
+    realpathSync: (place) => fs.realpathSync(place),
+    'realpathSync.native': (place) => fs.realpathSync.native(place),
+    realpath: (place) => promisify(fs.realpath)(place),
+    'realpath.native': (place) => promisify(fs.realpath.native)(place),
+    'promises.realpath': (place) => fs.promises.realpath(place),
+    readlinkSync: (place) => fs.readlinkSync(place),
+    readlink: (place) => promisify(fs.readlink)(place),
+    'promises.readlink': (place) => fs.promises.readlink(place)
+  }
+  for (const [name, look] of Object.entries(ways)) {
+    const kept = (...steps) => at('kept', name, ...steps)
+    write(kept('set.json'))
+    write(kept('notes.txt'))
+    write(at('.claude', name, 'x'))
+    real.symlinkSync(kept('set.json'), at('.claude', name, 'set.json'))
+    const place = await look(at('.claude', name, 'set.json'))
+    assert.equal(place, kept('set.json'), name)
+    assert.throws(() => fs.writeFileSync(place, 'x'), { code: 'EROFS' }, name)
+    for (const near of ['set.json.bak', '.set.json.1.tmp']) assert.throws(() => fs.writeFileSync(kept(near), 'x'), { code: 'EROFS' }, near)
+    assert.throws(() => fs.renameSync(mine('file'), place), { code: 'EROFS' }, name)
+    assert.equal(real.readFileSync(place, 'utf8'), 'theirs')
+    fs.writeFileSync(kept('notes.txt'), 'mine')
+    fs.writeFileSync(kept('set.json5'), 'mine')
+  }
+})
+
+test('the folder of an agent that is a link is held by its real name, but linked skills and texts stay free', () => {
+  for (const [name, kept] of [['.codex', 'whole/codex'], ['.config/opencode', 'whole/opencode'], ['.config', 'whole/config']]) {
+    real.rmSync(at(name), { recursive: true, force: true })
+    write(at(kept, 'a.json'))
+    real.mkdirSync(path.dirname(at(name)), { recursive: true })
+    real.symlinkSync(at(kept), at(name))
+    assert.equal(fs.realpathSync(at(name)), at(kept))
+    if (name !== '.config') assert.throws(() => fs.writeFileSync(at(kept, 'new.json'), 'x'), { code: 'EROFS' }, name)
+  }
+  // Every program has its folder in .config, ours too.
+  fs.mkdirSync(at('.config/ikarus-desktop'))
+  fs.writeFileSync(fs.realpathSync(at('.config/ikarus-desktop')) + '/a', 'ours')
+  for (const [from, to] of [['.claude/skills/one', 'project/skill'], ['.claude/CLAUDE.md', 'project/CLAUDE.md'], ['.claude/plugins', 'project/plugins']]) {
+    write(at(to, to.endsWith('.md') ? '../other' : 'SKILL.md'))
+    if (to.endsWith('.md')) write(at(to))
+    real.mkdirSync(path.dirname(at(from)), { recursive: true })
+    real.symlinkSync(at(to), at(from))
+    fs.realpathSync(at(from))
+    fs.writeFileSync(to.endsWith('.md') ? at(to) : at(to, 'SKILL.md'), 'mine')
+  }
+})
+
 test('our own places stay ours, also behind a link, but a link of ours opens no folder of others', () => {
   real.mkdirSync(path.join(base, 'disk'))
   real.symlinkSync(path.join(base, 'disk'), at('.ikarus'))
