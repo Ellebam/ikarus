@@ -18,7 +18,7 @@ use crate::{board, redispatch, worker, workspace};
 use handled::{BACKGROUND, Handled};
 use identity::Identity;
 use serde_json::{Value, json};
-use slop_core::api::{lock::Lock, release::Digest};
+use slop_core::api::{app, lock::Lock, release::Digest};
 use std::{
     collections::BTreeSet,
     io,
@@ -475,7 +475,7 @@ pub(crate) fn run(dry: bool) -> Result<Value, String> {
 
 /// Starts the watch timer of each manager again that has workers on its list but no timer.
 fn watches() {
-    let bots = identity::home().map(|home| home.join(".orca/bots"));
+    let bots = identity::home().map(|home| app::current().bots(&home));
     let (Ok(bots), Ok(program)) = (bots, std::env::current_exe()) else {
         return;
     };

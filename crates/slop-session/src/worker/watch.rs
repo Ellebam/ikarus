@@ -12,7 +12,7 @@ use crate::{
 };
 use clap::ArgMatches;
 use serde_json::{Value, json};
-use slop_core::api::{lock::Lock, state, validate};
+use slop_core::api::{app, lock::Lock, state, validate};
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs, io,
@@ -37,7 +37,8 @@ pub(super) fn save(path: &Path, data: &Value) -> Result<(), String> {
 }
 fn dir() -> Result<PathBuf, String> {
     let cwd = env::current_dir().map_err(|_| "missing bot directory")?;
-    let bots = PathBuf::from(env::var_os("HOME").ok_or("missing home")?).join(".orca/bots");
+    let home = env::var_os("HOME").ok_or("missing home")?;
+    let bots = app::current().bots(Path::new(&home));
     if cwd.parent() != Some(&bots) || cwd.join(".slopmeister-tmp").is_symlink() {
         return Err("invalid bot workspace".into());
     }

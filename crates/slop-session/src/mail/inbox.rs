@@ -56,15 +56,15 @@ pub(crate) fn current(ws: &Path, handle: &str) -> Result<String> {
     {
         return Ok(run.to_owned());
     }
-    let (code, reply) = orca(
-        &["orchestration", "run-current", "--from", handle, "--json"],
-        "",
-        Duration::from_secs(10),
-    )?;
+    let args = ["orchestration", "run-current", "--from", handle, "--json"];
+    let (code, reply) = orca(&args, "", Duration::from_secs(10))?;
     let run = reply["result"]["runId"]
         .as_str()
         .filter(|s| code == 0 && reply["ok"] == true && id(s, "run_"))
-        .ok_or("failed to resolve current Orca Run for terminal")?;
+        .ok_or_else(|| {
+            let failed = "failed to resolve current Orca Run for terminal";
+            super::old_or(&reply, &args, failed)
+        })?;
     state::save(&cache, &json!({"handle":handle,"run_id":run})).map_err(|_| "cannot save route")?;
     Ok(run.into())
 }
@@ -93,27 +93,25 @@ fn messages(result: &Value) -> Option<Vec<Value>> {
 }
 
 pub(super) fn check(handle: &str, run: &str, wait: u64, receipt: &mut Value) -> Result<()> {
-    let (code, reply) = orca(
-        &[
-            "orchestration",
-            "check",
-            "--terminal",
-            handle,
-            "--run",
-            run,
-            "--wait",
-            "--timeout-ms",
-            &wait.to_string(),
-            "--json",
-            "--full",
-        ],
-        "",
-        Duration::from_millis(wait + 10_000),
-    )
-    .map_err(|_| "inbox check timed out or failed")?;
+    let limit = wait.to_string();
+    let args = [
+        "orchestration",
+        "check",
+        "--terminal",
+        handle,
+        "--run",
+        run,
+        "--wait",
+        "--timeout-ms",
+        &limit,
+        "--json",
+        "--full",
+    ];
+    let (code, reply) = orca(&args, "", Duration::from_millis(wait + 10_000))
+        .map_err(|_| "inbox check timed out or failed")?;
     receipt["check_request_id"] = request_id(&reply);
     if code != 0 || reply["ok"] != true {
-        return Err("inbox check failed");
+        return Err(super::old_or(&reply, &args, "inbox check failed"));
     }
     let result = &reply["result"];
     if !result.is_object() {

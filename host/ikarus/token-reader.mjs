@@ -1,3 +1,4 @@
+import {orca} from './apps.mjs';
 import {realpath, stat} from 'node:fs/promises';
 import {join, sep} from 'node:path';
 import {homedir} from 'node:os';
@@ -162,7 +163,7 @@ export async function readSessionTokens(sessions, botValue, options = {}) {
   const home = options.home ?? homedir(), shared = options.budget ?? {remaining: 8 * 1024 * 1024}, before = shared.remaining;
   const scan = {remaining: Math.min(options.tokenScanBudget ?? TOKEN_SCAN_BUDGET, shared.remaining)}, cache = options.tokenCache ?? createTokenCache(), cursors = options.cursors || {};
   const claudeRoot = join(options.claudeHome ?? join(home, '.claude'), 'projects'), codexRoot = join(options.codexHome ?? join(home, '.codex'), 'sessions');
-  const agyHome = options.agyHome ?? join(home, '.gemini/antigravity-cli'), agyBrain = join(agyHome, 'brain'), botHome = options.botHome ?? join(home, '.orca/bots');
+  const agyHome = options.agyHome ?? join(home, '.gemini/antigravity-cli'), agyBrain = join(agyHome, 'brain'), botHome = options.botHome ?? join(home, orca.bots);
   const activeWorkers = (sessions || []).filter(s => s?.status !== 'orphaned' && s?.nativeId && typeof s.workspace === 'string');
   const localBots = (Array.isArray(botValue?.bots) ? botValue.bots : []).filter(b => b && !b.server && typeof b.name === 'string' && BOT_NAME.test(b.name)).slice(0, 50);
   const outSessions = new Map(), outBots = new Map();

@@ -776,3 +776,44 @@ fn only_the_plain_sign_in_status_runs() {
     assert!(codex.contains(r#"pattern=["glab", "config"], decision="forbidden""#));
     assert!(!codex.contains(r#"["glab", "auth""#));
 }
+
+// Runs this test again as a program that knows a second app, because the table of apps is set once for each program.
+#[test]
+fn only_a_bot_folder_of_orca_opens_terminal_input() {
+    use slop_core::api::app::{self, App};
+    const NAME: &str = "hooks::tests::only_a_bot_folder_of_orca_opens_terminal_input";
+    let Some(home) = std::env::var_os("TWO_APPS_HOME") else {
+        let root = tempfile::tempdir().unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .env("TWO_APPS_HOME", root.path())
+            .env("ORCA_CLI_BIN_DIR", "/opt/second/bin")
+            .args(["--exact", NAME])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        return slop_testkit::api::one_test_ran(&out);
+    };
+    let app = |dir: &str| {
+        App::new(
+            dir,
+            &format!("/opt/{dir}/bin/{dir}"),
+            dir,
+            &format!(".{dir}/bots"),
+        )
+    };
+    app::know(vec![app("orca"), app("second")]);
+    let home = std::path::Path::new(&home);
+    for (folder, bot) in [
+        // The rules name the program of Orca only, so a bot of another app gets no more than any folder.
+        (".second/bots/agent", false),
+        (".orca/bots/agent", true),
+        (".orca/bots/agent/work", true),
+        (".second/bots", false),
+        (".second/bots-old/agent", false),
+        (".third/bots/agent", false),
+    ] {
+        let folder = home.join(folder);
+        fs::create_dir_all(&folder).unwrap();
+        assert_eq!(super::agy::bot(&folder, home), bot, "{}", folder.display());
+    }
+}

@@ -1,4 +1,5 @@
 pub mod api;
+pub mod app;
 pub mod boardwire;
 pub mod config;
 pub mod doctor;

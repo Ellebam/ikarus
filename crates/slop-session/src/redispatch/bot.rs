@@ -1,6 +1,6 @@
 use crate::{clients::orca, meter::identity};
 use serde_json::{Value, json};
-use slop_core::api::lock::Lock;
+use slop_core::api::{app, lock::Lock};
 use std::path::Path;
 fn one<'a>(mut items: impl Iterator<Item = &'a Value>) -> Result<&'a Value, String> {
     let item = items.next().ok_or("missing bot evidence")?;
@@ -18,7 +18,7 @@ fn rows<'a>(data: &'a Value, key: &str) -> Result<&'a [Value], String> {
 }
 pub(super) fn decide(ws: &Path, clear: bool) -> Result<Value, String> {
     if std::env::current_dir().ok().as_deref() != Some(ws)
-        || ws.parent() != Some(&identity::home()?.join(".orca/bots"))
+        || ws.parent() != Some(&app::current().bots(&identity::home()?))
     {
         return Err("foreign bot".into());
     }

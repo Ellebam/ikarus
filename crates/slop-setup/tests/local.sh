@@ -46,7 +46,7 @@ test "$(digest "$slop")" = "$original"
 cp -R crates xtask assets LICENSE Cargo.toml Cargo.lock rust-toolchain.toml "$checkout/"
 cp -R fixtures/minimal-workspace "$checkout/fixtures/"
 cp host/dil/bloom.js.gz host/dil/hashes.json "$checkout/host/dil/"
-cp host/ikarus/page-files.txt "$checkout/host/ikarus/"
+cp host/ikarus/page-files.txt host/ikarus/apps.json "$checkout/host/ikarus/"
 while IFS= read -r file; do cp "host/ikarus/$file" "$checkout/host/ikarus/"; done < host/ikarus/page-files.txt
 cd "$checkout"
 # Embed throwaway keys only in the isolated verifier. Production must reject them.

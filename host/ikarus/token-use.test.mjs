@@ -75,6 +75,8 @@ test('aggregates multi-tool worktree (>7d Codex, cross-file Claude dedup, row-20
     const r1 = await readSessionTokens(sessions, bots, {...env, now, tokenCache: cache});
     assert.deepEqual(r1.sessions.get('mac:term-1'), {claude: 1800, codex: 45000, antigravity: 4100});
     assert.deepEqual(r1.bots.get('Arlo'), {claude: 100}); assert.equal(r1.bots.has('EmptyBot'), false);
+    const usual = await readSessionTokens(sessions, bots, {...env, botHome: undefined, now, tokenCache: createTokenCache()});
+    assert.deepEqual(usual.bots.get('Arlo'), {claude: 100});
 
     // Owner file created after first scan resolves reviewer on warm cache; bot resuming older file updates bot total.
     await writeFile(join(checkDir, 'owner'), env.ws + '\n');

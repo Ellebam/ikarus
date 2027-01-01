@@ -12,8 +12,8 @@ pub(crate) struct Roster<'a> {
 
 fn active(name: &str, records: &[(PathBuf, Value)]) -> io::Result<PathBuf> {
     let bad = || io::Error::other("ambiguous bot homes, check local Orca bot list");
-    let bytes = crate::doctor::probe(
-        crate::doctor::bots::CLI,
+    let bytes = crate::doctor::ask(
+        app::orca().program(),
         &["bot", "list", "--environment", "local", "--json"],
     )
     .ok_or_else(bad)?;
@@ -285,17 +285,10 @@ pub(crate) fn defaults(bot: &Bot, reset: bool) -> String {
     args
 }
 
-// Linux has another program called `orca`.
-pub(crate) const ORCA: &str = if cfg!(target_os = "macos") {
-    "orca"
-} else {
-    "orca-ide"
-};
-
 pub(super) fn offer(bot: &Bot) -> String {
-    let name = &bot.name;
+    let (orca, name) = (app::orca().command(), &bot.name);
     let mut offer = format!(
-        "{ORCA} bot create --offer --name '{name}' --purpose 'Describe {name} here' {}",
+        "{orca} bot create --offer --name '{name}' --purpose 'Describe {name} here' {}",
         defaults(bot, false)
     );
     for selector in &bot.worktrees {
