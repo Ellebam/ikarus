@@ -111,6 +111,66 @@ untidy() {
     echo 'Untidy home: kept, named and the rest is set up'
 }
 
+# The switch for the notes: no timer, no place and no text that sends an agent there. Switched on again, all is as before.
+off() {
+    # Each state of the settings has its own stored copy of the texts, so these stay out.
+    used() { state | grep -v '/share/slop/dist/'; }
+    local config=.config/ikarus/config.toml units=.config/systemd/user place
+    fresh
+    mkdir -p .slopmeister/vault && echo 'an old note' >.slopmeister/vault/old.md
+    ikarus onboard >/dev/null
+    timer
+    [ "$(ikarus mainframe place)" = "$HOME/.slopmeister/vault" ] || fail 'the folder that agents use is not named'
+    used >"$out.on"
+    cp "$config" "$out.config"
+    printf '\n[features]\nmainframe = false\n' >>"$config"
+    ikarus onboard >"$out.off"
+    ! systemctl --user is-active -q ikarus-mainframe.timer || fail 'the timer runs with the notes switched off'
+    [ -z "$(find "$units" -name '*mainframe*')" ] || fail 'a timer file of the notes is still there'
+    grep -q '^Notes: off' "$out.off" || fail "the set-up says: $(grep '^Notes:' "$out.off")"
+    place=$(ikarus mainframe place) || fail 'the question for the place ends with an error'
+    grep -q 'the mainframe is off' <<<"$place" || fail "the place is: $place"
+    if grep -RlF '.slopmeister/vault' .claude .codex .gemini .config/opencode; then fail 'a text names a folder that is not there'; fi
+    ikarus doctor >"$out.doctor"
+    grep -q '^mainframe: ok, switched off' "$out.doctor" || fail 'doctor does not know the switch'
+    [ ! -e .slop/cellar ] || fail 'a folder for notes was made'
+    ikarus onboard >"$out.again"
+    diff "$out.off" "$out.again" || fail 'the second run with the switch off differs'
+    # An agent that still works while the switch changes: its note is not taken and not lost without a word.
+    echo text >.slopmeister/vault/new.md
+    if ikarus mainframe commit 'Save note' -- new.md >"$out.commit" 2>&1; then fail 'a note was saved with the notes switched off'; fi
+    grep -q 'stays in new.md' "$out.commit" || fail "the refusal does not name the note: $(cat "$out.commit")"
+    ikarus mainframe sweep --kind scheduled >"$out.sweep" || true
+    grep -q 'the mainframe is off' "$out.sweep" || fail 'the job of the timer does not know the switch'
+    rm .slopmeister/vault/new.md
+    cp "$out.config" "$config"
+    ikarus onboard >/dev/null
+    timer
+    used >"$out.back"
+    diff "$out.on" "$out.back" || fail 'switched on again, something is not as before'
+    # A timer that a person changed stays, is named and does nothing.
+    cp "$units/ikarus-mainframe.timer" "$out.timer"
+    echo 'RandomizedDelaySec=60' >>"$units/ikarus-mainframe.timer"
+    printf '\n[features]\nmainframe = false\n' >>"$config"
+    ikarus onboard >"$out.edited"
+    timer
+    grep -q 'ikarus-mainframe.timer stays because you changed it' "$out.edited" || fail 'the changed timer is not named'
+    cp "$out.timer" "$units/ikarus-mainframe.timer"
+    cp "$out.config" "$config"
+    ikarus onboard >/dev/null
+    # A timer that a person stopped stays as it is through both changes.
+    systemctl --user disable -q --now ikarus-mainframe.timer
+    used >"$out.stopped"
+    cp "$config" "$out.config"
+    printf '\n[features]\nmainframe = false\n' >>"$config"
+    ikarus onboard >/dev/null
+    cp "$out.config" "$config"
+    ikarus onboard >/dev/null
+    used >"$out.back"
+    diff "$out.stopped" "$out.back" || fail 'a timer that a person stopped did not stay as it was'
+    echo 'Notes switched off and on again: no timer, no place, no text, then all as before'
+}
+
 # Kills the set-up at each call that writes, one call for each run, then starts it again.
 # strace counts each kind of call for itself, so a first full run says which calls there are.
 stopped() {

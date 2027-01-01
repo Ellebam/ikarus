@@ -235,7 +235,14 @@ pub(crate) fn existing(root: &Path, paths: &Paths) -> Result<PathBuf> {
     )))
 }
 pub(crate) fn dispatch(cmd: &str, args: &[&str]) -> Result<String> {
-    let paths = Paths::new(Path::new(&env::var_os("HOME").ok_or_else(usage)?))?;
+    let home = PathBuf::from(env::var_os("HOME").ok_or_else(usage)?);
+    let paths = Paths::new(&home)?;
+    if let Some(answer) = crate::place::off(&paths, cmd, args)? {
+        return Ok(answer);
+    }
+    if cmd == "place" {
+        return crate::place::run(&home, args);
+    }
     // Before anything walks or names other notes.
     if cmd == "search" {
         return crate::search::run(&paths, args);
