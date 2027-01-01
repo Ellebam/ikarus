@@ -13,6 +13,8 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
+#[path = "session_launch/apps.rs"]
+mod apps;
 #[path = "session_launch/claims.rs"]
 mod claims;
 #[path = "session_launch/clients.rs"]
@@ -48,6 +50,8 @@ mod names;
 mod notes;
 #[path = "session_launch/older.rs"]
 mod older;
+#[path = "session_launch/owned.rs"]
+mod owned;
 #[path = "session_launch/recovery.rs"]
 mod recovery;
 #[path = "session_launch/service.rs"]

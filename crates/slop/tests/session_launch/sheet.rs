@@ -1,8 +1,8 @@
 use super::*;
 
-const TOOL: [&str; 4] = ["--tool", "codex", "--model", "fixture-model"];
+pub(super) const TOOL: [&str; 4] = ["--tool", "codex", "--model", "fixture-model"];
 
-fn world(name: &str) -> World {
+pub(super) fn world(name: &str) -> World {
     let mut t = World::new(name);
     t.env.insert("TEST_TOOL", "codex".into());
     let agent = t.home.join(".local/bin/codex");
@@ -12,7 +12,7 @@ fn world(name: &str) -> World {
 
 /// Runs `script` inside this call to Orca. With `apart` the tab runs the worker after Orca answered,
 /// as a real one does, and keeps its output and exit code in the home.
-fn during(t: &World, call: &str, script: &str, apart: bool) {
+pub(super) fn during(t: &World, call: &str, script: &str, apart: bool) {
     let node = "node \"$TEST_ORCA\" \"$@\"";
     let create = if apart {
         format!(
@@ -30,15 +30,15 @@ fn during(t: &World, call: &str, script: &str, apart: bool) {
     executable(t.tools.join("orca"), text);
 }
 
-fn plain(t: &World) {
+pub(super) fn plain(t: &World) {
     during(t, "none", ":", false);
 }
 
-fn state(t: &World) -> Value {
+pub(super) fn state(t: &World) -> Value {
     read(t.config(&t.ws).join("state.json"))
 }
 
-fn number(t: &World) -> String {
+pub(super) fn number(t: &World) -> String {
     state(t)["sheet"]["number"].as_str().unwrap().into()
 }
 
@@ -50,7 +50,7 @@ fn delivered(t: &World) -> String {
     sha256(text.trim_end().as_bytes())
 }
 
-fn restart(t: &World, more: &[&str]) -> Value {
+pub(super) fn restart(t: &World, more: &[&str]) -> Value {
     let _ = fs::remove_file(t.state.join("live"));
     let reply = t.launch(&[&TOOL[..], &["--redispatch"], more].concat());
     assert_eq!(reply["ok"], true, "{reply}");

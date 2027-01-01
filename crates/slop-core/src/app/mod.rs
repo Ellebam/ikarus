@@ -63,6 +63,11 @@ pub fn orca() -> &'static App {
     &all()[0]
 }
 
+/// The app that a saved record names. Only Orca was there when a record had no name.
+pub fn named(name: Option<&str>) -> Option<&'static App> {
+    name.map_or(Some(orca()), |name| all().iter().find(|a| a.name == name))
+}
+
 impl App {
     pub fn new(name: &str, program: &str, data: &str, bots: &str) -> Self {
         let each = |text: &str| Each {
@@ -105,6 +110,10 @@ impl App {
         let other = named.and_then(|p| owner(Path::new(&p).parent()?));
         if other.is_some_and(|app| !std::ptr::eq(app, self)) {
             cmd.env_remove("ORCA_CLI_COMMAND");
+        }
+        // The terminal of another app can name the data of that one, and then the call would reach it.
+        if !std::ptr::eq(self, current()) {
+            cmd.env_remove("ORCA_USER_DATA_PATH");
         }
         cmd
     }
@@ -158,7 +167,11 @@ pub fn stand_in() -> Option<OsString> {
 }
 
 pub fn program() -> OsString {
-    stand_in().unwrap_or_else(|| current().program().into())
+    program_of(current())
+}
+
+pub fn program_of(app: &App) -> OsString {
+    stand_in().unwrap_or_else(|| app.program().into())
 }
 
 /// For a caller that finds Orca through the PATH. Only the terminal of another app changes that.

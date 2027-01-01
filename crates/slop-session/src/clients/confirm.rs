@@ -1,4 +1,4 @@
-use super::{native::Found, orca, scan};
+use super::{ask, native::Found, scan, terminal::opener};
 use crate::workspace;
 use serde_json::{Value, json};
 use std::{
@@ -141,16 +141,19 @@ fn model_ok(path: &Path, tool: &str, wanted: &str) -> bool {
     false
 }
 
-fn orca_session(ws: &Path) -> Result<String, String> {
-    let listed = orca(&[
-        "worktree",
-        "ps",
-        "--environment",
-        "local",
-        "--limit",
-        "10000",
-        "--agent-wait",
-    ])?;
+fn orca_session(ws: &Path, start: &Value) -> Result<String, String> {
+    let listed = ask(
+        opener(start)?,
+        &[
+            "worktree",
+            "ps",
+            "--environment",
+            "local",
+            "--limit",
+            "10000",
+            "--agent-wait",
+        ],
+    )?;
     let rows = listed["worktrees"]
         .as_array()
         .ok_or("missing worktree list")?;
@@ -255,7 +258,7 @@ pub(super) fn wait(
                 unsent.look(row, empty);
             }
             if let Some(mut proof) = proof
-                && let Ok(session) = orca_session(ws)
+                && let Ok(session) = orca_session(ws, start)
             {
                 let changed = Instant::now();
                 while workspace::occupants(ws)? != live {

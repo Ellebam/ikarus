@@ -1,9 +1,10 @@
 use super::{
     orca_raw,
-    terminal::{records, write},
+    terminal::{open, records, take, write},
 };
-use crate::workspace;
+use crate::{launch::sheet, workspace};
 use serde_json::Value;
+use slop_core::api::state;
 use std::{
     fs,
     os::unix::fs::MetadataExt,
@@ -57,12 +58,36 @@ pub fn bootstrap() -> Result<(), (u8, String)> {
     // The start command of an older release does not ask for the look and pipes no kickoff.
     let kickoff = std::env::var_os("PLOT_SESSION_SHEET")
         .map(|_| std::io::read_to_string(std::io::stdin()).unwrap_or_default());
+    if kickoff.is_some() {
+        own(&ws, &records).map_err(|e| (REFUSED, format!("{e}. Ikarus starts no worker then")))?;
+    }
     let inbox = inbox(&ws, &records);
     // The look comes last, because the inbox can take seconds.
     if let Some(kickoff) = kickoff {
-        crate::launch::sheet::pane(&ws, &kickoff).map_err(|e| (REFUSED, e))?;
+        sheet::pane(&ws, &kickoff).map_err(|e| (REFUSED, e))?;
     }
     inbox.map_err(|e| (1, format!("task inbox unavailable: {e}")))
+}
+
+/// The first step of a tab. It saves its own handle, because the launcher can end before it knows it. A tab whose start
+/// has a terminal already, or whose sheet is another one, takes nothing.
+fn own(ws: &Path, records: &Path) -> Result<(), String> {
+    let load = |name: &str| {
+        let dir = workspace::location(ws).ok()?;
+        state::load::<Value>(&dir.join(name)).ok()
+    };
+    let (Some(state), Some(start)) = (load("state.json"), load("pending.json")) else {
+        return Ok(());
+    };
+    let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
+    if !open(&start) || sheet::of(&state, &start).is_none() || !valid(&handle, "term_") {
+        return Ok(());
+    }
+    let task = state["task"].as_str().ok_or("missing task")?;
+    if take(&records.join(format!("{task}.orca")), &handle)? != handle {
+        return Err("another tab has this start".into());
+    }
+    Ok(())
 }
 
 fn inbox(ws: &Path, records: &Path) -> Result<(), String> {
