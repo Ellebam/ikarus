@@ -6,7 +6,8 @@ const CALLS =
   'execve,open,openat,openat2,creat,rename,renameat,renameat2,link,linkat,symlink,symlinkat,unlink,unlinkat,mkdir,mkdirat,rmdir,' +
   'chdir,fchdir,clone,clone3,fork,vfork,mknod,mknodat,chmod,fchmod,fchmodat,chown,fchown,lchown,fchownat,utimensat,utime,utimes,futimesat,truncate,ftruncate,fallocate,setxattr,lsetxattr,fsetxattr,removexattr,lremovexattr,fremovexattr,bind'
 
-export const traced = (out) => ['strace', '-ff', '-y', '-qq', '-s', '4096', '-e', `trace=${CALLS}`, '-e', 'signal=none', '-o', out]
+// The filter in the kernel stops a program only at these calls. Without it each call stops, and the app finds its agents too late.
+export const traced = (out) => ['strace', '--seccomp-bpf', '-ff', '-y', '-qq', '-s', '4096', '-e', `trace=${CALLS}`, '-e', 'signal=none', '-o', out]
 
 const text = (quoted) => JSON.parse(`"${quoted.replace(/\\([0-7]{1,3})/g, (_, n) => String.fromCharCode(parseInt(n, 8)))}"`)
 

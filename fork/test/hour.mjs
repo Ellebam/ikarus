@@ -82,7 +82,8 @@ let number = 0
 const inbox = async (near, app) => (await near.look(app, 'orchestration', 'inbox', '--run', near.run[app], '--full', '--limit', '500')).result?.messages ?? []
 const holds = (word) => new RegExp(`\\b${word}\\b`)
 const questions = (rows, word) => rows.filter((row) => row.type === 'question' && holds(word).test(row.body ?? row.subject))
-const results = (rows, word) => rows.filter((row) => row.type === 'worker_done' && holds(word).test(row.subject))
+// The app passes on a second result of a finished task as a status with the same subject.
+const results = (rows, word) => rows.filter((row) => ['worker_done', 'status'].includes(row.type) && new RegExp(`^Done ${word}\\b`).test(row.subject))
 async function until(look, seconds = 90) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(400)) {
     const found = await look()
@@ -112,7 +113,7 @@ async function finish(task) {
   return task
 }
 const arrived = (task) => task.result?.body === `${task.word} is red${task.word}` || (task.result && new RegExp(`is red${task.word}\\b`).test(JSON.stringify(task.result)))
-const why = (task) => ({ start: task.start?.error ?? task.start?.result?.state, question: task.question, reply: task.reply?.error ?? task.reply?.ok, result: task.result })
+const why = (task) => ({ start: task.start?.error ?? (task.start?.result?.state === 'failed' ? task.start.result : task.start?.result?.state), question: task.question, reply: task.reply?.error ?? task.reply?.ok, result: task.result })
 const whole = async (...words) => finish(await begin(...words))
 
 /** What each of the two apps knows of a task, and what reached the agent. */

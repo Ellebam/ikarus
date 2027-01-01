@@ -63,6 +63,7 @@ The full list of calls is in [`fork/calls.json`](../fork/calls.json).
 - **Terminals.** Ikarus counts the terminals of Orca when it looks how busy the computer is. Orca does not count those of Ikarus.
 - **Links.** `ikarus://` opens Ikarus, but the app does not read the link yet.
 - **Commands for skills.** Ikarus can show a command that installs the skills of Orca from its makers.
+- **A very busy computer.** Both apps look for the agent before they hand it a task, and they give up when the system needs more than 3 seconds to list its programs. The agent then stands there without a task, and the app names the command that closes it. Close it and start the task again.
 - **Speed.** Writing 10,000 files in a project takes about 1.4 s instead of 0.45 s, reading them 0.6 s instead of 0.12 s.
 - **Many files.** After 20,000 files that Ikarus has looked at, the oldest open one is no longer held for its rights and times.
 - **Small traces.** Reading a database that an agent holds open changes marks in the file that ends with `-shm`, no data. The desktop also touches `~/.cache/dconf/user`.
