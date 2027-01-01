@@ -5,6 +5,9 @@ use std::{
     process::Command,
 };
 
+/// Stands among the options of a command that takes more words, such as a path.
+const WORDS: &str = "[operands]";
+
 /// The options of every command, and the words that lead to it, from the list that the program prints.
 fn known() -> HashMap<String, BTreeSet<String>> {
     let out = Command::new(env!("CARGO_BIN_EXE_slop"))
@@ -35,6 +38,14 @@ fn known() -> HashMap<String, BTreeSet<String>> {
         for part in text(&command["more"]).split('`').step_by(2) {
             let words = part.split(|c: char| !c.is_ascii_alphanumeric() && c != '-');
             options.extend(words.filter(|w| w.starts_with("--")).map(str::to_owned));
+        }
+        let help = Command::new(env!("CARGO_BIN_EXE_slop"))
+            .arg("help")
+            .args(&words)
+            .output()
+            .unwrap();
+        if String::from_utf8(help.stdout).unwrap().contains(WORDS) {
+            options.insert(WORDS.to_owned());
         }
         known.insert(words.join(" "), options);
     }
@@ -92,9 +103,10 @@ fn check(example: &str, known: &HashMap<String, BTreeSet<String>>) -> Result<(),
         }
         let mut name = String::new();
         let mut options = None;
+        let mut help = false;
         for (at, raw) in tokens.iter().enumerate().skip(i + 1) {
             seen = at + 1;
-            if matches!(*raw, "--" | "|" | "||" | "&&" | ">" | ";") {
+            if matches!(*raw, "--" | "|" | "||" | "&&" | ";") || raw.starts_with('>') {
                 break;
             }
             let word = raw.trim_matches(quotes);
@@ -104,7 +116,11 @@ fn check(example: &str, known: &HashMap<String, BTreeSet<String>>) -> Result<(),
                 if option.starts_with("--") && !options.contains(option) {
                     return Err(format!("unknown option {option} for ikarus {name}"));
                 }
+                if !option.starts_with("--") && (help || !options.contains(WORDS)) {
+                    return Err(format!("{word} is one word too many for ikarus {name}"));
+                }
             } else if matches!(word, "--json" | "help") {
+                help |= word == "help";
                 continue;
             } else if name.is_empty() && matches!(word, "--version" | "--help") {
                 break;
@@ -182,6 +198,9 @@ fn every_command_in_a_text_is_in_the_list() {
         "ikarus action jira-read --issue DEMO-1",
         "cargo run -p slop -- anything",
         "ikarus launch demo work -- --anything",
+        "ikarus help install drift",
+        "ikarus help op run",
+        "ikarus commands --json >list.json",
     ] {
         assert_eq!(check(good, &known), Ok(()), "{good}");
     }
@@ -195,6 +214,9 @@ fn every_command_in_a_text_is_in_the_list() {
         "ikarus board pickup --missing",
         "ikarus cellar missing",
         "ikarus action jira-write --transitions DEMO-1",
+        "ikarus help install drfit",
+        "ikarus help spine gate now",
+        "ikarus commands mail",
         "repository add /demo",
     ] {
         assert!(check(bad, &known).is_err(), "{bad}");

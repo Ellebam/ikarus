@@ -50,6 +50,30 @@ fn fault(call: &str, list: &Value, home: &Path) -> Option<String> {
     Some(format!("ikarus {} {wrong} is unknown", words.join(" ")))
 }
 
+/// A program of a hook that is missing on a plain system. `fault` checks the ones in the home folder.
+fn missing(text: &str) -> Option<String> {
+    let make = |rule: &str| regex::Regex::new(rule).unwrap();
+    let text = text.replace("\"$HOME/.local/bin/slop\"", "~/.local/bin/slop");
+    let text = make(r"[0-9]*>+\s*(?:&[0-9]|[^\s;&|)]+)").replace_all(&text, " ");
+    let text = make(r#"'[^']*'|"[^"]*""#).replace_all(&text, "QUOTED");
+    let start = make(r"^(?:\s|(?:if|then|else|!|exec)(?:\s|$)|\w+=\S*)*");
+    text.split([';', '|', '&', '(', ')', '\n'])
+        .find_map(|part| {
+            let program = start.replace(part, "");
+            let program = program.split_whitespace().next()?;
+            // The shell runs these itself, and a pattern of `case` is no program.
+            if matches!(program, "case" | "esac" | "fi" | "exit") || program.starts_with(['~', '*'])
+            {
+                return None;
+            }
+            if program == "QUOTED" {
+                return Some("a program stands in quotes".into());
+            }
+            let found = ["/bin", "/usr/bin"].map(|dir| Path::new(dir).join(program).is_file());
+            (!found.contains(&true)).then(|| format!("{program} does not exist"))
+        })
+}
+
 #[test]
 fn every_delivered_hook_calls_a_program_and_a_command_that_exist() {
     let mut t = Setup::new();
@@ -83,6 +107,7 @@ fn every_delivered_hook_calls_a_program_and_a_command_that_exist() {
     for hook in hooks {
         let calls = hook["calls"].as_array().unwrap();
         assert!(!calls.is_empty(), "no program in {hook}");
+        assert_eq!(missing(hook["command"].as_str().unwrap()), None, "{hook}");
         for call in calls {
             assert_eq!(fault(call.as_str().unwrap(), list, &home), None, "{hook}");
         }
@@ -129,5 +154,18 @@ fn every_delivered_hook_calls_a_program_and_a_command_that_exist() {
         ("~/broken.sh watch", "ikarus worker watch-gone is unknown"),
     ] {
         assert_eq!(fault(call, list, &home).as_deref(), Some(wrong));
+    }
+    for (text, wrong) in [
+        (
+            "gone-program state; ~/.local/bin/slop hook state",
+            "gone-program does not exist",
+        ),
+        (
+            "[ -z \"$a\" ] || a=$(/opt/gone/program \"$a\") 2>&1\nexit 0",
+            "/opt/gone/program does not exist",
+        ),
+        ("\"$tool\" state", "a program stands in quotes"),
+    ] {
+        assert_eq!(missing(text).as_deref(), Some(wrong));
     }
 }
