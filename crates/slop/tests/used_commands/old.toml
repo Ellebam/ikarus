@@ -1,0 +1,124 @@
+# Old words and other names of the program. Each still answers.
+
+["bloom"]
+words = ['bloom', 'build']
+args = ['--words', 'words.txt', '--page', 'page.html']
+files = { "words.txt" = "title: Demo\n" }
+exit = 0
+out = 'page.html: [...] KiB, pictures 0 KiB of it'
+
+["browser"]
+words = ['browser', 'check']
+exit = 1
+out = '{"reason": "BROWSER_STATE_REFUSED", "result": "BROWSER_BLOCKED"}'
+err = '`ikarus browser` is now `ikarus login`'
+
+["cellar"]
+words = ['cellar', 'log']
+home = 'notes'
+exit = 0
+out = '[...] Vault baseline [...]'
+
+["decision-board"]
+program = 'decision-board'
+words = ['request']
+args = ['--config', '<home>/set.json']
+input = "{\"op\":\"list\"}\n"
+files = { "set.json" = '{"socket":"<home>/gone.sock"}' }
+exit = 0
+out = '{"error": "the board did not answer"}'
+
+["doctor --cellar"]
+words = ['doctor']
+args = ['--cellar', '<home>/.slop/cellar']
+home = 'notes'
+env = { "IKARUS_PORT" = '1' }
+files = { ".config/ikarus/board.json" = '{"port":1}' }
+mac = 'the command asks other programs of the system there'
+exit = 0
+out = '''
+tool:git: ok
+[...]tool:op: ok
+[...]orca:runtime: problem, start Orca
+orca:hooks: unknown, check Orca
+[...]command:ikarus: problem, follow First install in docs/releases.md
+[...]bots: ok, no bots configured
+[...]'''
+calls = [
+    'agy login --status',
+    'claude auth status',
+    'gh auth status',
+    'glab auth status',
+    'node --version',
+    'orca-ide status --json',
+    'rclone listremotes',
+    'tailscale status --json',
+    '[...]',
+]
+
+["grove"]
+program = 'grove'
+words = ['cleanup']
+args = ['--config', '<home>/grove.json']
+files = { "grove.json" = '{"base_url":"https://demo.example.ts.net:8443","directory":"<home>/run"}' }
+exit = 0
+out = 'Holodeck cleanup: removed 0 pages, retained 0 bytes'
+
+["meter usage --client"]
+words = ['meter', 'usage']
+args = ['--client', 'codex']
+exit = 0
+out = '''
+{
+  "cache_read": null,
+  "cache_write": null,
+  "coverage": {
+    "source_roots": {
+      "agy": "missing",
+      "claude": "missing",
+      "codex": "missing",
+      "orca": "missing"
+    },
+    "unreadable_files": 0
+  },
+  "input": null,
+  "output": null,
+  "sessions": 0
+}'''
+
+["op"]
+program = 'op'
+words = ['run']
+args = ['--env-file', 'demo.env', '--', 'true']
+files = { "demo.env" = "DEMO=op://demo/item/field\n" }
+shallow = 'without a launched session the command only hands on to 1Password, its own work is not seen here'
+exit = 91
+calls = ['op run --env-file demo.env -- true']
+
+["slop"]
+program = 'slop'
+words = ['plots', 'list']
+home = 'planet'
+exit = 0
+out = 'demo	-	manual	-'
+
+["slopmeister-prompt"]
+program = 'slopmeister-prompt'
+words = ['guard']
+input = '{"tool_name":"Bash","tool_input":{"command":"glab api graphql"}}'
+exit = 0
+out = '''
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "Ikarus refuses GitLab API credential endpoints. Use op for secrets, see the global instructions."
+  }
+}'''
+
+["slopmeister-vault"]
+program = 'slopmeister-vault'
+words = ['lint']
+home = 'notes'
+exit = 1
+err = 'fields/demo/CONTEXT.md: unresolved link gone'

@@ -1,0 +1,322 @@
+# Commands that start, watch or remove sessions.
+
+["account status"]
+home = 'planet'
+exit = 0
+out = '{"sessions": []}'
+
+["dispatch"]
+args = ['codex']
+home = 'planet'
+shallow = 'a real start needs an installed release and would open a terminal, so the call stops before that'
+exit = 1
+err = 'missing installed release'
+
+["hook agy-guard"]
+input = '{"toolCall":{"name":"run_command","args":{"CommandLine":"git push"}}}'
+files = { ".gemini/antigravity-cli/settings.json" = '{"permissions":{"allow":["command(ls)"],"deny":["command(git push)"]}}' }
+exit = 0
+out = '''
+{
+  "decision": "deny",
+  "reason": "Ikarus's deny list refuses command(git push), see the global instructions."
+}'''
+
+["hook guard"]
+input = '{"tool_name":"Bash","tool_input":{"command":"glab api graphql"}}'
+exit = 0
+out = '''
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "Ikarus refuses GitLab API credential endpoints. Use op for secrets, see the global instructions."
+  }
+}'''
+
+["hook notice"]
+args = ['stop']
+input = '{}'
+exit = 0
+
+["hook state"]
+input = '{}'
+exit = 0
+
+["hook turn-end"]
+input = '{}'
+exit = 0
+
+["launch"]
+args = ['demo', 'demo-x', '--directory', '--tool', 'codex', '--preflight']
+home = 'planet'
+shallow = 'a real start needs an installed release and would open a terminal, so the call stops before that'
+exit = 1
+err = 'missing installed release'
+
+["meter census"]
+args = ['--since', '2026-01-01', '--until', '2026-01-02']
+home = 'planet'
+exit = 0
+out = '''
+{
+  "cells": [],
+  "failures": {},
+  "files": 0,
+  "host": "local",
+  "interval": [
+    "2026-01-01",
+    "2026-01-02"
+  ],
+  "[...]": "[...]"
+}'''
+
+["meter run"]
+args = ['--dry-run']
+answers = { "orca-ide worktree ps" = '{"ok":true,"result":{"truncated":false,"worktrees":[]}}' }
+exit = 0
+out = '{"actions": [], "checked": 0, "status": "ok"}'
+calls = ['orca-ide worktree ps --environment local --limit 10000 --agent-wait --json']
+
+["meter usage"]
+exit = 0
+out = '''
+{
+  "cache_read": null,
+  "cache_write": null,
+  "coverage": {
+    "source_roots": {
+      "agy": "missing",
+      "claude": "missing",
+      "codex": "missing",
+      "orca": "missing"
+    },
+    "unreadable_files": 0
+  },
+  "input": null,
+  "output": null,
+  "sessions": 0
+}'''
+
+["opencode start"]
+args = ['--', '/gone']
+home = 'session'
+shallow = 'a good start would open OpenCode for real'
+exit = 1
+err = 'OpenCode start failed: entity not found'
+
+["plots declare"]
+args = ['garden']
+cwd = '<home>/.config/ikarus/overlay'
+files = { ".config/ikarus/overlay/plots/garden/plot.toml" = "[plot]\nbase = \"freeform\"\n[target]\ntasks = \"manual\"\n" }
+exit = 0
+out = "planet 'garden' is already declared, nothing to do"
+
+["plots list"]
+home = 'planet'
+exit = 0
+out = 'demo	-	manual	-'
+
+["plots show"]
+args = ['demo', '--tasks']
+home = 'planet'
+exit = 0
+out = 'manual'
+
+["redispatch bot"]
+cwd = '<home>/.orca/bots/demo'
+files = { ".orca/bots/demo/AGENTS.md" = "# Demo\n" }
+answers = { "orca-ide bot list" = '{"ok":true,"result":{"bots":[{"id":"b1","name":"demo","agent":"claude"}]}}', "orca-ide bot chats" = '{"ok":true,"result":{"bot":"demo","chats":[{"id":"c1","self":true,"home":true}]}}' }
+exit = 1
+out = '{"action": "unknown", "reason": "missing manager chat"}'
+calls = [
+    'orca-ide bot chats --all --environment local --json',
+    'orca-ide bot list --environment local --json',
+]
+
+["redispatch inspect"]
+args = ['--workspace', '<home>/work']
+home = 'session'
+exit = 1
+out = '{"action": "unknown", "reason": "missing state directory"}'
+
+["redispatch stall"]
+args = [
+    '--workspace',
+    '<home>/work',
+    '--tool',
+    'codex',
+    '--session-id',
+    '00000000-0000-0000-0000-000000000001',
+    '--owner-run',
+    'bot:demo',
+    '--self-run',
+    'bot:demo',
+    '--questions-clear',
+    '--windows-clear',
+    '--handoff-checked',
+]
+home = 'session'
+answers = { "orca-ide worktree ps" = '{"ok":true,"result":{"truncated":false,"worktrees":[]}}' }
+exit = 1
+out = '{"action": "unknown-agent"}'
+calls = ['orca-ide worktree ps --environment local --limit 10000 --agent-wait --json']
+
+["redispatch verify"]
+args = [
+    '--workspace',
+    '<home>/work',
+    '--tool',
+    'codex',
+    '--session-id',
+    '00000000-0000-0000-0000-000000000001',
+    '--owner-run',
+    'bot:demo',
+    '--self-run',
+    'bot:demo',
+    '--questions-clear',
+    '--windows-clear',
+    '--handoff-checked',
+]
+home = 'session'
+exit = 1
+out = '{"action": "unknown", "reason": "missing state directory"}'
+
+["slot down"]
+args = ['<home>', 'demo', 'demo-x']
+home = 'planet'
+exit = 1
+err = 'unsafe workspace path'
+
+["slot status"]
+home = 'planet'
+exit = 0
+out = 'demo: no repository'
+
+["slot up"]
+args = ['work', 'demo', 'demo-y']
+home = 'session'
+shallow = 'a real start needs an installed release and would open a terminal, so the call stops before that'
+exit = 1
+err = 'missing installed release'
+
+["worker activity"]
+args = ['<home>/work']
+home = 'session'
+exit = 0
+out = '''
+{
+  "<home>/work": {
+    "ci": {
+      "branch": "demo-x",
+      "head": "<hex>",
+      "host": "github.com",
+      "project": "example/demo",
+      "provider": "github",
+      "shipping": false
+    },
+    "ended": false,
+    "notesAt": null,
+    "owner": null,
+    "release": "<hex>",
+    "removed": "[...]",
+    "runningCommand": "unknown",
+    "taken": null,
+    "task": "demo-x",
+    "waiting": false,
+    "waitingOn": null,
+    "workAt": "[...]"
+  }
+}'''
+calls = ['lsof -nP -d cwd -a -u [...] -Fpcn', 'ps -axo pid=,ppid=,stat=,etime=,time=,comm=']
+
+["worker live-starts"]
+shallow = 'the command costs money, so it is asked without the option that confirms this'
+exit = 1
+err = 'live starts require local --paid'
+
+["worker status"]
+answers = { "orca-ide worktree ps" = '{"ok":true,"result":{"truncated":false,"worktrees":[]}}' }
+exit = 0
+out = '''
+{
+  "host": "local",
+  "hostScope": null,
+  "launchConfigurationMissing": [],
+  "workers": []
+}'''
+calls = ['orca-ide worktree ps --environment local --limit 10000 --agent-wait --json']
+
+["worker timer"]
+home = 'session'
+shallow = 'works only in the folder of a bot with its state'
+exit = 1
+err = 'invalid bot workspace'
+
+["worker watch"]
+args = ['--run', 'bot:demo']
+shallow = 'a good start would watch without end'
+exit = 1
+err = "missing manager chat. Use --run bot:<name> in that bot's chat."
+
+["worker watch-ensure"]
+cwd = '<home>/.orca/bots/demo'
+files = { ".orca/bots/demo/AGENTS.md" = "# Demo\n" }
+exit = 0
+out = '{"active": 0, "watch": "idle"}'
+
+["workspace check"]
+args = ['<home>/work']
+home = 'session'
+exit = 0
+out = '{"task": "demo-x", "verified": true, "worktree": "<home>/work"}'
+
+["workspace forget"]
+args = ['<home>/work']
+home = 'session'
+exit = 1
+err = 'not a managed worktree'
+
+["workspace occupants"]
+args = ['<home>/work']
+home = 'session'
+exit = 0
+out = '[]'
+calls = ['lsof -nP -d cwd -a -u [...] -Fpcn']
+
+["workspace remove"]
+args = ['--self', '<home>/work']
+home = 'session'
+exit = 1
+err = 'expected only the calling worker and its terminal'
+calls = ['lsof -nP -d cwd -a -u [...] -Fpcn']
+
+["workspace remove".plain]
+exit = 1
+err = 'missing calling worker terminal'
+
+["workspace repository add"]
+args = ['--workspace', '<home>/work', '--repo', 'work']
+home = 'session'
+exit = 1
+err = 'expected pinned primary'
+
+["workspace repository status"]
+args = ['--workspace', '<home>/work']
+home = 'session'
+exit = 0
+out = '''
+{
+  "repositories": [
+    {
+      "branch": "demo-x",
+      "commit": "deny",
+      "common": "<home>/work/.git",
+      "plot": "demo",
+      "repository": "<home>/work",
+      "shipping": "deny",
+      "status": "ready",
+      "worktree": "<home>/work"
+    }
+  ]
+}'''
