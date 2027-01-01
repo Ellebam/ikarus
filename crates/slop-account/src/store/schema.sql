@@ -54,3 +54,4 @@ CREATE TABLE IF NOT EXISTS passes (
   expires INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS passes_signin ON passes (signin, pair);
+CREATE INDEX IF NOT EXISTS passes_expires ON passes (expires);

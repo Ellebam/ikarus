@@ -13,7 +13,10 @@ use hyper::{Method, Request, StatusCode, body::Incoming};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 const CLIENT: &str = "orca-server";
 const INTERVAL_SECONDS: u32 = 3;
@@ -26,12 +29,13 @@ pub struct Open {
     pub desk: Desk,
     pub signer: Signer,
     pub page: String,
-    /// Calls without a valid pass, per address.
+    host: String,
+    /// Every call takes one of its address before anything else. A good pass gives it back.
     strangers: Budget,
     /// Polls of one request.
     polls: Budget,
-    /// Calls of one sign-in.
-    signins: Budget,
+    /// Calls of one sign-in with a good pass.
+    signins: Arc<Budget>,
 }
 
 #[derive(Deserialize)]
@@ -139,14 +143,15 @@ fn wrong_body() -> Reply {
 }
 
 impl Open {
-    pub fn new(desk: Desk, signer: Signer, page: String) -> Self {
+    pub fn new(desk: Desk, signer: Signer, issuer: &str, page: String) -> Self {
         Self {
             desk,
+            host: issuer.trim_start_matches("https://").into(),
             signer,
             page,
             strangers: Budget::new(300, MINUTE),
             polls: Budget::new(40, MINUTE),
-            signins: Budget::new(60, MINUTE),
+            signins: Arc::new(Budget::new(60, MINUTE)),
         }
     }
 
@@ -155,6 +160,17 @@ impl Open {
             return refuse(StatusCode::BAD_REQUEST, "no_address");
         };
         let path = request.uri().path().to_owned();
+        if !self.strangers.take(&address, Instant::now()) {
+            // Orca gives a sign-in up at every other answer to a poll.
+            return if path == "/v1/server-sign-in/requests/poll" {
+                slow_down()
+            } else {
+                refuse(StatusCode::TOO_MANY_REQUESTS, "slow_down")
+            };
+        }
+        if single(request.headers(), "host") != Some(&self.host) {
+            return refuse(StatusCode::MISDIRECTED_REQUEST, "wrong_host");
+        }
         if request.method() == Method::GET {
             return if path.strip_prefix("/v1/desktop/auth/clients/") == Some(CLIENT) {
                 json(StatusCode::OK, &json!({}))
@@ -164,15 +180,6 @@ impl Open {
         }
         if request.method() != Method::POST {
             return refuse(StatusCode::NOT_FOUND, "not_found");
-        }
-        let polls = path == "/v1/server-sign-in/requests/poll";
-        if !self.strangers.left(&address, Instant::now()) {
-            // Orca gives a sign-in up at every other answer to a poll.
-            return if polls {
-                slow_down()
-            } else {
-                refuse(StatusCode::TOO_MANY_REQUESTS, "slow_down")
-            };
         }
         let pass = single(request.headers(), "authorization")
             .and_then(|v| v.strip_prefix("Bearer "))
@@ -196,20 +203,16 @@ impl Open {
         let Some(body) = body(request).await else {
             return refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large_or_slow");
         };
-        let reply = match call {
+        match call {
             Call::Start => self.start(&body, &address).await,
             Call::Poll => self.poll(&body).await,
             Call::Close => self.close(&body).await,
             Call::Session => self.session(&body).await,
-            Call::Refresh => self.refresh(&body).await,
+            Call::Refresh => self.refresh(&body, &address).await,
             Call::Logout => self.logout(&body, pass).await,
-            Call::Capabilities => self.capabilities(pass).await,
-            Call::RelayToken => self.relay_token(&body, pass).await,
-        };
-        if reply.status().is_client_error() {
-            self.strangers.take(&address, Instant::now());
+            Call::Capabilities => self.capabilities(pass, &address).await,
+            Call::RelayToken => self.relay_token(&body, pass, &address).await,
         }
-        reply
     }
 
     async fn start(&self, body: &[u8], address: &str) -> Reply {
@@ -254,7 +257,13 @@ impl Open {
         let Some(ask) = parse::<ClaimBody>(body) else {
             return wrong_body();
         };
-        let id = ask.request_id.clone();
+        // The table of the limit must not keep long texts of strangers.
+        if ask.request_id.len() > store::NUMBER {
+            return refuse(StatusCode::NOT_FOUND, "not_found");
+        }
+        if !self.polls.take(&ask.request_id, Instant::now()) {
+            return slow_down();
+        }
         let found = self
             .desk
             .ask(move |store| store.poll(now(), &ask.request_id, &ask.claim_token))
@@ -271,9 +280,6 @@ impl Open {
             Ok(Poll::Denied) => "denied",
             Ok(Poll::Expired) => "expired",
         };
-        if !self.polls.take(&id, Instant::now()) {
-            return slow_down();
-        }
         json(StatusCode::OK, &json!({ "status": status }))
     }
 
@@ -334,7 +340,7 @@ impl Open {
         }
     }
 
-    async fn refresh(&self, body: &[u8]) -> Reply {
+    async fn refresh(&self, body: &[u8], address: &str) -> Reply {
         let Some(ask) = parse::<RefreshBody>(body) else {
             return wrong_body();
         };
@@ -345,12 +351,19 @@ impl Open {
         {
             return wrong_body();
         }
+        let signins = self.signins.clone();
         let renewed = self
             .desk
-            .ask(move |store| store.renew(now(), &ask.refresh_token, ask.computer_key.as_deref()))
+            .ask(move |store| {
+                let (pass, key) = (&ask.refresh_token, ask.computer_key.as_deref());
+                store.renew(now(), pass, key, |signin| {
+                    signins.take(signin, Instant::now())
+                })
+            })
             .await;
         match renewed {
             Ok(Ok(new)) => {
+                self.strangers.give_back(address);
                 println!("sign-in {} renewed", short(&new.signin));
                 session(&new)
             }
@@ -369,17 +382,23 @@ impl Open {
             .ask(move |store| store.sign_out(now(), &ask.refresh_token, access.as_deref()))
             .await;
         match done {
-            Ok(true) => {
-                println!("sign-out done");
+            Ok(Ok(ended)) => {
+                if let Some(signin) = ended {
+                    println!("sign-in {} signed out", short(&signin));
+                }
                 json(StatusCode::OK, &json!({}))
             }
-            Ok(false) => refuse(StatusCode::UNAUTHORIZED, "invalid_token"),
+            Ok(Err(refusal)) => refused(&refusal, "invalid_token"),
             Err(_) => unavailable("sign-out"),
         }
     }
 
     /// The account behind an access pass, or the answer that refuses.
-    async fn member(&self, pass: Option<String>) -> std::result::Result<Member, Reply> {
+    async fn member(
+        &self,
+        pass: Option<String>,
+        address: &str,
+    ) -> std::result::Result<Member, Reply> {
         let Some(pass) = pass else {
             return Err(refuse(StatusCode::UNAUTHORIZED, "invalid_token"));
         };
@@ -389,24 +408,25 @@ impl Open {
             Err(_) => return Err(unavailable("pass")),
         };
         if self.signins.take(&member.signin, Instant::now()) {
+            self.strangers.give_back(address);
             Ok(member)
         } else {
-            Err(refuse(StatusCode::TOO_MANY_REQUESTS, "slow_down"))
+            Err(refused(&Refusal::TooOften, ""))
         }
     }
 
-    async fn capabilities(&self, pass: Option<String>) -> Reply {
-        match self.member(pass).await {
+    async fn capabilities(&self, pass: Option<String>, address: &str) -> Reply {
+        match self.member(pass, address).await {
             Ok(member) => json(StatusCode::OK, &about(&member.account)),
             Err(reply) => reply,
         }
     }
 
-    async fn relay_token(&self, body: &[u8], pass: Option<String>) -> Reply {
+    async fn relay_token(&self, body: &[u8], pass: Option<String>, address: &str) -> Reply {
         let Some(ask) = parse::<RelayBody>(body) else {
             return wrong_body();
         };
-        let member = match self.member(pass).await {
+        let member = match self.member(pass, address).await {
             Ok(member) => member,
             Err(reply) => return reply,
         };
@@ -462,11 +482,13 @@ fn slow_down() -> Reply {
 }
 
 fn refused(refusal: &Refusal, error: &str) -> Reply {
-    if let Refusal::Ended(signin) = refusal {
-        println!(
-            "sign-in {} ended: an old or expired pass was shown",
+    match refusal {
+        Refusal::Unknown => (),
+        Refusal::TooOften => return refuse(StatusCode::TOO_MANY_REQUESTS, "slow_down"),
+        Refusal::Ended(signin) => println!(
+            "sign-in {} ended: an old pass or another computer was shown",
             short(signin)
-        );
+        ),
     }
     refuse(StatusCode::UNAUTHORIZED, error)
 }

@@ -1,7 +1,7 @@
 //! Accounts, sign-ins and their passes. Every writing call is one transaction, so a stop in the
 //! middle leaves the old state or the new one. Passes are kept only as hashes.
 
-use crate::Result;
+use crate::{Result, private_file};
 use aws_lc_rs::rand;
 use base64::prelude::*;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -13,6 +13,8 @@ use std::{fs::OpenOptions, path::Path, time::Duration};
 mod tests;
 
 const MINUTE: i64 = 60_000;
+/// Length of the number of a request.
+pub const NUMBER: usize = 16;
 pub const REQUEST_LIFE: i64 = 10 * MINUTE;
 const CODE_LIFE: i64 = 5 * MINUTE;
 const ACCESS_LIFE: i64 = 60 * MINUTE;
@@ -21,7 +23,9 @@ const REFRESH_LIFE: i64 = 30 * 24 * 60 * MINUTE;
 const GRACE: i64 = 5 * MINUTE;
 const OPEN_PER_ADDRESS: i64 = 5;
 const STARTS_PER_ADDRESS: i64 = 20;
-const STARTS_IN_ALL: i64 = 1000;
+const OPEN_IN_ALL: i64 = 1000;
+/// With the ended ones, so that the file cannot grow without end.
+const STARTS_IN_ALL: i64 = 10_000;
 /// No letters or digits that look alike. 32 signs, so each one carries five random bits.
 const SIGNS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -109,6 +113,8 @@ pub struct Member {
 #[derive(Debug)]
 pub enum Refusal {
     Unknown,
+    /// The pass is good, but its sign-in called too often. Nothing was changed.
+    TooOften,
     /// The pass told of a theft or its time was over, so its whole sign-in ended.
     Ended(String),
 }
@@ -141,6 +147,18 @@ struct Shown {
     computer_key: Option<String>,
     account: Account,
     allowed: bool,
+}
+
+impl Shown {
+    /// The newest renewal pass, or the one before it while the answer with the newest may be lost.
+    /// Every other one is in two hands or too old.
+    fn renews(&self, now: i64) -> bool {
+        let first = self.pair == self.newest && self.expires > now;
+        let again = Some(self.pair) == self.parent
+            && !self.used
+            && self.renewed.is_some_and(|at| (now - at).abs() <= GRACE);
+        !self.trap && (first || again)
+    }
 }
 
 /// 256 random bits for a pass, a code or a claim.
@@ -259,6 +277,7 @@ impl Store {
             .create(true)
             .mode(0o600)
             .open(path)?;
+        private_file(path)?;
         let db = Connection::open(path)?;
         db.busy_timeout(Duration::from_secs(2))?;
         db.pragma_update(None, "journal_mode", "WAL")?;
@@ -338,18 +357,20 @@ impl Store {
     pub fn start(&mut self, now: i64, ask: &NewRequest) -> Result<Start> {
         let recent = now - REQUEST_LIFE;
         // Every request lives as long as the window of the limits, so one look at the end is enough.
-        let (open, mine, all): (i64, i64, i64) = self.0.query_row(
+        let (open, mine, waiting, all): (i64, i64, i64, i64) = self.0.query_row(
             "SELECT (SELECT count(*) FROM requests WHERE address = ?1 AND expires > ?2
                        AND status IN ('pending', 'approved')),
                     (SELECT count(*) FROM requests WHERE address = ?1 AND expires > ?2),
+                    (SELECT count(*) FROM requests WHERE expires > ?2
+                       AND status IN ('pending', 'approved')),
                     (SELECT count(*) FROM requests WHERE expires > ?2)",
             params![ask.address, now],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
         if open >= OPEN_PER_ADDRESS || mine >= STARTS_PER_ADDRESS {
             return Ok(Start::Limited);
         }
-        if all >= STARTS_IN_ALL {
+        if waiting >= OPEN_IN_ALL || all >= STARTS_IN_ALL {
             return Ok(Start::Full);
         }
         let new = Started {
@@ -516,7 +537,7 @@ impl Store {
                 signin,
                 account.id,
                 ask.machine,
- ask.profile,
+                ask.profile,
                 ask.computer_key,
                 label,
                 now
@@ -527,11 +548,13 @@ impl Store {
         Ok(Some(session))
     }
 
+    /// Makes a new pair of passes. `may` is asked only for a good pass, so a limit hides no theft.
     pub fn renew(
         &mut self,
         now: i64,
         pass: &str,
         computer_key: Option<&str>,
+        may: impl FnOnce(&str) -> bool,
     ) -> Result<std::result::Result<Session, Refusal>> {
         if shown(&self.0, pass)?.is_none() {
             return Ok(Err(Refusal::Unknown));
@@ -543,17 +566,27 @@ impl Store {
         if pass.kind != "refresh" && !pass.trap {
             return Ok(Err(Refusal::Unknown));
         }
-        let first = pass.pair == pass.newest && pass.expires > now;
-        let again = Some(pass.pair) == pass.parent
-            && !pass.used
-            && pass.renewed.is_some_and(|at| (now - at).abs() <= GRACE);
-        if pass.trap || !pass.allowed || !(first || again) {
+        // The person said yes to one computer. Another key is another computer.
+        let other = computer_key.is_some_and(|key| {
+            pass.computer_key
+                .as_deref()
+                .is_some_and(|known| known != key)
+        });
+        if other || !pass.allowed || !pass.renews(now) {
             end(&tx, &pass.signin)?;
             tx.commit()?;
             return Ok(Err(Refusal::Ended(pass.signin)));
         }
+        if !may(&pass.signin) {
+            return Ok(Err(Refusal::TooOften));
+        }
+        // An old pass stays a trap for another thirty days after its end.
+        tx.execute(
+            "DELETE FROM passes WHERE expires <= ?",
+            [now - REFRESH_LIFE],
+        )?;
         let pair = pass.newest + 1;
-        if first {
+        if pass.pair == pass.newest {
             tx.execute(
                 "UPDATE signins SET parent = pair, renewed = ? WHERE id = ?",
                 params![now, pass.signin],
@@ -606,17 +639,30 @@ impl Store {
         }))
     }
 
-    /// Ends the sign-in of a renewal pass. Refuses only when the access pass beside it is a live
-    /// one of another sign-in.
-    pub fn sign_out(&mut self, now: i64, refresh: &str, access: Option<&str>) -> Result<bool> {
-        let Some(mine) = shown(&self.0, refresh)?.filter(|p| p.kind == "refresh") else {
-            return Ok(true);
-        };
+    /// Ends the sign-in of a renewal pass and names it, when there was one. A pass that tells of a
+    /// theft ends its sign-in too. A live access pass of another sign-in beside it ends nothing.
+    pub fn sign_out(
+        &mut self,
+        now: i64,
+        refresh: &str,
+        access: Option<&str>,
+    ) -> Result<std::result::Result<Option<String>, Refusal>> {
         let beside = access.map(|a| shown(&self.0, a)).transpose()?.flatten();
+        if let Some(trap) = beside.as_ref().filter(|b| b.trap) {
+            end(&self.0, &trap.signin)?;
+            return Ok(Err(Refusal::Ended(trap.signin.clone())));
+        }
+        let Some(mine) = shown(&self.0, refresh)?.filter(|p| p.kind == "refresh") else {
+            return Ok(Ok(None));
+        };
         if beside.is_some_and(|b| b.signin != mine.signin && b.expires > now) {
-            return Ok(false);
+            return Ok(Err(Refusal::Unknown));
         }
         end(&self.0, &mine.signin)?;
-        Ok(true)
+        Ok(if mine.renews(now) {
+            Ok(Some(mine.signin))
+        } else {
+            Err(Refusal::Ended(mine.signin))
+        })
     }
 }

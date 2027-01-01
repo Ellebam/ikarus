@@ -246,7 +246,7 @@ impl Page {
     }
 
     async fn look(&self, login: &str, code: String) -> Reply {
-        if !self.misses.left(login, Instant::now()) {
+        if !self.misses.take(login, Instant::now()) {
             return self.write(
                 StatusCode::TOO_MANY_REQUESTS,
                 login,
@@ -254,9 +254,11 @@ impl Page {
             );
         }
         match self.desk.ask(move |store| store.look(now(), &code)).await {
-            Ok(Some(found)) => self.ask_yes(login, &found),
+            Ok(Some(found)) => {
+                self.misses.give_back(login);
+                self.ask_yes(login, &found)
+            }
             Ok(None) => {
-                self.misses.take(login, Instant::now());
                 let note = "No computer waits with this code. Codes end after 10 minutes.";
                 self.ask_code(StatusCode::NOT_FOUND, login, note)
             }
@@ -329,7 +331,7 @@ mod tests {
     fn many_open_forms_cost_only_the_own_oldest() {
         let home = tempfile::tempdir().unwrap();
         let page = Page {
-            desk: Desk::open(crate::Store::open(&home.path().join("db")).unwrap()),
+            desk: Desk::open(crate::Store::open(&home.path().join("db")).unwrap(), 1),
             host: String::new(),
             origin: String::new(),
             policy: HeaderValue::from_static(""),

@@ -28,21 +28,15 @@ impl Budget {
         work(&mut self.spent.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
-    pub fn left(&self, key: &str, now: Instant) -> bool {
-        self.with(|spent| {
-            spent.get(key).is_none_or(|(start, count)| {
-                now.duration_since(*start) >= self.window || *count < self.most
-            })
-        })
-    }
-
-    /// Takes one. A full table refuses keys that it does not know yet.
+    /// Takes one. A full table forgets the keys that took the least, so many quiet strangers
+    /// neither lock a new one out nor set a loud one free.
     pub fn take(&self, key: &str, now: Instant) -> bool {
         self.with(|spent| {
             if !spent.contains_key(key) && spent.len() >= KEYS {
                 spent.retain(|_, (start, _)| now.duration_since(*start) < self.window);
                 if spent.len() >= KEYS {
-                    return false;
+                    let least = spent.values().map(|(_, count)| *count).min();
+                    spent.retain(|_, (_, count)| Some(*count) > least);
                 }
             }
             let entry = spent.entry(key.into()).or_insert((now, 0));
@@ -55,6 +49,15 @@ impl Budget {
             entry.1 += 1;
             true
         })
+    }
+
+    /// For a call that turned out to be a good one.
+    pub fn give_back(&self, key: &str) {
+        self.with(|spent| {
+            if let Some((_, count)) = spent.get_mut(key) {
+                *count = count.saturating_sub(1);
+            }
+        });
     }
 }
 
@@ -77,21 +80,40 @@ mod tests {
     fn a_budget_ends_and_comes_back() {
         let (budget, t0) = (Budget::new(2, Duration::from_secs(60)), Instant::now());
         assert!(budget.take("a", t0) && budget.take("a", t0));
-        assert!(!budget.left("a", t0) && !budget.take("a", t0));
-        assert!(budget.left("b", t0) && budget.take("b", t0));
+        assert!(!budget.take("a", t0));
+        assert!(budget.take("b", t0));
         let later = t0 + Duration::from_secs(60);
-        assert!(budget.left("a", later) && budget.take("a", later) && budget.take("a", later));
+        assert!(budget.take("a", later) && budget.take("a", later));
         assert!(!budget.take("a", later));
     }
 
     #[test]
-    fn a_full_table_refuses_only_new_keys() {
+    fn a_place_can_be_given_back_once() {
         let (budget, t0) = (Budget::new(2, Duration::from_secs(60)), Instant::now());
-        for i in 0..KEYS {
-            assert!(budget.take(&i.to_string(), t0));
+        budget.give_back("nobody");
+        assert!(budget.take("a", t0) && budget.take("a", t0));
+        budget.give_back("a");
+        assert!(budget.take("a", t0) && !budget.take("a", t0));
+        for _ in 0..9 {
+            budget.give_back("a");
         }
-        assert!(!budget.take("new", t0) && budget.take("7", t0));
-        assert!(budget.take("new", t0 + Duration::from_secs(60)));
+        assert!(budget.take("a", t0) && budget.take("a", t0) && !budget.take("a", t0));
+    }
+
+    #[test]
+    fn a_full_table_forgets_the_quiet_keys_and_no_loud_one() {
+        let (budget, t0) = (Budget::new(2, Duration::from_secs(60)), Instant::now());
+        assert!(budget.take("loud", t0) && budget.take("loud", t0));
+        for i in 0..3 * KEYS {
+            assert!(budget.take(&i.to_string(), t0), "{i} is new");
+            assert!(budget.with(|spent| spent.len()) <= KEYS);
+        }
+        assert!(!budget.take("loud", t0));
+        let later = t0 + Duration::from_secs(60);
+        for i in 0..KEYS {
+            budget.take(&i.to_string(), later);
+        }
+        assert!(budget.take("loud", later));
     }
 
     #[test]

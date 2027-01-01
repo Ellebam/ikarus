@@ -65,11 +65,20 @@ impl Bench {
     }
 
     fn renew(&mut self, pass: &str, now: i64) -> Option<Session> {
-        self.store.renew(now, pass, None).unwrap().ok()
+        self.store.renew(now, pass, None, |_| true).unwrap().ok()
     }
 
     fn enters(&mut self, pass: &str, now: i64) -> bool {
         self.store.enter(now, pass).unwrap().is_ok()
+    }
+
+    fn signs_out(
+        &mut self,
+        now: i64,
+        refresh: &str,
+        access: Option<&str>,
+    ) -> std::result::Result<Option<String>, Refusal> {
+        self.store.sign_out(now, refresh, access).unwrap()
     }
 
     fn live(&self) -> usize {
@@ -236,6 +245,7 @@ fn a_stop_kills_a_code_that_nobody_used() {
 fn a_page_finds_a_request_only_by_its_code_while_it_waits() {
     let mut b = bench();
     let started = b.started(T0);
+    assert_eq!(started.id.len(), NUMBER);
     let found = b
         .store
         .look(T0 + MINUTE, &started.user_code)
@@ -304,6 +314,28 @@ fn many_addresses_fill_the_list_only_for_ten_minutes() {
     let count = "SELECT count(*) FROM requests";
     let kept: i64 = b.store.0.query_row(count, [], |r| r.get(0)).unwrap();
     assert_eq!(kept, 2, "ended requests do not pile up");
+}
+
+#[test]
+fn stopped_requests_leave_the_places_to_others_up_to_an_end() {
+    let mut b = bench();
+    for i in 0..1000 {
+        let address = format!("198.51.100.{}", i / 20);
+        let Start::New(s) = b.store.start(T0, &asked(&address)).unwrap() else {
+            panic!("{i}")
+        };
+        b.store.close(&s.id, &s.claim).unwrap();
+    }
+    b.started(T0);
+    // The file must not grow without end either.
+    let more = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 8999)
+         INSERT INTO requests SELECT 'x' || i, x'', 'x' || i, '', '', '', '', '', '', '', created,
+                expires, 'closed', NULL, NULL, NULL
+         FROM n, (SELECT created, expires FROM requests LIMIT 1)";
+    assert_eq!(b.store.0.execute(more, []).unwrap(), 8999);
+    let start = |b: &mut Bench, at| b.store.start(at, &asked("192.0.2.251")).unwrap();
+    assert!(matches!(start(&mut b, T0), Start::Full));
+    assert!(matches!(start(&mut b, T0 + 10 * MINUTE), Start::New(_)));
 }
 
 #[test]
@@ -417,38 +449,82 @@ fn a_sign_out_needs_only_a_renewal_pass_of_the_sign_in() {
     let mut b = bench();
     let ann = b.sign_in("ann@example.invalid", Some("m1"), T0);
     let ben = b.sign_in("ben@example.invalid", Some("m2"), T0);
-    assert!(
-        !b.store
-            .sign_out(T0, &ann.refresh, Some(&ben.access))
-            .unwrap()
-    );
+    assert!(b.signs_out(T0, &ann.refresh, Some(&ben.access)).is_err());
     assert_eq!(b.live(), 2);
     let newer = b.renew(&ann.refresh, T0 + 1).unwrap();
-    assert!(
-        b.store
-            .sign_out(T0 + 2, &ann.refresh, Some(&ann.access))
-            .unwrap()
-    );
+    let done = b.signs_out(T0 + 2, &ann.refresh, Some(&ann.access));
+    assert_eq!(done.unwrap(), Some(ann.signin));
     assert!(!b.enters(&newer.access, T0 + 2));
     assert!(b.enters(&ben.access, T0 + 2));
-    assert!(b.store.sign_out(T0 + 3, "unknown", None).unwrap());
+    assert_eq!(b.signs_out(T0 + 3, "unknown", None).unwrap(), None);
     // Orca sends its access pass along, which is mostly valid and may be an old one of another sign-in.
     let own = b.sign_in("ann@example.invalid", Some("m1"), T0 + 4);
-    assert!(
-        b.store
-            .sign_out(T0 + 5, &own.refresh, Some(&own.access))
-            .unwrap()
-    );
+    assert!(b.signs_out(T0 + 5, &own.refresh, Some(&own.access)).is_ok());
     let own = b.sign_in("ann@example.invalid", Some("m1"), T0 + 6);
     let end = T0 + 60 * MINUTE;
-    assert!(
-        b.store
-            .sign_out(end, &own.refresh, Some(&ben.access))
-            .unwrap()
-    );
+    assert!(b.signs_out(end, &own.refresh, Some(&ben.access)).is_ok());
     assert_eq!(b.live(), 1);
-    assert!(b.store.sign_out(T0 + DAY, &ben.refresh, None).unwrap());
+    assert!(b.signs_out(T0 + DAY, &ben.refresh, None).is_ok());
     assert_eq!(b.live(), 0);
+}
+
+#[test]
+fn a_sign_out_with_an_old_pass_or_a_trap_tells_of_the_theft() {
+    for trap_beside in [false, true] {
+        let mut b = bench();
+        let old = b.sign_in("ann@example.invalid", None, T0);
+        let thief = b.renew(&old.refresh, T0).unwrap();
+        let honest = b.renew(&old.refresh, T0 + 1).unwrap();
+        assert!(b.enters(&honest.access, T0 + 2));
+        let told = if trap_beside {
+            b.signs_out(T0 + 3, "unknown", Some(&thief.access))
+        } else {
+            b.signs_out(T0 + 3, &old.refresh, None)
+        };
+        assert!(
+            matches!(&told, Err(Refusal::Ended(signin)) if *signin == old.signin),
+            "trap beside {trap_beside}: {told:?}"
+        );
+        assert_eq!(b.live(), 0, "trap beside {trap_beside}");
+    }
+}
+
+#[test]
+fn a_limit_stops_a_renewal_but_never_hides_a_theft() {
+    let mut b = bench();
+    let old = b.sign_in("ann@example.invalid", None, T0);
+    let mut limited = |pass: &str, at| b.store.renew(at, pass, None, |_| false).unwrap();
+    assert!(matches!(limited(&old.refresh, T0), Err(Refusal::TooOften)));
+    let new = b.renew(&old.refresh, T0).expect("nothing was spent");
+    assert!(b.enters(&new.access, T0 + 1));
+    let mut limited = |pass: &str, at| b.store.renew(at, pass, None, |_| false).unwrap();
+    assert!(matches!(
+        limited(&old.refresh, T0 + 2),
+        Err(Refusal::Ended(_))
+    ));
+    assert_eq!(b.live(), 0);
+}
+
+#[test]
+fn old_passes_stay_traps_for_another_thirty_days_and_then_go() {
+    for (day, known) in [(59, true), (61, false)] {
+        let mut b = bench();
+        let first = b.sign_in("ann@example.invalid", None, T0);
+        let mut newest = first.refresh.clone();
+        for n in 1..=day {
+            newest = b.renew(&newest, T0 + n * DAY).unwrap().refresh;
+        }
+        assert!(b.renew(&first.refresh, T0 + day * DAY).is_none());
+        assert_eq!(b.live(), usize::from(!known), "day {day}");
+    }
+    let mut b = bench();
+    let mut newest = b.sign_in("ann@example.invalid", None, T0).refresh;
+    for n in 1..=200 {
+        newest = b.renew(&newest, T0 + n * DAY).unwrap().refresh;
+    }
+    let count = "SELECT count(*) FROM passes";
+    let kept: i64 = b.store.0.query_row(count, [], |r| r.get(0)).unwrap();
+    assert!(kept <= 62, "{kept} passes");
 }
 
 #[test]
@@ -529,23 +605,33 @@ fn a_computer_has_one_sign_in_per_account() {
 }
 
 #[test]
-fn a_renewal_keeps_or_changes_the_key_of_the_computer() {
+fn a_sign_in_stays_with_the_computer_that_was_confirmed() {
     let mut b = bench();
-    let old = b.sign_in("ann@example.invalid", None, T0);
+    let ann = "ann@example.invalid";
     let key =
         |b: &mut Bench, s: &Session| b.store.enter(T0, &s.access).unwrap().unwrap().computer_key;
-    let kept = b.renew(&old.refresh, T0).unwrap();
-    assert_eq!(key(&mut b, &kept).as_deref(), Some("key-1"));
-    b.store
-        .renew(T0, &kept.refresh, Some("lost"))
-        .unwrap()
-        .unwrap();
-    let told = b
-        .store
-        .renew(T0, &kept.refresh, Some("key-2"))
-        .unwrap()
-        .unwrap();
+    let tell = |b: &mut Bench, s: &Session, key| {
+        b.store.renew(T0, &s.refresh, Some(key), |_| true).unwrap()
+    };
+    let old = b.sign_in(ann, None, T0);
+    let silent = b.renew(&old.refresh, T0).unwrap();
+    assert_eq!(key(&mut b, &silent).as_deref(), Some("key-1"));
+    let same = tell(&mut b, &silent, "key-1").unwrap();
+    assert!(matches!(
+        tell(&mut b, &same, "key-of-a-thief"),
+        Err(Refusal::Ended(_))
+    ));
+    assert_eq!(b.live(), 0);
+
+    // Orca can load its key after the sign-in. The first one that it tells counts.
+    let (_, code) = b.approved_code(ann, T0);
+    let mut ask = exchange(&code, None);
+    ask.computer_key = None;
+    let bare = b.store.exchange(T0, &ask).unwrap().unwrap();
+    assert_eq!(key(&mut b, &bare), None);
+    let told = tell(&mut b, &bare, "key-2").unwrap();
     assert_eq!(key(&mut b, &told).as_deref(), Some("key-2"));
+    assert!(tell(&mut b, &told, "key-3").is_err());
 }
 
 #[test]

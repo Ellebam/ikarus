@@ -29,24 +29,37 @@ use tokio::{
 pub type Reply = Response<Full<Bytes>>;
 const SLOWEST: Duration = Duration::from_secs(10);
 const BODY: usize = 16 * 1024;
-const WAITING_JOBS: usize = 256;
 const RETRY_SECONDS: &str = "5";
 
 type Job = Box<dyn FnOnce(&mut Store) + Send>;
 
-/// Hands work to the thread of the store.
-#[derive(Clone)]
-pub struct Desk(mpsc::SyncSender<Job>);
+/// Hands work to the thread of the store. Each side has places of its own, so a crowd on the open
+/// side leaves the private page its turn.
+pub struct Desk {
+    jobs: mpsc::Sender<Job>,
+    places: Arc<Semaphore>,
+}
 
 impl Desk {
-    pub fn open(mut store: Store) -> Self {
-        let (send, jobs) = mpsc::sync_channel::<Job>(WAITING_JOBS);
+    pub fn open(mut store: Store, places: usize) -> Self {
+        let (jobs, work) = mpsc::channel::<Job>();
         std::thread::spawn(move || {
-            for job in jobs {
+            for job in work {
                 job(&mut store);
             }
         });
-        Self(send)
+        Self {
+            jobs,
+            places: Arc::new(Semaphore::new(places)),
+        }
+    }
+
+    /// The same store with other places.
+    pub fn beside(&self, places: usize) -> Self {
+        Self {
+            jobs: self.jobs.clone(),
+            places: Arc::new(Semaphore::new(places)),
+        }
     }
 
     /// An error means that nobody could look, so the caller refuses.
@@ -55,10 +68,16 @@ impl Desk {
         work: impl FnOnce(&mut Store) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let (answer, wait) = oneshot::channel();
-        let job: Job = Box::new(move |store| drop(answer.send(work(store))));
-        self.0
-            .try_send(job)
-            .map_err(|_| "the store is busy or gone")?;
+        let place = self.places.clone().try_acquire_owned()?;
+        let job: Job = Box::new(move |store| {
+            // Nothing is done for a caller who left.
+            let done = (!answer.is_closed()).then(|| work(store));
+            drop(place);
+            if let Some(done) = done {
+                drop(answer.send(done));
+            }
+        });
+        self.jobs.send(job).map_err(|_| "the store is gone")?;
         wait.await?
     }
 }
@@ -163,6 +182,8 @@ where
                 async move { Ok::<_, Infallible>(reply.await) }
             });
             let _ = http1::Builder::new()
+                // One call for each connection, so nobody keeps a place by calling again.
+                .keep_alive(false)
                 .timer(TokioTimer::new())
                 .header_read_timeout(SLOWEST)
                 .max_buf_size(BODY)
@@ -170,5 +191,43 @@ where
                 .await;
             drop(place);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[tokio::test]
+    async fn one_side_cannot_take_the_places_of_the_other() {
+        let home = tempfile::tempdir().unwrap();
+        let open = Desk::open(Store::open(&home.path().join("db")).unwrap(), 2);
+        let private = open.beside(1);
+        let (go, wait) = mpsc::channel::<()>();
+        let busy = open.ask(move |_| Ok(wait.recv()?));
+        let ran = Arc::new(AtomicBool::new(false));
+        let seen = ran.clone();
+        let gone = open.ask(move |_| {
+            seen.store(true, Ordering::SeqCst);
+            Ok(())
+        });
+        let (mut busy, mut gone) = (Box::pin(busy), Box::pin(gone));
+        let short = Duration::from_millis(50);
+        assert!(timeout(short, &mut busy).await.is_err());
+        assert!(timeout(short, &mut gone).await.is_err());
+        assert!(open.ask(|_| Ok(())).await.is_err(), "no third place");
+        drop(gone);
+        assert!(
+            open.ask(|_| Ok(())).await.is_err(),
+            "who left still has the place until the store got there"
+        );
+        let mut page = Box::pin(private.ask(|_| Ok(7)));
+        assert!(timeout(short, &mut page).await.is_err());
+        go.send(()).unwrap();
+        busy.await.unwrap();
+        assert_eq!(page.await.unwrap(), 7);
+        assert!(!ran.load(Ordering::SeqCst), "nobody waits for it any more");
+        open.ask(|_| Ok(())).await.unwrap();
     }
 }

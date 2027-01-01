@@ -58,10 +58,13 @@ fn serve(args: &ArgMatches, data: &Path) -> Result<()> {
     let sockets = args
         .get_one::<PathBuf>("sockets")
         .ok_or("no folder for the sockets")?;
-    let desk = server::Desk::open(open_store(data)?);
+    let desk = server::Desk::open(open_store(data)?, OPEN_CONNECTIONS);
     let signer = key::Signer::open(&data.join("signing-key.der"), &issuer)?;
-    let private = Arc::new(page::Page::new(desk.clone(), page.clone())?);
-    let open = Arc::new(open::Open::new(desk, signer, page));
+    let private = Arc::new(page::Page::new(
+        desk.beside(INNER_CONNECTIONS),
+        page.clone(),
+    )?);
+    let open = Arc::new(open::Open::new(desk, signer, &issuer, page));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;

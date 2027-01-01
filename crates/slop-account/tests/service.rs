@@ -149,6 +149,9 @@ impl Service {
             "{call} HTTP/1.1\r\nConnection: close\r\nContent-Length: {}\r\n",
             body.len()
         );
+        if side == "open" && !headers.iter().any(|(name, _)| *name == "host") {
+            text += "host: login.example.invalid\r\n";
+        }
         for (name, value) in headers {
             text += &format!("{name}: {value}\r\n");
         }
@@ -242,6 +245,12 @@ impl Service {
             Some(text(session, "accessToken")),
             &ask,
         )
+    }
+
+    /// Asks for the rights, which needs no more than a good pass.
+    fn rights(&self, session: &Value) -> Answer {
+        let pass = Some(text(session, "accessToken"));
+        self.post(&format!("{AUTH}/capabilities"), pass, &json!({}))
     }
 
     fn renew(&self, session: &Value) -> Answer {
@@ -462,6 +471,8 @@ fn only_the_address_from_the_front_counts() {
     ];
     assert_eq!(start(&s, &same), 429);
     assert_eq!(start(&s, &[]), 400);
+    let strange = [("x-client-address", "192.0.2.7"), ("host", "a.invalid")];
+    assert_eq!(start(&s, &strange), 421, "another name");
     assert_eq!(
         start(
             &s,
@@ -492,8 +503,10 @@ fn only_the_address_from_the_front_counts() {
 #[test]
 fn a_stranger_with_wrong_passes_is_slowed_and_others_are_not() {
     let mut s = Service::new();
+    s.address = "192.0.2.9".into();
     let ann = s.sign_in(ANN, "m1");
     let request = s.started();
+    s.address = "192.0.2.1".into();
     let junk = json!({ "refreshToken": "junk" });
     for _ in 0..300 {
         assert_eq!(s.post(&format!("{AUTH}/refresh"), None, &junk).status, 401);
@@ -506,6 +519,157 @@ fn a_stranger_with_wrong_passes_is_slowed_and_others_are_not() {
     );
     s.address = "192.0.2.2".into();
     assert_eq!(s.relay_pass(&ann, "m1").status, 200);
+}
+
+#[test]
+fn every_call_without_a_good_pass_counts_before_anything_else() {
+    let mut s = Service::new();
+    let request = s.started();
+    let claim = json!({ "requestId": request["requestId"], "claimToken": request["claimToken"] });
+    let big = json!({ "refreshToken": "x".repeat(17_000) });
+    let junk = json!({ "refreshToken": "junk" });
+    let calls = [
+        (format!("POST {AUTH}/logout"), &junk, 200),
+        (format!("POST {REQUESTS}/close"), &claim, 200),
+        ("POST /nothing".into(), &junk, 404),
+        ("PUT /nothing".into(), &junk, 404),
+        (format!("GET {AUTH}/clients/orca-server"), &junk, 200),
+        (format!("POST {AUTH}/refresh"), &big, 413),
+    ];
+    for (i, (call, body, status)) in calls.iter().enumerate() {
+        let from = format!("198.51.100.{i}");
+        let send = || {
+            s.send(
+                "open",
+                call,
+                &[("x-client-address", &from)],
+                &body.to_string(),
+            )
+        };
+        for n in 0..300 {
+            assert_eq!(send().status, *status, "{call} {n}");
+        }
+        assert_eq!(send().status, 429, "{call}");
+    }
+    assert!(!s.log().contains("sign-out"), "nobody was signed out");
+
+    // A good pass costs its address nothing until its own limit is reached.
+    s.address = "192.0.2.2".into();
+    let all: Vec<_> = (0..6).map(|n| s.sign_in(ANN, &format!("m{n}"))).collect();
+    s.address = "192.0.2.3".into();
+    for session in &all {
+        for _ in 0..59 {
+            assert_eq!(s.rights(session).status, 200);
+        }
+    }
+    let mut last = s.renew(&all[0]);
+    assert_eq!(last.status, 200);
+    last = s.renew(&last.json());
+    assert_eq!(last.status, 429, "renewals count with the other calls");
+    assert_eq!(s.renew(&json!({ "refreshToken": "junk" })).status, 401);
+    for _ in 0..298 {
+        assert_eq!(s.renew(&json!({ "refreshToken": "junk" })).status, 401);
+    }
+    assert_eq!(s.renew(&json!({ "refreshToken": "junk" })).status, 429);
+}
+
+#[test]
+fn many_calls_at_once_get_no_more_than_one_by_one() {
+    let s = Service::new();
+    let junk = json!({ "refreshToken": "junk" });
+    for _ in 0..299 {
+        assert_eq!(s.renew(&junk).status, 401);
+    }
+    let at_once = |times: usize, call: &(dyn Fn(usize) -> u16 + Sync), wanted| {
+        let start = std::sync::Barrier::new(times);
+        let found = std::thread::scope(|scope| {
+            let all: Vec<_> = (0..times)
+                .map(|i| {
+                    let start = &start;
+                    scope.spawn(move || {
+                        start.wait();
+                        call(i)
+                    })
+                })
+                .collect();
+            all.into_iter()
+                .map(|one| one.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        found.iter().filter(|status| **status == wanted).count()
+    };
+    assert_eq!(at_once(100, &|_| s.renew(&junk).status, 401), 1);
+    let forms: Vec<_> = (0..16).map(|_| form(&s.opened(ANN))).collect();
+    let look = |i: usize| {
+        s.page(ANN, "/look", &format!("code=AAAA-AAAA&form={}", forms[i]))
+            .status
+    };
+    assert_eq!(at_once(16, &look, 404), 10);
+}
+
+#[test]
+fn a_confirmed_request_cannot_be_asked_without_end() {
+    let s = Service::new();
+    let request = s.started();
+    s.tap(ANN, text(&request, "userCode"), "yes");
+    let mut code = Value::Null;
+    for _ in 0..40 {
+        code = s.poll(&request);
+        assert_eq!(code["status"], "approved");
+    }
+    assert_eq!(s.poll(&request)["status"], "slow_down");
+    let done = s.post(&format!("{AUTH}/session"), None, &session_body(&code, "m1"));
+    assert_eq!(done.status, 200, "the last code is still good");
+}
+
+#[test]
+fn a_connection_carries_one_call() {
+    let s = Service::new();
+    for side in ["open", "private", "relay"] {
+        let mut stream = UnixStream::connect(s.socket(side)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let call = "GET / HTTP/1.1\r\nhost: a\r\n\r\n";
+        stream.write_all(call.repeat(3).as_bytes()).unwrap();
+        let mut answer = Vec::new();
+        let mut part = [0; 4096];
+        // The end can come as a reset, because calls were left unread.
+        while let Ok(read) = stream.read(&mut part) {
+            if read == 0 {
+                break;
+            }
+            answer.extend_from_slice(&part[..read]);
+        }
+        let answer = String::from_utf8(answer).unwrap();
+        assert_eq!(answer.matches("HTTP/1.1 ").count(), 1, "{side}: {answer}");
+    }
+}
+
+#[test]
+fn a_stolen_pass_serves_no_other_computer() {
+    let s = Service::new();
+    let ann = s.sign_in(ANN, "m1");
+    let ask = json!({ "refreshToken": ann["refreshToken"], "computerKey": computer("thief").0 });
+    let stolen = s.post(&format!("{AUTH}/refresh"), None, &ask);
+    assert_eq!(
+        (stolen.status, stolen.json()["error"].clone()),
+        (401, "invalid_refresh_token".into())
+    );
+    assert_eq!(s.relay_pass(&ann, "m1").status, 401, "a new tap is needed");
+    assert!(s.log().contains(" ended: "));
+}
+
+#[test]
+fn a_sign_out_with_an_old_pass_is_told_in_the_log() {
+    let s = Service::new();
+    let first = s.sign_in(ANN, "m1");
+    let second = s.renew(&first).json();
+    assert_eq!(s.relay_pass(&second, "m1").status, 200);
+    let out = json!({ "refreshToken": first["refreshToken"] });
+    assert_eq!(s.post(&format!("{AUTH}/logout"), None, &out).status, 401);
+    assert_eq!(s.relay_pass(&second, "m1").status, 401);
+    assert!(s.log().contains(" ended: "));
 }
 
 #[test]
@@ -781,7 +945,8 @@ fn the_service_starts_only_behind_closed_doors() {
     s.start();
     assert_eq!(s.send("relay", "GET /jwks", &[], "").body, before);
     s.stop();
-    for (path, mode) in [(key.clone(), 0o640), (s.data(), 0o750)] {
+    let db = s.data().join("account.db");
+    for (path, mode) in [(key.clone(), 0o640), (db.clone(), 0o640), (s.data(), 0o750)] {
         set(&path, mode);
         assert!(
             s.refused_start().contains("this user alone"),
@@ -790,6 +955,11 @@ fn the_service_starts_only_behind_closed_doors() {
         );
         set(&path, mode & 0o700);
     }
+    let elsewhere = s.data().join("elsewhere");
+    fs::rename(&db, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &db).unwrap();
+    assert!(s.refused_start().contains("this user alone"));
+    fs::rename(&elsewhere, &db).unwrap();
     // A socket that refuses for another reason may still be in use.
     let (folder, socket) = (run.join("open"), run.join("open/socket"));
     set(&socket, 0);
