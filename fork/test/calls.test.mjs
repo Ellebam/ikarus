@@ -87,7 +87,7 @@ if (process.argv[2] === '--write') {
     const found = []
     for (const file of files(tree, 'src')) {
       const text = readFileSync(path.join(tree, file), 'utf8')
-      if (/(from|require\(|import\()\s*['"](node:)?http2['"]|\bdns\w*\.(promises\.)?resolve|\bresolve(4|6|Any|Cname|Mx|Ns|Srv|Txt)\(|\bnew (dns\.)?Resolver\(/.test(text)) found.push(file)
+      if (/(from|require\(|import\(?)\s*['"](node:)?http2['"]|\bdns\w*\.(promises\.)?resolve|\bresolve(4|6|Any|Cname|Mx|Ns|Srv|Txt)\(|\bnew (dns\.)?Resolver\(/.test(text)) found.push(file)
     }
     assert.deepEqual(found, [], 'see the open points in calls.json')
   })
