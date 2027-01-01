@@ -207,6 +207,10 @@ fn the_list_of_real_use_names_only_listed_words() {
         "--used takes no --host"
     );
 
+    let mut empty = world.slop(&["meter", "census", "--used", "--since", "2026-01-02"]);
+    empty.args(["--until", "2026-01-02"]);
+    assert_eq!(result(&mut empty, 1)["error"], "invalid --until");
+
     // The rest counts when a log cannot be read.
     let lost = dir.join("lost.jsonl");
     fs::write(&lost, "private-canary").unwrap();
