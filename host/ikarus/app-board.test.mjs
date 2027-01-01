@@ -140,6 +140,8 @@ test('the address comes from the own file, and only a safe one counts', async t 
   for (const good of ['https://board.invalid', 'https://board.invalid:8443', 'http://127.0.0.1:9000']) {
     await write(JSON.stringify({address: good}));
     assert.equal(boardAddress(home), good);
+    await write(JSON.stringify({address: `${good}/`}));
+    assert.equal(boardAddress(home), good, 'the board itself names its address with a slash at the end');
   }
   for (const bad of ['{', '[]', '{}', ...['http://board.invalid', 'https://one:two@board.invalid', 'https://board.invalid/path', 'https://board.invalid/?a', 'file:///x', 'http://127.0.0.1.board.invalid', 5].map(address => JSON.stringify({address}))]) {
     await write(bad);

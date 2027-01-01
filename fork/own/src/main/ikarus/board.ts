@@ -21,7 +21,7 @@ export function boardAddress(folder: string): string | null {
     const { address } = JSON.parse(text)
     const url = new URL(address)
     const safe = url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1')
-    return safe && url.origin === address ? address : null
+    return safe && url.href === `${url.origin}/` ? url.origin : null
   } catch {
     return null
   }
