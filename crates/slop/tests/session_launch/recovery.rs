@@ -1166,7 +1166,7 @@ fn repin_busy_guard_upgrade_trust_and_opencode_tier_edge_cases() {
 
     // 4. Ordinary OpenCode --redispatch (without --repin) keeps working even if a companion has opencode.json.
     put(companion.join("opencode.json"), "{}");
-    let plain_oc = t.launch(&["--redispatch"]);
+    let plain_oc = t.launch_patiently(&["--redispatch"]);
     assert_eq!(plain_oc["ok"], true, "{plain_oc}");
 
     // A saved number that OpenCode does not make restarts nothing.
@@ -1184,7 +1184,7 @@ fn repin_busy_guard_upgrade_trust_and_opencode_tier_edge_cases() {
 
     // 5. A program that cannot run the start command is named before the worker stops.
     installed(&t.home, OLDER);
-    let older = t.launch(&["--redispatch", "--upgrade"]);
+    let older = t.launch_patiently(&["--redispatch", "--upgrade"]);
     assert_eq!(older["ok"], true, "{older}");
     put(t.home.join("older"), "");
     let state = text(t.config(ws).join("state.json"));
@@ -1202,7 +1202,7 @@ fn repin_busy_guard_upgrade_trust_and_opencode_tier_edge_cases() {
         assert_eq!(text(t.config(ws).join("state.json")), state);
         installed(&t.home, "# newer");
     }
-    let upgraded = t.launch(&["--redispatch", "--upgrade"]);
+    let upgraded = t.launch_patiently(&["--redispatch", "--upgrade"]);
     assert_eq!(upgraded["ok"], true, "{upgraded}");
 }
 
