@@ -1153,7 +1153,7 @@ fn repin_busy_guard_upgrade_trust_and_opencode_tier_edge_cases() {
         r#"{"tier":"light","kind":"routine","reason":"","model":"gpt-6.1-terra","branches":["slopmeister-edge"]}"#,
     );
     t.env.insert("TEST_TOOL", "opencode".into());
-    let to_oc = t.launch(&[
+    let to_oc = t.launch_patiently(&[
         "--redispatch",
         "--repin",
         "--tool",
