@@ -47,30 +47,43 @@ pub(super) fn claude(source: &Path, name: &str) -> io::Result<Vec<u8>> {
     Ok(serde_json::to_vec_pretty(&settings)?)
 }
 
-/// Gives each hook of ours this name of the program. Other hooks stay as they are.
+/// Gives each hook of ours this name of the program and keeps it once. Other hooks stay as they are.
 pub(super) fn rewrite(settings: &mut Value, name: &str) -> io::Result<()> {
     let Some(hooks) = settings.get_mut("hooks") else {
         return Ok(());
     };
     for (event, groups) in hooks.as_object_mut().ok_or_else(invalid)? {
-        for group in groups.as_array_mut().ok_or_else(invalid)? {
-            for hook in group
+        let mut seen = Vec::new();
+        let mut kept = Vec::new();
+        for mut group in std::mem::take(groups.as_array_mut().ok_or_else(invalid)?) {
+            let matcher = group.get("matcher").cloned();
+            let hooks = group
                 .get_mut("hooks")
                 .and_then(Value::as_array_mut)
-                .ok_or_else(invalid)?
-            {
+                .ok_or_else(invalid)?;
+            let before = hooks.len();
+            hooks.retain_mut(|hook| {
                 let Some(command) = hook["command"].as_str().and_then(|s| renamed(s, name)) else {
-                    continue;
+                    return true;
                 };
                 if command == notice(name) {
                     if event != "PermissionRequest" {
-                        continue;
+                        return true;
                     }
                     hook["timeout"] = json!(NOTICE_SECONDS);
                 }
+                let one = (matcher.clone(), command.clone());
                 hook["command"] = command.into();
+                // The installer of an older release puts its hook beside the newer one.
+                let new = !seen.contains(&one);
+                seen.push(one);
+                new
+            });
+            if before == 0 || !hooks.is_empty() {
+                kept.push(group);
             }
         }
+        *groups = Value::Array(kept);
     }
     Ok(())
 }
@@ -429,4 +442,30 @@ fn notice_budget_changes_only_on_install() {
     );
     assert!(!claude.to_string().contains("slopmeister-prompt"));
     assert_eq!(read(&source, false).unwrap(), original);
+}
+
+#[test]
+fn a_way_back_and_forward_leaves_each_hook_once() {
+    let group = |matcher: &str, commands: &[&str]| {
+        let hooks: Vec<_> = commands.iter().map(|c| json!({"command":c})).collect();
+        json!({"matcher":matcher,"hooks":hooks})
+    };
+    let ours = |name: &str| STATE[1].replace("{}", &format!("{name} hook"));
+    let (new, old) = (ours("ikarus"), ours("slop"));
+    // The installer of an older release puts its hook beside the newer one.
+    let mut settings = json!({"hooks":{"Stop":[
+        group("a", &["~/own.sh", &new, "~/own.sh"]),
+        group("a", &[&old]),
+        group("b", &[&old]),
+        group("a", &["~/own.sh", &old]),
+        group("a", &[]),
+    ]}});
+    rewrite(&mut settings, "ikarus").unwrap();
+    let once = json!([
+        group("a", &["~/own.sh", &new, "~/own.sh"]),
+        group("b", &[&new]),
+        group("a", &["~/own.sh"]),
+        group("a", &[]),
+    ]);
+    assert_eq!(settings["hooks"]["Stop"], once);
 }
