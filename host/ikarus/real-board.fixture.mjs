@@ -8,7 +8,7 @@ import http from 'node:http';
 import {createServer} from 'node:net';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {slop} from '../../fixtures/ikarus/viewer.mjs';
+import {slop as program} from '../../fixtures/ikarus/viewer.mjs';
 import {startIkarus} from './decisions-board.fixture.mjs';
 
 export const RUN = 'run_0000000000f1';
@@ -33,12 +33,12 @@ export async function startBoard(t, withProxy = false, page = {}, more = '') {
 
   await writeFile(local, JSON.stringify(remote ?? {port, ikarus_origins:`${ikarus.origin} ${more}`.trim()}), {mode: 0o600});
   await writeFile(relay, JSON.stringify({agent_socket: socket}), {mode: 0o600});
-  const board = spawn(slop, ['serve','board',...(remote ? [] : ['--local']),'--config',local], {env: {HOME:dir,PATH:dir,XDG_STATE_HOME:dir}, stdio:'inherit'});
+  const board = spawn(program, ['serve','board',...(remote ? [] : ['--local']),'--config',local], {env: {HOME:dir,PATH:dir,XDG_STATE_HOME:dir}, stdio:'inherit'});
   const stopped = once(board, 'exit');
   t.after(async () => { if (board.exitCode === null && !board.signalCode) board.kill(); await stopped; });
   for (let i=0; i<200 && !existsSync(socket) && board.exitCode === null; i++) await delay(25);
   assert.ok(existsSync(socket));
-  const call = (op, data) => JSON.parse(execFileSync(slop, ['serve','board-request','--config',relay],
+  const call = (op, data) => JSON.parse(execFileSync(program, ['serve','board-request','--config',relay],
     {input:JSON.stringify({op,run:RUN,...data})+'\n', encoding:'utf8'}));
 
   t.after(async () => {await ikarus.stop(); await rm(dir,{recursive:true});});

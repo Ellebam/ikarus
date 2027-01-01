@@ -24,7 +24,7 @@ To run it yourself, put the changes into the release as that workflow does, inst
 
 ```sh
 npm --prefix host ci --ignore-scripts
-IKARUS_TREE=<folder of the release> IKARUS_TEST_BINARY="$PWD/target/debug/slop" node --test --test-force-exit "fork/pages/*.test.mjs"
+IKARUS_TEST_BINARY="$PWD/target/debug/slop" IKARUS_TREE=<folder of the release> node --test --test-force-exit "fork/pages/*.test.mjs"
 ```
 
 `IKARUS_PICTURES=<folder>` also keeps a picture of each example. A new page gets a file `<page>.fixture.tsx` with one example for each state.
