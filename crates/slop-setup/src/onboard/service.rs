@@ -13,6 +13,7 @@ use std::{
 const UNIT: &str = "ikarus-serve.service";
 const GROUP: &str = "ikarus.slice";
 const AGAIN: &str = "ikarus onboard --step service";
+const NO_PACKAGE: &str = "The file is no package of the server. Nothing was changed.";
 /// A quarter of the memory. Without swap the limit is a real end.
 const LIMIT: &str = "# The most memory that the server of Ikarus and all its terminals take together.\n# Change the number, then run systemctl --user daemon-reload. Open terminals stay.\n[Slice]\nMemoryMax=25%\nMemorySwapMax=0\n";
 
@@ -106,7 +107,7 @@ impl<'a> Service<'a> {
                 fs::remove_dir_all(path)?;
             }
         }
-        if place.is_dir() {
+        if place.join("bin/orca-ide").is_file() {
             return place.canonicalize();
         }
         let staged = tempfile::Builder::new()
@@ -126,9 +127,7 @@ impl<'a> Service<'a> {
                 .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
         };
         if list.code != 0 || names.is_empty() || !names.lines().all(safe) {
-            return Err(fault(
-                "The file is no package of the server. Nothing was changed.",
-            ));
+            return Err(fault(NO_PACKAGE));
         }
         let out = self.call(
             tar,
@@ -152,12 +151,18 @@ impl<'a> Service<'a> {
         // A package of Orca would write into the folders of Orca, so it says its name first, in an empty home.
         let empty = tempfile::tempdir()?;
         let program = folder.join("bin/orca-ide");
+        if !program.is_file() {
+            return Err(fault(NO_PACKAGE));
+        }
         let unit = self.wanted(&program, &program, empty.path())?;
         if unit.name != UNIT {
             return Err(fault(format!(
                 "The package sets up {} and not {UNIT}. Nothing was changed.",
                 unit.name
             )));
+        }
+        if place.is_dir() {
+            fs::remove_dir_all(&place)?;
         }
         fs::rename(folder, &place)?;
         place.canonicalize()
@@ -257,6 +262,23 @@ impl<'a> Service<'a> {
             }
         }
         Ok(())
+    }
+
+    /// The app writes the checksum of its text into the first line of its unit, so the file itself says whether a person changed it.
+    fn untouched(&self) -> io::Result<()> {
+        let unit = self.units.join(UNIT);
+        let stock = match unit.symlink_metadata() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => true,
+            Ok(file) if file.is_file() => stock(&fs::read(&unit)?),
+            _ => false,
+        };
+        if stock {
+            return Ok(());
+        }
+        Err(fault(format!(
+            "You changed {0}. Move your lines into {0}.d/override.conf, delete the changed file and run the command again. Nothing was changed.",
+            unit.display()
+        )))
     }
 
     /// Nothing here starts for a login that systemd does not serve, for another home or from inside a worker.
@@ -359,6 +381,13 @@ impl<'a> Service<'a> {
         if !self.known() && !unit {
             return Ok("no service is set up, nothing changed".into());
         }
+        self.untouched()?;
+        if unit && !self.launcher().is_file() {
+            return Err(fault(format!(
+                "The program in {} is gone or not whole, and only it can take its service away. Set it up again with {AGAIN} --from FILE --checksum SHA256, then run this again. Nothing was changed.",
+                self.root.display()
+            )));
+        }
         let open = self.terminals()?;
         if open > 0 {
             return Err(fault(format!(
@@ -378,6 +407,11 @@ impl<'a> Service<'a> {
                     reason(&out.stdout)
                 )));
             }
+        }
+        // Without its file the service can still run, and the link that starts it at sign-in stays.
+        let link = self.units.join("default.target.wants").join(UNIT);
+        if link.symlink_metadata().is_ok() {
+            fs::remove_file(link)?;
         }
         // The helpers live beside the service and have no terminal any more.
         self.systemctl(&["stop", GROUP])?;
@@ -427,6 +461,7 @@ impl<'a> Service<'a> {
 
     pub(crate) fn set_up(&self, package: Option<(&Path, &str)>) -> io::Result<String> {
         self.ready()?;
+        self.untouched()?;
         let fresh = package
             .map(|(file, sum)| self.unpack(file, sum))
             .transpose();
@@ -519,6 +554,15 @@ fn reason(answer: &[u8]) -> String {
         .ok()
         .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
         .unwrap_or_else(|| String::from_utf8_lossy(answer).trim().into())
+}
+
+/// Whether a unit still is what the app wrote, also an older version of the app.
+fn stock(unit: &[u8]) -> bool {
+    let Some(end) = unit.iter().position(|byte| *byte == b'\n') else {
+        return false;
+    };
+    let wanted = format!(" sha256={}", hex::sha256(&unit[end + 1..]));
+    unit.starts_with(b"# Managed by ") && unit[..end].ends_with(wanted.as_bytes())
 }
 
 fn worker() -> bool {
