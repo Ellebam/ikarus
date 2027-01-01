@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/pairing/pairing.ts",
+  "line": "import { PAIRING_INPUT_MAX_CHARACTERS } from '#shared/remote-runtime/pairing/mobile-pairing-protocol-limits'",
+  "text": [
+    "import { PAIRING_INPUT_MAX_CHARACTERS } from '#shared/remote-runtime/pairing/mobile-pairing-protocol-limits'",
+    "import { onlyOwnServers } from '../../ikarus/own-servers'"
+  ],
+  "reason": "Used by servers.json.",
+  "test": "fork/phone/test/servers.test.mjs"
+}
