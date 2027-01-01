@@ -20,9 +20,10 @@ pub const COMMANDS: &[Command] = &[Command {
     flags: &[KIND, SKIP, REPORT, LIST, INVENTORY, ROOT, PR_TEXT],
 }];
 
+use crate::fork::check::{Reviewed, Rule, inside};
 use regex::Regex;
 use rustix::fs::OFlags;
-mod git;
+pub(crate) mod git;
 
 use std::{
     fs,
@@ -32,7 +33,7 @@ use std::{
     thread,
 };
 
-const LIMIT: usize = 16 * 1024 * 1024;
+pub(crate) const LIMIT: usize = 16 * 1024 * 1024;
 
 pub(crate) fn read(path: &Path, private: bool) -> io::Result<Vec<u8>> {
     let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
@@ -51,7 +52,46 @@ pub(crate) fn read(path: &Path, private: bool) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn patterns(root: &Path, path: &Path) -> io::Result<Regex> {
+/// Tokens and keys that no list of private words needs to name.
+const TOKENS: &str = r"(?:^|[\x00\u{fffd}])(?:\+| )?\s*-----BEGIN (?:OPENSSH |RSA |EC )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[A-Za-z0-9]{36,}";
+
+/// What must not go public, and the files of the release that a person has looked at.
+pub(crate) struct Scan {
+    all: Regex,
+    words: Regex,
+    tokens: Regex,
+    reviewed: Reviewed,
+}
+
+impl Scan {
+    /// The first line for each of the two rules, read line by line as the refusal does.
+    pub(crate) fn hits(&self, data: &[u8]) -> Vec<(Rule, usize)> {
+        let text = String::from_utf8_lossy(data);
+        if !text.lines().any(|line| self.all.is_match(line)) {
+            return vec![];
+        }
+        [(Rule::Private, &self.words), (Rule::Secret, &self.tokens)]
+            .into_iter()
+            .flat_map(|(rule, regex)| {
+                let hits = text.lines().enumerate().filter(|(_, s)| regex.is_match(s));
+                hits.map(move |(n, _)| (rule, n + 1)).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+}
+
+/// The list of private words of this computer. It can be missing.
+pub(crate) fn source() -> io::Result<PathBuf> {
+    std::env::var_os("SLOPMEISTER_PRIVATE_PATTERNS")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(|p| PathBuf::from(p).join(".config/slopmeister/private-patterns"))
+        })
+        .ok_or_else(|| io::Error::other("missing private identifier patterns"))
+}
+
+pub(crate) fn patterns(root: &Path, path: &Path) -> io::Result<Scan> {
     let invalid = || {
         io::Error::other(
             "set SLOPMEISTER_PRIVATE_PATTERNS to a nonempty, owner-only file of valid private identifier patterns outside the repository",
@@ -66,7 +106,7 @@ fn patterns(root: &Path, path: &Path) -> io::Result<Regex> {
     }
     let bytes = read(path, true).map_err(|_| invalid())?;
     let text = std::str::from_utf8(&bytes).map_err(|_| invalid())?;
-    let mut rules: Vec<_> = text
+    let rules: Vec<_> = text
         .lines()
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.starts_with('#'))
@@ -75,8 +115,14 @@ fn patterns(root: &Path, path: &Path) -> io::Result<Regex> {
     if rules.is_empty() {
         return Err(invalid());
     }
-    rules.push(r"(?:^|[\x00\u{fffd}])(?:\+| )?\s*-----BEGIN (?:OPENSSH |RSA |EC )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{40,}|gh[pousr]_[A-Za-z0-9]{36,}".into());
-    Regex::new(&format!("(?i){}", rules.join("|"))).map_err(|_| invalid())
+    let regex = |rules: &str| Regex::new(&format!("(?i){rules}")).map_err(|_| invalid());
+    let words = rules.join("|");
+    Ok(Scan {
+        all: regex(&format!("{words}|{TOKENS}"))?,
+        words: regex(&words)?,
+        tokens: regex(TOKENS)?,
+        reviewed: Reviewed::load(root, path)?,
+    })
 }
 
 fn walk(path: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
@@ -94,13 +140,28 @@ fn walk(path: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
     Ok(())
 }
 
-fn scan(pattern: &Regex, data: &[u8], name: &str) -> io::Result<()> {
+/// Reads one file. Only a file of the release can pass by its entry, and only for the rules that the entry names.
+fn scan_file(pattern: &Scan, path: &str, data: &[u8], name: &str) -> io::Result<()> {
+    let found = scan(pattern, data, name);
+    if found.is_err()
+        && let Some(path) = inside(path)
+    {
+        let hits = pattern.hits(data);
+        let passes = |(rule, _): &(Rule, usize)| pattern.reviewed.allows(path, data, *rule);
+        if !hits.is_empty() && hits.iter().all(passes) {
+            return Ok(());
+        }
+    }
+    found
+}
+
+fn scan(pattern: &Scan, data: &[u8], name: &str) -> io::Result<()> {
     if let Some((line, _)) = String::from_utf8_lossy(data)
         .lines()
         .enumerate()
-        .find(|(_, s)| pattern.is_match(s))
+        .find(|(_, s)| pattern.all.is_match(s))
     {
-        let name = if name.chars().any(char::is_control) || pattern.is_match(name) {
+        let name = if name.chars().any(char::is_control) || pattern.all.is_match(name) {
             "[redacted]"
         } else {
             name
@@ -118,7 +179,7 @@ const MANIFEST: &str = "host/dil/hashes.json";
 const SOURCE: &str = "host/dil/build.mjs";
 
 // A manifest in the checkout cannot authorize new compressed bytes.
-fn bundle(pattern: &Regex, load: impl Fn(&str) -> io::Result<Vec<u8>>) -> io::Result<()> {
+fn bundle(pattern: &Scan, load: impl Fn(&str) -> io::Result<Vec<u8>>) -> io::Result<()> {
     const REVIEWED: &str = "5e347c807c5abfe8141a8a9003e5136e14c2c3203d9734f0fd3224ded2020655";
     let bad = || {
         io::Error::other(
@@ -137,7 +198,7 @@ fn bundle(pattern: &Regex, load: impl Fn(&str) -> io::Result<Vec<u8>>) -> io::Re
     scan(pattern, &load(SOURCE).map_err(|_| bad())?, SOURCE)
 }
 
-fn scan_files(root: &Path, pattern: &Regex, files: &[PathBuf], check_name: bool) -> io::Result<()> {
+fn scan_files(root: &Path, pattern: &Scan, files: &[PathBuf], check_name: bool) -> io::Result<()> {
     let check_one = |file: &PathBuf| -> io::Result<()> {
         let name = file
             .strip_prefix(root)
@@ -149,7 +210,7 @@ fn scan_files(root: &Path, pattern: &Regex, files: &[PathBuf], check_name: bool)
         if name == BUNDLE {
             return bundle(pattern, |path| read(&root.join(path), false));
         }
-        scan(pattern, &read(file, false)?, &name)
+        scan_file(pattern, &name, &read(file, false)?, &name)
     };
     let workers = thread::available_parallelism().map_or(1, |n| n.get().min(8));
     if files.len() < 32 || workers == 1 {
@@ -165,13 +226,7 @@ fn scan_files(root: &Path, pattern: &Regex, files: &[PathBuf], check_name: bool)
 }
 
 pub(crate) fn inventory(root: &Path, pr: Option<&str>) -> io::Result<Vec<PathBuf>> {
-    let source = std::env::var_os("SLOPMEISTER_PRIVATE_PATTERNS")
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .map(|p| PathBuf::from(p).join(".config/slopmeister/private-patterns"))
-        })
-        .ok_or_else(|| io::Error::other("missing private identifier patterns"))?;
+    let source = source()?;
     let pattern = patterns(root, &source)?;
     if let Some(path) = pr {
         let bytes = read(Path::new(path), false)
