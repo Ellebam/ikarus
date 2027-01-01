@@ -770,3 +770,35 @@ fn a_name_that_nobody_could_have_is_not_taken() {
     assert!(Name::typed(None, &"a".repeat(201)).is_err());
     Name::typed(Some(ISSUER), "d0c1").unwrap();
 }
+
+#[test]
+fn an_issuer_is_one_address_however_it_is_typed() {
+    let typed = |issuer: &str| Name::typed(Some(issuer), "AbC");
+    assert_eq!(
+        typed("https://P.Example.invalid/auth/V1").unwrap(),
+        Name::signin("https://p.example.invalid/auth/V1", "AbC")
+    );
+    typed("https://p.example.invalid:8443").unwrap();
+    for wrong in [
+        "https:///auth",
+        "https://me:word@p.example.invalid",
+        "https://p.example.invalid/auth?q=1",
+        "https://p.example.invalid/auth#x",
+        "https://p.example.invalid\\auth",
+        "https://p.example.invalid//auth",
+    ] {
+        let told = typed(wrong).unwrap_err().to_string();
+        assert!(!told.contains("word"), "{told}");
+    }
+}
+
+#[test]
+fn nothing_else_can_look_like_the_number_of_an_account() {
+    let mut b = bench();
+    let id = b.store.connect(&Name::network("eve"), None, T0).unwrap();
+    for name in [id.clone(), id.to_ascii_uppercase()] {
+        assert!(Name::typed(None, &name).is_err(), "{name}");
+    }
+    b.store.allow(&id.to_ascii_uppercase()).unwrap();
+    assert!(b.store.member(&Name::network("eve")).unwrap().is_some());
+}

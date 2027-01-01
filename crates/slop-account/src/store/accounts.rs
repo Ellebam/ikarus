@@ -1,12 +1,14 @@
 //! Accounts and the names that lead to them. An account has a number of its own. Names come and go.
 
 use super::{Account, Store};
-use crate::Result;
+use crate::{Result, open::origin};
 use aws_lc_rs::rand;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::fmt::Write;
 
 const LONGEST: usize = 200;
+/// Signs in the number of an account.
+const NUMBER: usize = 16;
 /// Orca shows a mail address beside an account. It gets the first name in the private network.
 pub(super) const SHOWN_AS: &str = "coalesce((SELECT n.name FROM names n
     WHERE n.account = a.id AND n.issuer = '' ORDER BY n.since, n.name LIMIT 1), a.id)";
@@ -60,12 +62,22 @@ impl Name {
             return Err("a name has 1 to 200 plain signs and no space".into());
         }
         let Some(issuer) = issuer else {
+            if name.len() == NUMBER && name.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err("a name must not look like the number of an account".into());
+            }
             return Ok(Self::network(name));
         };
-        if !clean(issuer) || !issuer.starts_with("https://") || issuer.ends_with('/') {
-            return Err("give the issuer as https://name/path, without a slash at the end".into());
+        let wrong = "give the issuer as https://name/path, without a slash at the end";
+        let (host, path) = issuer
+            .strip_prefix("https://")
+            .map(|rest| rest.split_at(rest.find('/').unwrap_or(rest.len())))
+            .ok_or(wrong)?;
+        let origin = origin(&format!("https://{host}")).map_err(|_| wrong)?;
+        let odd = path.contains("//") || path.ends_with('/') || path.contains(['?', '#', '\\']);
+        if odd || !clean(issuer) {
+            return Err(wrong.into());
         }
-        Ok(Self::signin(issuer, name))
+        Ok(Self::signin(&format!("{origin}{path}"), name))
     }
 }
 
@@ -93,8 +105,8 @@ fn find(db: &Connection, who: &str) -> Result<String> {
     let found = db
         .query_row(
             "SELECT id FROM accounts WHERE id = ?1
-             UNION ALL SELECT account FROM names WHERE issuer = '' AND name = ?2 LIMIT 1",
-            [who, &who.to_ascii_lowercase()],
+             UNION ALL SELECT account FROM names WHERE issuer = '' AND name = ?1 LIMIT 1",
+            [who.to_ascii_lowercase()],
             |r| r.get(0),
         )
         .optional()?;
@@ -103,7 +115,7 @@ fn find(db: &Connection, who: &str) -> Result<String> {
 
 /// Letters and digits only, because people type it behind a command.
 fn number() -> Result<String> {
-    let mut bytes = [0; 8];
+    let mut bytes = [0; NUMBER / 2];
     rand::fill(&mut bytes).map_err(|_| "no random numbers")?;
     Ok(bytes.iter().fold(String::new(), |mut text, byte| {
         let _ = write!(text, "{byte:02x}");
@@ -154,9 +166,10 @@ impl Store {
     }
 
     pub fn allow(&mut self, who: &str) -> Result<()> {
-        let account = find(&self.0, who)?;
-        self.0
-            .execute("UPDATE accounts SET allowed = 1 WHERE id = ?", [account])?;
+        let tx = self.write()?;
+        let account = find(&tx, who)?;
+        tx.execute("UPDATE accounts SET allowed = 1 WHERE id = ?", [account])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -181,13 +194,15 @@ impl Store {
 
     pub fn show(&self) -> Result<Vec<Listed>> {
         let day = "strftime('%Y-%m-%d %H:%M UTC', since / 1000, 'unixepoch')";
-        let mut accounts = self.0.prepare(&format!(
+        // One state for all three, also while the service writes.
+        let tx = self.0.unchecked_transaction()?;
+        let mut accounts = tx.prepare(&format!(
             "SELECT id, allowed, {day} FROM accounts ORDER BY since, id"
         ))?;
-        let mut names = self.0.prepare(
+        let mut names = tx.prepare(
             "SELECT issuer, name FROM names WHERE account = ? ORDER BY issuer, since, name",
         )?;
-        let mut computers = self.0.prepare(&format!(
+        let mut computers = tx.prepare(&format!(
             "SELECT id, label, {} FROM signins WHERE account = ? ORDER BY created",
             day.replace("since", "created")
         ))?;
