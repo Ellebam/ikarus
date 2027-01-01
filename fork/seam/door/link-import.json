@@ -6,5 +6,5 @@
     "import { takeQuestionLink } from './ikarus/question-link'"
   ],
   "reason": "A link opens one question by its number.",
-  "test": "fork/test/question-link.test.mjs"
+  "test": "fork/test/board-window.test.mjs"
 }

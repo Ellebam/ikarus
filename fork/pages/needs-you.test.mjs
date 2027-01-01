@@ -6,6 +6,7 @@ import { EACH, faultsOf, inLanes, load, openPages, picture } from './open-page.m
 
 const { APP_SENDER, openBoard } = await load('main/ikarus/board.ts')
 const DOOR = 'ikarus/door/Door:app'
+const WAITING = 'ikarus/door/Door:waiting'
 const question = (number, title, more = {}) => ({ number, title, context: '', recommendation: '', options: ['Blue', 'Green'], input: { type: 'single' }, table: null, actions: null, approve_all: false, images: [], ...more })
 const MANY = [
   question(12, 'Suggestion: Use fewer colours in the calendar'),
@@ -71,6 +72,50 @@ test('the list', { timeout: 600_000 }, async (t) => {
     })
   })
 
+  await t.test('agents, a worker at a permission, bots and people stand there, and a silent computer is named', () =>
+    show({ id: WAITING, bridge: { questions: () => ({ state: 'ready', questions: MANY }) } }, async (page) => {
+      await enter(page)
+      const part = page.getByRole('region', { name: 'Agents and bots', exact: true })
+      await part.getByRole('listitem').nth(4).waitFor()
+      const rows = await part.getByRole('listitem').allInnerTexts()
+      // The one that waits longest stands first. An agent that works or is done is not there.
+      for (const [place, words] of ['Plant the beans', /Garden bot[^]*Robin/, 'Water the herbs', /Garden bot[^]*Order new pots/, 'Repair the fence'].entries()) assert.match(rows[place], new RegExp(words), rows.join(' | '))
+      assert.equal(rows.length, 5, rows.join(' | '))
+      await page.getByText('No word from Shed computer.').waitFor()
+      await page.getByRole('region', { name: 'Questions' }).waitFor()
+      assert.deepEqual(await page.getByRole('main').getByRole('region').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label'))), ['Questions', 'Agents and bots', SUGGESTIONS])
+      // The app hears of it by itself: one goes on, and one that worked comes to a permission.
+      await page.evaluate(async () => {
+        const { useAppStore } = await import('/src/store/index.ts')
+        const tell = (place, state, prompt) => useAppStore.getState().setAgentStatus(`tab-${place}:${String(place).repeat(8)}-1111-4111-8111-111111111111`, { state, prompt, agentType: 'claude' })
+        tell(1, 'working', 'Plant the beans')
+        tell(3, 'waiting', 'Count the seeds')
+      })
+      await part.getByRole('listitem').filter({ hasText: 'Count the seeds' }).waitFor()
+      await part.getByRole('listitem').filter({ hasText: 'Plant the beans' }).waitFor({ state: 'detached' })
+      assert.equal(await part.getByRole('listitem').count(), 5)
+      // The row leads to the agent, and the list makes room for it.
+      await part.getByRole('listitem').filter({ hasText: 'Water the herbs' }).click()
+      await page.getByText('The page before').waitFor()
+      assert.match(await page.evaluate(async () => (await import('/src/store/index.ts')).useAppStore.getState().activeTabId), /^tab-2/)
+    }))
+
+  await t.test('two pages that load at the same time miss no part', async () => {
+    const lost = []
+    const watch = (page) => {
+      page.on('requestfailed', (request) => lost.push(request.url()))
+      page.on('response', (response) => response.status() >= 400 && lost.push(`${response.status()} ${response.url()}`))
+    }
+    await Promise.all([390, 1440].map((width) =>
+      show({ id: WAITING, width, alone: watch, bridge: { questions: () => ({ state: 'ready', questions: MANY }) } }, async (page) => {
+        await enter(page)
+        await row(page, 'Which day').waitFor()
+        await page.getByText('Order new pots').waitFor()
+        assert.equal(await page.getByRole('listitem').count(), 8)
+      })))
+    assert.deepEqual(lost, [])
+  })
+
   await t.test('without the board the page says why and shows no old list', async () => {
     const SAID = { refused: /does not know this app/, unreachable: /not reachable/, 'no-address': /not safe/ }
     for (const [state, text] of Object.entries(SAID)) {
@@ -82,7 +127,7 @@ test('the list', { timeout: 600_000 }, async (t) => {
         reply = { state, questions: [] }
         await page.getByRole('button', { name: 'Back' }).click()
         await page.getByRole('status').getByText(text).waitFor()
-        assert.equal(await page.getByRole('listitem').count(), 0)
+        assert.deepEqual(await page.getByRole('listitem').allInnerTexts(), [])
         if (state === 'refused') {
           await page.getByRole('link', { name: 'Open the board page' }).waitFor()
           assert.equal(await page.getByRole('link').getAttribute('href'), 'https://board.example.com/')
@@ -92,12 +137,13 @@ test('the list', { timeout: 600_000 }, async (t) => {
   })
 
   await t.test('nothing is cut off at 390 and 1440, in light and dark', () =>
-    inLanes(EACH.flatMap((size) => [['full', 'ready', MANY], ['empty', 'ready', []], ['refused', 'refused', []]].map((one) => ({ ...size, one }))), ({ theme, width, one: [name, state, questions] }) =>
-      show({ id: DOOR, theme, width, bridge: { questions: () => ({ state, questions }), boardPage: () => 'https://board.example.com/' } }, async (page) => {
+    inLanes(EACH.flatMap((size) => [['waiting', 'ready', MANY, WAITING], ['full', 'ready', MANY], ['empty', 'ready', []], ['refused', 'refused', []]].map((one) => ({ ...size, one }))), ({ theme, width, one: [name, state, questions, id = DOOR] }) =>
+      show({ id, theme, width, bridge: { questions: () => ({ state, questions }), boardPage: () => 'https://board.example.com/' } }, async (page) => {
         await enter(page)
         await page.getByRole('heading', { name: 'Needs you' }).waitFor()
         await page.getByText('Loading').waitFor({ state: 'detached' })
         if (state === 'refused') await page.getByRole('link').waitFor()
+        if (id === WAITING) await page.getByText('Order new pots').waitFor()
         await picture(page, `needs-you-${name}-${width}-${theme}`)
         assert.deepEqual(await faultsOf(page), [], `${name}, ${width}, ${theme}`)
       })

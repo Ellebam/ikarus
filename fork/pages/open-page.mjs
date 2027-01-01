@@ -41,8 +41,9 @@ export async function openPages(t) {
     if (fault) throw new Error(`${id}: ${fault}`)
   }
   const idle = []
-  async function fresh() {
+  async function fresh(watch) {
     const page = await (await browser.newContext()).newPage()
+    watch?.(page)
     page.setDefaultTimeout(10_000)
     const held = { page, bridge: NOTHING }
     for (const name of ['questions', 'answer', 'take', 'boardPage']) await page.exposeFunction(`ours_${name}`, (...words) => held.bridge[name](...words))
@@ -56,9 +57,9 @@ export async function openPages(t) {
     await ready(page, 'the empty page')
     return held
   }
-  /** Shows one example to the work. A page is used again for the next one, because loading it takes long. */
-  return async ({ id, theme = 'light', width = 1440, query = {}, bridge = {} }, work) => {
-    const held = idle.pop() ?? (await fresh())
+  /** Shows one example to the work. A page is used again for the next one, because loading it takes long. With `alone` it is a new one, watched from its first file. */
+  return async ({ id, theme = 'light', width = 1440, query = {}, bridge = {}, alone }, work) => {
+    const held = (alone ? null : idle.pop()) ?? (await fresh(alone))
     const { page } = held
     held.bridge = { ...NOTHING, ...bridge }
     await page.setViewportSize({ width, height: 900 })
@@ -72,7 +73,8 @@ export async function openPages(t) {
     )
     await ready(page, id)
     await work(page)
-    idle.push(held)
+    if (alone) await page.context().close()
+    else idle.push(held)
   }
 }
 

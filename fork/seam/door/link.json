@@ -9,5 +9,5 @@
     "if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {"
   ],
   "reason": "A link opens one question by its number.",
-  "test": "fork/test/question-link.test.mjs"
+  "test": "fork/test/board-window.test.mjs"
 }
