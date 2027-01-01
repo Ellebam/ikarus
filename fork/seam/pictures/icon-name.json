@@ -1,0 +1,7 @@
+{
+  "file": "config/electron-builder.config.cjs",
+  "line": "extendInfo: { ...macUsageDescriptions, CFBundleIconName: 'icon' },",
+  "text": "extendInfo: { ...macUsageDescriptions },",
+  "reason": "This name leads newer Macs to the layered icon of Orca. Without it they take icon.icns, which is ours.",
+  "test": "fork/test/pictures.test.mjs"
+}
