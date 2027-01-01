@@ -21,6 +21,8 @@ fn place(home: &Path, folder: &Path) -> io::Result<String> {
             error.strip_prefix("ikarus: ").unwrap_or(&error).to_owned(),
         ));
     }
+    // A move says there what running agents do.
+    eprint!("{}", String::from_utf8_lossy(&out.stderr));
     Ok(text(&out.stdout).replace('\n', "\n  "))
 }
 

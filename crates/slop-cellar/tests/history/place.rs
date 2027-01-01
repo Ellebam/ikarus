@@ -22,6 +22,9 @@ fn settled(a: &Home, new: &Path) {
     a.run(&["commit", "Save after the move", "--", "after.md"]);
 }
 
+/// What a move says before it begins, because the rights of a running agent name the old folder.
+const RUNNING: &str = "Agents that run now keep the old folder";
+
 fn place(a: &Home, new: &Path, code: u8) -> String {
     let mut call = a.call(&["place", new.to_str().unwrap()], code);
     let out = call.output().unwrap();
@@ -60,7 +63,7 @@ fn a_new_place_gets_first_notes_and_a_history_outside() {
     let a = Home::new();
     a.config("# mine\n[computer]\nname = \"demo\"\n");
     let new = a.path().join("Mainframe");
-    place(&a, &new, 0);
+    assert!(!place(&a, &new, 0).contains(RUNNING));
     for name in [
         "README.md",
         "fields/_INDEX.md",
@@ -110,6 +113,7 @@ fn notes_and_history_move_and_nothing_is_deleted() {
     let new = a.path().join("with space/Mainframe");
     let told = place(&a, &new, 0);
     assert!(told.contains(&a.root().display().to_string()), "{told}");
+    assert!(told.contains(RUNNING), "{told}");
     assert!(before == everything(&a.root()), "the old folder changed");
     same(&a.root(), &new);
     assert!(settings(&a).contains("# my place\n") && settings(&a).contains("sessions = \"~/s\""));
@@ -159,7 +163,7 @@ fn a_place_that_cannot_work_is_refused_and_nothing_changes() {
     let refused = |a: &Home, new: &Path, word: &str| {
         let before = everything(a.path());
         let told = place(a, new, 1);
-        assert!(told.contains(word), "{told}");
+        assert!(told.contains(word) && !told.contains(RUNNING), "{told}");
         assert!(before == everything(a.path()), "{word}: something changed");
     };
     let a = Home::new();

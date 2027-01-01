@@ -14,6 +14,7 @@ use std::{
 };
 
 const AGAIN: &str = "then run this command again";
+const RUNNING: &str = "Agents that run now keep the old folder. Let them save their notes and end them, or start new ones after the move.";
 
 const FIRST: [(&str, &[u8]); 4] = [
     ("README.md", include_bytes!("first/README.md")),
@@ -340,6 +341,7 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
                 if stage.symlink_metadata().is_ok() {
                     return Err(fail(&format!("{} is in the way", stage.display())));
                 }
+                eprintln!("{RUNNING}");
                 fs::create_dir_all(parent)?;
                 pending.write(&json!({"from": old, "to": target, "stage": stage}))?;
                 if there {

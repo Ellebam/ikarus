@@ -199,8 +199,16 @@ settled() {
 
 # The folder for the notes: made or taken, asked for once, and moved with one command.
 notes() {
-    PATH=/opt/git:$PATH
     local folder=$HOME/Mainframe
+    # Without Git the folder comes first, and the next run adds the history.
+    fresh
+    ikarus onboard >"$out.run"
+    grep -q 'history waits for Git' "$out.run" || fail 'nobody says that the history waits for Git'
+    [ -f "$folder/README.md" ] || fail 'there are no first notes without Git'
+    [ ! -e .local/share/slop/cellar.git ] || fail 'a history without Git'
+    PATH=/opt/git:$PATH
+    ikarus onboard >/dev/null
+    settled "$folder"
     fresh
     ikarus onboard >"$out.run"
     grep -q 'nobody was asked' "$out.run" || fail 'the set-up does not say that nobody was asked'
