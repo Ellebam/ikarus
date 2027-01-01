@@ -54,17 +54,19 @@
     "src/main/pty/history/worktree-history-file-path.ts",
     "src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts"
   ],
-  "OPEN until both apps share one owner for the files of the agents": [
+  "The scripts of Orca in the folders of the agents, which Ikarus hears through and never writes, because the guard holds every change there": [
     "src/main/agent-hooks/installation/commands/managed-hook-command-ownership.ts",
     "src/main/agent-hooks/installation/commands/runtime-home-hook-command.ts",
     "src/main/agent-hooks/installation/locking/managed-hook-install-lock.ts",
-    "src/main/antigravity/hooks/remote-hook-install.ts",
     "src/main/antigravity/hooks/tui-state-settings.ts",
     "src/main/codex/hooks/definitions/codex-hook-command-form.ts",
     "src/main/command-code/command-code-managed-script.ts",
     "src/main/command-code/hook-service.ts",
+    "src/main/droid/hook-service.ts"
+  ],
+  "The same scripts on another computer, where every step but reading is refused": [
+    "src/main/antigravity/hooks/remote-hook-install.ts",
     "src/main/copilot/copilot-remote-hook-install.ts",
-    "src/main/droid/hook-service.ts",
     "src/main/grok/grok-hook-remote-install.ts"
   ],
   "A file in a folder that is made for one program and one data folder": [

@@ -1,0 +1,10 @@
+{
+  "file": "src/main/rate-limits/providers/gemini/gemini-oauth-sources.ts",
+  "line": "import { homedir } from 'node:os'",
+  "text": [
+    "import { homedir } from 'node:os'",
+    "import { savedOrLeft } from '../../../ikarus/leave-to-agents'"
+  ],
+  "reason": "The sign-in of Gemini belongs to both apps.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}

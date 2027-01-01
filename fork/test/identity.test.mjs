@@ -23,7 +23,8 @@ const COMMENT = /^\s*(\/\/|\/?\*|#|<!--)|^\s*\/\*\*/
 // A name with a random part never meets the one of Orca.
 const RANDOM = /mkdtemp|randomUUID|\$\{(nonce|token)\}/
 // Reason and its files. Every other place is a fault.
-const ALLOWED = Object.values(JSON.parse(readFileSync(new URL('identity-allowed.json', import.meta.url), 'utf8'))).flat()
+const REASONS = JSON.parse(readFileSync(new URL('identity-allowed.json', import.meta.url), 'utf8'))
+const ALLOWED = Object.values(REASONS).flat()
 
 function* files(place) {
   if (SKIP.test(place)) return
@@ -59,4 +60,9 @@ test('no name or folder of Orca is left in the changed release', { skip: tree ? 
   const unknown = [...left].filter(([file]) => !ALLOWED.includes(file)).map(([file, lines]) => `${file}:${lines.join(',')}`)
   assert.deepEqual(unknown, [], 'these places still name Orca')
   assert.deepEqual(ALLOWED.filter((file) => !left.has(file)), [], 'these allowed places are gone, take them off the list')
+})
+
+test('no place waits for a later part', () => {
+  assert.deepEqual(Object.keys(REASONS).filter((reason) => /\bopen\b|\btodo\b|\blater\b|\buntil\b/i.test(reason)), [])
+  assert.equal(new Set(ALLOWED).size, ALLOWED.length, 'a place stands there twice')
 })

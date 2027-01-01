@@ -1,0 +1,9 @@
+{
+  "file": "src/main/cli/installation/cli-command-inspection.ts",
+  "line": "return /(?:^|[/\\\\])[^/\\\\]+\\.app[/\\\\]Contents[/\\\\]Resources[/\\\\]bin[/\\\\][^/\\\\]+$/.test(",
+  "text": [
+    "return /(?:^|[/\\\\])%name%\\.app[/\\\\]Contents[/\\\\]Resources[/\\\\]bin[/\\\\][^/\\\\]+$/.test("
+  ],
+  "reason": "Ikarus takes over only a link to an older Ikarus and never the command of Orca.",
+  "test": "fork/test/leave-to-agents.test.mjs"
+}
