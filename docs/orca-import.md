@@ -34,7 +34,7 @@ The first command reads the whole folder. The second one reads what your branch 
 | `private` | The private words of this computer, the same list that `ikarus quality` reads |
 | `licence` | Licences with more conditions than ours, unknown licence texts, and fonts, sounds, patches and copied files without a text that belongs to them |
 | `name` | Places where the app calls itself Orca, uses the system names or links of Orca, or names its makers, and pictures that may be its logo |
-| `reviewed` | An entry of the list below whose file is gone or has changed |
+| `reviewed` | An entry of the lists below whose file is gone or has changed |
 
 A person looks at each finding. A file that may stay as it is gets an entry in `fork/reviewed.toml`, after the yes of the person who decides about this repository.
 
@@ -46,7 +46,9 @@ rules = ["secret"]
 reason = "An invented token for a test"
 ```
 
-The path starts inside `orca/`. An entry counts for these bytes at this path and for the rules it names, never for a folder or a kind of file. When the file changes, it is open again. `ikarus quality` reads the same list for its private words and keys, and only for files in `orca/`. When a branch changes the list, the check reads every file in `orca/` again.
+Entries for the rule `private` never go into that file. It is public, and entries for this rule would say which files match private words. They have the same form and stand in `private-reviewed.toml` beside the list of private words on each computer, by default in `~/.config/slopmeister/`. That file belongs to you alone with mode 0600, lies outside the repository and names no other rule. `fork/reviewed.toml` refuses the rule `private`. A missing file lets nothing through, and a file that others can read is refused. Copy it to a new computer together with the list of private words. Never copy a finding of this rule into a commit, an issue or a pull request.
+
+The path starts inside `orca/`. An entry counts for these bytes at this path and for the rules it names, never for a folder or a kind of file. When the file changes, it is open again. `ikarus quality` reads the same entries for its private words and keys, and only for files in `orca/`. When a branch changes the list, the check reads every file in `orca/` again.
 
 The check has limits. It knows the shapes of common keys and the usual fields for a name, so a new shape passes. The bare word Orca in code is no finding, because about 10,000 files use it. Pictures count as covered by the licence of the whole release, also logos of other companies. The list of private words exists only on our computers, and the public build has an invented one, so run the check on your computer before the first push. Without that list it says so and fails.
 
@@ -74,7 +76,7 @@ A worker's checkout lacks the instruction files of other tools, such as `.claude
 
 | Check | The folder `orca/` at the top |
 |---|---|
-| `ikarus quality` | Read in full, also in older commits, except what an entry in `fork/reviewed.toml` allows |
+| `ikarus quality` | Read in full, also in older commits, except what an entry allows |
 | `ikarus fork check` | Only what the branch changes, also in older commits |
 | The watch over workers | Read in full, up to 250,000 files |
 | Freeze, gate and delivery | Read in full |

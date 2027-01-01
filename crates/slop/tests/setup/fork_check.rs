@@ -3,6 +3,9 @@ use slop_core::api::hex::sha256;
 
 const MIT: &str = "MIT License\n\nCopyright (c) 2026 Invented Makers\n\nPermission is hereby granted, free of charge, to any person\n";
 
+/// The entries for private words, beside the list of these words.
+const OWN: &str = "private-reviewed.toml";
+
 /// A private key that no scan of this repository finds in the source of this test.
 fn key() -> String {
     format!("-----BEGIN {} KEY-----\nMIISYNTHETIC\n", "PRIVATE")
@@ -376,13 +379,13 @@ fn an_entry_lets_through_one_file_with_one_checksum_for_its_rules() {
     let data = format!("SYNTHETIC_99 {}\n", token());
     put(tree.join("a.txt"), &data);
 
-    put(&list, entry("a.txt", &data, "\"private\""));
+    put(t.root.join(OWN), entry("a.txt", &data, "\"private\""));
     let out = refusal(&t, &all);
     assert!(
         out.contains("a.txt:1: secret") && !out.contains("private:"),
         "{out}"
     );
-    put(&list, entry("a.txt", &data, "\"private\", \"secret\""));
+    put(&list, entry("a.txt", &data, "\"secret\""));
     t.ok(&all);
     put(tree.join("c.txt"), &data);
     put(tree.join("d.txt"), "SYNTHETIC_99");
@@ -406,6 +409,7 @@ fn an_entry_lets_through_one_file_with_one_checksum_for_its_rules() {
     }
     fs::remove_file(tree.join("a.txt")).unwrap();
     assert!(refusal(&t, &all).contains("a.txt: reviewed: the file is gone"));
+    fs::remove_file(t.root.join(OWN)).unwrap();
 
     let good = entry("a.txt", "", "\"name\"");
     for (text, why) in [
@@ -432,7 +436,10 @@ fn an_entry_lets_through_one_file_with_one_checksum_for_its_rules() {
             "fork/reviewed.toml:4:",
         ),
         (good.replace("Invented", " "), "needs a reason"),
-        (good.clone() + &good, "needs only one entry for a path"),
+        (
+            good.clone() + &good,
+            "entry 2 needs only one entry for a path",
+        ),
         (good.clone() + "folder = \"src\"\n", "fork/reviewed.toml"),
     ] {
         put(&list, text);
@@ -442,6 +449,72 @@ fn an_entry_lets_through_one_file_with_one_checksum_for_its_rules() {
     fs::remove_file(&list).unwrap();
     symlink(t.root.join("patterns"), &list).unwrap();
     refusal(&t, &all);
+}
+
+#[test]
+fn entries_for_private_words_stay_on_the_computer() {
+    let (t, tree) = start();
+    let (list, own) = (t.cwd.join("fork/reviewed.toml"), t.root.join(OWN));
+    let all = ["fork", "check", tree.to_str().unwrap()];
+    let both = |why: &str| {
+        for args in [&all[..], &["quality", "--inventory"]] {
+            let out = refusal(&t, args);
+            assert!(out.contains(why), "{why} {out}");
+            assert!(!out.contains("a.txt"), "{out}");
+        }
+    };
+    put(tree.join("a.txt"), "SYNTHETIC_99");
+    let good = entry("a.txt", "SYNTHETIC_99", "\"private\"");
+
+    // The public list would tell which files match, so it refuses the rule, also beside another one.
+    let why = "fork/reviewed.toml: an entry names the rule private";
+    for text in [&good, &good.replace("\"private\"", "\"name\", \"private\"")] {
+        put(&list, text);
+        both(why);
+    }
+    // A good entry on the computer does not make up for it.
+    put(&own, &good);
+    both(why);
+    fs::remove_file(&list).unwrap();
+    t.ok(&all);
+
+    // The other rules belong to the public list, because every computer has to agree on them.
+    for rules in ["\"secret\"", "\"private\", \"secret\""] {
+        put(&own, good.replace("\"private\"", rules));
+        both("private-reviewed.toml: an entry may name only the rule private");
+    }
+    put(&own, good.replace("Invented", " "));
+    both("private-reviewed.toml: entry 1 needs a reason");
+    put(&own, &good);
+    let unsafe_list = "private-reviewed.toml must be an owner-only file outside the repository";
+    mode(&own, 0o640);
+    both(unsafe_list);
+    fs::remove_file(&own).unwrap();
+    symlink(t.root.join("patterns"), &own).unwrap();
+    both(unsafe_list);
+    fs::remove_file(&own).unwrap();
+    // Inside the repository the next commit could take it along, also when the words are missing there.
+    put(t.cwd.join(OWN), &good);
+    let mut cmd = t.cmd(&t.slop);
+    cmd.env("SLOPMEISTER_PRIVATE_PATTERNS", t.cwd.join("patterns"));
+    let out = cmd.args(all).output().unwrap();
+    let text = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        !out.status.success() && text.contains(unsafe_list),
+        "{text}"
+    );
+
+    // A missing list lets nothing through.
+    assert!(refusal(&t, &all).contains("a.txt:1: private"));
+    put(&own, &good);
+    put(tree.join("a.txt"), "SYNTHETIC_99 more");
+    let out = refusal(&t, &all);
+    for line in [
+        "a.txt:1: private",
+        "a.txt: reviewed: the file is another one",
+    ] {
+        assert!(out.contains(line), "{line} {out}");
+    }
 }
 
 #[test]
@@ -463,7 +536,8 @@ fn a_branch_is_checked_in_all_that_it_brings_and_quality_agrees() {
 
     // Each state of a fault is red in both, and green in both with one entry.
     let data = format!("SYNTHETIC_99 {}\n", token());
-    let passes = entry("a.txt", &data, "\"private\", \"secret\"");
+    let passes = entry("a.txt", &data, "\"secret\"");
+    let (own, word) = (t.root.join(OWN), entry("a.txt", &data, "\"private\""));
     let both = |line: &str| {
         for args in [&check[..], &quality[..]] {
             let out = refusal(&t, args);
@@ -478,6 +552,8 @@ fn a_branch_is_checked_in_all_that_it_brings_and_quality_agrees() {
     refusal(&t, &quality);
     put(orca.join("a.txt"), &data);
     put(&list, &passes);
+    both(":1: private");
+    put(&own, &word);
     t.ok(&check);
     t.ok(&quality);
     commit("Add a file that a person looked at");
@@ -491,8 +567,12 @@ fn a_branch_is_checked_in_all_that_it_brings_and_quality_agrees() {
     assert!(refusal(&t, &quality).contains("a.txt:1"));
     fs::remove_file(t.cwd.join("a.txt")).unwrap();
     // An entry for one rule leaves the other one closed in both.
-    put(&list, entry("a.txt", &data, "\"secret\""));
+    fs::remove_file(&own).unwrap();
     both(":1: private");
+    put(&own, &word);
+    put(&list, entry("a.txt", &data, "\"name\""));
+    assert!(refusal(&t, &check).contains("orca/a.txt:1: secret"));
+    assert!(refusal(&t, &quality).contains(":1: private identifier or secret"));
     put(&list, &passes);
 
     // What an older commit brought is public too. Only a name can be put right later.
@@ -538,19 +618,15 @@ fn a_branch_is_checked_in_all_that_it_brings_and_quality_agrees() {
     // Both read the target of a link, and let it through by its entry.
     symlink("SYNTHETIC_99", orca.join("link")).unwrap();
     both("private");
-    put(
-        &list,
-        format!(
-            "{passes}{title}{}",
-            entry("link", "SYNTHETIC_99", "\"private\"")
-        ),
-    );
+    let link = entry("link", "SYNTHETIC_99", "\"private\"");
+    put(&own, format!("{word}{link}"));
     t.ok(&check);
     t.ok(&quality);
     t.git(&["add", "-A"]);
     t.ok(&check);
     t.ok(&quality);
     t.git(&["reset", "-q", "--hard"]);
+    put(&own, &word);
 
     // Without the folder each entry is one too many.
     t.git(&["rm", "-qr", "orca"]);

@@ -121,7 +121,7 @@ pub(crate) fn patterns(root: &Path, path: &Path) -> io::Result<Scan> {
         all: regex(&format!("{words}|{TOKENS}"))?,
         words: regex(&words)?,
         tokens: regex(TOKENS)?,
-        reviewed: Reviewed::load(root)?,
+        reviewed: Reviewed::load(root, path)?,
     })
 }
 

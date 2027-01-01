@@ -13,6 +13,7 @@ use std::{
 };
 
 const REVIEWED: &str = "fork/reviewed.toml";
+const OWN: &str = "private-reviewed.toml";
 const BRAND: &str = "fork/brand.json";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Debug)]
@@ -51,51 +52,95 @@ struct List {
 
 /// The files that a person has looked at, by their path in the release.
 #[derive(Default)]
-pub(crate) struct Reviewed(BTreeMap<String, Entry>);
+pub(crate) struct Reviewed {
+    public: BTreeMap<String, Entry>,
+    /// Entries for private words, because the public list would say which files match them.
+    private: BTreeMap<String, Entry>,
+}
 
 impl Reviewed {
-    pub(crate) fn load(root: &Path) -> io::Result<Self> {
+    /// The list of the repository, and the one beside the private words of this computer. Both can be missing.
+    pub(crate) fn load(root: &Path, words: &Path) -> io::Result<Self> {
         let path = root.join(REVIEWED);
-        if path.symlink_metadata().is_err() {
-            return Ok(Self::default());
-        }
-        let text = String::from_utf8(quality::read(&path, false)?)
-            .map_err(|_| bad(format!("{REVIEWED} is no text")))?;
-        // The message of the parser can repeat a line of the file.
-        let list: List = toml::from_str(&text).map_err(|e| {
-            let line = e.span().map_or(0, |s| line(&text, s.start));
-            bad(format!("{REVIEWED}:{line}: {}", e.message()))
-        })?;
-        let mut files = BTreeMap::new();
-        for entry in list.file {
-            let plain = |part: &str| !matches!(part, "" | "." | "..");
-            let why = if !entry.path.split('/').all(plain) {
-                "a path inside the release"
-            } else if !hex::is_lower_hex(&entry.sha256, 64) {
-                "a SHA-256 checksum"
-            } else if entry.rules.is_empty() {
-                "a rule"
-            } else if entry.reason.trim().is_empty() {
-                "a reason"
-            } else if files.contains_key(&entry.path) {
-                "only one entry for a path"
-            } else {
-                files.insert(entry.path.clone(), entry);
-                continue;
-            };
+        let public = match path.symlink_metadata() {
+            Ok(_) => entries(REVIEWED, quality::read(&path, false)?)?,
+            Err(_) => BTreeMap::new(),
+        };
+        if public.values().any(|e| e.rules.contains(&Rule::Private)) {
             return Err(bad(format!(
-                "{REVIEWED}: {} needs {why}",
-                entry.path.escape_debug()
+                "{REVIEWED}: an entry names the rule private. This file is public and would tell which files match a private word. Put the entry into {OWN} beside the list of private words on your computer"
             )));
         }
-        Ok(Self(files))
+        let path = words.with_file_name(OWN);
+        if path.symlink_metadata().is_err() {
+            return Ok(Self {
+                public,
+                private: BTreeMap::new(),
+            });
+        }
+        let outside = || Ok(!path.canonicalize()?.starts_with(root.canonicalize()?));
+        let data = match outside() {
+            Ok(true) => quality::read(&path, true),
+            Ok(false) => Err(bad("inside the repository")),
+            Err(e) => Err(e),
+        };
+        let data = data.map_err(|_| {
+            bad(format!(
+                "{OWN} must be an owner-only file outside the repository, beside the list of private words"
+            ))
+        })?;
+        let private = entries(OWN, data)?;
+        let only = BTreeSet::from([Rule::Private]);
+        if private.values().any(|e| e.rules != only) {
+            return Err(bad(format!(
+                "{OWN}: an entry may name only the rule private. Every computer needs the other rules, so they belong into {REVIEWED}"
+            )));
+        }
+        Ok(Self { public, private })
     }
 
     pub(crate) fn allows(&self, path: &str, data: &[u8], rule: Rule) -> bool {
-        self.0
-            .get(path)
+        let list = match rule {
+            Rule::Private => &self.private,
+            _ => &self.public,
+        };
+        list.get(path)
             .is_some_and(|e| e.rules.contains(&rule) && e.sha256 == hex::sha256(data))
     }
+
+    fn all(&self) -> impl Iterator<Item = &Entry> {
+        self.public.values().chain(self.private.values())
+    }
+}
+
+/// Reads one list. Each entry has to be whole, because a half one could let more through than a person saw.
+fn entries(name: &str, data: Vec<u8>) -> io::Result<BTreeMap<String, Entry>> {
+    let text = String::from_utf8(data).map_err(|_| bad(format!("{name} is no text")))?;
+    // The message of the parser can repeat a line of the file.
+    let list: List = toml::from_str(&text).map_err(|e| {
+        let line = e.span().map_or(0, |s| line(&text, s.start));
+        bad(format!("{name}:{line}: {}", e.message()))
+    })?;
+    let mut files = BTreeMap::new();
+    for (n, entry) in list.file.into_iter().enumerate() {
+        let plain = |part: &str| !matches!(part, "" | "." | "..");
+        let why = if !entry.path.split('/').all(plain) {
+            "a path inside the release"
+        } else if !hex::is_lower_hex(&entry.sha256, 64) {
+            "a SHA-256 checksum"
+        } else if entry.rules.is_empty() {
+            "a rule"
+        } else if entry.reason.trim().is_empty() {
+            "a reason"
+        } else if files.contains_key(&entry.path) {
+            "only one entry for a path"
+        } else {
+            files.insert(entry.path.clone(), entry);
+            continue;
+        };
+        return Err(bad(format!("{name}: entry {} needs {why}", n + 1)));
+    }
+    Ok(files)
 }
 
 fn line(text: &str, at: usize) -> usize {
@@ -636,7 +681,8 @@ impl Check<'_> {
 
     /// An entry without its file would stay forever, because nothing else speaks of it.
     fn entries(&self, report: &mut Report) -> io::Result<()> {
-        for (path, entry) in &self.reviewed.0 {
+        for entry in self.reviewed.all() {
+            let path = &entry.path;
             let why = match self.place.read(path) {
                 Ok(Some(data)) if hex::sha256(&data) == entry.sha256 => continue,
                 Ok(_) => "the file is another one than the person looked at",
@@ -679,7 +725,7 @@ pub(super) fn run(root: &Path, tree: Option<&Path>) -> io::Result<String> {
     };
     let look = Look::new(root)?;
     let (texts, missing) = look.texts(&names, |name| Ok(place.read(name)?.unwrap_or_default()))?;
-    let reviewed = Reviewed::load(root)?;
+    let reviewed = Reviewed::load(root, &quality::source()?)?;
     let check = Check {
         look,
         reviewed,
@@ -692,7 +738,7 @@ pub(super) fn run(root: &Path, tree: Option<&Path>) -> io::Result<String> {
     } else {
         check.outgoing(root, &names, &mut report)?;
         // Before the import there is nothing that a licence or an entry could belong to.
-        if names.is_empty() && report.files == 0 && check.reviewed.0.is_empty() {
+        if names.is_empty() && report.files == 0 && check.reviewed.all().next().is_none() {
             return Ok(format!("no folder {FOLDER}/ here, so nothing to check"));
         }
     }
