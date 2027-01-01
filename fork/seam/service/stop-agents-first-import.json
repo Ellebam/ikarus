@@ -1,0 +1,10 @@
+{
+  "file": "src/main/daemon/process-scopes/terminal-scopes-runtime.ts",
+  "line": "import { basename, dirname, join } from 'node:path'",
+  "text": [
+    "import { basename, dirname, join } from 'node:path'",
+    "import { stopFirst } from '../../ikarus/stop-first'"
+  ],
+  "reason": "At the limit the kernel stops a terminal or an agent before the server.",
+  "test": "fork/test/stop-first.test.mjs"
+}

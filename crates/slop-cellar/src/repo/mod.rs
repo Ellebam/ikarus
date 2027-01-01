@@ -134,6 +134,40 @@ impl Repo {
         }
         Ok(())
     }
+    /// Stages every change and names what Git cannot keep as a note: links, repositories and Git's own files.
+    /// A saved note that became one of these is no new entry, so `safe_tree` still stops on it.
+    pub fn stage(&self) -> Result<Vec<String>> {
+        self.git(&["add", "-u"])?;
+        let new = self.git(&["ls-files", "--others", "--exclude-standard", "-z"])?;
+        let (left, notes): (Vec<_>, Vec<_>) = new.split_terminator('\0').partition(|name| {
+            name.ends_with('/')
+                || name.split('/').any(|part| reserved(part.as_ref()))
+                || self.root.join(name).is_symlink()
+        });
+        if !notes.is_empty() {
+            let list = tempfile::NamedTempFile::new_in(&self.dir)?;
+            fs::write(list.path(), notes.join("\0"))?;
+            let from = list.path().to_str().ok_or_else(usage)?;
+            let from = format!("--pathspec-from-file={from}");
+            self.git(&["add", "--pathspec-file-nul", &from])?;
+        }
+        let name = |name: &&str| name.trim_end_matches('/').to_owned();
+        Ok(left.iter().map(name).collect())
+    }
+    /// An empty computer has no name for Git yet. One that is there stays in use.
+    fn name_writer(&self) -> Result<()> {
+        if self.output(&["var", "GIT_COMMITTER_IDENT"])?.code != 0 {
+            self.git(&["config", "--local", "user.name", "Ikarus"])?;
+            self.git(&["config", "--local", "user.email", "ikarus@localhost"])?;
+        }
+        Ok(())
+    }
+    /// A folder that cannot be read or went empty is a missing disk or right, never deleted notes.
+    pub fn reachable(&self) -> bool {
+        self.root
+            .read_dir()
+            .is_ok_and(|mut entries| entries.next().is_some())
+    }
     fn check_root(&self) -> Result<()> {
         // Existing Python bare repositories do not have a configured worktree.
         let configured = self.output(&["config", "--local", "--get", "core.worktree"])?;
@@ -149,18 +183,14 @@ impl Repo {
         }
         Ok(())
     }
-    fn init(&mut self, bundle: Option<&str>) -> Result<String> {
-        if self.dir.symlink_metadata().is_ok() || self.root.join(".git").symlink_metadata().is_ok()
-        {
+    pub fn init(&mut self, bundle: Option<&str>) -> Result<String> {
+        if self.dir.symlink_metadata().is_ok() {
             return Err(fail("repository already exists"));
         }
         fs::create_dir_all(&self.root)?;
         let empty = self.root.read_dir()?.next().is_none();
         if bundle.is_some() && !empty {
             return Err(fail("restore needs an empty folder"));
-        }
-        if !empty && !self.root.join("_system").symlink_metadata()?.is_dir() {
-            return Err(fail("missing _system"));
         }
         let parent = self.dir.parent().ok_or_else(usage)?;
         fs::create_dir_all(parent)?;
@@ -171,6 +201,8 @@ impl Repo {
         let _lease = crate::lease::lock(&self.dir)?;
         self.git(&["init", "-q", "-b", "main"])?;
         fs::write(self.dir.join("info/exclude"), include_bytes!("exclude"))?;
+        self.name_writer()?;
+        let mut left = vec![];
         if let Some(file) = bundle {
             let file = Path::new(file);
             if !file.symlink_metadata()?.is_file() {
@@ -187,21 +219,27 @@ impl Repo {
                 "refs/heads/*:refs/heads/*",
             ])?;
             self.safe_tree("HEAD")?;
-            if self.git(&["cat-file", "-t", "HEAD:_system"])?.trim() != "tree" {
-                return Err(fail("bundle lacks _system"));
-            }
             self.git(&["read-tree", "-m", "-u", "HEAD"])?;
         } else {
             if empty {
                 fs::create_dir(self.root.join("_system"))?;
                 fs::write(self.root.join("_system/README.md"), "# Mainframe\n")?;
             }
-            self.git(&["add", "-A"])?;
+            left = self.stage()?;
             self.safe_tree(self.git(&["write-tree"])?.trim())?;
-            self.git(&["commit", "-qm", &format!("Vault baseline {}", date("+%F")?)])?;
+            // A folder of links or other repositories alone has nothing to save yet.
+            let text = format!("Vault baseline {}", date("+%F")?);
+            self.git(&["commit", "--allow-empty", "-qm", &text])?;
         }
         fs::rename(stage.path(), target)?;
-        Ok("mainframe ready\n".into())
+        Ok(if left.is_empty() {
+            "mainframe ready\n".into()
+        } else {
+            format!(
+                "mainframe ready\nnot saved, the history keeps no links and no other repositories: {}\n",
+                left.join(", ")
+            )
+        })
     }
 }
 pub(crate) fn date(format: &str) -> Result<String> {
@@ -241,7 +279,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[&str]) -> Result<String> {
         return Ok(answer);
     }
     if cmd == "place" {
-        return crate::place::run(&home, args);
+        return crate::place::run(&home, &paths, args);
     }
     // Before anything walks or names other notes.
     if cmd == "search" {
@@ -265,7 +303,7 @@ pub(crate) fn dispatch(cmd: &str, args: &[&str]) -> Result<String> {
         }
     }
     let scheduled = cmd == "sweep" && args == ["--kind", "scheduled"];
-    if scheduled && r.root.join("_system").read_dir().is_err() {
+    if scheduled && !r.reachable() {
         return Ok("skipped: no access\n".into());
     }
     let root = resolved(&r.root)?;

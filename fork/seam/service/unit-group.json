@@ -1,0 +1,11 @@
+{
+  "file": "src/cli/runtime/serve/supervision/serve-service-unit.ts",
+  "line": "TasksMax=infinity",
+  "text": [
+    "TasksMax=infinity",
+    "Slice=%link%.slice",
+    "OOMPolicy=continue"
+  ],
+  "reason": "One memory limit stands above the server and all it starts, and a helper stopped there does not end the service.",
+  "test": "fork/linux/service.mjs groups"
+}

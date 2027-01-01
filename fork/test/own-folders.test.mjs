@@ -153,13 +153,14 @@ test('the quick look reads each place once, however much is below, and the full 
   fs.symlinkSync(h.at('.orca'), h.at('.config/ikarus-desktop/profiles/15/999/link'))
   const read = []
   const counted = { ...fs, readdirSync: (folder, how) => (read.push(folder), fs.readdirSync(folder, how)) }
-  // The best of three counts, because a busy computer can hold up any single one.
+  // The best of three counts, each in the time of the processor, because a busy computer makes every clock on the wall too slow.
   let took = Infinity
   for (let one = 0; one < 3; one += 1) {
     read.length = 0
-    const start = performance.now()
+    const start = process.cpuUsage()
     assert.equal(h.run({}, [], { fs: counted, quick: true }).refused, false)
-    took = Math.min(took, performance.now() - start)
+    const { user, system } = process.cpuUsage(start)
+    took = Math.min(took, (user + system) / 1000)
   }
   assert.ok(read.length <= 6, `${read.length} folders were read`)
   assert.equal(new Set(read).size, read.length)

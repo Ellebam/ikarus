@@ -171,6 +171,133 @@ off() {
     echo 'Notes switched off and on again: no timer, no place, no text, then all as before'
 }
 
+# The notes of a person: a few files, a link, hidden ones, the settings of Obsidian and a Git repository of their own.
+notes_of_a_person() {
+    local folder=$1
+    mkdir -p "$folder/deep" "$folder/.obsidian"
+    echo one >"$folder/a.md"
+    echo 'no Markdown' >"$folder/deep/b.txt"
+    echo hidden >"$folder/.hidden"
+    echo '{}' >"$folder/.obsidian/app.json"
+    ln -s a.md "$folder/link"
+    ln -s /nowhere "$folder/dead link"
+    git -C "$folder" init -q
+    git -C "$folder" -c user.name=Demo -c user.email=demo@example.invalid commit -q --allow-empty -m mine
+    chmod 640 "$folder/a.md"
+}
+sums() { (cd "$1" && find . -printf '%M %T@ %p -> %l\n' | sort && find . -type f -print0 | sort -z | xargs -0 sha256sum); }
+# A copy gives folders and links a new time. Every file keeps its own.
+copied() { sums "$1" | sed -E 's/^([dl][^ ]*) [0-9.]+ /\1 /' | sort; }
+# Agents, commands and history all know this folder, and the history lies outside it.
+settled() {
+    local folder=$1 seen
+    [ "$(realpath .slopmeister/vault)" = "$folder" ] || fail "agents use $(realpath .slopmeister/vault) and not $folder"
+    seen=$(git --git-dir .local/share/slop/cellar.git config core.worktree) || fail 'there is no history'
+    [ "$(realpath "$seen")" = "$folder" ] || fail "the history belongs to $seen and not to $folder"
+    ikarus mainframe log >/dev/null || fail 'the commands do not find the notes'
+}
+
+# The folder for the notes: made or taken, asked for once, and moved with one command.
+notes() {
+    local folder=$HOME/Mainframe
+    # Without Git the folder comes first, and the next run adds the history.
+    fresh
+    ikarus onboard >"$out.run"
+    grep -q 'history waits for Git' "$out.run" || fail 'nobody says that the history waits for Git'
+    [ -f "$folder/README.md" ] || fail 'there are no first notes without Git'
+    [ ! -e .local/share/slop/cellar.git ] || fail 'a history without Git'
+    PATH=/opt/git:$PATH
+    ikarus onboard >/dev/null
+    settled "$folder"
+    fresh
+    ikarus onboard >"$out.run"
+    grep -q 'nobody was asked' "$out.run" || fail 'the set-up does not say that nobody was asked'
+    [ -f "$folder/README.md" ] || fail 'there are no first notes'
+    settled "$folder"
+    everything >"$out.first"
+    ikarus onboard >/dev/null
+    everything >"$out.second"
+    diff "$out.first" "$out.second" || fail 'the second run changed something'
+    # A folder that is there stays as it is, whatever lies in it.
+    fresh
+    notes_of_a_person "$folder"
+    sums "$folder" >"$out.mine"
+    ikarus onboard >/dev/null
+    sums "$folder" | diff "$out.mine" - || fail 'the folder of the person changed'
+    settled "$folder"
+    # A person answers, and no later run asks again.
+    fresh
+    folder="$HOME/My notes"
+    notes_of_a_person "$folder"
+    sums "$folder" >"$out.mine"
+    answer \~/.local/share \~/'My notes'
+    grep -q 'has to lie outside' "$out.asked" || fail 'a history inside the notes was not refused'
+    sums "$folder" | diff "$out.mine" - || fail 'the folder that the person named changed'
+    settled "$folder"
+    answer
+    ! grep -q 'Where should your notes live' "$out.asked" || fail 'the question came twice'
+    # Another place later. The old folder stays.
+    copied "$folder" >"$out.copy"
+    ikarus mainframe place "$HOME/Later" >"$out.moved"
+    grep -qF "$folder" "$out.moved" || fail 'the old folder is not named'
+    settled "$HOME/Later"
+    sums "$folder" | diff "$out.mine" - || fail 'the move changed the old folder'
+    copied "$HOME/Later" | diff "$out.copy" - || fail 'the moved notes differ'
+    fresh
+    answer none
+    [ ! -e Mainframe ] && [ ! -e .slopmeister/vault ] || fail 'a folder was made without notes'
+    ikarus mainframe place >"$out.off"
+    grep -q 'the mainframe is off' "$out.off" || fail 'the answer none did not switch the notes off'
+    echo 'Notes: a new folder, a folder of a person, the question, a later move and none'
+}
+# Runs the set-up in a terminal and types these lines. All other questions get Enter.
+answer() {
+    printf '%s\n' "$@" '' '' '' | script -qec 'ikarus onboard' /dev/null >"$out.asked" 2>&1 || { cat "$out.asked"; fail "the set-up fails after the answer $*"; }
+}
+
+# Kills the move at each call that writes. An agent then writes a note where it knows its folder, and the same command finishes.
+moved() {
+    PATH=/opt/git:$PATH
+    local calls=mkdir,rename,renameat,renameat2,symlink,symlinkat,unlink,unlinkat,rmdir,chmod,fchmod,openat,write,copy_file_range,utimensat
+    local kind=$1 new="$HOME/Main frame" agents=$HOME/.slopmeister/vault old=$HOME/.slop/cellar call n code count=0
+    if [ "$kind" = agents ]; then old=$agents; fi
+    before() {
+        find "${HOME:?}" -mindepth 1 ! -path "$HOME/.local" ! -path "$HOME/.local/bin" ! -path "$HOME/.local/bin/*" \
+            ! -path "$HOME/.local/share" ! -path "$HOME/.local/share/slop" ! -path "$HOME/.local/share/slop/current" \
+            ! -path "$HOME/.local/share/slop/releases" ! -path "$HOME/.local/share/slop/releases/*" -delete
+        notes_of_a_person "$old"
+        copied "$old" >"$out.mine"
+        mkdir -p .config/ikarus
+        printf '# mine\n[paths]\nsessions = "~/s"\n' >.config/ikarus/config.toml
+        [ "$kind" = agents ] || ikarus mainframe init >/dev/null
+    }
+    fresh
+    before
+    strace -qq -y -e signal=none -o "$out.trace" -e trace="$calls" "$HOME/.local/bin/ikarus" mainframe place "$new" >/dev/null
+    copied "$new" | diff "$out.mine" - || fail 'the move changed the notes'
+    awk '{ call = $0; sub(/\(.*/, "", call); n[call]++ }
+        call == "openat" && !/O_CREAT|O_TMPFILE/ { next }
+        call == "write" && /^write\([12],|^write\(1</ { next }
+        { print call, n[call] }' "$out.trace" >"$out.stops"
+    [ "$(wc -l <"$out.stops")" -gt 20 ] || fail 'the record of the calls is too short'
+    while read -r call n; do
+        before
+        code=0
+        (strace -qq -o /dev/null -e trace="$call" -e inject="$call:signal=KILL:when=$n" \
+            "$HOME/.local/bin/ikarus" mainframe place "$new"; exit $?) >/dev/null 2>&1 || code=$?
+        [ "$code" = 137 ] || fail "no stop of the move at $call $n, the answer was $code"
+        if [ -d "$agents" ]; then echo late >"$agents/late.md"; else echo late >"$old/late.md"; fi
+        ikarus mainframe place "$new" >"$out.run" 2>&1 || fail "no move after a stop at $call $n: $(cat "$out.run")"
+        [ "$(cat "$new/late.md" 2>/dev/null)" = late ] || fail "the late note is gone after a stop at $call $n"
+        rm "$new/late.md"
+        copied "$new" | diff "$out.mine" - || fail "other notes after a stop at $call $n"
+        [ -z "$(find . -maxdepth 2 -name '*ikarus-move*')" ] || fail "a leftover after a stop at $call $n"
+        settled "$new"
+        count=$((count + 1))
+    done <"$out.stops"
+    echo "Move of the folder of the $kind stopped and finished at all $count calls that write, with a new note each time"
+}
+
 # Kills the set-up at each call that writes, one call for each run, then starts it again.
 # strace counts each kind of call for itself, so a first full run says which calls there are.
 stopped() {
