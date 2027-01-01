@@ -176,32 +176,35 @@ fn a_command_of_the_app_has_each_of_its_names_and_a_word_of_ours_needs_the_app_b
     for (command, expected) in [
         (
             "terminal send",
-            vec!["slop app terminal send", "slop terminal send"],
+            vec!["ikarus app terminal send", "ikarus terminal send"],
         ),
         (
             "orchestration check",
             vec![
-                "slop app orchestration check",
-                "slop orchestration check",
-                "slop mail check",
+                "ikarus app orchestration check",
+                "ikarus orchestration check",
+                "ikarus mail check",
             ],
         ),
         (
             "orchestration worker-start",
             vec![
-                "slop app orchestration worker-start",
-                "slop orchestration worker-start",
-                "slop worker start",
+                "ikarus app orchestration worker-start",
+                "ikarus orchestration worker-start",
+                "ikarus worker start",
             ],
         ),
-        ("check", vec!["slop app check"]),
-        ("account status", vec!["slop app account status"]),
+        ("check", vec!["ikarus app check"]),
+        ("account status", vec!["ikarus app account status"]),
         (
             "orchestration checks",
-            vec!["slop app orchestration checks", "slop orchestration checks"],
+            vec![
+                "ikarus app orchestration checks",
+                "ikarus orchestration checks",
+            ],
         ),
     ] {
-        assert_eq!(forms("slop", command), expected, "{command}");
+        assert_eq!(forms("ikarus", command), expected, "{command}");
     }
 }
 
