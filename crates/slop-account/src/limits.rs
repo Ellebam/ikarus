@@ -51,6 +51,23 @@ impl Budget {
         })
     }
 
+    /// How long a key that has nothing left must wait, in minutes, rounded up.
+    pub fn minutes_left(&self, key: &str, now: Instant) -> u64 {
+        self.with(|spent| {
+            let left = spent.get(key).map(|(start, _)| {
+                self.window
+                    .saturating_sub(now.duration_since(*start))
+                    .as_secs()
+            });
+            left.unwrap_or_default().div_ceil(60).max(1)
+        })
+    }
+
+    /// Whether the key could take one more in its window.
+    pub fn left(&self, key: &str) -> bool {
+        self.with(|spent| spent.get(key).is_none_or(|(_, count)| *count < self.most))
+    }
+
     /// For a call that turned out to be a good one.
     pub fn give_back(&self, key: &str) {
         self.with(|spent| {

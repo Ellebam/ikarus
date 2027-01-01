@@ -1,9 +1,19 @@
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY,
-  login TEXT NOT NULL UNIQUE,
   allowed INTEGER NOT NULL,
   since INTEGER NOT NULL
 ) STRICT;
+
+-- What leads to an account. An empty issuer is the private network. Else it is a sign-in service,
+-- and the name is the number of the person there.
+CREATE TABLE IF NOT EXISTS names (
+  issuer TEXT NOT NULL,
+  name TEXT NOT NULL,
+  account TEXT NOT NULL REFERENCES accounts,
+  since INTEGER NOT NULL,
+  PRIMARY KEY (issuer, name)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS names_account ON names (account);
 
 CREATE TABLE IF NOT EXISTS requests (
   id TEXT PRIMARY KEY,
