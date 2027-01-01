@@ -9,18 +9,43 @@ The vault holds the growing memory of your projects as plain Markdown files on y
 
 ## Where the vault lives
 
-For a vault on one computer, name it in `~/.config/ikarus/config.toml` before `ikarus mainframe init`, or the later commands look in `~/.slop/cellar`. Give that file mode 0600.
+`ikarus onboard` asks once where your notes should live and does the rest. Enter takes the folder that it proposes.
+
+- **A new folder.** The proposal is `~/Mainframe`, or `Mainframe` inside `~/My Drive` on a Mac where Google Drive for desktop mirrors that folder. It gets four short notes that tell an agent where to start.
+- **A folder that you have.** Name it. Any folder works, also one of Obsidian or a Git repository. Ikarus changes nothing in it.
+- **`drive`.** On a Mac this takes the mirrored folder. On Linux nothing changes yet, because [the sign-in to Google Drive](drive-access.md#sync-on-linux) is a step for you. Run the command again afterwards and name the folder.
+- **`none`.** This computer then [works without notes](#work-without-notes).
+
+Without a person at the keyboard it takes the proposal, or the place in your own settings file, and says so. A folder that is in use stays in use and nobody is asked. Two folders that both hold notes stay as they are, and the list at the end names them.
+
+The place stands in `~/.config/ikarus/config.toml`, and `~/.slopmeister/vault`, where agents look, becomes a link to it.
 
 ```toml
 [paths]
-cellar = "~/.slopmeister/vault"
+cellar = "/home/you/Mainframe"
 ```
 
-The doctor then asks for `paths.bundle`, a folder for a copy on another disk. Without a second disk that one line stays. Choose the other paths in [mainframe setup](#test-mainframe). Keep the vault, external history and recovery bundle separate. Use `ikarus doctor --mainframe examples/vault` for the public example.
+`ikarus doctor` then asks for `paths.bundle`, a folder for a copy on another disk. Without a second disk that one line stays. Use `ikarus doctor --mainframe examples/vault` for the public example.
 
-## Enable history before editing
+### Move the notes
 
-Check the selected folder and Git identity before `ikarus mainframe init`. For an existing vault first identify the external history and preserve a recovery copy. Stop on ownership or path errors. Use the same lock for all writers.
+```sh
+ikarus mainframe place ~/Notes
+```
+
+This makes, takes or moves the folder, and every agent that starts afterwards uses the new place. An agent that already runs keeps the old folder, and the command says so before it moves. Let it save its notes and end it, or start a new one. Ikarus does not start such an agent again in its workspace, because its rights name the old folder.
+
+- **Nothing is deleted.** The old folder stays and the command names it. A real folder at `~/.slopmeister/vault` gets the name `vault.before-<date>` beside it, because the link needs its place. Delete the old folder when you miss nothing.
+- **A stop loses nothing.** Run the same command again and it goes on. Notes that were written into the old folder meanwhile come along. A note that changed in both places is named, and the old version stays in the old folder.
+- **Two folders with notes are never mixed.** The command stops and says what you can do.
+- **A synced folder on Linux is not moved**, and neither is any folder with `cellar.sync = "drive"`. The sync would take the move for deleted notes. Switch it off first.
+- **`SLOPMEISTER_VAULT` and `SLOP_CELLAR`** win over the settings. When one of them names another folder, the command stops and names it.
+
+## The history of the notes
+
+The history begins as soon as the folder is there. It lies in `~/.local/share/slop/cellar.git` or the path in `paths.cellar_git`, always outside the notes. A place that would hold the history is refused. Without Git the folder is made all the same, and the next run adds the history.
+
+The history keeps files. Links and other Git repositories inside the folder are not saved, and the command names them. Without a name in your Git settings the history uses the name Ikarus. All writers share one lock.
 
 ## Everyday commands
 
@@ -38,11 +63,11 @@ Use `SLOP_CELLAR` for a temporary choice or configure permanent paths as describ
 
 `ikarus mainframe search` reads the notes at each question, four files at a time, and keeps no copy of them. A folder `~/.local/state/slop/search/` from an earlier build is no longer used and can be deleted by hand. [Context and ownership](context-layer.md#search-the-notes) says which notes an agent can find.
 
-`ikarus mainframe place` prints the folder that agents use, or that there is none. Agents take `SLOPMEISTER_VAULT`, else `~/.slopmeister/vault`. The commands for the notes take `paths.cellar`. `ikarus doctor` names both folders when they differ.
+`ikarus mainframe place` prints the folder that agents use, or that there is none. Agents take `SLOPMEISTER_VAULT`, else `~/.slopmeister/vault`. The commands for the notes take `paths.cellar`. After `ikarus onboard` or a [move](#move-the-notes) both are the same folder. `ikarus doctor` names both when they differ.
 
 ## Work without notes
 
-To work without notes on a computer, turn them off in `~/.config/ikarus/config.toml` and run `ikarus onboard` again.
+To work without notes on a computer, answer `none` when `ikarus onboard` asks. Later turn them off in `~/.config/ikarus/config.toml` and run `ikarus onboard` again.
 
 ```toml
 [features]
@@ -50,7 +75,7 @@ mainframe = false
 ```
 
 - A new agent gets no folder for notes and no rule that sends it there. An agent that already runs keeps the rights it started with until it ends.
-- `commit`, `adopt`, `init`, `todos --apply` and `questions --out` save nothing and end with exit 1. The first two name the files whose text was not saved. Every other command for the notes says in one line that they are off and ends with exit 0.
+- `commit`, `adopt`, `init`, `place <folder>`, `todos --apply` and `questions --out` save nothing and end with exit 1. The first two name the files whose text was not saved. Every other command for the notes says in one line that they are off and ends with exit 0.
 - The timers of the notes go away. A timer that you changed or stopped yourself stays as it is. On a Mac the jobs stay and do nothing.
 - Your notes and their history stay as they are. Remove the line and run `ikarus onboard` again, and everything is as before.
 
@@ -86,7 +111,7 @@ Use the lost machine's own verified bundle when available. Check a surviving pee
 task vault:init -- --from-bundle <bundle>
 ```
 
-Then install the [history entries](#enable-history-before-editing). Without a bundle, `task vault:init` creates a fresh baseline. The package initializer requires `_system/` in the vault and refuses a vault containing `.git`.
+Without a bundle, `task vault:init` starts a new history for the notes that are there.
 
 `task vault:init` stops with `repository already exists` when the vault's Git directory exists. That directory is `~/.local/share/slop/cellar.git` or the path in `paths.cellar_git`. If it is damaged, move it elsewhere and keep it for diagnosis. To restore from a bundle, also move any notes still in the vault folder to a safe place. `--from-bundle` needs an empty vault folder and otherwise stops with `restore needs an empty folder`. Without `--from-bundle`, the command keeps the notes and starts a new history. The old history does not come back.
 
@@ -98,6 +123,6 @@ Git sync needs an explicit private `origin` and common history. Conflicts stop s
 
 On Linux set `cellar.drive.remote` to the rclone folder and `paths.documents` to the documents mirror. Before initialization run `ikarus mainframe drive-sync --resync` into an empty folder. Preserve any previous copy for [recovery](drive-access.md). Later run `ikarus mainframe drive-sync` without flags. Keep the Git directory outside the mirror.
 
-Run `ikarus mainframe init` with a Git identity. Check `ikarus mainframe status --porcelain -- note.md` before editing, then run `ikarus mainframe commit "Update note" -- note.md`. Retry exit 75 later. For a change from another host follow [the rule above](#a-note-committed-on-the-other-host).
+Run `ikarus mainframe init`. Check `ikarus mainframe status --porcelain -- note.md` before editing, then run `ikarus mainframe commit "Update note" -- note.md`. Retry exit 75 later. For a change from another host follow [the rule above](#a-note-committed-on-the-other-host).
 
 Run `ikarus mainframe sweep` to snapshot notes and refresh the recovery bundle. Test `ikarus mainframe init --from-bundle <bundle>` in a spare home with an empty folder and unused Git directory. Compare `ikarus mainframe log` and restored files. `ikarus mainframe log -- note.md` lists only the commits of that note, also after its deletion. Run `cargo test --locked -p slop-cellar` for disposable examples.
