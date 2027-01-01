@@ -249,6 +249,12 @@ test('the folder that is checked is the one that is used, also below an account 
     const first = h.run(handed)
     assert.equal(first.refused, false, app)
     assert.deepEqual(first.env, Object.fromEntries(Object.entries(kept).map(([name, folder]) => [name, h.at(folder)])), app)
+    // The same folder under another name, and the folder of the app under another name.
+    fs.symlinkSync(`${below}/config`, h.at('alias'))
+    fs.symlinkSync(h.at(app), h.at('app-alias'))
+    assert.equal(h.run({ ...handed, XDG_CONFIG_HOME: h.at('alias') }).env.XDG_CONFIG_HOME, undefined, `${app}: a link into it`)
+    const turned = h.run({ ORCA_USER_DATA_PATH: h.at('app-alias'), XDG_CONFIG_HOME: `${below}/config` })
+    assert.equal(turned.env.XDG_CONFIG_HOME, undefined, `${app}: a link to the app`)
     fs.symlinkSync(h.at('.orca'), h.at('.config/ikarus-desktop/link'))
     assert.equal(h.run(handed).refused, true, `${app}: our usual folder is looked at`)
   }

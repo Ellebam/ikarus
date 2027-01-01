@@ -333,7 +333,17 @@ const ready = Object.entries(faults).filter(([name, fault]) => !wanted.length ||
 })
 // Only one run at a time can have the adapter of the private network.
 let turn = Promise.resolve()
-const inTurn = (fault, run) => (fault.alone ? (turn = turn.then(run)) : run())
+// Eight at once, because all together need more than the 16 GB of the container, and then the system ends one of them.
+const waiting = []
+let free = 8
+const limited = async (run) => {
+  if (free === 0) await new Promise((go) => waiting.push(go))
+  else free -= 1
+  await run()
+  if (waiting.length) waiting.shift()()
+  else free += 1
+}
+const inTurn = (fault, run) => (fault.alone ? (turn = turn.then(() => limited(run))) : limited(run))
 await Promise.all(ready.map(({ name, fault, copy, i }) => inTurn(fault, async () => {
   const env = { ...process.env, IKARUS_APP: copy.app, IKARUS_SERVER: copy.server, REHEARSAL_RUN: String(first + i) }
   const child = spawn(process.execPath, [new URL('rehearsal.mjs', import.meta.url).pathname, ...fault.run], { env, stdio: ['ignore', 'pipe', 'inherit'] })
