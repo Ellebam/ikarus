@@ -5,6 +5,7 @@ mod remote;
 use clap::{Arg, ArgAction, Command};
 use slop_core::api::On;
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -276,7 +277,8 @@ fn main() -> ExitCode {
         .collect();
     // Programs read the answer on standard output, so the sentence stands beside it.
     if let Some(note) = renamed(&words) {
-        eprintln!("{note}");
+        // A closed standard error must not stop the work.
+        let _ = writeln!(std::io::stderr(), "{note}");
     }
     let mut root = cli();
     let parsed = root.try_get_matches_from_mut(args).unwrap_or_else(|e| {

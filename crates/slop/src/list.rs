@@ -464,18 +464,18 @@ fn each_name_of_the_program_leads_to_one_known_command() {
 fn a_hook_shows_each_program_that_it_calls() {
     for (text, expected) in [
         (
-            "exec ~/.local/bin/slop hook state >/dev/null 2>&1; exit 0",
-            &["~/.local/bin/slop hook state"][..],
+            "exec ~/.local/bin/ikarus hook state >/dev/null 2>&1; exit 0",
+            &["~/.local/bin/ikarus hook state"][..],
         ),
         (
-            "reply=$(\"$HOME/.local/bin/slop\" hook guard 2>/dev/null) || exit 2",
-            &["~/.local/bin/slop hook guard"],
+            "reply=$(\"$HOME/.local/bin/ikarus\" hook guard 2>/dev/null) || exit 2",
+            &["~/.local/bin/ikarus hook guard"],
         ),
         (
-            "~/a.sh watch\n~/.local/bin/slop workspace check --verify-only '/x y' >/dev/null",
+            "~/a.sh watch\n~/.local/bin/ikarus workspace check --verify-only '/x y' >/dev/null",
             &[
                 "~/a.sh watch",
-                "~/.local/bin/slop workspace check --verify-only",
+                "~/.local/bin/ikarus workspace check --verify-only",
             ],
         ),
         ("~/a.sh watch a/b", &["~/a.sh watch"]),

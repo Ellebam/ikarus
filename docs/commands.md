@@ -1249,34 +1249,34 @@ An agent tool calls these programs by itself at the named event. A worker calls 
 
 | Tool | File | Event | Only for | Calls |
 | --- | --- | --- | --- | --- |
-| codex | `~/.codex/hooks.json` | PermissionRequest |  | `~/.local/bin/slop hook notice` |
-| codex | `~/.codex/hooks.json` | PreToolUse | `^(apply_patch\|Bash)$` | `~/.local/bin/slop hook guard` |
-| agy | `~/.gemini/config/hooks.json` | PreToolUse | `run_command` | `~/.local/bin/slop hook agy-guard` |
-| agy | `~/.gemini/config/hooks.json` | Stop |  | `~/.local/bin/slop hook turn-end` |
+| codex | `~/.codex/hooks.json` | PermissionRequest |  | `~/.local/bin/ikarus hook notice` |
+| codex | `~/.codex/hooks.json` | PreToolUse | `^(apply_patch\|Bash)$` | `~/.local/bin/ikarus hook guard`, `~/.local/bin/slop hook guard` |
+| agy | `~/.gemini/config/hooks.json` | PreToolUse | `run_command` | `~/.local/bin/ikarus hook agy-guard`, `~/.local/bin/slop hook agy-guard` |
+| agy | `~/.gemini/config/hooks.json` | Stop |  | `~/.local/bin/ikarus hook turn-end` |
 | claude | `~/.orca/bots/<bot>/.claude/settings.json` | SessionStart | `compact` | `~/.claude/notes-after-compaction.sh` |
 | claude | `~/.orca/bots/<bot>/.claude/settings.json` | SessionStart | `compact` | `~/.claude/bot-housekeeping-hook.sh compact` |
 | claude | `~/.orca/bots/<bot>/.claude/settings.json` | UserPromptSubmit |  | `~/.claude/bot-housekeeping-hook.sh watch` |
-| claude | `~/.claude/settings.json` | Notification | `permission_prompt` | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | PermissionRequest |  | `~/.local/bin/slop hook notice` |
-| claude | `~/.claude/settings.json` | PostToolBatch |  | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | SessionEnd |  | `~/.local/bin/slop hook state` |
+| claude | `~/.claude/settings.json` | Notification | `permission_prompt` | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | PermissionRequest |  | `~/.local/bin/ikarus hook notice` |
+| claude | `~/.claude/settings.json` | PostToolBatch |  | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | SessionEnd |  | `~/.local/bin/ikarus hook state` |
 | claude | `~/.claude/settings.json` | SessionStart | `compact` | `~/.claude/notes-after-compaction.sh` |
-| claude | `~/.claude/settings.json` | SessionStart |  | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | Stop |  | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | StopFailure |  | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | UserPromptSubmit |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | ConfigChange | `user_settings\|project_settings\|local_settings` | `~/.local/bin/slop workspace check --verify-only` |
-| claude | `<workspace>/.claude/access-settings.json` | Notification | `permission_prompt` | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | PermissionRequest |  | `~/.local/bin/slop hook notice` |
-| claude | `<workspace>/.claude/access-settings.json` | PostToolBatch |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | SessionEnd |  | `~/.local/bin/slop hook state` |
+| claude | `~/.claude/settings.json` | SessionStart |  | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | Stop |  | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | StopFailure |  | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | UserPromptSubmit |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | ConfigChange | `user_settings\|project_settings\|local_settings` | `~/.local/bin/ikarus workspace check --verify-only` |
+| claude | `<workspace>/.claude/access-settings.json` | Notification | `permission_prompt` | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | PermissionRequest |  | `~/.local/bin/ikarus hook notice` |
+| claude | `<workspace>/.claude/access-settings.json` | PostToolBatch |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | SessionEnd |  | `~/.local/bin/ikarus hook state` |
 | claude | `<workspace>/.claude/access-settings.json` | SessionStart | `compact` | `~/.claude/notes-after-compaction.sh` |
-| claude | `<workspace>/.claude/access-settings.json` | SessionStart |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | Stop |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | Stop |  | `~/.local/bin/slop hook turn-end` |
-| claude | `<workspace>/.claude/access-settings.json` | StopFailure |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | UserPromptSubmit |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/settings.json` | SessionStart | `resume` | `~/.local/bin/slop account stop` |
-| codex | `<workspace>/.codex/hooks.json` | PermissionRequest |  | `~/.local/bin/slop hook notice` |
-| codex | `<workspace>/.codex/hooks.json` | PreToolUse | `^(apply_patch\|Bash)$` | `~/.local/bin/slop hook guard` |
-| codex | `<workspace>/.codex/hooks.json` | Stop |  | `~/.local/bin/slop hook turn-end` |
+| claude | `<workspace>/.claude/access-settings.json` | SessionStart |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | Stop |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | Stop |  | `~/.local/bin/ikarus hook turn-end` |
+| claude | `<workspace>/.claude/access-settings.json` | StopFailure |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | UserPromptSubmit |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/settings.json` | SessionStart | `resume` | `~/.local/bin/ikarus account stop` |
+| codex | `<workspace>/.codex/hooks.json` | PermissionRequest |  | `~/.local/bin/ikarus hook notice` |
+| codex | `<workspace>/.codex/hooks.json` | PreToolUse | `^(apply_patch\|Bash)$` | `~/.local/bin/ikarus hook guard` |
+| codex | `<workspace>/.codex/hooks.json` | Stop |  | `~/.local/bin/ikarus hook turn-end` |

@@ -4,7 +4,7 @@ const LINK: &str = ".local/bin/ikarus";
 const TARGET: &str = "../share/slop/current/slop";
 
 /// A home with this build as one release and a build from before the second name as the other.
-fn releases(current: &str) -> Setup {
+pub(super) fn releases(current: &str) -> Setup {
     let t = Setup::new();
     let data = Paths::new(&t.home).unwrap().data();
     let this = fs::read(&t.slop).unwrap();

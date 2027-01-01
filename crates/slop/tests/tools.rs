@@ -95,6 +95,16 @@ fn old_word_does_the_same_work_and_names_the_new_one() {
         }
     }
     assert_eq!(run(&["help", "browser", "fill"]).2, note);
+    // Nobody reads the line, and the work goes on.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let out = Command::new(env!("CARGO_BIN_EXE_slop"))
+        .args(["browser", "close", "--help"])
+        .stderr(writer)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!out.stdout.is_empty());
     // Only the group is an old word, and the lasting ones say nothing.
     for args in [
         &["login", "run", "browser", "snapshot"][..],

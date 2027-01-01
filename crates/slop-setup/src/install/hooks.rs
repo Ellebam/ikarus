@@ -1,6 +1,6 @@
 use super::*;
 use serde_json::{Value, json};
-use slop_policy::hooks::{CODEX_GUARD, Delivered, agy_home};
+use slop_policy::hooks::{Delivered, agy_home, codex_guard, home_program};
 
 fn invalid() -> io::Error {
     io::Error::other("invalid home hook configuration, no changes")
@@ -17,19 +17,38 @@ fn load(path: &Path) -> io::Result<Value> {
     Ok(value)
 }
 
-const OLD_NOTICE: &str = "~/.local/bin/slopmeister-prompt notice";
-const NOTICE: &str = "~/.local/bin/slop hook notice";
+/// The programs that our hooks have called, the one of today first.
+const PROGRAMS: [&str; 3] = ["ikarus hook", "slop hook", "slopmeister-prompt"];
+const NOTICE: &str = "~/.local/bin/{} notice";
+const STATE: [&str; 2] = [
+    "exec ~/.local/bin/{} state >/dev/null 2>&1",
+    "~/.local/bin/{} state >/dev/null 2>&1; exit 0",
+];
 const NOTICE_SECONDS: u32 = 300;
 
+fn notice(name: &str) -> String {
+    NOTICE.replace("{}", &format!("{name} hook"))
+}
+
+/// The same hook of ours with this name of the program. Any other text is no hook of ours.
+fn renamed(command: &str, name: &str) -> Option<String> {
+    let form = STATE.iter().chain([&NOTICE]).find(|form| {
+        let mut known = PROGRAMS.iter().map(|program| form.replace("{}", program));
+        known.any(|known| known == command)
+    })?;
+    Some(form.replace("{}", &format!("{name} hook")))
+}
+
 // Apply the interactive approval timeout only at installation.
-pub(super) fn claude(source: &Path) -> io::Result<Vec<u8>> {
+pub(super) fn claude(source: &Path, name: &str) -> io::Result<Vec<u8>> {
     let bytes = read(source, false)?;
     let mut settings: Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-    rewrite(&mut settings)?;
+    rewrite(&mut settings, name)?;
     Ok(serde_json::to_vec_pretty(&settings)?)
 }
 
-pub(super) fn rewrite(settings: &mut Value) -> io::Result<()> {
+/// Gives each hook of ours this name of the program. Other hooks stay as they are.
+pub(super) fn rewrite(settings: &mut Value, name: &str) -> io::Result<()> {
     let Some(hooks) = settings.get_mut("hooks") else {
         return Ok(());
     };
@@ -40,23 +59,16 @@ pub(super) fn rewrite(settings: &mut Value) -> io::Result<()> {
                 .and_then(Value::as_array_mut)
                 .ok_or_else(invalid)?
             {
-                match hook["command"].as_str() {
-                    Some(OLD_NOTICE | NOTICE) if event == "PermissionRequest" => {
-                        hook["command"] = json!(NOTICE);
-                        hook["timeout"] = json!(NOTICE_SECONDS);
+                let Some(command) = hook["command"].as_str().and_then(|s| renamed(s, name)) else {
+                    continue;
+                };
+                if command == notice(name) {
+                    if event != "PermissionRequest" {
+                        continue;
                     }
-                    Some(s)
-                        if matches!(
-                            s,
-                            "exec ~/.local/bin/slopmeister-prompt state >/dev/null 2>&1"
-                                | "~/.local/bin/slopmeister-prompt state >/dev/null 2>&1; exit 0"
-                        ) =>
-                    {
-                        hook["command"] =
-                            json!(s.replace("slopmeister-prompt state", "slop hook state"));
-                    }
-                    _ => {}
+                    hook["timeout"] = json!(NOTICE_SECONDS);
                 }
+                hook["command"] = command.into();
             }
         }
     }
@@ -70,10 +82,10 @@ pub fn delivered() -> io::Result<Vec<Delivered>> {
         .find(|(name, ..)| name.ends_with("claude/settings.json"))
         .ok_or_else(invalid)?;
     let mut claude: Value = serde_json::from_slice(source)?;
-    rewrite(&mut claude)?;
+    rewrite(&mut claude, "ikarus")?;
     let mut native = json!({});
-    codex(&mut native, Path::new(""))?;
-    let agy = agy_home()
+    codex(&mut native, Path::new(""), "ikarus")?;
+    let agy = agy_home("ikarus")
         .into_iter()
         .filter_map(|(_, events)| events.as_object().cloned())
         .flatten()
@@ -90,7 +102,7 @@ pub fn delivered() -> io::Result<Vec<Delivered>> {
     ])
 }
 
-fn codex(value: &mut Value, path: &Path) -> io::Result<Vec<(String, String)>> {
+fn codex(value: &mut Value, path: &Path, name: &str) -> io::Result<Vec<(String, String)>> {
     let hooks = value
         .as_object_mut()
         .ok_or_else(invalid)?
@@ -99,12 +111,18 @@ fn codex(value: &mut Value, path: &Path) -> io::Result<Vec<(String, String)>> {
         .as_object_mut()
         .ok_or_else(invalid)?;
     let mut registrations = Vec::new();
+    let guards = ["ikarus", "slop"].map(|name| codex_guard(&home_program(name)));
     for (event, native, command, timeout) in [
-        ("PreToolUse", "pre_tool_use", CODEX_GUARD, 30),
+        (
+            "PreToolUse",
+            "pre_tool_use",
+            codex_guard(&home_program(name)),
+            30,
+        ),
         (
             "PermissionRequest",
             "permission_request",
-            NOTICE,
+            notice(name),
             NOTICE_SECONDS,
         ),
     ] {
@@ -127,12 +145,12 @@ fn codex(value: &mut Value, path: &Path) -> io::Result<Vec<(String, String)>> {
                 return false;
             }
             g["hooks"][0]["command"].as_str().is_some_and(|s| {
-                s == command
-                    || if event == "PreToolUse" {
-                        s.starts_with("~/.local/bin/slopmeister-prompt guard ")
-                    } else {
-                        s == OLD_NOTICE
-                    }
+                if event == "PreToolUse" {
+                    guards.iter().any(|guard| guard == s)
+                        || s.starts_with("~/.local/bin/slopmeister-prompt guard ")
+                } else {
+                    PROGRAMS.iter().any(|old| NOTICE.replace("{}", old) == s)
+                }
             })
         };
         let position = groups.iter().position(ours).unwrap_or(groups.len());
@@ -214,7 +232,11 @@ fn set(
     Ok(())
 }
 
-pub(super) fn plan(home: &Path, source: &Path) -> io::Result<Vec<(PathBuf, Snapshot, Vec<u8>)>> {
+pub(super) fn plan(
+    home: &Path,
+    source: &Path,
+    name: &str,
+) -> io::Result<Vec<(PathBuf, Snapshot, Vec<u8>)>> {
     let codex_path = home.join(".codex/hooks.json");
     let agy_path = home.join(".gemini/config/hooks.json");
     let config = home.join(".codex/config.toml");
@@ -226,10 +248,10 @@ pub(super) fn plan(home: &Path, source: &Path) -> io::Result<Vec<(PathBuf, Snaps
     if agy.as_object().unwrap().values().any(|v| !v.is_object()) {
         return Err(invalid());
     }
-    for (name, hook) in agy_home() {
-        agy[name] = hook;
+    for (key, hook) in agy_home(name) {
+        agy[key] = hook;
     }
-    let registration = codex(&mut codex_hooks, &codex_path)?;
+    let registration = codex(&mut codex_hooks, &codex_path, name)?;
     let bytes = settings(&config, source, registration)?;
     Ok(vec![
         (agy_path, agy_before, serde_json::to_vec_pretty(&agy)?),
@@ -315,14 +337,14 @@ fn registrations_preserve_others_and_their_trust() {
     atomic(&agy, br#"{"other":{"keep":true}}"#, None).unwrap();
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(&hooks, fs::Permissions::from_mode(0o644)).unwrap();
-    let first = plan(&home, &source).unwrap();
+    let first = plan(&home, &source, "ikarus").unwrap();
     for (file, _, bytes) in &first {
         atomic(file, bytes, existing(file).unwrap().as_deref()).unwrap();
     }
     assert_eq!(hooks.metadata().unwrap().mode() & 0o777, 0o644);
     let output = |(path, _, bytes)| (path, bytes);
     assert!(
-        plan(&home, &source)
+        plan(&home, &source, "ikarus")
             .unwrap()
             .into_iter()
             .map(output)
@@ -355,7 +377,7 @@ fn registrations_preserve_others_and_their_trust() {
     let bytes = toml::to_string(&disabled).unwrap();
     fs::write(&config, &bytes).unwrap();
     assert!(
-        plan(&home, &source)
+        plan(&home, &source, "ikarus")
             .unwrap_err()
             .to_string()
             .contains("disabled")
@@ -371,15 +393,15 @@ fn notice_budget_changes_only_on_install() {
     let original = read(&source, false).unwrap();
     let raw: Value = serde_json::from_slice(&original).unwrap();
     let notice = &raw["hooks"]["PermissionRequest"][0]["hooks"][0];
-    assert_eq!(notice["command"], NOTICE);
+    assert_eq!(notice["command"], super::hooks::notice("ikarus"));
     assert_eq!(notice["timeout"], 10);
     assert!(!raw["hooks"].to_string().contains("slopmeister-prompt"));
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path().canonicalize().unwrap();
     let codex = home.join(".codex/hooks.json");
-    let previous = json!({"hooks":[{"type":"command","command":OLD_NOTICE,"timeout":10}]});
+    let previous = json!({"hooks":[{"type":"command","command":NOTICE.replace("{}", "slopmeister-prompt"),"timeout":10}]});
     let mut legacy = json!({"hooks":{"PermissionRequest":[previous]}});
-    rewrite(&mut legacy).unwrap();
+    rewrite(&mut legacy, "slop").unwrap();
     let keep = json!({"hooks":[{"type":"command","command":"other"}]});
     let start = json!({"hooks":{"PermissionRequest":[previous,keep,previous]}});
     atomic(&codex, &serde_json::to_vec(&start).unwrap(), None).unwrap();
@@ -388,7 +410,8 @@ fn notice_budget_changes_only_on_install() {
     let installed = load(&codex).unwrap();
     for tool in [&claude, &installed, &legacy] {
         let hook = &tool["hooks"]["PermissionRequest"][0]["hooks"][0];
-        assert_eq!(hook["command"], NOTICE);
+        // No release is installed here, so nothing leads the second name to this program.
+        assert_eq!(hook["command"], super::hooks::notice("slop"));
         assert_eq!(hook["timeout"], 300);
     }
     assert_eq!(installed["hooks"]["PermissionRequest"][1], keep);
