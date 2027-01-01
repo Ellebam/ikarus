@@ -62,6 +62,15 @@ jobs:
       - &sandbox
         name: Install Markdown sandbox and Zsh
         run: sudo apt-get install -y bubblewrap zsh
+      - &rclone
+        name: Install rclone for the Drive sync tests
+        run: |
+          package=rclone-v1.75.1-linux-amd64
+          dir=$(mktemp -d "$RUNNER_TEMP/rclone.XXXXXX")
+          curl -fsSL "https://downloads.rclone.org/v1.75.1/$package.zip" -o "$dir/$package.zip"
+          echo "982b5aa772841168f8e380f139e9e787b2a105403e32b94da8676a0e1c0a13ab  $dir/$package.zip" | sha256sum --check
+          unzip -q "$dir/$package.zip" -d "$dir"
+          echo "$dir/$package" >> "$GITHUB_PATH"
       - id: hotfix
         name: Test the changed crate
         if: >-
@@ -237,6 +246,7 @@ jobs:
       - *node
       - run: sudo apt-get update
       - *sandbox
+      - *rclone
       - run: *checks
       - id: workspace
         run: *tests
