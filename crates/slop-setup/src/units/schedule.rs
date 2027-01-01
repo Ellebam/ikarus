@@ -69,6 +69,13 @@ fn settings(home: &Path, names: &[&str]) -> io::Result<PathBuf> {
     Ok(found.or_else(|| files.clone().next()).unwrap())
 }
 
+/// The settings file to create when a job has none and no pause.
+pub(super) fn missing(home: &Path, job: &str) -> io::Result<Option<PathBuf>> {
+    let names = names(job)?;
+    let file = settings(home, names)?;
+    Ok((!paused(home, names)? && !inspect::present(&file)).then_some(file))
+}
+
 pub(super) fn prepare(home: &Path, job: &str) -> io::Result<Option<Command>> {
     let names = names(job)?;
     let job = names[0];

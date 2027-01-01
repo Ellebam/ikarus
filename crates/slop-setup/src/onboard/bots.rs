@@ -56,6 +56,7 @@ pub(super) fn host(home: &Path, interactive: bool) -> io::Result<String> {
 
 pub(super) fn job(
     home: &Path,
+    root: &Path,
     dist: &Path,
     name: &str,
     plots: &str,
@@ -66,9 +67,6 @@ pub(super) fn job(
             "invalid bot name, use Dispatcher for the main bot",
         ));
     }
-    let root = dist
-        .parent()
-        .ok_or_else(|| io::Error::other("missing workspace"))?;
     let overlay = bots::overlay(home)?;
     let path = bots::path(&overlay)?;
     let plots = list(plots);

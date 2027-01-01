@@ -5,6 +5,9 @@ use std::{
     process::Command,
 };
 
+/// Stands among the options of a command that takes more words, such as a path.
+const WORDS: &str = "[operands]";
+
 /// The options of every command, and the words that lead to it, from the list that the program prints.
 fn known() -> HashMap<String, BTreeSet<String>> {
     let out = Command::new(env!("CARGO_BIN_EXE_slop"))
@@ -36,9 +39,18 @@ fn known() -> HashMap<String, BTreeSet<String>> {
             let words = part.split(|c: char| !c.is_ascii_alphanumeric() && c != '-');
             options.extend(words.filter(|w| w.starts_with("--")).map(str::to_owned));
         }
+        let help = Command::new(env!("CARGO_BIN_EXE_slop"))
+            .arg("help")
+            .args(&words)
+            .output()
+            .unwrap();
+        if String::from_utf8(help.stdout).unwrap().contains(WORDS) {
+            options.insert(WORDS.to_owned());
+        }
         known.insert(words.join(" "), options);
     }
-    for row in rows("old") {
+    // A word that goes is no longer shown anywhere but in its own table.
+    for row in rows("old").iter().filter(|row| row["after"].is_null()) {
         let (old, now) = (text(&row["old"]), text(&row["now"]));
         match (old.split_once(" --"), now.split_once(" --")) {
             (Some((command, option)), Some(_)) => {
@@ -92,9 +104,10 @@ fn check(example: &str, known: &HashMap<String, BTreeSet<String>>) -> Result<(),
         }
         let mut name = String::new();
         let mut options = None;
+        let mut help = false;
         for (at, raw) in tokens.iter().enumerate().skip(i + 1) {
             seen = at + 1;
-            if matches!(*raw, "--" | "|" | "||" | "&&" | ">" | ";") {
+            if matches!(*raw, "--" | "|" | "||" | "&&" | ";") || raw.starts_with('>') {
                 break;
             }
             let word = raw.trim_matches(quotes);
@@ -104,7 +117,11 @@ fn check(example: &str, known: &HashMap<String, BTreeSet<String>>) -> Result<(),
                 if option.starts_with("--") && !options.contains(option) {
                     return Err(format!("unknown option {option} for ikarus {name}"));
                 }
+                if !option.starts_with("--") && (help || !options.contains(WORDS)) {
+                    return Err(format!("{word} is one word too many for ikarus {name}"));
+                }
             } else if matches!(word, "--json" | "help") {
+                help |= word == "help";
                 continue;
             } else if name.is_empty() && matches!(word, "--version" | "--help") {
                 break;
@@ -165,6 +182,13 @@ fn every_command_in_a_text_is_in_the_list() {
                     if path.ends_with("docs/releases.md") && example.starts_with("ikarus desktop") {
                         continue;
                     }
+                    // Its guide to 1.2.0 names the command of that time, and the page lists each old word once.
+                    let past = path.ends_with("docs/releases.md")
+                        || path.ends_with("docs/commands.md")
+                            && line.starts_with("| `ikarus browser` |");
+                    if past && example.starts_with("ikarus browser") {
+                        continue;
+                    }
                     if let Err(reason) = check(example, &known) {
                         errors.push(format!("{}:{}: {reason}", path.display(), i + 1));
                     }
@@ -182,6 +206,9 @@ fn every_command_in_a_text_is_in_the_list() {
         "ikarus action jira-read --issue DEMO-1",
         "cargo run -p slop -- anything",
         "ikarus launch demo work -- --anything",
+        "ikarus help install drift",
+        "ikarus help op run",
+        "ikarus commands --json >list.json",
     ] {
         assert_eq!(check(good, &known), Ok(()), "{good}");
     }
@@ -195,6 +222,10 @@ fn every_command_in_a_text_is_in_the_list() {
         "ikarus board pickup --missing",
         "ikarus cellar missing",
         "ikarus action jira-write --transitions DEMO-1",
+        "ikarus help install drfit",
+        "ikarus help spine gate now",
+        "ikarus commands mail",
+        "ikarus browser close <state>",
         "repository add /demo",
     ] {
         assert!(check(bad, &known).is_err(), "{bad}");
@@ -205,21 +236,6 @@ fn every_command_in_a_text_is_in_the_list() {
 const KEEP: &[(&str, &str, &str)] = &[
     // The installed file keeps its name, and other programs or saved files hold this path.
     (
-        "assets/claude/settings.json",
-        "~/.local/bin/slop hook ",
-        HOOK,
-    ),
-    (
-        "crates/slop-policy/src/hooks/mod.rs",
-        "/.local/bin/slop\" hook ",
-        HOOK,
-    ),
-    (
-        "crates/slop-session/src/clients/policy.rs",
-        "slop hook agy-guard failed",
-        HOOK,
-    ),
-    (
         "crates/slop-session/src/clients/trust.rs",
         "/pinned/slop hook ",
         HOOK,
@@ -229,11 +245,26 @@ const KEEP: &[(&str, &str, &str)] = &[
         "slop hook",
         HOOK,
     ),
-    ("crates/slop-setup/src/install/hooks.rs", "slop hook ", HOOK),
     (
-        "assets/home/claude/bot-housekeeping-hook.sh",
-        "\"$slop\" ",
-        PATH,
+        "crates/slop-setup/src/install/hooks.rs",
+        "slop hook\"",
+        HOOK,
+    ),
+    (
+        "crates/slop-setup/src/install/hooks.rs",
+        "/pinned/slop hook ",
+        HOOK,
+    ),
+    // The second try of the two home guards.
+    (
+        "docs/commands.md",
+        "hook guard`, `~/.local/bin/slop hook guard`",
+        HOOK,
+    ),
+    (
+        "docs/commands.md",
+        "hook agy-guard`, `~/.local/bin/slop hook agy-guard`",
+        HOOK,
     ),
     (
         "assets/home/orca/settings.json",
@@ -277,11 +308,6 @@ const KEEP: &[(&str, &str, &str)] = &[
         RUNNING,
     ),
     ("crates/slop-session/src/meter/mod.rs", "| slop {}", RUNNING),
-    (
-        "crates/slop-policy/src/hooks/mod.rs",
-        "the slop program is missing",
-        HOOK,
-    ),
     (
         "crates/slop-serve/src/board/actions.rs",
         "slop deliver --push-only",
@@ -328,9 +354,6 @@ const KEEP: &[(&str, &str, &str)] = &[
         "(\"slop\", [",
         "reads commands of old sessions",
     ),
-    ("crates/slop/src/list.rs", "slop hook ", HOOK),
-    ("crates/slop/src/list.rs", "slop\\\" hook ", HOOK),
-    ("crates/slop/src/list.rs", "slop workspace check ", HOOK),
     (
         "crates/slop-setup/src/update/mod.rs",
         "slop {public}",
@@ -342,15 +365,6 @@ const KEEP: &[(&str, &str, &str)] = &[
     ("docs/testing-rust.md", "/current/slop\" --version", PATH),
     ("docs/home-install.md", "~/.local/bin/slop --version", PATH),
     ("docs/testing-sessions.md", "~/.local/bin/slop worker", PATH),
-    ("docs/agy.md", "`slop hook ", HOOK),
-    ("docs/commands.md", "`~/.local/bin/slop hook ", HOOK),
-    ("docs/commands.md", "slop account stop`", HOOK),
-    (
-        "docs/commands.md",
-        "`~/.local/bin/slop workspace check ",
-        HOOK,
-    ),
-    ("docs/launcher-recovery.md", "slop hook", HOOK),
     ("docs/permissions.md", "`slop deliver`", RULE),
     ("docs/home-install.md", "`slop install`", FIRST),
     (

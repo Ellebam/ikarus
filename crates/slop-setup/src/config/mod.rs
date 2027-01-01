@@ -38,6 +38,16 @@ pub(crate) fn load(home: &Path) -> io::Result<Config> {
         env.iter().map(|(k, v)| (*k, v.as_str())),
     )
 }
+/// The file that names this computer.
+pub(crate) fn named_in(paths: &Paths) -> String {
+    let dir = paths.config();
+    let file = ["host", "config.toml"]
+        .into_iter()
+        .find(|name| dir.join(name).exists())
+        .unwrap_or("host");
+    format!("{}/{file}", paths.config_shown())
+}
+
 pub(crate) fn run(show: bool) -> io::Result<String> {
     let config = load(&home()?)?;
     if !show {

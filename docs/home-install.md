@@ -1,8 +1,43 @@
-# Install the chosen home entries
+# Set up a computer and its home folder
 
-These files give every agent on this computer the Ikarus rules, permissions and hooks. `~/.local/bin/slop --version` must work first, because the hooks call that program and commands can be refused without it. After a source build, do the [First install](releases.md#install-or-update-from-a-release) with your own file.
+## One command for everything
 
-Run the commands from `~/.local/share/slop/current`, or from a rendered checkout of the same version. In another folder the preview can miss files. On a first install the preview often offers a merge for `.claude/settings.json`, because Claude Code has already written that file. That is normal, and your own settings stay. Use the `--adopt` command from the preview. A plain install skips that file. If the preview asks for `chmod go-w`, run it on the named file in your home folder, for example `chmod go-w ~/.claude/settings.json`. On Ubuntu your group can change new files, and the install refuses that.
+After the [first install](releases.md#install-or-update-from-a-release) run this in any folder. You need no clone of Ikarus.
+
+```sh
+ikarus onboard
+```
+
+It sets up what it can, goes on past a part that it cannot do and ends with one counted list, `Only you can do this`. Each entry is one sentence with the command or the place, for example a sign-in or a missing program. It asks for no secret and prints none. Do the list, then run the command again. You can repeat it at any time. A second run changes no file, and a run that was stopped goes on.
+
+On an empty home it writes these files.
+
+| File | What it gives |
+|---|---|
+| `~/.config/ikarus/config.toml` | the name and the groups of this computer |
+| `~/.claude/CLAUDE.md` | rules for Claude |
+| `~/.claude/settings.json` | permissions and hooks for Claude |
+| `~/.claude/notes-after-compaction.sh` | the hook that gives Claude its notes back |
+| `~/.codex/AGENTS.md` | rules for Codex |
+| `~/.codex/config.toml` | settings for Codex |
+| `~/.codex/hooks.json` | hooks for Codex |
+| `~/.codex/rules/permissions.rules` | permissions for Codex |
+| `~/.gemini/AGENTS.md` | rules for Antigravity |
+| `~/.gemini/config/hooks.json` | hooks for Antigravity |
+| `~/.gemini/antigravity-cli/settings.json` | permissions for Antigravity |
+| `~/.config/opencode/permission.json` | permissions for OpenCode |
+
+- **Your files stay.** A file that you or another program changed is never overwritten, and a timer that you changed stays as it is. In a file that other programs share, such as the hooks of Codex, the command adds the part of Ikarus and leaves the rest alone. When you changed that part, the file stays too. The list names each file and shows the command that takes the change over. Nothing is written through a link. If `~/.claude` is a link, the other tools are set up and the list names it. If your home folder, `~/.config`, `~/.local` or a folder of Ikarus in them is a link, the command stops and names the real folder.
+- **The name of this computer** stands in `[computer]` in `config.toml`. When `host` or `hosts.json` exists beside it, that file wins. The command writes the table only when none of the three files exists, otherwise the list shows what to add. `ikarus doctor` shows the name and the file it came from. Change the name only before you add bots. The groups are `agent_hosts` for a computer that runs agents and `bots` for the one that runs the bots and the weekly jobs.
+- **Timers** need Linux with systemd. On a Mac run `ikarus node units`. A new timer is set up only when it can work. The meter waits until Orca runs, the two weekly jobs wait for [their settings files](#optional-weekly-sessions). A timer that is already there stays. One that you switched off or masked stays off, and the list shows the command that switches it on again.
+- **Bots** are optional. Add one with `ikarus onboard --bot Dispatcher my-project`, where the second word names its planets.
+- **Notes** stay where they are. The command only names their place.
+
+## The single files
+
+These files give every agent on this computer the Ikarus rules, permissions and hooks. `~/.local/bin/slop --version` must work first, because the hooks need that program and commands can be refused without it. The hooks call it by its name `~/.local/bin/ikarus`. When another program has that name, the installation says so and the hooks keep `~/.local/bin/slop`. The guards of Codex and agy also ask `~/.local/bin/slop` when `~/.local/bin/ikarus` is gone, for example after you go back to a version before 1.2.0. Run `slop install` from `~/.local/share/slop/current` then, so the hooks of that version are back. After a source build, do the [First install](releases.md#install-or-update-from-a-release) with your own file.
+
+Run the commands in any folder. Only in a rendered checkout of Ikarus they take the files of that checkout. On a first install the preview often offers a merge for `.claude/settings.json`, because Claude Code has already written that file. That is normal, and your own settings stay. Use the `--adopt` command from the preview. A plain install skips that file. If the preview asks for `chmod go-w`, run it on the named file in your home folder, for example `chmod go-w ~/.claude/settings.json`. On Ubuntu your group can change new files, and the install refuses that.
 
 ## The settings folder
 
@@ -33,7 +68,7 @@ If the preview shows only plain install, merge or link actions, use `ikarus inst
 
 With a release installed, `ikarus install --diff .local/bin/op` previews the Rust [1Password wrapper](1password-access.md). A full install or `ikarus install .local/bin/op` links a missing entry to the active release. For the original Python launcher, review the preview and run `ikarus install --adopt <digest> .local/bin/op` to back it up and replace it. Other files and links stay in place with `preserve foreign`. Use `ikarus install --rollback .local/bin/op` to restore the previous launcher or undo a new link.
 
-A full `slop install` or `slop install .local/bin/ikarus` links `~/.local/bin/ikarus` to the active release. It leaves any other file or link there untouched and prints `preserve foreign`. Debian and Ubuntu have a Scheme compiler package with the same name. `slop doctor` warns you when another `ikarus` comes first in `PATH`. Run `slop install --rollback .local/bin/ikarus` to undo a new link.
+A full `slop install` or `slop install .local/bin/ikarus` links `~/.local/bin/ikarus` to the active release. It leaves any other file or link there untouched and prints `preserve foreign`. Debian and Ubuntu have a Scheme compiler package with the same name. `slop doctor` warns you when another `ikarus` comes first in `PATH`. Run `slop install --rollback .local/bin/ikarus` to undo a new link. Hooks that call this name then give no notice until the next full `slop install`, which sets the link again. The guards keep working.
 
 Use `task home:install` only for an approved full installation. It checks the render and then does the same as `ikarus install --all`. Review the [permissions](permissions.md) and [bot definitions](orca.md#bots) separately.
 

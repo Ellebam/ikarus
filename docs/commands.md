@@ -491,7 +491,7 @@ Add up the tokens of sessions.
 
 ### `ikarus meter census`
 
-Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. Status 1 with counts means that a named source exists but could not be read.
+Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. The old_words field counts calls with an old word that goes. Status 1 with counts means that a named source exists but could not be read.
 
 - `--since VALUE` Start of the period
 - `--until VALUE` End of the period, not included
@@ -947,7 +947,7 @@ Look for gaps in the setup of this computer.
 
 ### `ikarus onboard`
 
-Set up this computer step by step.
+Set up this computer and list what only you can do. Repeat it at any time.
 
 - `--headless` Ask nothing
 - `--adopt-existing` Take over the settings of an older setup
@@ -1131,7 +1131,7 @@ Turn screenshots into one page for a phone.
 
 - `--title VALUE` Title of the page
 
-### `ikarus browser start`
+### `ikarus login start`
 
 Open an address in a browser of its own and print the state.
 
@@ -1139,27 +1139,27 @@ Open an address in a browser of its own and print the state.
 - `--mode VALUE` Browser to use, `playwright` or `orca`
 - `--private-display` Show no window
 
-### `ikarus browser run`
+### `ikarus login run`
 
 Run one command in the open page.
 
-### `ikarus browser check`
+### `ikarus login check`
 
 Check the fields of sign-in steps without filling them.
 
 - `--step VALUE` Sign-in step as JSON, repeatable
 
-### `ikarus browser fill`
+### `ikarus login fill`
 
 Fill in and submit sign-in steps.
 
 - `--step VALUE` Sign-in step as JSON, repeatable
 
-### `ikarus browser code`
+### `ikarus login code`
 
-Hand a mailed sign-in code from standard input to the waiting `browser fill`.
+Hand a mailed sign-in code from standard input to the waiting `ikarus login fill`.
 
-### `ikarus browser close`
+### `ikarus login close`
 
 Close the browser of a state.
 
@@ -1204,12 +1204,15 @@ Look for changed hooks of Codex plugins without approving them.
 
 ## Old words that still work
 
-| Old | Now |
-| --- | --- |
-| `ikarus cellar` | `ikarus mainframe` |
-| `ikarus bloom` | `ikarus hologram` |
-| `ikarus doctor --cellar` | `ikarus doctor --mainframe` |
-| `ikarus meter usage --client` | `ikarus meter usage --tool` |
+| Old | Now | Goes |
+| --- | --- | --- |
+| `ikarus cellar` | `ikarus mainframe` | stays |
+| `ikarus bloom` | `ikarus hologram` | stays |
+| `ikarus doctor --cellar` | `ikarus doctor --mainframe` | stays |
+| `ikarus meter usage --client` | `ikarus meter usage --tool` | stays |
+| `ikarus browser` | `ikarus login` | 30 days after the first release that follows 2.0.0 |
+
+An old word that goes names the new one on standard error each time. It goes later than the table says while somebody has used it in the last 14 days. The session logs keep that line, and `ikarus meter census` counts it. Calls by hand, calls by scripts and timers and calls that throw standard error away are in no log, so search our own scripts, services and settings too before an old word goes.
 
 ## Other names of the program
 
@@ -1246,34 +1249,34 @@ An agent tool calls these programs by itself at the named event. A worker calls 
 
 | Tool | File | Event | Only for | Calls |
 | --- | --- | --- | --- | --- |
-| codex | `~/.codex/hooks.json` | PermissionRequest |  | `~/.local/bin/slop hook notice` |
-| codex | `~/.codex/hooks.json` | PreToolUse | `^(apply_patch\|Bash)$` | `~/.local/bin/slop hook guard` |
-| agy | `~/.gemini/config/hooks.json` | PreToolUse | `run_command` | `~/.local/bin/slop hook agy-guard` |
-| agy | `~/.gemini/config/hooks.json` | Stop |  | `~/.local/bin/slop hook turn-end` |
+| codex | `~/.codex/hooks.json` | PermissionRequest |  | `~/.local/bin/ikarus hook notice` |
+| codex | `~/.codex/hooks.json` | PreToolUse | `^(apply_patch\|Bash)$` | `~/.local/bin/ikarus hook guard`, `~/.local/bin/slop hook guard` |
+| agy | `~/.gemini/config/hooks.json` | PreToolUse | `run_command` | `~/.local/bin/ikarus hook agy-guard`, `~/.local/bin/slop hook agy-guard` |
+| agy | `~/.gemini/config/hooks.json` | Stop |  | `~/.local/bin/ikarus hook turn-end` |
 | claude | `~/.orca/bots/<bot>/.claude/settings.json` | SessionStart | `compact` | `~/.claude/notes-after-compaction.sh` |
 | claude | `~/.orca/bots/<bot>/.claude/settings.json` | SessionStart | `compact` | `~/.claude/bot-housekeeping-hook.sh compact` |
 | claude | `~/.orca/bots/<bot>/.claude/settings.json` | UserPromptSubmit |  | `~/.claude/bot-housekeeping-hook.sh watch` |
-| claude | `~/.claude/settings.json` | Notification | `permission_prompt` | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | PermissionRequest |  | `~/.local/bin/slop hook notice` |
-| claude | `~/.claude/settings.json` | PostToolBatch |  | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | SessionEnd |  | `~/.local/bin/slop hook state` |
+| claude | `~/.claude/settings.json` | Notification | `permission_prompt` | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | PermissionRequest |  | `~/.local/bin/ikarus hook notice` |
+| claude | `~/.claude/settings.json` | PostToolBatch |  | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | SessionEnd |  | `~/.local/bin/ikarus hook state` |
 | claude | `~/.claude/settings.json` | SessionStart | `compact` | `~/.claude/notes-after-compaction.sh` |
-| claude | `~/.claude/settings.json` | SessionStart |  | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | Stop |  | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | StopFailure |  | `~/.local/bin/slop hook state` |
-| claude | `~/.claude/settings.json` | UserPromptSubmit |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | ConfigChange | `user_settings\|project_settings\|local_settings` | `~/.local/bin/slop workspace check --verify-only` |
-| claude | `<workspace>/.claude/access-settings.json` | Notification | `permission_prompt` | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | PermissionRequest |  | `~/.local/bin/slop hook notice` |
-| claude | `<workspace>/.claude/access-settings.json` | PostToolBatch |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | SessionEnd |  | `~/.local/bin/slop hook state` |
+| claude | `~/.claude/settings.json` | SessionStart |  | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | Stop |  | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | StopFailure |  | `~/.local/bin/ikarus hook state` |
+| claude | `~/.claude/settings.json` | UserPromptSubmit |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | ConfigChange | `user_settings\|project_settings\|local_settings` | `~/.local/bin/ikarus workspace check --verify-only` |
+| claude | `<workspace>/.claude/access-settings.json` | Notification | `permission_prompt` | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | PermissionRequest |  | `~/.local/bin/ikarus hook notice` |
+| claude | `<workspace>/.claude/access-settings.json` | PostToolBatch |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | SessionEnd |  | `~/.local/bin/ikarus hook state` |
 | claude | `<workspace>/.claude/access-settings.json` | SessionStart | `compact` | `~/.claude/notes-after-compaction.sh` |
-| claude | `<workspace>/.claude/access-settings.json` | SessionStart |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | Stop |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | Stop |  | `~/.local/bin/slop hook turn-end` |
-| claude | `<workspace>/.claude/access-settings.json` | StopFailure |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/access-settings.json` | UserPromptSubmit |  | `~/.local/bin/slop hook state` |
-| claude | `<workspace>/.claude/settings.json` | SessionStart | `resume` | `~/.local/bin/slop account stop` |
-| codex | `<workspace>/.codex/hooks.json` | PermissionRequest |  | `~/.local/bin/slop hook notice` |
-| codex | `<workspace>/.codex/hooks.json` | PreToolUse | `^(apply_patch\|Bash)$` | `~/.local/bin/slop hook guard` |
-| codex | `<workspace>/.codex/hooks.json` | Stop |  | `~/.local/bin/slop hook turn-end` |
+| claude | `<workspace>/.claude/access-settings.json` | SessionStart |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | Stop |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | Stop |  | `~/.local/bin/ikarus hook turn-end` |
+| claude | `<workspace>/.claude/access-settings.json` | StopFailure |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/access-settings.json` | UserPromptSubmit |  | `~/.local/bin/ikarus hook state` |
+| claude | `<workspace>/.claude/settings.json` | SessionStart | `resume` | `~/.local/bin/ikarus account stop` |
+| codex | `<workspace>/.codex/hooks.json` | PermissionRequest |  | `~/.local/bin/ikarus hook notice` |
+| codex | `<workspace>/.codex/hooks.json` | PreToolUse | `^(apply_patch\|Bash)$` | `~/.local/bin/ikarus hook guard` |
+| codex | `<workspace>/.codex/hooks.json` | Stop |  | `~/.local/bin/ikarus hook turn-end` |

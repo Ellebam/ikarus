@@ -50,7 +50,7 @@ fn browser_options_reach_the_page_guard() {
         (vec!["mousewheel", "0", "-100"], "BROWSER_STATE_REFUSED"),
     ] {
         let out = Command::new(env!("CARGO_BIN_EXE_slop"))
-            .args(["browser", "run", "invalid-state"])
+            .args(["login", "run", "invalid-state"])
             .args(tail)
             .output()
             .unwrap();
@@ -62,6 +62,55 @@ fn browser_options_reach_the_page_guard() {
         );
         let reply: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(reply["reason"], reason);
+    }
+}
+
+#[test]
+fn old_word_does_the_same_work_and_names_the_new_one() {
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_slop"))
+            .args(args)
+            .output()
+            .unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (out.status.code(), text(out.stdout), text(out.stderr))
+    };
+    let note = "`ikarus browser` is now `ikarus login`\n";
+    for rest in [
+        &["start", "--mode", "none", "https://example.test/"][..],
+        &["run", "gone", "goto", "browser"],
+        &["check", "gone", "--step", "{}"],
+        &["fill", "gone", "--step", "{}"],
+        &["code", "gone"],
+        &["close", "gone"],
+        &["close", "--help"],
+        &["gone"],
+    ] {
+        for before in [&[][..], &["--json"]] {
+            let [old, new] =
+                ["browser", "login"].map(|word| run(&[before, &[word], rest].concat()));
+            assert_eq!((old.0, &old.1), (new.0, &new.1), "{rest:?}");
+            assert_eq!(old.2, format!("{note}{}", new.2), "{rest:?}");
+            assert!(!new.2.contains(note));
+        }
+    }
+    assert_eq!(run(&["help", "browser", "fill"]).2, note);
+    // Nobody reads the line, and the work goes on.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let out = Command::new(env!("CARGO_BIN_EXE_slop"))
+        .args(["browser", "close", "--help"])
+        .stderr(writer)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert!(!out.stdout.is_empty());
+    // Only the group is an old word, and the lasting ones say nothing.
+    for args in [
+        &["login", "run", "browser", "snapshot"][..],
+        &["bloom", "--help"],
+    ] {
+        assert!(!run(args).2.contains(" is now "), "{args:?}");
     }
 }
 
@@ -117,7 +166,7 @@ printf '{"ok":true,"result":%s}\n' "$result"
     let browser = |args: &[&str], ok: bool| {
         let out = sandbox
             .command(binary)
-            .arg("browser")
+            .arg("login")
             .args(args)
             .output()
             .unwrap();

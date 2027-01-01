@@ -9,6 +9,7 @@ pub const COMMANDS: &[Command] = &[Command {
 
 pub(crate) mod bots;
 mod host;
+pub(crate) use host::orca_runs;
 mod planets;
 mod services;
 use crate::{api::Module, config, install, quality::read};
@@ -276,6 +277,108 @@ fn tools(home: &Path, secrets: bool) -> io::Result<Vec<String>> {
     Ok(rows)
 }
 
+/// What a person must do by hand, in one sentence and with the command or the place.
+pub(crate) struct Step {
+    pub text: String,
+    pub how: String,
+}
+
+/// The required tools and sign-ins that this computer still lacks.
+pub(crate) fn needed(home: &Path) -> io::Result<Vec<Step>> {
+    const APT: &str = "sudo apt-get install ";
+    let config = config::load(home)?;
+    let rows = tools(home, host::uses_secrets(home, &config))?;
+    let row = |name: String| rows.iter().find_map(|r| r.strip_prefix(&name));
+    let spec: toml::Table =
+        toml::from_str(include_str!("../../../../assets/workstation-tools.toml"))
+            .map_err(io::Error::other)?;
+    let (mut packages, mut steps, mut logins) = (vec![], vec![], vec![]);
+    if !executable(&home.join(".local/bin/slop").to_string_lossy()) {
+        steps.push(Step {
+            text: "Install Ikarus itself. The hooks call the program in ~/.local/bin, and it does not run.".into(),
+            how: "curl -fsSL --proto '=https' --tlsv1.2 https://github.com/Ellebam/ikarus/releases/latest/download/install.sh | sh".into(),
+        });
+    }
+    let apt = executable("apt-get");
+    for tool in spec["tool"].as_array().unwrap() {
+        let text = |key: &str| tool.get(key).and_then(|v| v.as_str());
+        let id = text("id").unwrap();
+        let external = text("check") == Some("external")
+            && tool.get("required").and_then(|v| v.as_bool()) == Some(true);
+        let lacks = if id == "sleep-guard" {
+            !executable(if cfg!(target_os = "macos") {
+                "caffeinate"
+            } else {
+                "systemd-inhibit"
+            })
+        } else if id == "orca" {
+            !host::orca_installed()
+        } else if external {
+            !executable(id)
+        } else {
+            row(format!("tool:{id}: ")).is_some_and(|s| s.starts_with("problem"))
+        };
+        if lacks {
+            let key = if cfg!(target_os = "macos") {
+                "install_macos"
+            } else {
+                "install_linux"
+            };
+            let how = text(key).unwrap_or(id);
+            match how.strip_prefix(APT).filter(|_| apt) {
+                Some(package) => packages.push(package),
+                None => steps.push(Step {
+                    text: format!("Install {id}. {}.", text("purpose").unwrap_or_default()),
+                    how: if how.starts_with(APT) {
+                        format!("package {id}")
+                    } else {
+                        how.into()
+                    },
+                }),
+            }
+        } else if id == "orca" && !orca_runs() {
+            steps.push(Step {
+                text: "Start Orca. The agents and bots run in it.".into(),
+                how: app::orca().program().into(),
+            });
+        }
+        let Some(login) = text("login_check") else {
+            continue;
+        };
+        if row(format!("login:{login}: ")).is_some_and(|s| s != "ok" && !s.starts_with("optional"))
+        {
+            let how = text("login").unwrap_or_default();
+            logins.push(Step {
+                text: format!("Sign in to {id}."),
+                how: how.trim_start_matches("ask the operator to run ").into(),
+            });
+        }
+    }
+    if !packages.is_empty() {
+        steps.insert(
+            0,
+            Step {
+                text: "Install the missing programs of your system.".into(),
+                how: format!("{APT}{}", packages.join(" ")),
+            },
+        );
+    }
+    steps.extend(logins);
+    if !git_rows(home, home).is_ok_and(|rows| rows[0].ends_with(": ok")) {
+        steps.push(Step {
+            text: "Tell Git the name and e-mail address for your commits.".into(),
+            how: "git config --global user.name \"Your Name\" && git config --global user.email you@example.com".into(),
+        });
+    }
+    if !on_path("ikarus").iter().any(|file| file.starts_with(home)) {
+        steps.push(Step {
+            text: "Put ~/.local/bin on your PATH. Often a new terminal is enough.".into(),
+            how: "echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.profile".into(),
+        });
+    }
+    Ok(steps)
+}
+
 // A dangling link is a broken setup, not a missing one.
 fn missing(path: &Path) -> bool {
     path.symlink_metadata()
@@ -327,6 +430,10 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
     let secrets = host::uses_secrets(&home, &config);
     let mut rows = tools(&home, secrets)?;
     rows.extend(host::rows(&home, secrets));
+    rows.push(match config::bots::local(&home) {
+        Ok(name) => format!("computer: ok, {name} from {}", config::named_in(&paths)),
+        Err(_) => "computer: no name yet, run ikarus onboard".into(),
+    });
     rows.push(match install::clean::run(&home, false) {
         Ok(s) if s == "no legacy entries" => "legacy: ok".into(),
         Ok(s) => format!("legacy: review, {s}"),
