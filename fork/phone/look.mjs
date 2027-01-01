@@ -1,8 +1,8 @@
 // Looks into a finished phone app before anybody gets it: node fork/phone/look.mjs <Ikarus.app> <dev|staging|prod>
 // Every find is one line and ends with exit code 1, so the build stops there.
-import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { readPlists } from './plist.mjs'
 
 const { builds } = JSON.parse(readFileSync(new URL('../own/mobile/ikarus/builds.json', import.meta.url), 'utf8'))
 const [app, kind] = process.argv.slice(2)
@@ -14,9 +14,9 @@ const wanted = builds[kind]
 const MAKERS = /orca|stably|lovecast/i
 const finds = []
 const find = (text) => finds.push(text)
-const plist = (file) => JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', file], { encoding: 'utf8' }))
 
-const info = plist(path.join(app, 'Info.plist'))
+const languages = readdirSync(app).filter((name) => name.endsWith('.lproj')).map((folder) => `${folder}/InfoPlist.strings`).filter((file) => existsSync(path.join(app, file)))
+const [info, ...translated] = readPlists(['Info.plist', ...languages].map((file) => path.join(app, file)))
 const same = (what, value, right) => {
   if (value !== right) find(`${what} is ${JSON.stringify(value)} and not ${JSON.stringify(right)}`)
 }
@@ -39,11 +39,7 @@ for (const [key, value] of Object.entries(settings)) {
 
 const questions = Object.entries(info).filter(([key]) => key.endsWith('UsageDescription'))
 if (questions.length === 0) find('it asks for no right at all, so this is not the whole app')
-const texts = [['Info.plist', info]]
-for (const folder of readdirSync(app).filter((name) => name.endsWith('.lproj'))) {
-  const file = path.join(app, folder, 'InfoPlist.strings')
-  if (existsSync(file)) texts.push([`${folder}/InfoPlist.strings`, plist(file)])
-}
+const texts = [['Info.plist', info], ...translated.map((content, index) => [languages[index], content])]
 if (texts.length < 12) find(`the questions stand in ${texts.length - 1} languages and not in 11`)
 for (const [where, content] of texts) {
   for (const [key, value] of Object.entries(content)) {

@@ -38,4 +38,4 @@ IKARUS_TREE=<release> node --test "fork/phone/test/*.test.mjs"
 node fork/phone/test/faults.mjs <release>
 ```
 
-The last command plants one fault after the other and fails when a test does not see it. On a pull request the job `fork-phone` runs all three.
+The last command plants one fault after the other and fails when a test does not see it. On a pull request the job `fork-phone` runs all three on Linux. They need Node and Python 3, but no Mac. A finished app is only looked into where it is built.

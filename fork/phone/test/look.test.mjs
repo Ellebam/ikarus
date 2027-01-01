@@ -1,10 +1,11 @@
 // The look into a finished phone app finds each planted fault, and nothing in a good one.
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { writePlists } from '../plist.mjs'
 
 const LOOK = new URL('../look.mjs', import.meta.url).pathname
 const { builds } = JSON.parse(readFileSync(new URL('../../own/mobile/ikarus/builds.json', import.meta.url), 'utf8'))
@@ -25,20 +26,14 @@ function look(kind, change = () => {}, languages = LANGUAGES) {
   change(info, texts, config)
   mkdirSync(path.join(app, 'EXConstants.bundle'))
   writeFileSync(path.join(app, 'EXConstants.bundle/app.config'), JSON.stringify(config))
-  const write = (file, content) => {
-    mkdirSync(path.dirname(path.join(app, file)), { recursive: true })
-    writeFileSync(path.join(app, file), JSON.stringify(content))
-    execFileSync('plutil', ['-convert', 'binary1', path.join(app, file)])
-  }
-  write('Info.plist', info)
-  for (const [language, text] of Object.entries(texts)) write(`${language}.lproj/InfoPlist.strings`, text)
+  for (const language of Object.keys(texts)) mkdirSync(path.join(app, `${language}.lproj`))
+  writePlists([['Info.plist', info], ...Object.entries(texts).map(([language, text]) => [`${language}.lproj/InfoPlist.strings`, text])].map(([file, content]) => [path.join(app, file), content]))
   const result = spawnSync(process.execPath, [LOOK, app, kind], { encoding: 'utf8' })
   rmSync(app, { recursive: true })
   return { code: result.status, found: result.stdout.split('\n').filter((line) => line.startsWith('FOUND')) }
 }
-const onlyOnMac = { skip: process.platform === 'darwin' ? false : 'needs plutil' }
 
-test('a good app of each build passes', onlyOnMac, () => {
+test('a good app of each build passes', () => {
   for (const kind of Object.keys(builds)) assert.deepEqual(look(kind), { code: 0, found: [] })
 })
 
@@ -57,7 +52,7 @@ const FAULTS = {
   'a language that is gone': [(_, texts) => delete texts.ja, /stand in 10 languages/]
 }
 for (const [fault, [change, line]] of Object.entries(FAULTS)) {
-  test(`found: ${fault}`, onlyOnMac, () => {
+  test(`found: ${fault}`, () => {
     const { code, found } = look('staging', change)
     assert.equal(code, 1)
     const wanted = found.filter((text) => line.test(text))
