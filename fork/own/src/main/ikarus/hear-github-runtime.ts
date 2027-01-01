@@ -1,5 +1,5 @@
 // Binds the silent look at GitHub to the minute of the automations, as Orca does it for Google.
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
 import { ghExecFileAsync } from '../git/command-runner/hosted-cli/gh-exec-file'
