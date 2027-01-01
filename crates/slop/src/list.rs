@@ -1,6 +1,6 @@
 //! The list of all commands. Everything here comes from the tables and settings that the program runs and delivers.
 use crate::api;
-use clap::{ArgAction, Command};
+use clap::Command;
 use serde_json::{Value, json};
 use slop_core::api::{OLD, On};
 use std::{fmt::Write, process::ExitCode};
@@ -130,10 +130,7 @@ fn list(cli: &Command) -> Result<Value, String> {
                 // The page names these two once for all commands.
                 .filter(|arg| !matches!(arg.get_long(), Some("json" | "help")))
                 .filter_map(|arg| {
-                    let values = match arg.get_action() {
-                        ArgAction::SetTrue => 0,
-                        _ => arg.get_num_args().map_or(1, |n| n.max_values()),
-                    };
+                    let values = arg.get_num_args().map_or(1, |n| n.max_values());
                     Some(
                         json!({"name":format!("--{}", arg.get_long()?),"values":values,
                         "help":arg.get_help().map(ToString::to_string)}),
@@ -442,6 +439,7 @@ fn a_hook_shows_each_program_that_it_calls() {
                 "~/.local/bin/slop workspace check --verify-only",
             ],
         ),
+        ("~/a.sh watch a/b", &["~/a.sh watch"]),
         ("other hook state", &[]),
     ] {
         assert_eq!(calls(text), expected);
