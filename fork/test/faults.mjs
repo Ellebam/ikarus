@@ -1,0 +1,121 @@
+// Plants one fault at a time in a copy of the built programs and runs the rehearsal on it: node fork/test/faults.mjs
+// Needs the built source in IKARUS_TREE, because a changed server must carry the version made from its files.
+// A fault counts only when exactly its own checks turn red, each at the place it was planted.
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const tree = process.env.IKARUS_TREE ?? '/src/ikarus'
+const { computeOrcadFullVersion } = await import(path.join(tree, 'config/scripts/orcad-distribution/server-bundle/orcad-artifact-version.mjs'))
+const base = '/opt/ikarus-faults'
+const serverName = fs.readdirSync('/srv/ikarus').find((name) => name.startsWith('orca-server-'))
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
+
+/** The copy shares its files with the original, so a changed file is always written new and never in place. */
+function write(file, bytes) {
+  const mode = fs.statSync(file).mode
+  fs.writeFileSync(`${file}.new`, bytes, { mode })
+  fs.renameSync(`${file}.new`, file)
+}
+function replace(file, from, to, sameLength) {
+  const old = fs.readFileSync(file, 'latin1')
+  const fresh = old.replaceAll(from, to)
+  if (fresh === old) return 0
+  if (sameLength && fresh.length !== old.length) throw new Error(`${file} changed its length`)
+  write(file, Buffer.from(fresh, 'latin1'))
+  return 1
+}
+const filesWith = (folder, text) => execFileSync('grep', ['-rlF', text, folder], { encoding: 'utf8' }).trim().split('\n')
+/** The server starts only files with the checksum it knows. */
+function seal(copy) {
+  const folder = path.join(copy.server, 'orcad')
+  for (const [inner, outer] of [['orcad-server.js', 'orcad-boot.js'], ['orcad-boot.js', 'orcad.js']]) {
+    const known = sha(fs.readFileSync(path.join('/srv/ikarus', serverName, 'orcad', inner)))
+    replace(path.join(folder, outer), known, sha(fs.readFileSync(path.join(folder, inner))), true)
+  }
+  write(path.join(folder, '.version'), computeOrcadFullVersion(folder, { target: 'linux-x64-glibc' }))
+}
+const everywhere = (change) => (copy) => {
+  let hits = 0
+  for (const folder of [copy.app, copy.server]) for (const file of filesWith(folder, 'Remove that link')) hits += change(file)
+  if (hits < 6) throw new Error(`only ${hits} files took the fault`)
+}
+const before = (name, code) => (copy) => {
+  const file = path.join(copy.server, 'orcad', name)
+  const [, first, rest] = /^(#!.*\n)?([^]*)$/.exec(fs.readFileSync(file, 'latin1'))
+  write(file, Buffer.from(`${first ?? ''}${code};\n${rest}`, 'latin1'))
+}
+
+const six = ['server', 'command of the server', 'command of the app', 'window', 'terminal helper', 'second terminal helper']
+const folder = 'the data folder'
+const faults = {
+  'the guard sees the link and goes on': {
+    run: ['link', folder],
+    plant: everywhere((file) => replace(file, /(start \$\{\w+\.name\} again\.`\)(?:,|;\s*return ))(!0|true)/g, (_, text, yes) => text + (yes === '!0' ? '!1' : '!1  '), true)),
+    red: six.map((name) => [`link, ${folder}, ${name}: refused`, 'ended with'])
+  },
+  'the sentence is another one': {
+    run: ['link', folder],
+    plant: everywhere((file) => replace(file, 'Remove that link', 'Remove this link', true)),
+    red: six.map((name) => [`link, ${folder}, ${name}: one sentence`, '0 sentences']),
+    exact: true
+  },
+  'the command writes before it looks': {
+    run: ['link', folder],
+    plant: before('out/cli/index.js', 'require("node:fs").writeFileSync(process.env.HOME + "/early", "")'),
+    red: [
+      ...['server', 'command of the server'].map((name) => [`link, ${folder}, ${name}: nothing written before`, '/early']),
+      [`link, ${folder}: the files of Orca are unchanged`, '/early']
+    ],
+    exact: true
+  },
+  'the terminal helper uses the folder of Orca': {
+    run: ['watch', 'server'],
+    plant: (copy) => {
+      for (const name of ['orcad-server.js', 'daemon-entry.js']) {
+        if (!replace(path.join(copy.server, 'orcad', name), '"/tmp/.ikarus-daemon-"', '"/tmp/.orca-daemon-"', false)) throw new Error(`${name} did not take the fault`)
+      }
+    },
+    red: [['watch, server: no folder of Orca touched', '/tmp/.orca-daemon-']],
+    exact: true
+  },
+  'the server touches three places when it stops': {
+    run: ['watch', 'server'],
+    plant: before('orcad-server.js', `process.once("SIGTERM", () => { const fs = require("node:fs"), home = process.env.HOME; fs.symlinkSync(home + "/.orca", home + "/.ikarus/later"); fs.writeFileSync(home + "/stray", ""); fs.writeFileSync(home + "/.config/orca/planted", "") })`),
+    red: [
+      ['watch, server: no link into a folder of Orca', '/.ikarus/later'],
+      ['watch, server: no folder of Orca touched', '/.config/orca/planted'],
+      ['watch, server: no unknown place touched', '/stray'],
+      ['watch, server: the files of Orca have the same checksum', '/.config/orca/planted']
+    ],
+    exact: true
+  }
+}
+
+fs.rmSync(base, { recursive: true, force: true })
+let bad = 0
+await Promise.all(Object.entries(faults).map(async ([name, fault], i) => {
+  const copy = { app: `${base}/${i}/app`, server: `${base}/${i}/server` }
+  fs.mkdirSync(`${base}/${i}`, { recursive: true })
+  execFileSync('cp', ['-al', '/opt/Ikarus', copy.app])
+  execFileSync('cp', ['-al', `/srv/ikarus/${serverName}`, copy.server])
+  fault.plant(copy)
+  seal(copy)
+  const env = { ...process.env, IKARUS_APP: copy.app, IKARUS_SERVER: copy.server, REHEARSAL_RUN: String(i + 1) }
+  const child = spawn(process.execPath, [new URL('rehearsal.mjs', import.meta.url).pathname, ...fault.run], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+  let out = ''
+  child.stdout.on('data', (part) => (out += part))
+  const code = await new Promise((done) => child.on('exit', done))
+  const red = out.split('\n').filter((line) => line.startsWith('RED '))
+  const missing = fault.red.filter(([check, place]) => !red.some((line) => line.startsWith(`RED ${check}:`) && line.includes(place)))
+  const extra = fault.exact ? red.filter((line) => !fault.red.some(([check]) => line.startsWith(`RED ${check}:`))) : []
+  const ok = code === 1 && !missing.length && !extra.length
+  if (!ok) bad++
+  console.log(`${ok ? 'ok ' : 'BAD'} ${name}: ${red.length} red${code === 3 ? `, ${out.split('\n').find((l) => l.startsWith('BROKEN'))}` : ''}`)
+  for (const [check] of missing) console.log(`    stayed green: ${check}`)
+  for (const line of extra) console.log(`    also red: ${line}`)
+  if (ok) for (const line of red) console.log(`    ${line.slice(0, 220)}`)
+}))
+fs.rmSync(base, { recursive: true, force: true })
+process.exit(bad ? 1 : 0)

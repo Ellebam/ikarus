@@ -1,0 +1,7 @@
+{
+  "file": "src/main/ssh/system-transport/ssh-control-socket.ts",
+  "line": "candidates.push(pathJoin(xdgRuntimeDir, 'orca-ssh'))",
+  "text": "candidates.push(pathJoin(xdgRuntimeDir, '%link%-ssh'))",
+  "reason": "Each app stops its own connections to other computers, so their sockets never meet.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

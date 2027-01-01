@@ -9,7 +9,6 @@ import { refuseForeignFolders } from './own-folders'
 const EXIT_SETTING = 78
 
 if (
-  !process.env.VITEST &&
   refuseForeignFolders(BRAND, {
     fs,
     path,

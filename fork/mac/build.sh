@@ -34,6 +34,8 @@ together() {
 step dependencies bash .github/scripts/install-desktop-dependencies.sh
 step phone-dependencies pnpm -C mobile install --frozen-lockfile
 step packages pnpm run build:packages
+# The programs below build side by side and all need this one, so it is there before they start.
+step rust bash -c 'cd native && rustup toolchain install'
 
 jobs=()
 step native pnpm run build:native & jobs+=($!)

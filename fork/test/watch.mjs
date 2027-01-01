@@ -1,0 +1,92 @@
+// Reads what a program opened for writing, made, renamed or removed, and says to whom each place belongs.
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+
+const CALLS =
+  'execve,open,openat,openat2,creat,rename,renameat,renameat2,link,linkat,symlink,symlinkat,unlink,unlinkat,mkdir,mkdirat,rmdir,' +
+  'chdir,fchdir,clone,clone3,fork,vfork,mknod,mknodat,chmod,fchmod,fchmodat,chown,fchown,lchown,fchownat,utimensat,truncate,ftruncate,setxattr,lsetxattr,fsetxattr,bind'
+
+export const traced = (out) => ['strace', '-ff', '-y', '-qq', '-s', '4096', '-e', `trace=${CALLS}`, '-e', 'signal=none', '-o', out]
+
+const text = (quoted) => JSON.parse(`"${quoted.replace(/\\([0-7]{1,3})/g, (_, n) => String.fromCharCode(parseInt(n, 8)))}"`)
+
+/** One line of strace: the places it changed, or nothing when it only read or failed. */
+export function places(line, cwd = '/?') {
+  const call = /^(\w+)\(/.exec(line)?.[1]
+  if (!call || /^(execve|f?chdir|clone3?|v?fork)$/.test(call) || / = -1 E[A-Z]+/.test(line) || / = \?$/.test(line)) return []
+  if (/^(open|creat)/.test(call)) {
+    if (call !== 'creat' && !/O_WRONLY|O_RDWR|O_CREAT|O_TRUNC/.test(line)) return []
+    const opened = / = \d+<(.*)>$/.exec(line)?.[1]
+    return opened ? [opened] : []
+  }
+  if (call === 'bind') {
+    const socket = /sun_path="((?:[^"\\]|\\.)*)"/.exec(line)?.[1]
+    return socket ? [path.resolve(cwd, text(socket))] : []
+  }
+  if (/^f(chmod|chown|truncate|setxattr)$/.test(call) || call === 'ftruncate') {
+    const handle = /^\w+\(\d+<([^>]*)>/.exec(line)?.[1]
+    return handle ? [handle] : []
+  }
+  const found = []
+  const argument = /(?:(?:AT_FDCWD|\d+)<([^>]*)>, )?"((?:[^"\\]|\\.)*)"/g
+  for (const [, folder, name] of line.matchAll(argument)) {
+    if (call.startsWith('setxattr') && found.length) break
+    found.push(path.resolve(folder ?? cwd, text(name)))
+  }
+  // The first text of a symlink is only what it says, not a place it changes.
+  return call.startsWith('symlink') ? found.slice(1) : found
+}
+
+/** Goes through every process from its parent down, because a relative name needs the folder it stood in. */
+export function readWatch(prefix, home) {
+  const folder = path.dirname(prefix)
+  const files = new Map()
+  for (const name of readdirSync(folder)) {
+    if (name.startsWith(`${path.basename(prefix)}.`)) files.set(name.split('.').at(-1), readFileSync(path.join(folder, name), 'utf8').split('\n'))
+  }
+  const programs = new Set()
+  const changed = new Map()
+  const links = new Map()
+  const follow = (pid, from) => {
+    const lines = files.get(pid)
+    files.delete(pid)
+    let cwd = from
+    for (const line of lines) {
+      const program = /^execve\("([^"]*)".* = 0$/.exec(line)?.[1]
+      if (program) programs.add(program)
+      const went = /^chdir\("((?:[^"\\]|\\.)*)"\) += 0$/.exec(line)?.[1] ?? /^fchdir\(\d+<(.*)>\) += 0$/.exec(line)?.[1]
+      if (went !== undefined) cwd = path.resolve(cwd, text(went))
+      const child = /^(?:clone3?|v?fork)\(.* = (\d+)/.exec(line)?.[1]
+      if (child && files.has(child)) follow(child, cwd)
+      for (const place of places(line, cwd)) {
+        if (!changed.has(place)) changed.set(place, line)
+      }
+      const target = /^symlink(?:at)?\("((?:[^"\\]|\\.)*)"/.exec(line)?.[1]
+      const [place] = target ? places(line, cwd) : []
+      if (place) links.set(place, path.resolve(path.dirname(place), text(target)))
+    }
+  }
+  const children = new Set([...files.values()].flatMap((lines) => lines.flatMap((l) => /^(?:clone3?|v?fork)\(.* = (\d+)/.exec(l)?.[1] ?? [])))
+  const roots = [...files.keys()].filter((pid) => !children.has(pid))
+  for (const pid of roots) follow(pid, home)
+  return { programs, changed, links, lost: files.size }
+}
+
+/** own, orca, shared (files of the agents that both apps use), throwaway, desktop, or other. */
+export function owner(place, { home, uid }) {
+  const below = (folder) => place === folder || place.startsWith(`${folder}/`)
+  const mine = ['.config/ikarus-desktop', '.local/share/ikarus-desktop', '.cache/ikarus-desktop', '.ikarus', 'ikarus', 'work', 'seen']
+  const orcas = ['.config/orca', '.config/Orca', '.config/orca-dev', '.local/share/orca', '.local/share/Orca', '.orca', '.orca-remote', 'orca']
+  const agents = ['.claude', '.codex', '.config/opencode', '.local/share/opencode', '.gemini', '.agents', '.local/bin']
+  if (/^\/(dev|proc|sys)\//.test(place) || /^(pipe|socket|anon_inode|\/memfd):/.test(place)) return 'own'
+  if (mine.some((name) => below(path.join(home, name))) || below(`/tmp/.ikarus-daemon-${uid}`)) return 'own'
+  if (orcas.some((name) => below(path.join(home, name))) || below(`/tmp/.orca-daemon-${uid}`)) return 'orca'
+  if (place.startsWith(path.join(home, '.claude.json'))) return 'shared'
+  if (agents.some((name) => below(path.join(home, name)))) return 'shared'
+  if (/^\/tmp\/ikarus-/.test(place)) return 'own'
+  // A new name with six random letters can never be one that Orca uses. The last two come from the browser engine.
+  if (/^\/tmp\/([\w.-]+-|\.org\.chromium\.Chromium\.|scoped_dir)[A-Za-z0-9]{6}(\/|$)/.test(place)) return 'throwaway'
+  // The desktop library of every window program keeps its two byte mark here.
+  if (below(path.join(home, '.cache/dconf')) || place === path.join(home, '.cache')) return 'desktop'
+  return 'other'
+}
