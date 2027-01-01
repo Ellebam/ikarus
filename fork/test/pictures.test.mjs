@@ -112,7 +112,7 @@ test('a source that was changed without drawing it again stops', () => {
   assert.match(w.run().stderr, /render\.sh/)
 })
 
-test('the real release: no picture is the one of the makers', { skip: real ? false : 'needs IKARUS_TREE' }, () => {
+test('the real release: no picture is the one of the makers', needs, () => {
   const list = spawnSync(process.execPath, [join(fork, 'pictures.mjs'), '--list'], { encoding: 'utf8' }).stdout.trim().split('\n')
   const w = world()
   w.run()
