@@ -27,7 +27,7 @@ git commit -m "Bring Orca v1.4.329 in"
 ikarus fork verify
 ```
 
-The import pushes nothing. Push the branch `orca-releases` together with your commit, because `verify` needs both. `--from <folder or https address>` reads another source than the public Orca repository. Give it to `verify` too.
+The import pushes nothing. Push the branch `orca-releases` together with your commit, because `verify` needs both. Never open a pull request from that branch, and look into `.github/workflows` of the release first. GitHub would start its workflows from there, those for pull requests and those for a push to any branch. Inside the folder `orca/` it starts none. `--from <folder or https address>` reads another source than the public Orca repository. Give it to `verify` too.
 
 The import stops before it changes anything when the release holds a part of another repository, a link that could leave the release, a control character in a name, or two names of files or folders that differ only in upper and lower case. It also stops when `orca/` is there already. A newer release over an older one is not built yet.
 

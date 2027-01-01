@@ -439,3 +439,37 @@ fn a_commit_with_many_files_is_read_with_few_calls_of_git() {
     commit(&[("large", "x\n".repeat(9 << 20))]);
     t.check(&["quality"], "file too large");
 }
+
+#[test]
+fn a_reading_that_fails_leaves_no_process_behind() {
+    let t = minimal();
+    init(&t, "sha1", "main");
+    put(t.cwd.join("new"), "new\n");
+    t.git(&["add", "new"]);
+    t.git(&["commit", "-qm", "Add a file"]);
+    // Git starts a helper of its own when a file is missing here and must come from the server.
+    let pid = t.root.join("pid");
+    let git = format!(
+        "#!/bin/sh\ncase \"$*\" in *'cat-file --batch') sleep 300 & echo $! > '{}'; echo broken; wait;; esac\nexec /usr/bin/git \"$@\"\n",
+        pid.display()
+    );
+    write_program(&t.root.join("tools/git"), git, 0o700);
+    t.check(&["quality"], "git cat-file failed");
+    let alive = || {
+        let mut cmd = Command::new("kill");
+        cmd.args(["-0", text(&pid).trim()]);
+        cmd.output().unwrap().status.success()
+    };
+    let start = std::time::Instant::now();
+    while alive() && start.elapsed().as_secs() < 5 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let left = alive();
+    if left {
+        Command::new("kill")
+            .arg(text(&pid).trim())
+            .status()
+            .unwrap();
+    }
+    assert!(!left);
+}

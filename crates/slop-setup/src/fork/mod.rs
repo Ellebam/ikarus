@@ -87,7 +87,8 @@ fn fetch(source: &str, release: &str, files: bool) -> io::Result<(tempfile::Temp
     if parts.len() != 3 || !parts.iter().all(number) {
         return Err(bad("give a release such as v1.2.3"));
     }
-    let dir = tempfile::tempdir()?;
+    let private = fs::Permissions::from_mode(0o700);
+    let dir = tempfile::Builder::new().permissions(private).tempdir()?;
     git(dir.path(), &["init", "-q", "--bare"])?;
     let mut args = vec!["fetch", "-q", "--depth=1", "--no-tags"];
     if !files {
@@ -226,9 +227,11 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
         git(root, &["add", "-f", "--", LOCK])
     });
     if let Err(e) = staged {
-        // The checkout was clean, so the next try starts from the beginning.
+        // None of this was here before, so the next try starts from the beginning.
+        let index = ["rm", "-rqf", "--cached", "--ignore-unmatch", "--"];
+        let _ = git(root, &[&index[..], &[FOLDER, LOCK]].concat());
         let _ = fs::remove_file(root.join(LOCK));
-        let _ = git(root, &["read-tree", "--reset", "-u", "HEAD"]);
+        let _ = fs::remove_dir_all(root.join(FOLDER));
         git(root, &["update-ref", "-d", &branch, &lock.import])?;
         return Err(e);
     }
@@ -377,6 +380,7 @@ fn verify(root: &Path, source: &str) -> io::Result<String> {
             continue;
         }
         let (release, ours) = (entries(root, &now.tree)?, entries(root, tree)?);
+        wrong.push(format!("another tree in {place}: {tree}"));
         for name in release.keys().chain(ours.keys()).collect::<BTreeSet<_>>() {
             let what = match (release.get(name), ours.get(name)) {
                 (Some(a), Some(b)) if a.blob != b.blob => "other content",

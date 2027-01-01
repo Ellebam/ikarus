@@ -75,7 +75,15 @@ fn a_release_comes_in_whole_and_alone() {
     let other = format!("[url \"/nowhere/\"]\ninsteadOf = {}\n", path(&from));
     put(t.home.join(".gitconfig"), other);
 
+    // Others on this computer must not read the files on their way.
+    let seen = t.root.join("seen");
+    let git = format!(
+        "#!/bin/sh\ncase \"$*\" in *'init -q --bare'*) ls -ld . > '{}';; esac\nexec /usr/bin/git \"$@\"\n",
+        seen.display()
+    );
+    write_program(&t.root.join("tools/git"), git, 0o700);
     t.ok(&["fork", "import", "v1.0.1", "--from", path(&from)]);
+    assert!(text(&seen).starts_with("drwx------"), "{}", text(&seen));
     t.git(&["commit", "-qm", "Bring the release in"]);
     let tree = t.git(&["-C", path(&from), "rev-parse", "v1.0.1^{tree}"]);
     assert_eq!(t.git(&["rev-parse", "HEAD:orca"]), tree);
@@ -136,6 +144,25 @@ fn each_change_of_the_release_is_named() {
     t.git(&["checkout", "-q", "HEAD~1", "--", "orca"]);
     t.check(&verify, "other content in the commit: lines.txt");
     t.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    // A folder without files is no file with another content, but another release all the same.
+    let good = t.git(&["rev-parse", "HEAD"]);
+    let empty = t.git(&["hash-object", "-wt", "tree", "/dev/null"]);
+    let tree = |rows: String| {
+        let mut cmd = t.cmd("git");
+        cmd.arg("mktree");
+        t.run(cmd, &rows, "").trim().to_owned()
+    };
+    let rows = t.git(&["ls-tree", "HEAD:orca"]);
+    let folder = tree(format!("{rows}\n040000 tree {empty}\tvoid\n"));
+    let root = t.git(&["ls-tree", "HEAD"]);
+    let old = t.git(&["rev-parse", "HEAD:orca"]);
+    let all = tree(root.replace(&old, &folder) + "\n");
+    let bad = t.git(&["commit-tree", "-p", "HEAD", "-m", "Empty", &all]);
+    t.git(&["update-ref", "HEAD", &bad]);
+    t.check(&verify, "another tree in the commit");
+    t.git(&["update-ref", "HEAD", &good]);
+    t.ok(&verify);
+
     let lock = t.cwd.join("orca.lock");
     let kept = text(&lock);
     fs::write(&lock, kept.replace("v1.0.0", "v3.0.0")).unwrap();
@@ -213,6 +240,9 @@ fn an_unsafe_release_leaves_nothing_behind() {
         );
     }
 
+    // A file with a change that Git was told to overlook keeps it.
+    t.git(&["update-index", "--assume-unchanged", "own"]);
+    fs::write(t.cwd.join("own"), "mine\n").unwrap();
     // The last step fails here, after all files are on the disk.
     let rules = t.cwd.join(".git/info/attributes");
     put(&rules, "orca.lock filter=broken\n");
@@ -227,6 +257,7 @@ fn an_unsafe_release_leaves_nothing_behind() {
     assert_eq!(t.git(&["status", "--porcelain"]), "");
     assert_eq!(t.git(&["branch", "--list", "orca-releases"]), "");
     assert!(!t.cwd.join("orca").exists());
+    assert_eq!(text(t.cwd.join("own")), "mine\n");
     put(t.cwd.join(".git/info/exclude"), "orca.lock\n");
     t.ok(&["fork", "import", "v1.0.0", "--from", source]);
     assert!(t.git(&["status", "--porcelain"]).contains("A  orca.lock"));

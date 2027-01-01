@@ -1,13 +1,17 @@
 use super::{BUNDLE, LIMIT, MANIFEST, SOURCE, bundle, scan};
 use regex::Regex;
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::{
+    event::{PollFd, PollFlags},
+    process::{Pid, Signal, kill_process_group},
+};
 use slop_core::{api::validate::is_git_sha, process, state};
 use std::{
     fs,
     io::{self, BufRead, BufReader, Read, Write},
+    os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 // Read the requested checkout even when the caller exports Git identity or repository settings.
@@ -56,8 +60,8 @@ struct Answer(ChildStdout);
 
 impl Read for Answer {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let wait = Timespec::try_from(WAIT).map_err(io::Error::other)?;
-        if poll(&mut [PollFd::new(&self.0, PollFlags::IN)], Some(&wait))? == 0 {
+        let mut fds = [PollFd::new(&self.0, PollFlags::IN)];
+        if !process::poll_fds(&mut fds, Instant::now(), WAIT)? {
             return Err(failed("cat-file"));
         }
         self.0.read(buf)
@@ -75,6 +79,7 @@ impl Blobs {
     fn new(root: &Path) -> io::Result<Self> {
         let mut child = command(root)
             .args(["cat-file", "--batch"])
+            .process_group(0)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -109,7 +114,8 @@ impl Blobs {
 
 impl Drop for Blobs {
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        // Git can have a helper that gets a missing file from the server.
+        let _ = kill_process_group(Pid::from_child(&self.child), Signal::KILL);
         let _ = self.child.wait();
     }
 }
