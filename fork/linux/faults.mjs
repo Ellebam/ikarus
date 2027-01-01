@@ -76,6 +76,8 @@ async function one([name, fault]) {
   const missing = fault.red.filter((check) => !lines.some((line) => line.startsWith(`RED ${fault.run}: ${check}`)))
   const ok = code === 1 && missing.length === 0
   if (!ok) bad++
+  // A case that did not get as far as its checks says why in all its lines.
+  if (code !== 0 && code !== 1) console.log(out)
   console.log([`${ok ? 'ok ' : 'BAD'} ${name}`, ...missing.map((check) => `    stayed green: ${check}`), ...lines.map((line) => `    ${line.slice(0, 200)}`)].join('\n'))
   for (const word of ['disable-linger', 'terminate-user']) await new Promise((done) => spawn('loginctl', [word, short]).on('exit', done))
   fs.rmSync(`${PLACE}/${short}`, { recursive: true, force: true })

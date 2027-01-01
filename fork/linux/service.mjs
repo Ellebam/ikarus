@@ -82,7 +82,8 @@ function call(who, app, method, params) {
     socket.write(`${JSON.stringify({ id: 'case', authToken, method, params })}\n`)
   })
 }
-const ready = (who, app) => until(() => cli(who, app, 'status').result?.runtime?.reachable, 60)
+/** On a busy computer a start took 68 seconds. No check is about its speed. */
+const ready = (who, app) => until(() => cli(who, app, 'status').result?.runtime?.reachable, 180)
 
 async function install(who, app) {
   const place = `${who.home}/programs/${app}`

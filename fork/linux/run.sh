@@ -30,7 +30,7 @@ done
 failed=0
 jobs=()
 for case in groups memory; do
-    docker exec "$name" timeout 240 node /src/fork/linux/service.mjs "$case" >"$work/$case" 2>&1 &
+    docker exec "$name" timeout 600 node /src/fork/linux/service.mjs "$case" >"$work/$case" 2>&1 &
     jobs+=($!)
 done
 for job in "${jobs[@]}"; do wait "$job" || failed=1; done
