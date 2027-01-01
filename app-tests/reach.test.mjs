@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { test } from 'node:test'
+import { changedInRelease, near, parts } from './reach.mjs'
+
+const folder = (files) => {
+  const root = mkdtempSync(join(tmpdir(), 'reach-'))
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
+  return root
+}
+const root = folder({
+  'fork/seam/port/one.json': '{"file":"src/a.ts"}',
+  'fork/own/src/main/ikarus/b.ts': '',
+  'app-tests/wanted.json': '[{"file":"src/w.test.ts","test":"x","reason":"y"}]'
+})
+
+test('a change of ours names its file in the release', () => {
+  assert.deepEqual(changedInRelease(root, ['fork/seam/port/one.json', 'fork/own/src/main/ikarus/b.ts', 'fork/calls.json', 'app-tests/wanted.json']),
+    ['src/a.ts', 'src/main/ikarus/b.ts', 'src/shared/ikarus/calls.ts', 'src/w.test.ts'])
+})
+test('what the tests never see reaches nothing', () => {
+  assert.deepEqual(changedInRelease(root, ['fork/mac/build.sh', 'fork/test/a.test.mjs', 'docs/x.md', 'app-tests/reach.test.mjs']), [])
+})
+test('when it is not clear, all tests run', () => {
+  for (const path of ['fork/brand.json', 'fork/apply.mjs', 'fork/new.mjs', 'app-tests/unit.mjs', 'fork/seam/port/taken-away.json', 'fork/own/src/main/ikarus/taken-away.ts', 'orca/src/a.ts', 'orca.lock']) {
+    assert.equal(changedInRelease(root, ['fork/seam/port/one.json', path]), null, path)
+  }
+})
+test('a test is near when it is few imports away, on every way the release writes them', () => {
+  const tree = folder({
+    'src/shared/a.ts': '',
+    'src/main/b.ts': "import { x } from '#shared/a'",
+    'src/main/c.ts': "export * from './b'",
+    'src/main/a.test.ts': "vi.mock('../shared/a')",
+    'src/main/b.test.ts': "const b = await import('./b')",
+    'src/main/c.test.ts': "import './c'",
+    'src/renderer/src/d.test.tsx': "import a from '@/../../shared/a.js'",
+    'src/main/other.test.ts': "import './other'"
+  })
+  const files = ['src/shared/a.ts', 'src/main/b.ts', 'src/main/c.ts', 'src/main/a.test.ts', 'src/main/b.test.ts', 'src/main/c.test.ts', 'src/renderer/src/d.test.tsx', 'src/main/other.test.ts']
+  assert.deepEqual(near(tree, files, ['src/shared/a.ts'], 1), ['src/main/a.test.ts', 'src/renderer/src/d.test.tsx'])
+  assert.deepEqual(near(tree, files, ['src/shared/a.ts'], 3), ['src/main/a.test.ts', 'src/main/b.test.ts', 'src/main/c.test.ts', 'src/renderer/src/d.test.tsx'])
+  assert.deepEqual(near(tree, files, ['src/main/other.test.ts'], 1), ['src/main/other.test.ts'])
+})
+test('all tests run in six parts, reached ones in one, and none starts no machine', () => {
+  assert.equal(parts(null, 'HEAD^1').length, 6)
+  assert.deepEqual(parts(['src/a.ts'], 'HEAD^1'), ['--since=HEAD^1'])
+  assert.deepEqual(parts([], 'HEAD^1'), [])
+})
+test('the list of changed files names both ends of a rename, and a change that went to another file', () => {
+  const seam = (file, text) => JSON.stringify({ file, line: 'a', text, reason: 'a long reason that stays the same', test: 'x' }, null, 2)
+  const repository = folder({ 'fork/seam/a.json': seam('src/a.ts', '1'), 'fork/seam/b.json': seam('src/b.ts', '1'), 'app-tests/none': '' })
+  cpSync(new URL('changed.sh', import.meta.url), join(repository, 'app-tests/changed.sh'))
+  const git = (...rest) => execFileSync('git', ['-C', repository, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...rest])
+  const list = () => execFileSync(join(repository, 'app-tests/changed.sh'), ['HEAD'], { encoding: 'utf8' }).split('\n').filter(Boolean)
+  git('init', '-q')
+  git('add', '.')
+  git('commit', '-qm', 'a')
+  writeFileSync(join(repository, 'fork/seam/a.json'), seam('src/a.ts', '2'))
+  assert.deepEqual(list(), ['fork/seam/a.json'])
+  writeFileSync(join(repository, 'fork/seam/a.json'), seam('src/c.ts', '1'))
+  assert.deepEqual(list(), ['fork/seam/a.json', 'moved'])
+  git('checkout', '-q', '.')
+  renameSync(join(repository, 'fork/seam/b.json'), join(repository, 'fork/seam/c.json'))
+  git('add', '.')
+  assert.deepEqual(list(), ['fork/seam/b.json', 'fork/seam/c.json'])
+})

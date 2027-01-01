@@ -1,10 +1,14 @@
 // Runs Orca's own unit tests inside the container, with our changes, and tries each red file again without them.
 // node app-tests/unit.mjs [--shard=1/6] [--only=base|ours] [test files]
+// With CHANGED, a list of changed files of this repository, only the tests that they reach run.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { changedInRelease, near } from './reach.mjs'
 import { red, read, verdict } from './verdict.mjs'
 
 const TREE = '/work/orca'
+/** How many imports a test may be away from a changed file. */
+const STEPS = 4
 const OUT = '/out'
 const args = process.argv.slice(2)
 const option = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.split('=')[1]
@@ -21,7 +25,7 @@ if (unknown.length || !(part <= parts)) {
 const wanted = JSON.parse(readFileSync(new URL('wanted.json', import.meta.url), 'utf8'))
 const cache = mkdtempSync('/tmp/transforms-')
 
-const git = (...rest) => execFileSync('git', ['-C', TREE, ...rest], { encoding: 'utf8' })
+const git = (...rest) => execFileSync('git', ['-C', TREE, ...rest], { encoding: 'utf8', maxBuffer: 1 << 26 })
 function ours() {
   process.stdout.write(execFileSync('node', ['/app/fork/apply.mjs', TREE], { encoding: 'utf8' }))
 }
@@ -67,7 +71,16 @@ const TITLES = {
 }
 function main() {
   if (only !== 'base') ours()
-  const first = run(only ?? 'ours', chosen)
+  let picked = chosen
+  const changed = process.env.CHANGED === undefined ? null : changedInRelease('/app', process.env.CHANGED.split('\n').filter(Boolean))
+  if (changed) {
+    // Our own files are not in the list of the release, but tests can import what imports them.
+    const all = git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((file) => /^(src|config|tests)\//.test(file))
+    picked = near(TREE, all, changed, STEPS).filter((file) => !/^(src\/packages\/xterm|tests\/e2e\/cross-version-wire)\//.test(file))
+    console.log(`${changed.length} changed files reach ${picked.length} test files`)
+    if (!picked.length) return
+  }
+  const first = run(only ?? 'ours', picked)
   const files = [...new Set(red(first).map(({ file }) => file))]
   let found = { counts: red(first), old: [] }
   if (!only) {

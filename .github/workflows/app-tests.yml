@@ -12,26 +12,66 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Says which tests the change reaches, before a container is built.
+  pick:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.pick.outputs.parts }}
+    steps:
+      - &checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - run: node --test "app-tests/*.test.mjs"
+      # In a pull request the first parent is the target with all that is merged, by hand all tests run.
+      - id: pick
+        shell: bash
+        run: node app-tests/reach.mjs ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }} | tee -a "$GITHUB_OUTPUT"
+
   unit:
+    needs: pick
+    if: needs.pick.outputs.parts != '[]'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
-        only: [base, ours]
+        part: ${{ fromJSON(needs.pick.outputs.parts) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - run: node --test app-tests/verdict.test.mjs
-      - run: app-tests/run.sh unit --shard=${{ matrix.part }}/6 --only=${{ matrix.only }}
+      - *checkout
+      - run: app-tests/run.sh unit ${{ matrix.part }}
         env:
           WORKERS: 4
           RESULTS: ${{ runner.temp }}/results
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: unit-${{ matrix.only }}-${{ matrix.part }}
+          name: unit-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/results
+          retention-days: 7
+
+  # Only until the numbers are in: the same tests on the untouched release.
+  measure:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - *checkout
+      - run: app-tests/run.sh unit --only=base --shard=${{ matrix.part }}/6
+        env:
+          WORKERS: 4
+          RESULTS: ${{ runner.temp }}/results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: base-${{ matrix.part }}
           path: ${{ runner.temp }}/results
           retention-days: 7

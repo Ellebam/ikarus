@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 # Runs Orca's own tests against Ikarus in a closed container, on any computer with Docker: no network, no mount, no secret.
-# Usage: app-tests/run.sh unit [--shard=1/6] [--only=base|ours] [test files of the release]
+# Usage: app-tests/run.sh unit [--since=<commit>] [--shard=1/6] [--only=base|ours] [test files of the release]
+# With --since only the tests run that the changes since that commit reach, and all when that is not clear.
 # The results stay in the folder that the last line names, or in RESULTS. WORKERS says how many tests run at the same time.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 kind=${1:-}
 if [ "$kind" != unit ]; then
-    sed -n 2,4p "$0"
+    sed -n 2,6p "$0"
     exit 2
 fi
 shift
+changed=()
+case ${1:-} in
+    --since=*)
+        list=$("$here/app-tests/changed.sh" "${1#--since=}")
+        changed=(-e "CHANGED=$list")
+        shift
+        ;;
+esac
 name=ikarus-app-tests-$$
 results=${RESULTS:-$(mktemp -d)}
 mkdir -p "$results"
@@ -22,7 +31,7 @@ if ! docker build --progress plain -t ikarus-app-tests -f "$here/app-tests/Docke
 fi
 echo "build: $((SECONDS - started)) s"
 code=0
-docker run --name "$name" --init --network none --shm-size 1g -e WORKERS="${WORKERS:-2}" \
+docker run --name "$name" --init --network none --shm-size 1g -e WORKERS="${WORKERS:-2}" ${changed[@]+"${changed[@]}"} \
     ikarus-app-tests timeout -k 30 "${MINUTES:-40}m" node "/app/app-tests/$kind.mjs" "$@" || code=$?
 docker cp -q "$name:/out/." "$results"
 echo "results: $results"
