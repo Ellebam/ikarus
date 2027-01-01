@@ -292,7 +292,7 @@ fn an_answer_stays_short_and_shows_no_control_characters() {
     let h = Home::new();
     let ws = h.workspace("garden");
     let long = format!(
-        "{} needle\u{1b}[31m \u{202e}\u{2066}\u{200b}{}",
+        "{} needle\u{1b}[31m \u{202e}\u{2066}\u{200b}\u{2028}{}",
         "ä".repeat(3000),
         "b ".repeat(3000)
     );
@@ -300,7 +300,10 @@ fn an_answer_stays_short_and_shows_no_control_characters() {
     let a = h.ask(&ws, &["needle"]);
     assert_eq!(a.notes(), ["fields/garden/long"]);
     assert!(a.out.contains("needle") && !a.out.contains('\u{1b}'));
-    assert!(!a.out.contains(['\u{202e}', '\u{2066}', '\u{200b}']));
+    assert!(
+        !a.out
+            .contains(['\u{202e}', '\u{2066}', '\u{200b}', '\u{2028}'])
+    );
     assert!(a.out.chars().count() < 260, "{}", a.out);
 }
 

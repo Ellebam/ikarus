@@ -54,30 +54,28 @@ impl Store {
         };
         Self(ready().map(|()| dir.to_owned()).map_err(|e| e.to_string()))
     }
-    fn load(&self, name: &str, root: &Path) -> BTreeMap<String, Note> {
-        let read = || {
-            let bytes = paths::read_mode(&self.0.as_ref().ok()?.join(name), LIMIT, 0o077).ok()?;
-            let data: Value = serde_json::from_slice(&bytes).ok()?;
-            if data["v"] != VERSION || data["root"] != json!(root) {
-                return None;
-            }
-            let Value::Object(notes) = data.get("notes")?.clone() else {
-                return None;
-            };
-            notes
-                .into_iter()
-                .map(|(path, v)| {
-                    let note = Note {
-                        path: path.clone(),
-                        stamp: v[0].as_str()?.into(),
-                        written: v[1].as_i64()?,
-                        text: v[2].as_str()?.into(),
-                    };
-                    Some((path, note))
-                })
-                .collect()
+    /// Nothing when there is no index of this place.
+    fn load(&self, name: &str, root: &Path) -> Option<BTreeMap<String, Note>> {
+        let bytes = paths::read_mode(&self.0.as_ref().ok()?.join(name), LIMIT, 0o077).ok()?;
+        let data: Value = serde_json::from_slice(&bytes).ok()?;
+        if data["v"] != VERSION || data["root"] != json!(root) {
+            return None;
+        }
+        let Value::Object(notes) = data.get("notes")?.clone() else {
+            return None;
         };
-        read().unwrap_or_default()
+        notes
+            .into_iter()
+            .map(|(path, v)| {
+                let note = Note {
+                    path: path.clone(),
+                    stamp: v[0].as_str()?.into(),
+                    written: v[1].as_i64()?,
+                    text: v[2].as_str()?.into(),
+                };
+                Some((path, note))
+            })
+            .collect()
     }
     fn save(&self, name: &str, root: &Path, notes: &[Note]) -> Result<(), String> {
         let dir = self.0.as_ref().map_err(String::clone)?;
@@ -129,7 +127,9 @@ fn walk(root: &Path, dir: &str, all: &mut Vec<(String, fs::Metadata)>, unread: &
 
 /// The notes below `dirs` as they are now. Only what differs from the index is read.
 pub(super) fn refresh(store: &Store, name: &str, root: &Path, dirs: &[String]) -> Found {
-    let mut old = store.load(name, root);
+    let saved = store.load(name, root);
+    let mut changed = saved.is_none();
+    let mut old = saved.unwrap_or_default();
     let (mut all, mut unread) = (Vec::new(), 0);
     for dir in dirs {
         let parts = Path::new(dir)
@@ -148,7 +148,6 @@ pub(super) fn refresh(store: &Store, name: &str, root: &Path, dirs: &[String]) -
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
     let before = old.len();
-    let mut changed = false;
     let mut notes = Vec::with_capacity(all.len());
     for (path, m) in all {
         let stamp = format!(

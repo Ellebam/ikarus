@@ -48,11 +48,14 @@ fn words(args: &[&str]) -> Result<(Option<String>, Vec<String>)> {
     Ok((field, terms))
 }
 
-/// Whether `root` is a part of other notes, where a closed field could have the look of a shared folder.
-fn inside(root: &Path) -> bool {
+/// Whether `root` is a part of the configured or of other notes, where a closed field could have the look of a shared
+/// folder.
+fn inside(root: &Path, configured: &Path) -> bool {
     root.ancestors().skip(1).any(|p| {
         let shared = || SHARED.iter().any(|d| p.join(d).is_dir());
-        p.join("fields/_INDEX.md").exists() || root.starts_with(p.join("fields")) && shared()
+        p == configured
+            || p.join("fields/_INDEX.md").exists()
+            || root.starts_with(p.join("fields")) && shared()
     })
 }
 
@@ -67,10 +70,18 @@ pub(crate) fn run(paths: &Paths, args: &[&str]) -> Result<String> {
     if off || unset && !root.try_exists()? {
         return Ok("the mainframe is off, go on without notes\n".into());
     }
-    let root = crate::repo::existing(&root, paths)?;
-    if inside(&root) {
-        return Err(fail("this folder lies inside other notes"));
+    let configured = Config::load(paths, None::<(&str, &str)>)?;
+    let configured = configured.get("paths.cellar").and_then(|v| v.as_str());
+    let configured = crate::repo::resolved(Path::new(configured.ok_or_else(usage)?));
+    // The same words whether such a place exists or not, so this comes before the look at it.
+    if !crate::repo::resolved(&root)
+        .is_ok_and(|root| !inside(&root, configured.as_deref().unwrap_or(&root)))
+    {
+        return Err(fail(
+            "this place cannot be searched, give the main folder of the notes",
+        ));
     }
+    let root = crate::repo::existing(&root, paths)?;
     root.read_dir()
         .map_err(|_| fail("cannot read the folder of the notes"))?;
     let planet = planet::asking(&std::env::current_dir()?);

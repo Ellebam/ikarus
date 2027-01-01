@@ -115,6 +115,12 @@ fn an_old_note_comes_from_the_index_and_another_place_gets_a_new_one() {
     h.config(&format!("[paths]\ncellar = '{}'\n", moved.display()));
     assert_eq!(h.ask(&ws, &["index"]).notes(), [""; 0]);
     assert_eq!(h.ask(&ws, &["barrow"]).notes(), ["knowledge/a"]);
+    // A place without notes keeps nothing of the last one.
+    let empty = h.path.join("empty");
+    fs::create_dir(&empty).unwrap();
+    h.config(&format!("[paths]\ncellar = '{}'\n", empty.display()));
+    assert_eq!(h.ask(&ws, &["barrow"]).notes(), [""; 0]);
+    assert!(!fs::read_to_string(&file).unwrap().contains("barrow"));
 }
 
 #[test]

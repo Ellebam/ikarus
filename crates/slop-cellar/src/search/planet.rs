@@ -34,20 +34,24 @@ pub(super) fn asking(cwd: &Path) -> Option<String> {
 
 /// The headings of the list of own projects.
 const OWN: &[&str] = &[
-    "## own projects",
-    "## own projects and the operator's own work",
+    "## Own projects",
+    "## Own projects and the operator's own work",
 ];
 
-/// The IDs in the first table directly below the heading of the own projects that no other table names. Any doubt
-/// about the text closes a field.
+/// The cells of a row. An escaped bar belongs to its cell.
+fn cells(row: &str) -> Vec<String> {
+    let row = row.replace(r"\|", " ");
+    row.split('|').map(|c| c.trim().to_owned()).collect()
+}
+
+/// The IDs in the first table directly below the heading of the own projects that no other table names. Only the
+/// plain form of the list opens a field, and every other spelling keeps it closed.
 pub(super) fn open(root: &Path) -> BTreeSet<String> {
     let text = crate::drive::read(&root.join("fields/_INDEX.md"), 16 * 1024 * 1024);
     let text = text.unwrap_or_default();
-    // An example or a remark could have the look of a list.
-    if ["```", "~~~", "<!--"]
-        .iter()
-        .any(|mark| text.contains(mark))
-    {
+    // An example, a remark or HTML could have the look of a list.
+    let foreign = |l: &str| ["```", "~~~", "<"].iter().any(|m| l.trim().starts_with(m));
+    if text.contains("<!--") || text.lines().any(foreign) {
         return BTreeSet::new();
     }
     let (mut rows, mut other) = (Vec::new(), BTreeSet::new());
@@ -57,29 +61,30 @@ pub(super) fn open(root: &Path) -> BTreeSet<String> {
         let row = line.starts_with('|');
         inside = row && (before || inside);
         before = before && line.trim().is_empty();
-        if !seen && OWN.contains(&line.trim_end().to_lowercase().as_str()) {
+        if !seen && OWN.contains(&line.trim_end()) {
             (before, seen) = (true, true);
         }
         if inside {
             rows.push(line);
         } else if line.contains('|') {
             // Each word, because an ID can be formatted or part of a link.
+            let line = line.replace('\\', "");
             let words = line.split(|c: char| !c.is_ascii_alphanumeric() && c != '-');
             other.extend(words.map(str::to_lowercase));
         }
     }
-    // The head of a table and the line below it.
-    if !rows
-        .get(1)
-        .is_some_and(|l| l.contains("--") && l.chars().all(|c| "|-: ".contains(c)))
+    let mut rows = rows.into_iter().map(cells);
+    let head = rows.next().unwrap_or_default();
+    let below = rows.next().unwrap_or_default();
+    let dashes = |c: &String| c.contains('-') && c.chars().all(|c| "-:".contains(c));
+    if head.get(2).is_none_or(|c| c != "ID")
+        || head.len() != below.len()
+        || !below[1..below.len() - 1].iter().all(dashes)
     {
         return BTreeSet::new();
     }
-    let ids = rows.iter().skip(2).filter_map(|line| {
-        // An escaped bar belongs to its cell.
-        let line = line.replace(r"\|", " ");
-        Some(line.split('|').nth(2)?.trim().to_owned())
-    });
-    ids.filter(|id| is_slug(id, 64) && !other.contains(id))
+    rows.filter(|row| row.len() == head.len())
+        .map(|mut row| row.swap_remove(2))
+        .filter(|id| is_slug(id, 64) && !other.contains(id))
         .collect()
 }

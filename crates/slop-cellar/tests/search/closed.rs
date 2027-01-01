@@ -225,6 +225,33 @@ fn a_place_inside_the_notes_or_a_heading_below_opens_nothing() {
 }
 
 #[test]
+fn a_place_inside_the_notes_is_refused_alike_whether_it_exists_or_not() {
+    let h = vault();
+    let garden = h.workspace("garden");
+    let asked = |place: &str| {
+        let mut c = h.call(&garden, &[WORD]);
+        c.env("SLOP_CELLAR", h.root().join(place));
+        let a = h.answer(c.output().unwrap());
+        assert_eq!((a.code, a.out.as_str()), (1, ""), "{place}");
+        a.err
+    };
+    let refusal = asked("fields/pond/zanzibar.md");
+    for place in [
+        "fields/pond/missing.md",
+        "fields/pond/zanzibar.md/x",
+        "fields/missing/x",
+        "fields/pond",
+    ] {
+        assert_eq!(asked(place), refusal, "{place}");
+    }
+    // The configured place counts also when nothing in it has the look of notes.
+    h.note("fields/pond/knowledge/deep.md", WORD);
+    fs::remove_file(h.root().join("fields/_INDEX.md")).unwrap();
+    fs::remove_dir_all(h.root().join("knowledge")).unwrap();
+    assert_eq!(asked("fields/pond"), refusal);
+}
+
+#[test]
 fn a_field_list_that_leaves_a_doubt_opens_nothing() {
     let h = vault();
     let garden = h.workspace("garden");
@@ -245,9 +272,11 @@ fn a_field_list_that_leaves_a_doubt_opens_nothing() {
         &format!("{row}\n## Left\n\nNew | unlisted | 2025\n"),
         &format!("{row}\n## Left\n\n| New | **unlisted** | 2025 |\n"),
         &format!("{row}\n## Left\n\n| New | [[fields/unlisted/CONTEXT\\|`x`]] |\n"),
+        &format!("{row}\n## Left\n\n| New | un\\listed | 2025 |\n"),
         // An example or a remark is no list.
         &format!("{row}\n```\n## Left\n```\n"),
         &format!("{row}\n<!-- to be sorted -->\n"),
+        &format!("{row}\n<pre>\n"),
     ] {
         assert_eq!(list(more), 1, "{more}");
     }
@@ -255,6 +284,7 @@ fn a_field_list_that_leaves_a_doubt_opens_nothing() {
     for heading in [
         "## Own projects (archived)",
         "### Own projects",
+        "## own projects",
         "Own projects",
     ] {
         assert_eq!(asked(&format!("{heading}\n\n{head}{row}")), 1, "{heading}");
@@ -267,6 +297,9 @@ fn a_field_list_that_leaves_a_doubt_opens_nothing() {
         &format!("| Field | ID | Start here |\n{row}"),
         &format!("| Field | ID | Start here |\n| a | b | c |\n{row}"),
         "| New | unlisted | CONTEXT.md |\n|---|----|---|\n",
+        &format!("| Field | ID | Start here |\n|---|\n{row}"),
+        &format!("| | | |\n|---|----|---|\n{row}"),
+        &format!("| Field | ID | Start here |\n|---|:|---|\n{row}"),
     ] {
         assert_eq!(asked(&format!("## Own projects\n\n{table}")), 1, "{table}");
     }
