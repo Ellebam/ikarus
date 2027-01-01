@@ -1,0 +1,60 @@
+// The questions of Ikarus to GitHub, asked through the program gh of the user and with its sign-in.
+// GitHub counts no question whose answer is the same as last time, so each one carries the mark of the last answer.
+
+type Answer = { mark: string; body: unknown }
+
+const QUESTIONS =
+  /^(?:user|repos\/[\w-]+\/(?!\.\.?$)[\w.-]+|repositories\/\d+(?:\/pulls\/\d+|\/(?:issues|pulls)(?:\/comments)?\?[\w=&]+)?)$/
+
+const textOf = (error: unknown, name: 'stdout' | 'stderr'): string => {
+  const text: unknown = typeof error === 'object' && error !== null ? Reflect.get(error, name) : ''
+  return typeof text === 'string' ? text : ''
+}
+
+/** What gh said about a question that failed, in one line. */
+export const whyNotRead = (error: unknown): string =>
+  (textOf(error, 'stderr').trim() || (error instanceof Error ? error.message : String(error)))
+    .split('\n')[0]
+    .slice(0, 200)
+
+export class GitHubQuestions {
+  /** All questions, and those that GitHub counts. */
+  asked = 0
+  paid = 0
+  private readonly last = new Map<string, Answer>()
+
+  /** `run` gives back what gh prints. For an unchanged answer gh fails, and its text stands at the error. */
+  constructor(private readonly run: (words: string[]) => Promise<string>) {}
+
+  async ask(path: string): Promise<unknown> {
+    if (!QUESTIONS.test(path)) {
+      throw new Error(`Ikarus does not ask GitHub for ${path}`)
+    }
+    const last = this.last.get(path)
+    const words = ['api', '--method', 'GET', '--include', path]
+    this.asked += 1
+    let text: string
+    try {
+      text = await this.run(last ? [...words, '-H', `If-None-Match: ${last.mark}`] : words)
+    } catch (error) {
+      text = textOf(error, 'stdout')
+      if (!last || !/^HTTP\/\S+ 304\b/.test(text)) {
+        throw error
+      }
+      return last.body
+    }
+    this.paid += 1
+    const end = /\r?\n\r?\n/.exec(text)
+    if (!end || !/^HTTP\/\S+ 200\b/.test(text)) {
+      throw new Error('GitHub gave an answer that Ikarus cannot read')
+    }
+    const body: unknown = JSON.parse(text.slice(end.index + end[0].length))
+    const mark = /^etag:\s*(\S.*?)\s*$/im.exec(text.slice(0, end.index))?.[1]
+    if (mark) {
+      this.last.set(path, { mark, body })
+    } else {
+      this.last.delete(path)
+    }
+    return body
+  }
+}
