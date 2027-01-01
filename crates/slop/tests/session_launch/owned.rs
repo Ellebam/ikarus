@@ -393,3 +393,22 @@ fn a_tab_of_an_abandoned_start_starts_no_agent() {
     assert_eq!(phase(&t), "pending");
     restart_open(&t);
 }
+
+/// The next start comes before the tab of the cut one, and nothing shows yet that a tab is on its way.
+#[test]
+fn a_restart_waits_for_a_tab_that_nobody_sees_yet() {
+    let t = world("slopmeister-unseen");
+    let node = "node \"$TEST_ORCA\" \"$@\"";
+    let late = format!(
+        "kill -9 $PPID; sleep 4; {node} >\"$HOME/pane\" 2>&1; echo ended >>\"$HOME/pane\"; exit"
+    );
+    during(&t, "terminal create", &late, false);
+    let name = ["launch", path(&t.repo), "slopmeister", "slopmeister-unseen"];
+    let out = run_with_input(t.cmd(&t.home, SLOP).args(name).args(TOOL), t.kickoff);
+    assert_eq!(out.status.code(), None, "{out:?}");
+    plain(&t);
+    restart_open(&t);
+    tab(&t);
+    assert_eq!(calls(&t, "terminal create"), 2);
+    assert_eq!(calls(&t, "terminal close"), 1);
+}

@@ -248,4 +248,14 @@ fn a_late_tab_of_the_other_app_gets_nothing() {
     assert_eq!(reply["result"]["terminal"], "term_second", "{reply}");
     assert!(text(t.home.join("late")).contains("belongs to another app"));
     assert_eq!(text(t.home.join("agent")), "term_second\n");
+    // It gets nothing either when the other app has its tab for a while.
+    let late = text(before("second"));
+    let out = t
+        .cmd(&t.ws, "/bin/sh")
+        .args(["-c", &late])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "{out:?}");
+    assert!(text(t.home.join("late")).contains("belongs to another app"));
+    assert_eq!(text(t.home.join("agent")), "term_second\n");
 }

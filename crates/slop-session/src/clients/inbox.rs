@@ -79,11 +79,11 @@ fn own(ws: &Path, records: &Path) -> Result<(), String> {
     let (Some(state), Some(start)) = (load("state.json"), load("pending.json")) else {
         return Ok(());
     };
+    if start["app"].is_string() && start["app"] != app::current().name {
+        return Err("this start belongs to another app".into());
+    }
     if !open(&start) || sheet::of(&state, &start).is_none() {
         return Ok(());
-    }
-    if start["app"] != app::current().name {
-        return Err("this start belongs to another app".into());
     }
     let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
     if !valid(&handle, "term_") {

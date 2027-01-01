@@ -606,8 +606,8 @@ pub(crate) fn close(
     }
     let (start, app) = last(ws)?;
     let mut saved = known(ws, home, name)?;
-    // The app can list the tab later than the tab runs.
-    while saved.is_none() && bound(home, name)?.is_some() && arriving(&start) {
+    // The tab can come later than the end of its launcher, and the app can list it later still.
+    while saved.is_none() && arriving(&start) {
         saved = known(ws, home, name)?;
     }
     if caller.is_some() && caller != saved.as_deref() {
