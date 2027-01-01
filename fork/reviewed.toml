@@ -402,7 +402,7 @@ reason = "Building, packaging, documents or the servers of the makers. Ours must
 path = "docs/site/THIRD_PARTY_NOTICES.md"
 sha256 = "d9642a2a42c655382f42db48b87c216272eacf27d268f06550c6d43c8a4b4322"
 rules = ["licence"]
-reason = "The licence text or note for heic-to, a part under LGPL-3.0 that turns photos into JPEG. The part itself is not in the release. These texts go with our app when the part does."
+reason = "Two licence texts: OFL-1.1 for the font Geist, which the documents of the makers use, and LGPL-3.0 for heic-to, a part that turns photos into JPEG. The part itself is not in the release. Its text goes with our app when the part does."
 
 [[file]]
 path = "docs/site/content/docs/cli/meta.json"
