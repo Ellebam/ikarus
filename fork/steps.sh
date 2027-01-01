@@ -4,7 +4,7 @@
 logs=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/build-logs.XXXXXX")
 
 places() {
-  grep -oE '(config|src|native|mobile|node_modules)/[A-Za-z0-9@._/+-]+:[0-9]+(:[0-9]+)?|error TS[0-9]+|error\[E[0-9]+\]|\bE[A-Z]{4,}\b|exit(ed)?( with)?( code)? [0-9]+' "$1" | sort | uniq -c | sort -rn | head -n 15
+  grep -oE '(config|src|native|mobile|node_modules)/[]A-Za-z0-9@._/+[-]+(:[0-9]+(:[0-9]+)?|\([0-9]+,[0-9]+\))|error TS[0-9]+|error\[E[0-9]+\]|\bE[A-Z]{4,}\b|exit(ed)?( with)?( code)? [0-9]+' "$1" | sort | uniq -c | sort -rn | head -n 15
 }
 
 step() {
