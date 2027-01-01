@@ -579,6 +579,42 @@ fn known_failures_count_by_their_own_error_line() {
 }
 
 #[test]
+fn a_used_old_word_counts_apart_from_failures() {
+    let note = "`ikarus browser` is now `ikarus login`";
+    let home = tempfile::tempdir().unwrap();
+    write(
+        &home.path().join(".claude/projects/demo/main.jsonl"),
+        &[
+            answer("a1", "/work/tools-1", json!([])),
+            // The command itself went well, then one that failed.
+            output("t1", &format!("{{\"result\":\"BROWSER_CLOSED\"}}\n{note}")),
+            output(
+                "t2",
+                &format!("Exit code 1\n{note}\n{{\"result\":\"BROWSER_BLOCKED\"}}"),
+            ),
+            // The new word, a quote and a search in a file are no use.
+            output("t3", "{\"result\":\"BROWSER_CLOSED\"}"),
+            output("t4", &format!("docs/commands.md:4:{note}")),
+            output("t5", &format!("{note} since this release")),
+        ],
+    );
+    let packed = json!({"exit_code":0,"output":format!("{note}\n{{}}")}).to_string();
+    write(
+        &home.path().join(".codex/sessions/rollout-a.jsonl"),
+        &[
+            json!({"type":"session_meta","timestamp":"2026-01-01T03:00:00Z","payload":{"cwd":"/work/tools-2"}}),
+            response(json!({"type":"custom_tool_call_output","call_id":"c1","output":packed})),
+        ],
+    );
+    let result = census(home.path());
+    assert_eq!(
+        result["old_words"],
+        json!({"W1":{"claude":{"tools":{"browser":2}},"codex":{"tools":{"browser":1}}}})
+    );
+    assert_eq!(result["failures"], json!({}));
+}
+
+#[test]
 fn a_store_that_is_busy_for_one_try_is_counted() {
     use std::os::unix::fs::PermissionsExt;
     let home = tempfile::tempdir().unwrap();

@@ -242,7 +242,7 @@ async function gone(invoke, home, state, runtime, browser) {
   await once(ended,'exit')
   const saved = fs.readFileSync(owner)
   const close = async (reason, stderr) => {
-    const result = await invoke(['browser','close',state])
+    const result = await invoke(['login','close',state])
     const reply = JSON.parse(result.stdout)
     assert.equal(reply.reason ?? reply.result,reason)
     if (stderr) assert.match(result.stderr,stderr)
@@ -301,7 +301,7 @@ async function gone(invoke, home, state, runtime, browser) {
   fs.unlinkSync(lock)
   await close('BROWSER_CLOSED')
   for (const argument of ['https://example.test/?key=canary',state+'?key=canary']) {
-    const wrong = await invoke(['browser','close',argument])
+    const wrong = await invoke(['login','close',argument])
     assert.equal(JSON.parse(wrong.stdout).reason,'BROWSER_STATE_REFUSED')
     assert.doesNotMatch(wrong.stderr,/canary|example/)
   }
@@ -505,7 +505,7 @@ async function test(binary, home, state, runtime, server, s) {
   }
   await gone(invoke,home,state,runtime,s.browser)
   fs.writeFileSync(home+'/tmutil','#!/bin/sh\nexit 0\n',{mode:0o700})
-  const start = ['browser','start','--profile',profile,'https://example.test/']
+  const start = ['login','start','--profile',profile,'https://example.test/']
   const config = runtime+'/keeper/.playwright/cli.config.json'
   fs.mkdirSync(dirname(config),{recursive:true,mode:0o700})
   fs.rmSync(config,{force:true})
@@ -624,7 +624,7 @@ async function test(binary, home, state, runtime, server, s) {
     assert.match(stderr,/display without a screen.*--private-display/)
     assert.doesNotMatch(stdout+stderr,/canary|\x1b/)
     const left = leave(runtime)
-    const closed = await invoke(['browser','close',ready.state])
+    const closed = await invoke(['login','close',ready.state])
     assert.equal(JSON.parse(closed.stdout).result,'BROWSER_CLOSED')
     left(true)
     assert.ok(!fs.existsSync(ready.state))

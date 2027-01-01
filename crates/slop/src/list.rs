@@ -2,7 +2,7 @@
 use crate::api;
 use clap::Command;
 use serde_json::{Value, json};
-use slop_core::api::{OLD, On};
+use slop_core::api::{GOING, OLD, On};
 use std::{
     fmt::Write,
     io::{ErrorKind, Write as _},
@@ -155,7 +155,8 @@ fn list(cli: &Command) -> Result<Value, String> {
         .iter()
         .map(|(at, old, new)| {
             let full = |word: &str| [at, &[word][..]].concat().join(" ");
-            json!({"old":full(old),"now":full(new)})
+            let goes = GOING.iter().find(|row| at.is_empty() && row.0 == *old);
+            json!({"old":full(old),"now":full(new),"after":goes.map(|row| row.1)})
         })
         .collect();
     let programs: Vec<_> = PROGRAMS
@@ -223,11 +224,21 @@ fn page(list: &Value) -> Result<String, std::fmt::Error> {
             write!(out, "\n```text\n{}\n```\n", more.trim_end())?;
         }
     }
-    out.push_str("\n## Old words that still work\n\n| Old | Now |\n| --- | --- |\n");
+    out.push_str("\n## Old words that still work\n\n| Old | Now | Goes |\n| --- | --- | --- |\n");
     for row in rows("old") {
         let (old, now) = (text(&row["old"]), text(&row["now"]));
-        writeln!(out, "| `ikarus {old}` | `ikarus {now}` |")?;
+        let goes = match row["after"].as_str() {
+            Some(release) => format!("30 days after the first release that follows {release}"),
+            None => "stays".into(),
+        };
+        writeln!(out, "| `ikarus {old}` | `ikarus {now}` | {goes} |")?;
     }
+    out.push_str(
+        "\nAn old word that goes names the new one on standard error each time. \
+         It goes later than the table says while somebody has used it in the last 14 days. \
+         The session logs keep that line, and `ikarus meter census` counts it. \
+         Calls by hand, calls by scripts and timers and calls that throw standard error away are in no log, so search our own scripts, services and settings too before an old word goes.\n",
+    );
     out.push_str(
         "\n## Other names of the program\n\nInstalled links and services start the program under these names. A name alone stands for all words that no other row names.\n\n\
          | Started as | Same as |\n| --- | --- |\n",

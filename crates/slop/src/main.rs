@@ -16,6 +16,15 @@ fn alias(at: &[&str]) -> Option<String> {
     Some(format!("{old} is a permanent alias for {new}."))
 }
 
+/// The sentence that names the new word when the call starts with an old one that goes.
+fn renamed(words: &[String]) -> Option<String> {
+    let word = words.iter().find(|w| !matches!(&***w, "--json" | "help"))?;
+    slop_core::api::GOING.iter().find(|row| row.0 == word)?;
+    let mut rows = slop_core::api::OLD.iter();
+    let (_, old, new) = rows.find(|(at, old, _)| at.is_empty() && old == word)?;
+    Some(format!("`ikarus {old}` is now `ikarus {new}`"))
+}
+
 /// The allocator of musl holds one lock for all threads, which stalls parallel reads.
 #[cfg(target_env = "musl")]
 #[global_allocator]
@@ -32,7 +41,7 @@ fn add(parent: &mut Command, path: &'static [&'static str], from: &slop_core::ap
         return add(node, &path[1..], from);
     }
     let slot = from.path == ["slot", "up"];
-    let page = from.path == ["browser", "run"];
+    let page = from.path == ["login", "run"];
     let help = match from.on {
         On::Any => from.help.to_owned(),
         On::Linux => format!("{}. Works only on Linux.", from.help.trim_end_matches('.')),
@@ -265,6 +274,10 @@ fn main() -> ExitCode {
         .iter()
         .map_while(|a| a.to_str().map(str::to_owned))
         .collect();
+    // Programs read the answer on standard output, so the sentence stands beside it.
+    if let Some(note) = renamed(&words) {
+        eprintln!("{note}");
+    }
     let mut root = cli();
     let parsed = root.try_get_matches_from_mut(args).unwrap_or_else(|e| {
         if e.kind() == clap::error::ErrorKind::InvalidSubcommand

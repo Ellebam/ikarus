@@ -15,6 +15,7 @@ From each output take:
 - `coverage`. Name unreadable files or roots and `left_out_files`, changed logs over 5,000 per source, helpers first. Helper figures are then too low.
 - `stops`, refused Claude actions per week, planet and cause.
 - `failures`, known failures of agents per week, tool, planet and kind, counted once per call by the exact error line. `file-pattern` is a file pattern without a match and `shell-alias` a function with the name of an alias, both only in the standard shell of macOS. `ikarus-command` is a command, option or argument that Ikarus does not know or misses, and `mail-address` a refused receiver. A missing kind is zero. An error that the agent cut or filtered out of the output is not counted. Codex and Claude count, `agy` and OpenCode do not.
+- `old_words`, calls with an old word of Ikarus that goes, per week, tool, planet and word. Such a call worked and is no failure. Codex and Claude count, `agy` and OpenCode do not. The table of old words in `docs/commands.md` says when a word may go.
 - `limit_only_runs`, per week the runs whose only answer in both weeks was a usage limit. Add `unnamed`, the runs without a name.
 
 ## Session speed and cost
