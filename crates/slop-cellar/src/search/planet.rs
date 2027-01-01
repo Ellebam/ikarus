@@ -50,7 +50,9 @@ pub(super) fn open(root: &Path) -> BTreeSet<String> {
     let text = crate::drive::read(&root.join("fields/_INDEX.md"), 16 * 1024 * 1024);
     let text = text.unwrap_or_default();
     // An example, a remark or HTML could have the look of a list.
-    let marked = ["```", "~~~", "<!--"].iter().any(|m| text.contains(m));
+    let marked = ["```", "~~~", "<!--", "%%"]
+        .iter()
+        .any(|m| text.contains(m));
     if marked || text.lines().any(|l| l.trim().starts_with('<')) {
         return BTreeSet::new();
     }
