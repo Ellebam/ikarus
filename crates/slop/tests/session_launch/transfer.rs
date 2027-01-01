@@ -125,6 +125,12 @@ fn transfer_moves_mail_restart_and_watch() {
     let taken = call(&t, &bots.new, "bot:other", &["--confirm"]);
     assert_eq!(taken["ok"], true, "{taken}");
     assert!(watched(&bots.new, &t.ws));
+    // The transfer wrote a new start command, so running that one again still starts the tool.
+    let agent = "#!/bin/sh\necho \"$*\" >\"$HOME/agent\"\n";
+    executable(t.home.join(".local/bin/codex"), agent);
+    let command = t.state.join("slopmeister-transfer.command");
+    let out = t.cmd(&t.ws, path(&command)).output().unwrap();
+    assert!(t.home.join("agent").exists(), "{out:?}");
     let again = call(&t, &bots.new, "bot:other", &["--redispatch"]);
     assert_eq!(again["ok"], true, "{again}");
 }
