@@ -64,6 +64,17 @@ if (!kind) {
       assert.equal(pairs(endpoint), dev, endpoint)
     }
   })
+  test('another spelling of the own computer or of a test server pairs only in dev too', () => {
+    for (const endpoint of [
+      'ws://[::1%25lo0]:6768', 'ws://[::ffff:127.0.0.1]:6768', 'ws://[::ffff:0.0.0.0]:6768', 'ws://[::ffff:0.1.2.3]:6768', 'ws://0.1.2.3:6768', 'ws://2130706433:6768',
+      '127.0.0.1:6768', 'localhost:6768', 'ws://localhost.localdomain:6768', 'ws://ip6-localhost:6768', 'wss://example.com', 'wss://a.example.org'
+    ]) {
+      assert.equal(pairs(endpoint), dev, endpoint)
+    }
+    for (const endpoint of ['ws://10.0.0.0:6768', 'ws://[fd00::1]:6768', 'ws://[::ffff:192.168.1.20]:6768', 'wss://myexample.com', 'ws://localhost-2.ts.net:1', 'ws://100.64.0.3:6768']) {
+      assert.equal(pairs(endpoint), true, endpoint)
+    }
+  })
   test('a code with our own link word and with the one of Orca is read, another word is not', () => {
     const code = Buffer.from(JSON.stringify({ v: 2, endpoint: 'ws://192.168.1.20:6768', deviceToken: 'made-up', publicKeyB64: 'x' })).toString('base64url')
     for (const word of ['orca', ...Object.values(builds).map(({ link }) => link)]) {
@@ -76,6 +87,7 @@ if (!kind) {
     assert.equal(pairs('ws://127.0.0.1:6768', 'relay.ikarus.ae'), true, 'a computer without another address sends its own one')
     assert.equal(pairs('ws://192.168.1.20:6768', 'relay.test'), dev)
     assert.equal(pairs('ws://box.test:6768', 'relay.ikarus.ae'), dev)
+    assert.equal(pairs('ws://127.0.0.1:6768', '[::ffff:0:0]:6868'), dev)
   })
   test('after a failed relay only dev calls the own computer', () => {
     const plan = planDirectPairingCandidate({

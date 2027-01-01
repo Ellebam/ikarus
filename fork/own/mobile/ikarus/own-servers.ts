@@ -1,23 +1,28 @@
 import Constants from 'expo-constants'
 import { isLoopbackAddress, isLoopbackEndpoint } from '#shared/network/loopback-address'
+import { dottedIPv4FromMappedTail } from '#shared/network/ipv4-mapped-address'
 import { builds } from './builds.json'
 
 /** Only the dev build may speak to a server on the computer it runs on, or to one with a name for tests. */
 export const mayReachTestServers = Constants.expoConfig?.ios?.bundleIdentifier === builds.dev.id
 
-// These endings belong to nobody (RFC 2606 and 6761), so a real computer never has one.
-const TEST_NAME = /(^|\.)(test|example|invalid|localhost)\.?$/i
+// These names belong to nobody (RFC 2606 and 6761) or to the own computer, so a real computer never has one.
+const TEST_NAME =
+  /(^|\.)(test|example(\.(com|net|org))?|invalid|localhost(\.localdomain)?|ip6-(localhost|loopback))\.?$/i
 
 // "Any address" leads to the own computer when somebody calls it.
-const UNSET = /^(0\.0\.0\.0|\[?::\]?)$/
+const UNSET = /^(0(\.\d+){3}|::)$/
 
+/** An address that nobody can read counts as one too, because the phone may read it in another way. */
 function isTestServer(address: string): boolean {
+  let hostname: string
   try {
-    const { hostname } = new URL(address)
-    return isLoopbackAddress(hostname) || UNSET.test(hostname) || TEST_NAME.test(hostname)
+    hostname = new URL(address).hostname.replace(/^\[|\]$/g, '')
   } catch {
-    return false
+    return true
   }
+  const plain = dottedIPv4FromMappedTail(hostname.replace(/^::ffff:/i, ''))
+  return hostname === '' || isLoopbackAddress(plain) || UNSET.test(plain) || TEST_NAME.test(hostname)
 }
 
 type Offer = {

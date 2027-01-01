@@ -29,6 +29,14 @@ same('the words for links', links.sort().join(' '), wanted.link)
 if ('ITSAppUsesNonExemptEncryption' in info) find('it answers the question about encryption, which is answered by hand')
 if (JSON.stringify(info.NSBonjourServices ?? '').includes('_expo')) find('it looks for a computer of a developer in the network')
 
+// The app reads its own id from this file and decides with it which servers it may call.
+const settings = JSON.parse(readFileSync(path.join(app, 'EXConstants.bundle/app.config'), 'utf8'))
+same('the id in its settings', settings.ios?.bundleIdentifier, wanted.id)
+same('the word for links in its settings', settings.scheme, wanted.link)
+for (const [key, value] of Object.entries(settings)) {
+  if (MAKERS.test(JSON.stringify(value))) find(`its settings: ${key} names the makers`)
+}
+
 const questions = Object.entries(info).filter(([key]) => key.endsWith('UsageDescription'))
 if (questions.length === 0) find('it asks for no right at all, so this is not the whole app')
 const texts = [['Info.plist', info]]

@@ -21,7 +21,10 @@ function look(kind, change = () => {}, languages = LANGUAGES) {
     NSCameraUsageDescription: 'Allow Ikarus to use the camera.'
   }
   const texts = Object.fromEntries(languages.map((language) => [language, { NSCameraUsageDescription: 'Ikarus' }]))
-  change(info, texts)
+  const config = { name, scheme: link, ios: { bundleIdentifier: id } }
+  change(info, texts, config)
+  mkdirSync(path.join(app, 'EXConstants.bundle'))
+  writeFileSync(path.join(app, 'EXConstants.bundle/app.config'), JSON.stringify(config))
   const write = (file, content) => {
     mkdirSync(path.dirname(path.join(app, file)), { recursive: true })
     writeFileSync(path.join(app, file), JSON.stringify(content))
@@ -48,6 +51,9 @@ const FAULTS = {
   'a question that names the makers': [(info) => (info.NSMicrophoneUsageDescription = 'Allow Orca to listen.'), /Info\.plist: NSMicrophoneUsageDescription/],
   'a door for developers': [(info) => (info.NSBonjourServices = ['_expo._tcp']), /looks for a computer of a developer/],
   'the same in one language': [(_, texts) => (texts.tr.NSCameraUsageDescription = 'Orca'), /tr\.lproj\/InfoPlist\.strings/],
+  'the id of another build in the settings that the app reads': [(_info, _texts, config) => (config.ios.bundleIdentifier = builds.dev.id), /the id in its settings is/],
+  'the link word of another build in them': [(_info, _texts, config) => (config.scheme = 'orca'), /the word for links in its settings is/],
+  'the name of the makers in them': [(_info, _texts, config) => (config.extra = { site: 'https://orca.dev' }), /its settings: extra names the makers/],
   'a language that is gone': [(_, texts) => delete texts.ja, /stand in 10 languages/]
 }
 for (const [fault, [change, line]] of Object.entries(FAULTS)) {
