@@ -5,7 +5,7 @@ use crate::{install, units};
 use slop_core::{hex, process};
 use std::{
     fs, io,
-    os::unix::fs::symlink,
+    os::unix::fs::{DirBuilderExt, symlink},
     path::{Component, Path, PathBuf},
     time::Duration,
 };
@@ -112,7 +112,11 @@ impl<'a> Service<'a> {
         let staged = tempfile::Builder::new()
             .prefix(".new-")
             .tempdir_in(&versions)?;
-        let (file, folder) = (package.to_string_lossy(), staged.path().to_string_lossy());
+        // The checked bytes get a copy of their own, because another program can swap the named file.
+        let (file, folder) = (staged.path().join("package"), staged.path().join("program"));
+        fs::write(&file, &data)?;
+        fs::DirBuilder::new().mode(0o700).create(&folder)?;
+        let (file, text) = (file.to_string_lossy(), folder.to_string_lossy());
         let tar = Path::new("/usr/bin/tar");
         let list = self.call(tar, &["-tzf", &file], self.home, 120)?;
         let names = String::from_utf8_lossy(&list.stdout).into_owned();
@@ -130,7 +134,7 @@ impl<'a> Service<'a> {
             tar,
             &[
                 "-C",
-                &folder,
+                &text,
                 "--strip-components=1",
                 "--no-same-owner",
                 "-xzf",
@@ -147,7 +151,7 @@ impl<'a> Service<'a> {
         }
         // A package of Orca would write into the folders of Orca, so it says its name first, in an empty home.
         let empty = tempfile::tempdir()?;
-        let program = staged.path().join("bin/orca-ide");
+        let program = folder.join("bin/orca-ide");
         let unit = self.wanted(&program, &program, empty.path())?;
         if unit.name != UNIT {
             return Err(fault(format!(
@@ -155,7 +159,7 @@ impl<'a> Service<'a> {
                 unit.name
             )));
         }
-        fs::rename(staged.keep(), &place)?;
+        fs::rename(folder, &place)?;
         place.canonicalize()
     }
 
@@ -261,7 +265,9 @@ impl<'a> Service<'a> {
             return Err(fault("The service needs Linux with systemd."));
         }
         if worker() {
-            return Err(fault("A person sets the service up, outside of a worker."));
+            return Err(fault(
+                "This does not work in a terminal of Orca or Ikarus. Run it outside of them, for example in a login over SSH.",
+            ));
         }
         match units::session(self.home)? {
             units::Session::Ready => (),
@@ -401,7 +407,10 @@ impl<'a> Service<'a> {
             return Ok("Ikarus has no app of its own yet, it works in Orca".into());
         }
         if worker() {
-            return Ok("left alone inside of a worker".into());
+            return Ok(
+                "left alone in a terminal of Orca or Ikarus, a run outside of them looks after it"
+                    .into(),
+            );
         }
         if !matches!(units::session(self.home)?, units::Session::Ready) {
             return Ok("left alone, systemd does not serve this home".into());

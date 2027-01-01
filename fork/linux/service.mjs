@@ -224,14 +224,25 @@ const cases = {
   /** A plain run keeps what a person set up and starts nothing that a person did not want. */
   async plain() {
     const who = await commanded()
-    const run = () => {
-      const text = as(who, ['ikarus', 'onboard', '--headless'], 300000).stdout
+    const run = (more = {}) => {
+      const text = as(who, ['ikarus', 'onboard', '--headless'], 300000, more).stdout
       return /^App: (.*)$/m.exec(text)?.[1] ?? `no line about the app in ${text}`
     }
     const off = () => show(who, UNIT.ikarus, 'ActiveState') !== 'active'
     const never = run()
     check('a plain run sets no service up', never.startsWith('Ikarus has no app of its own yet') && !fs.existsSync(`${who.home}/${OURS}`) && off(), never)
-    await setUp(who)
+    const other = changed('ikarus', `next-${who.name}`, [[SERVER, ' does not listen for other computers, because ', ' does not listen for other computers now, because ']])
+    const pipe = `${who.home}/package`
+    as(who, ['mkfifo', pipe])
+    const swap = spawn('sh', ['-c', 'cat "$1" > "$0"; sleep 2; while cat "$2" > "$0"; do sleep 0.3; done', pipe, PACKAGES.ikarus, other], { ...own(who), detached: true, stdio: 'ignore' })
+    const made = onboard(who, 'service', '--from', pipe, '--checksum', sha(PACKAGES.ikarus))
+    process.kill(-swap.pid, 'SIGKILL')
+    const used = made.ok && fs.readFileSync(`${who.home}/${OURS}/current/${SERVER}`, 'utf8')
+    check('a package that is swapped after its checksum was read is not used', made.ok && !used.includes('other computers now, because '), made.text)
+    const inside = { ORCA_TERMINAL_HANDLE: 'term_made_up' }
+    const here = as(who, ['ikarus', 'onboard', '--step', 'service'], 300000, inside)
+    check('in a terminal of the app the command says where it works', here.status !== 0 && here.stderr.includes('Run it outside of them, for example in a login over SSH.'), here.stderr)
+    check('in a terminal of the app a plain run leaves the service alone', run(inside).startsWith('left alone in a terminal of Orca or Ikarus'), run(inside))
     const before = main(who)
     const still = run()
     check('a plain run finds nothing to do', still.startsWith('ok, nothing changed, limit ') && main(who) === before, still)

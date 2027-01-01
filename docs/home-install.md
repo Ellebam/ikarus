@@ -36,13 +36,13 @@ On an empty home it writes these files.
 
 ## The server of the app on Linux
 
-There is no release of the app yet. With a server package that you built or got from a person you trust, this sets the server up as a service of your login. It needs systemd.
+There is no release of the app yet. With a server package that you built or got from a person you trust, this sets the server up as a service of your login. It needs systemd and a terminal outside of Orca and Ikarus, for example a login over SSH.
 
 ```bash
 ikarus onboard --step service --from ./orca-server-linux-x64.tar.gz --checksum <sha256>
 ```
 
-- **The same command updates.** It starts the new version, and open terminals go on. A package with another checksum and a package of Orca are refused. The package has no signature yet, so get the checksum from the person who built it.
+- **The same command updates.** It starts the new version, and open terminals go on. To go back, run it with the older package. A package with another checksum and a package of Orca are refused. The package has no signature yet, so get the checksum from the person who built it.
 - **Without a package it checks and repairs.** `ikarus onboard --step service` changes nothing when all is right. It starts a service again that failed too often.
 - **Memory.** The server and all its terminals together take at most a quarter of the memory. At the limit the system stops programs in terminals, not the server. To change it, edit `MemoryMax` in `~/.config/systemd/user/ikarus.slice` and run `systemctl --user daemon-reload`. Open terminals stay. On a computer with many agents at work the limit can be too small, so look with `systemctl --user status ikarus.slice`.
 - **After you sign out** the server goes on only with `sudo loginctl enable-linger "$USER"`. The command tells you when that is missing and never changes it.
