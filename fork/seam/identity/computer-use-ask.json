@@ -1,0 +1,7 @@
+{
+  "file": "src/main/computer/macos-permissions/macos-computer-use-permissions.ts",
+  "line": "const DEFAULT_COMPUTER_USE_BUNDLE_ID = 'com.stablyai.orca.computer-use'",
+  "text": "const DEFAULT_COMPUTER_USE_BUNDLE_ID = '%id%.computer-use'",
+  "reason": "Resetting the right of our helper must not reset the one of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

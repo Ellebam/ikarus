@@ -1,0 +1,7 @@
+{
+  "file": "src/main/ssh/legacy-relay/endpoints/relay-socket-path-limit.ts",
+  "line": "export const SHORT_RELAY_SOCKET_DIR_PREFIX = '/tmp/.orca-relay-'",
+  "text": "export const SHORT_RELAY_SOCKET_DIR_PREFIX = '/tmp/.%link%-relay-'",
+  "reason": "Ikarus looks for old connections by this name and must not find those of Orca.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

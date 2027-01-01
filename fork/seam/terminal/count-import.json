@@ -1,0 +1,10 @@
+{
+  "file": "src/main/daemon/admission/host-terminal-ledger.ts",
+  "line": "import { errorMessage } from '#shared/errors/error-message'",
+  "text": [
+    "import { errorMessage } from '#shared/errors/error-message'",
+    "import { addTerminalsOfOrca } from '../../ikarus/terminals-of-orca'"
+  ],
+  "reason": "Ikarus reads how many terminals Orca holds and never writes there.",
+  "test": "fork/test/terminals-of-orca.test.mjs"
+}

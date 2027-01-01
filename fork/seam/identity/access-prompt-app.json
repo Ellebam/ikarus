@@ -1,0 +1,7 @@
+{
+  "file": "src/main/macos-permissions/macos-tcc-prompt-watch.ts",
+  "line": "'com.stablyai.orca',",
+  "text": "'%id%',",
+  "reason": "Ikarus is an app of its own for the system, so its rights, signature and notices are not those of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

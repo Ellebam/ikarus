@@ -1,0 +1,7 @@
+{
+  "file": "src/main/daemon/executable-host/macos/macos-daemon-job-label.ts",
+  "line": "return `com.stablyai.orca.terminal.${profileKey}.v${protocolVersion}${suffix}`",
+  "text": "return `%id%.terminal.${profileKey}.v${protocolVersion}${suffix}`",
+  "reason": "The system runs the terminal helper under this name.",
+  "test": "fork/test/identity.test.mjs"
+}

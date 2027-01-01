@@ -1,0 +1,7 @@
+{
+  "file": "native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift",
+  "line": "bundleId == \"com.stablyai.orca\" ||",
+  "text": "bundleId == \"%id%\" ||",
+  "reason": "Our helper answers our app and not Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

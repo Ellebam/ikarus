@@ -1,0 +1,12 @@
+{
+  "file": "src/main/orcad/browser-providers/orcad-browser-provider.ts",
+  "line": "const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]",
+  "text": [
+    "if (platform === 'linux') {",
+    "  return ['/opt/%name%/orca-ide']",
+    "}",
+    "const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]"
+  ],
+  "reason": "The server would start the app of Orca as its browser.",
+  "test": "fork/test/identity.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/startup/profile-startup/dev-instance-identity.ts",
+  "line": "const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'",
+  "text": "const BASE_APP_USER_MODEL_ID = '%id%'",
+  "reason": "Ikarus is an app of its own for the system, so its rights, signature and notices are not those of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

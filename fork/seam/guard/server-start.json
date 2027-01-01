@@ -1,0 +1,10 @@
+{
+  "file": "src/main/orcad/boot.ts",
+  "line": "import { createHash } from 'node:crypto'",
+  "text": [
+    "import '#shared/ikarus/check-own-folders'",
+    "import { createHash } from 'node:crypto'"
+  ],
+  "reason": "A link into a folder of Orca stops the start before the first write.",
+  "test": "fork/test/rehearsal.mjs link"
+}

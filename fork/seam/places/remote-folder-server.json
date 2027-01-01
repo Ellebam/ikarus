@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff.ts",
+  "line": "export const ORCAD_REMOTE_DIRNAME = '.orca-remote'",
+  "text": "export const ORCAD_REMOTE_DIRNAME = '.%link%-remote'",
+  "reason": "On another computer, too, each app has a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

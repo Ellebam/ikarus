@@ -1,0 +1,7 @@
+{
+  "file": "src/main/startup/linux-display/xvfb-xauthority.ts",
+  "line": "const EPHEMERAL_DIR_PREFIX = 'orca-xvfb-'",
+  "text": "const EPHEMERAL_DIR_PREFIX = '%link%-xvfb-'",
+  "reason": "Both apps clean up old files by this name in the folder for all programs, so each would delete those of the other.",
+  "test": "fork/test/identity.test.mjs"
+}

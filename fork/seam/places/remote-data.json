@@ -1,0 +1,7 @@
+{
+  "file": "src/main/managed-server/host-state/orcad-machine-home.ts",
+  "line": "return joinRemotePath(host, loginHome, `.orca-${machineKey.slice(0, 8)}`)",
+  "text": "return joinRemotePath(host, loginHome, `.%link%-${machineKey.slice(0, 8)}`)",
+  "reason": "On another computer, too, each app has a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

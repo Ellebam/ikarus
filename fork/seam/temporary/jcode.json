@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/agent-launch/startup/jcode-runtime-dir.ts",
+  "line": "return join(tmpdir(), 'orca-jcode', hash)",
+  "text": "return join(tmpdir(), '%link%-jcode', hash)",
+  "reason": "Both apps use the temporary folder of the computer, so a fixed name must be ours.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

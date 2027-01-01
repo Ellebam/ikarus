@@ -1,0 +1,7 @@
+{
+  "file": "src/main/codex/configuration/homes/codex-home-path-resolution.ts",
+  "line": "return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')",
+  "text": "return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), '%data%')",
+  "reason": "The data of Ikarus stands in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

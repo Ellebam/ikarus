@@ -1,0 +1,7 @@
+{
+  "file": "src/main/window/desktop-integration/macos-press-and-hold-default.ts",
+  "line": "const ORCA_BUNDLE_ID = 'com.stablyai.orca'",
+  "text": "const ORCA_BUNDLE_ID = '%id%'",
+  "reason": "The setting for held keys is written under the id.",
+  "test": "fork/test/identity.test.mjs"
+}

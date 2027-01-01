@@ -1,0 +1,7 @@
+{
+  "file": "src/main/orca-profiles/managed-policy/managed-policy-paths.ts",
+  "line": "const MACOS_MANAGED_PREFERENCES_BUNDLE_ID = 'com.stablyai.orca'",
+  "text": "const MACOS_MANAGED_PREFERENCES_BUNDLE_ID = '%id%'",
+  "reason": "Ikarus is an app of its own for the system, so its rights, signature and notices are not those of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

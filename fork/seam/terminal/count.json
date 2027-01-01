@@ -1,0 +1,7 @@
+{
+  "file": "src/main/daemon/admission/host-terminal-ledger.ts",
+  "line": "return total",
+  "text": "return claim ? total : addTerminalsOfOrca(total, { now, isAlive: this.isAlive, staleAfterMs: STALE_AFTER_MS })",
+  "reason": "Ikarus reads how many terminals Orca holds and never writes there.",
+  "test": "fork/test/terminals-of-orca.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/orcad/host-runtime/orcad-app-paths.ts",
+  "line": "return xdg ? join(xdg, 'Orca') : join(homedir(), '.orca')",
+  "text": "return xdg ? join(xdg, '%data%') : join(homedir(), '%user%')",
+  "reason": "The data of Ikarus stands in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

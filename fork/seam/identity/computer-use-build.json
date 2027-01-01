@@ -1,0 +1,7 @@
+{
+  "file": "config/scripts/native-build/macos/build-computer-macos.mjs",
+  "line": "const bundleId = process.env.ORCA_COMPUTER_MACOS_BUNDLE_ID ?? 'com.stablyai.orca.computer-use'",
+  "text": "const bundleId = process.env.ORCA_COMPUTER_MACOS_BUNDLE_ID ?? '%id%.computer-use'",
+  "reason": "Ikarus is an app of its own for the system, so its rights, signature and notices are not those of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

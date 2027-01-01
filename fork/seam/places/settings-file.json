@@ -1,0 +1,7 @@
+{
+  "file": "src/main/settings-file/settings-file-path.ts",
+  "line": "? join(home, '.orca', SETTINGS_FILE_NAME)",
+  "text": "? join(home, '%user%', SETTINGS_FILE_NAME)",
+  "reason": "Settings, sign-ins, shortcuts and bots of Ikarus stand in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

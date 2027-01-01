@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/runtime/serve/supervision/serve-service-unit.ts",
+  "line": "const logPath = join(input.homeDir, 'Library', 'Logs', 'Orca', `${name}.log`)",
+  "text": "const logPath = join(input.homeDir, 'Library', 'Logs', '%name%', `${name}.log`)",
+  "reason": "The data of Ikarus stands in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

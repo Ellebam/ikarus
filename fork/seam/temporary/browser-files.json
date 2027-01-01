@@ -1,0 +1,7 @@
+{
+  "file": "src/main/browser/client-hosts/file-transfers/browser-client-file-staging-root.ts",
+  "line": "return path.join(app.getPath('temp'), 'orca-browser-file-channel', scope)",
+  "text": "return path.join(app.getPath('temp'), '%link%-browser-file-channel', scope)",
+  "reason": "Without it both apps would work in the same folder.",
+  "test": "fork/test/identity.test.mjs"
+}

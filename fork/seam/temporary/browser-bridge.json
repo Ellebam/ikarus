@@ -1,0 +1,7 @@
+{
+  "file": "src/main/ipc/browser/desktop-browser-bridge-wiring.ts",
+  "line": "stagingRoot: path.join(app.getPath('temp'), 'orca-desktop-browser-bridge-files', scope),",
+  "text": "stagingRoot: path.join(app.getPath('temp'), '%link%-desktop-browser-bridge-files', scope),",
+  "reason": "Without it both apps would work in the same folder.",
+  "test": "fork/test/identity.test.mjs"
+}

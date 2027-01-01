@@ -1,0 +1,7 @@
+{
+  "file": "src/main/pty/shell-startup/appimage-terminal-env.ts",
+  "line": "const ORCA_CHROME_DESKTOP = 'orca-ide.desktop'",
+  "text": "const ORCA_CHROME_DESKTOP = '%data%.desktop'",
+  "reason": "Programs in our terminals do not take our window name.",
+  "test": "fork/test/identity.test.mjs"
+}

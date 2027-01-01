@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/index.ts",
+  "line": "import './runtime/app-launch/packaged-cli-interpreter'",
+  "text": [
+    "import '../shared/ikarus/check-own-folders'",
+    "import './runtime/app-launch/packaged-cli-interpreter'"
+  ],
+  "reason": "A link into a folder of Orca stops the start before the first write.",
+  "test": "fork/test/rehearsal.mjs link"
+}

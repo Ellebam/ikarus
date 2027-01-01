@@ -1,0 +1,155 @@
+import type * as Fs from 'node:fs'
+import type * as Path from 'node:path'
+
+type OwnFoldersBrand = {
+  readonly name: string
+  readonly id: string
+  readonly innerName: string
+  readonly folders: { readonly user: string; readonly workspaces: string; readonly projects: string }
+}
+
+type OwnFoldersHost = {
+  fs: Pick<typeof Fs, 'realpathSync' | 'readlinkSync' | 'readdirSync'>
+  path: Pick<typeof Path, 'join' | 'resolve' | 'dirname' | 'basename' | 'sep'>
+  homedir: () => string
+  proc: {
+    env: NodeJS.ProcessEnv
+    argv: readonly string[]
+    platform: NodeJS.Platform
+    getuid?: () => number
+  }
+  say: (text: string) => void
+}
+
+/**
+ * Says true when a folder of ours leads into a folder of Orca, before anything is written.
+ * Uses nothing from outside its own body, because the build also puts its text in front of programs.
+ */
+export function refuseForeignFolders(brand: OwnFoldersBrand, host: OwnFoldersHost): boolean {
+  const { fs, path, proc } = host
+  const home = host.homedir()
+  const mac = proc.platform === 'darwin'
+  const env = proc.env
+  const config = mac
+    ? path.join(home, 'Library', 'Application Support')
+    : env.XDG_CONFIG_HOME || path.join(home, '.config')
+  const uid = proc.getuid ? proc.getuid() : 0
+  const fromHome = (folder: string): string => path.join(home, folder.replace('~/', ''))
+
+  // Where a path really ends, also when its last steps are not there yet.
+  const end = (place: string, steps = 0): string => {
+    try {
+      return fs.realpathSync(place)
+    } catch {
+      if (steps > 40 || path.dirname(place) === place) {
+        return place
+      }
+      const parent = end(path.dirname(place), steps + 1)
+      const here = path.join(parent, path.basename(place))
+      try {
+        return end(path.resolve(parent, fs.readlinkSync(here)), steps + 1)
+      } catch {
+        return here
+      }
+    }
+  }
+  const fold = (place: string): string => (mac ? place.toLowerCase() : place) + path.sep
+
+  const state = [
+    path.join(config, 'orca'),
+    path.join(config, 'Orca'),
+    path.join(config, 'orca-dev'),
+    path.join(home, '.orca'),
+    path.join(home, '.orca-remote'),
+    path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'Orca'),
+    path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), 'orca'),
+    path.join(home, 'Library', 'Caches', 'com.stablyai.orca'),
+    path.join(home, 'Library', 'Logs', 'Orca'),
+    `/tmp/.orca-daemon-${uid}`
+  ]
+  const foreign = (place: string, folders: readonly string[]): string | undefined => {
+    const target = fold(place)
+    return folders.find((folder) =>
+      [folder, end(folder)].some((one) => target.startsWith(fold(one)) || fold(one).startsWith(target))
+    )
+  }
+
+  const named = proc.argv.flatMap((word, at) =>
+    word.startsWith('--user-data-dir=')
+      ? [word.slice('--user-data-dir='.length)]
+      : word === '--user-data-dir' && proc.argv[at + 1]
+        ? [proc.argv[at + 1]]
+        : []
+  )
+  const ours = [
+    path.join(config, brand.innerName),
+    path.join(env.XDG_DATA_HOME || path.join(home, '.local', 'share'), brand.innerName),
+    fromHome(brand.folders.user)
+  ]
+  // A terminal of Orca hands the folder of Orca down, wherever its user has put it. So only our own folders
+  // count, and one that the user chose for us by the name below or at the start of the app.
+  const chosen = named[0] ?? env.IKARUS_USER_DATA_PATH
+  const mine = chosen ? [...ours, path.resolve(chosen)] : ours
+  for (const name of ['ORCA_USER_DATA_PATH', 'ORCA_USER_DATA', 'ORCA_DEV_USER_DATA_PATH']) {
+    const value = env[name]
+    if (value && !mine.some((folder) => fold(path.resolve(value)).startsWith(fold(folder)))) {
+      delete env[name]
+    }
+  }
+  if (chosen) {
+    env.IKARUS_USER_DATA_PATH = path.resolve(chosen)
+    env.ORCA_USER_DATA_PATH = env.IKARUS_USER_DATA_PATH
+  }
+
+  const roots = [
+    ...ours,
+    path.join(home, 'Library', 'Caches', brand.id),
+    path.join(home, 'Library', 'Logs', brand.name),
+    `/tmp/.ikarus-daemon-${uid}`,
+    ...[env.ORCA_USER_DATA_PATH, env.ORCA_USER_DATA, ...named].flatMap((place) =>
+      place ? [path.resolve(place)] : []
+    )
+  ]
+  const refuse = (place: string, target: string): true => {
+    host.say(
+      `${brand.name} did not start, because ${place} leads into ${target}, a folder of Orca. Remove that link and start ${brand.name} again.`
+    )
+    return true
+  }
+
+  // The folders with the projects may hold any link of the user, so only their own place counts.
+  for (const place of [brand.folders.workspaces, brand.folders.projects].map(fromHome)) {
+    const found = foreign(end(place), [...state, path.join(home, 'orca')])
+    if (found) {
+      return refuse(place, found)
+    }
+  }
+  const open = [...new Set(roots)]
+  for (const root of open) {
+    const found = foreign(end(root), state)
+    if (found) {
+      return refuse(root, found)
+    }
+  }
+  while (open.length > 0) {
+    const folder = open.pop() ?? ''
+    let entries: Fs.Dirent[]
+    try {
+      entries = fs.readdirSync(folder, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      const place = path.join(folder, entry.name)
+      if (entry.isDirectory()) {
+        open.push(place)
+      } else if (entry.isSymbolicLink()) {
+        const found = foreign(end(place), state)
+        if (found) {
+          return refuse(place, found)
+        }
+      }
+    }
+  }
+  return false
+}

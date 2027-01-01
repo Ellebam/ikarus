@@ -1,0 +1,7 @@
+{
+  "file": "src/main/keybindings/keybinding-file.ts",
+  "line": "return join(homePath, '.orca', 'keybindings.json')",
+  "text": "return join(homePath, '%user%', 'keybindings.json')",
+  "reason": "Settings, sign-ins, shortcuts and bots of Ikarus stand in a folder of its own.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

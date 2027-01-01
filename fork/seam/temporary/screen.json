@@ -1,0 +1,7 @@
+{
+  "file": "src/main/startup/linux-display/xvfb-xauthority.ts",
+  "line": "const RUNTIME_DIR_NAME = 'orca-xvfb'",
+  "text": "const RUNTIME_DIR_NAME = '%link%-xvfb'",
+  "reason": "Both apps clean up old files by this name in the folder for all programs, so each would delete those of the other.",
+  "test": "fork/test/identity.test.mjs"
+}

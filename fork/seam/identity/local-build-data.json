@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json",
+  "line": "\"appId\": \"com.stablyai.orca\",",
+  "text": "\"appId\": \"%id%\",",
+  "reason": "A build of Ikarus never counts as a newer build of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

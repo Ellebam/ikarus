@@ -1,0 +1,7 @@
+{
+  "file": "config/scripts/native-build/macos/build-notification-status-macos.mjs",
+  "line": "const bundleId = readArg('--bundle-id') ?? 'com.stablyai.orca'",
+  "text": "const bundleId = readArg('--bundle-id') ?? '%id%'",
+  "reason": "Ikarus is an app of its own for the system, so its rights, signature and notices are not those of Orca.",
+  "test": "fork/test/identity.test.mjs"
+}

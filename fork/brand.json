@@ -1,0 +1,25 @@
+{
+  "name": "Ikarus",
+  "id": "ae.ikarus.desktop",
+  "linkWord": "ikarus",
+  "innerName": "ikarus-desktop",
+  "port": 6868,
+  "folders": {
+    "data": {
+      "darwin": "~/Library/Application Support/ikarus-desktop",
+      "linux": "~/.config/ikarus-desktop"
+    },
+    "user": "~/.ikarus",
+    "workspaces": "~/ikarus/workspaces",
+    "projects": "~/ikarus/projects"
+  },
+  "command": {
+    "darwin": "/Applications/Ikarus.app/Contents/Resources/bin/orca",
+    "linux": "/opt/Ikarus/resources/bin/orca-ide"
+  },
+  "base": {
+    "repository": "https://github.com/stablyai/orca",
+    "tag": "v1.4.329",
+    "commit": "5295be1d143c49f3fa2756b27820b05b69a9fdff"
+  }
+}

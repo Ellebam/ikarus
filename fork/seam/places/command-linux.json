@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/runtime/profile/metadata.ts",
+  "line": "return join(process.env.XDG_CONFIG_HOME || join(homeDir, '.config'), 'orca')",
+  "text": "return join(process.env.XDG_CONFIG_HOME || join(homeDir, '.config'), '%data%')",
+  "reason": "The command talks to Ikarus and not to Orca.",
+  "test": "fork/test/rehearsal.mjs watch"
+}

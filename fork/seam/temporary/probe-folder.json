@@ -1,0 +1,7 @@
+{
+  "file": "src/main/lib/hidden-probe-cwd.ts",
+  "line": "return join(tmpdir(), 'orca-rate-limit-pty')",
+  "text": "return join(tmpdir(), '%link%-rate-limit-pty')",
+  "reason": "Without a data folder both apps would work in the same folder.",
+  "test": "fork/test/identity.test.mjs"
+}
