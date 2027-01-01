@@ -67,7 +67,12 @@ fn a_killed_notes_sync_stands_still() {
         let sides = || [tree(&world.path("docs")), tree(&world.path("drive"))];
         let before = sides();
         // First the lock of the dead run is still young, then it has expired.
-        for expired in [false, true, true] {
+        // In the first round the person acts at once, and that lock must not stop them.
+        let rounds: &[bool] = match place {
+            "Path2 checking" => &[false],
+            _ => &[false, true, true],
+        };
+        for &expired in rounds {
             if expired && world.path(&lock).exists() {
                 let mut text: serde_json::Value = serde_json::from_str(&world.text(&lock)).unwrap();
                 text["TimeExpires"] = "2020-01-01T00:00:00Z".into();

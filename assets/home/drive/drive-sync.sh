@@ -90,21 +90,17 @@ repair() {
     printf '%s\n' "$saved" >"$base.recovering" || return 1
   fi
   echo "repair: the last run did not end well, private copies go to $saved" >&2
-  # A cut tears the listings of rclone, and even an orderly stop can leave wrong ones. Go on from
-  # those that were kept before that run. Only the first run of this version can lack them.
-  if pair lst-start; then
-    listings lst-start lst-old && rm -f "$base.path1.lst" "$base.path2.lst" || return 1
-  fi
-  rm -f "$base.lck"
   # bisync itself keeps what it replaces here. Drive offers no place outside the synced folder, so
   # first fetch all that the run could replace or delete there.
   rm -rf "${lists:?}" && mkdir "$lists" || return 1
   rclone check "$folder" "$remote" "${filters[@]}" --drive-skip-gdocs --drive-skip-shortcuts \
     --differ "$lists/differ" --missing-on-src "$lists/only" --error "$lists/error" \
     --log-level NOTICE >/dev/null 2>"$lists/log" || code=$?
-  # Each difference counts as one error. A folder that cannot be read is in no list, only in the sum.
+  # Each difference counts as one error. A folder that cannot be read is in no list, only in the
+  # sum. A comparison that broke off early has no sum at all.
   count() { sed -n "s/.*: \([0-9]*\) $1\$/\1/p" "$lists/log" | head -1; }
   if [ "$code" -ne 0 ] && { [ "$code" -ne 1 ] || [ -s "$lists/error" ] \
+    || [ -z "$(count 'differences found')" ] \
     || [ "$(count 'differences found')" != "$(count 'errors while checking')" ]; }; then
     cat "$lists/log" >&2
     echo "refused: both sides could not be compared, so nothing was changed" >&2
@@ -116,6 +112,12 @@ repair() {
       --backup-dir "$saved/drive-$stamp" || return 1
   fi
   rm -rf "${lists:?}"
+  # A cut tears the listings of rclone, and even an orderly stop can leave wrong ones. Go on from
+  # those that were kept before that run. Only the first run of this version can lack them.
+  if pair lst-start; then
+    listings lst-start lst-old && rm -f "$base.path1.lst" "$base.path2.lst" || return 1
+  fi
+  rm -f "$base.lck"
   args+=(--backup-dir1 "$saved/local-$stamp")
 }
 
@@ -161,10 +163,11 @@ fi
 # does not always tell of the signal, so this script notes it too.
 stopped=
 trap 'stopped=1' TERM INT HUP
-# A run that failed by itself left right listings or none. A stopped one keeps the mark.
+# A run that failed by itself left right listings or none. A stopped one keeps the mark, and so does
+# one that met the lock of a killed run.
 ended() {
   [ "$1" -lt 128 ] || stopped=1
-  if [ -z "$stopped" ] && { [ "$1" -eq 0 ] || [ -z "$saved" ]; }; then
+  if [ -z "$stopped" ] && [ ! -e "$base.lck" ] && { [ "$1" -eq 0 ] || [ -z "$saved" ]; }; then
     [ -z "$saved" ] || find "$here" -type f -name "*.????????$half" -delete
     rm -f "$base.recovering"
   fi

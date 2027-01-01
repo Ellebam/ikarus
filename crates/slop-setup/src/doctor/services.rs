@@ -110,7 +110,7 @@ fn drive_files(home: &Path, pairs: [(&str, bool); 2]) -> String {
             }
         }
     }
-    files.retain(|(file, own)| !fs::read(home.join(file)).is_ok_and(|found| found == *own));
+    files.retain(|(file, own)| !read(&home.join(file), false).is_ok_and(|found| found == *own));
     let names: Vec<_> = files.iter().map(|(file, _)| format!("~/{file}")).collect();
     let fix = format!(
         "{} not as in this version, see docs/drive-access.md",

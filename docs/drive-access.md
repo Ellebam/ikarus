@@ -72,6 +72,6 @@ The documents run uses `--recover` and repairs itself after a run that was kille
 - The copies lie in `~/.local/state/slopmeister/drive-sync/recovery-backup/`, one folder for each repair, with `drive` for the files of Drive and `local-<time>` for those of this computer. Nothing removes them. Delete a folder once you have checked that no text is missing.
 - A file changed on both sides is there twice, as after any other run. When the run that was stopped came from an older version of the helper, its wrong listings can still bring a deleted file back. Keeping a file is the safe side, so delete it again.
 - The run refuses when the documents folder is missing, when it overlaps the state folder, and while another documents run is alive.
-- A missing listing with nothing to go on from still needs the manual recovery above.
+- A missing listing with nothing to go on from still needs the manual recovery above. So does a remote of the type `alias`, because rclone then keeps its listings under another name.
 
 Unfinished files stay on their side and are not deleted. These are the temporary files and folders of a running backup below `Backups` and half copies of this sync, which end in `.sync-unfinished`. When an older version had already synced many of them, the first run can stop with `too many deletes`, because rclone counts them as gone. Nothing is deleted. Check the named files and run it once with `--force`.

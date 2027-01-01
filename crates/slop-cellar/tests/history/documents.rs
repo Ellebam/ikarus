@@ -26,6 +26,11 @@ printf '%s\n' "$*" >> "$HOME/calls"
 IFS=: read -r command place signal <<< "${CUT-}"
 cut() { : > "$HOME/cut"; kill -s "$signal" 0; }
 if [ "$1" != "$command" ]; then trap - TERM; exec REAL "$@"; fi
+# A comparison that breaks off early, with empty lists and no sum.
+if [ "$place" = silent ]; then
+    while [ $# -gt 0 ]; do case "$1" in --differ | --missing-on-src) : > "$2" ;; esac; shift; done
+    exit 1
+fi
 [ "$place" != start ] || cut
 if [ "$1" != bisync ]; then REAL "$@"; code=$?; cut; exit "$code"; fi
 line=0
@@ -378,6 +383,10 @@ fn a_documents_repair_without_a_sure_copy_changes_nothing() {
     fs::set_permissions(&lock, fs::Permissions::from_mode(0o000)).unwrap();
     let out = world.sync(&["documents"], "");
     fs::set_permissions(&lock, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(!out.status.success());
+    assert!(!world.text("calls").contains("bisync"), "{out:?}");
+    assert!(docs == tree(&world.path("docs")));
+    let out = world.sync(&["documents"], "check:silent:");
     assert!(!out.status.success());
     assert!(!world.text("calls").contains("bisync"), "{out:?}");
     assert!(docs == tree(&world.path("docs")));
