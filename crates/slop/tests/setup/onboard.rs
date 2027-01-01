@@ -381,6 +381,48 @@ fn hooks_follow_the_name_of_the_program_and_keep_what_a_person_did() {
     }
 }
 
+/// One entry for all files that one command replaces, and a word about each file that is set up again.
+#[test]
+fn the_list_says_what_its_command_does() {
+    let t = empty();
+    t.ok(&["onboard", "--headless"]);
+    let (agy, codex) = (".gemini/config/hooks.json", ".codex/hooks.json");
+    for file in [agy, codex] {
+        let file = t.home.join(file);
+        put(
+            &file,
+            text(&file).replacen("\"timeout\": ", "\"timeout\": 1", 1),
+        );
+    }
+    let out = t.ok(&["onboard", "--headless"]);
+    let both = format!("The part of Ikarus in ~/{agy}, ~/{codex} was changed, so each file stays");
+    assert!(out.contains(&both), "{out}");
+    assert_eq!(out.matches("\n   ikarus install\n").count(), 1, "{out}");
+    t.ok(&["install"]);
+
+    let settings = ".codex/config.toml";
+    for file in [agy, codex, settings] {
+        fs::remove_file(t.home.join(file)).unwrap();
+    }
+    let out = t.ok(&["onboard", "--headless"]);
+    for file in [agy, codex, settings] {
+        assert!(out.contains(&format!(" install {file}\n")), "{file}: {out}");
+    }
+    put(t.home.join(settings), "");
+    let out = t.ok(&["onboard", "--headless"]);
+    assert!(out.contains(&format!(" install {settings}\n")), "{out}");
+    assert!(text(t.home.join(settings)).contains("trusted_hash"));
+
+    // A fault that stops several parts is one entry.
+    put(t.home.join(".config/ikarus/config.toml"), "no settings");
+    let mut broken = t.cmd(&t.slop);
+    let out = broken.args(["onboard", "--headless"]).output().unwrap();
+    assert!(!out.status.success());
+    let out = String::from_utf8_lossy(&out.stderr).into_owned();
+    let (_, list) = out.split_once("Only you can do this (").unwrap();
+    assert_eq!(list.matches("config.toml").count(), 1, "{out}");
+}
+
 /// Only the files that are missing are written, and the groups of a known computer are its owner's choice.
 #[test]
 fn a_computer_with_one_old_file_keeps_its_groups() {

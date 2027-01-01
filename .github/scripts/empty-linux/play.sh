@@ -46,6 +46,46 @@ tidy() {
     diff "$out.first" "$out.second" || fail 'the second run changed something'
     grep -q 'Rules, hooks and skills: no changes' "$out.again" || fail 'the second run reports changes'
     echo "Second run: $(wc -l <"$out.first") lines of files and checksums are equal"
+    switched
+}
+
+# A timer that a person switched off or masked stays so, and the command in the list switches it on again.
+switched() {
+    local timer=ikarus-mainframe.timer units=$HOME/.config/systemd/user
+    stays_off() {
+        ikarus onboard >"$out.off"
+        ! systemctl --user is-active -q "$timer" || fail "$1: the timer runs again"
+        ! systemctl --user is-enabled -q "$timer" 2>/dev/null || fail "$1: the timer is on again"
+        grep -q "^   systemctl --user $2 .*$timer" "$out.off" || fail "$1: the list does not name the timer"
+    }
+    as_listed() {
+        bash -c "$(sed -n "s/^   \(systemctl --user $1 .*\)/\1/p" "$out.off")" >/dev/null 2>&1 || fail "$1: the command of the list fails"
+        timer
+        ikarus onboard >"$out.on"
+        ! grep -q "$timer" "$out.on" || fail "$1: the list still names the timer"
+    }
+    systemctl --user disable -q --now "$timer"
+    stays_off 'second run' 'enable --now'
+    stays_off 'third run' 'enable --now'
+    sed -i 's/ cellar sweep/ mainframe sweep/' "$units/ikarus-mainframe.service"
+    stays_off 'update' 'enable --now'
+    grep -q ' cellar sweep' "$units/ikarus-mainframe.service" || fail 'the update did not renew the file'
+    as_listed 'enable --now'
+    systemctl --user disable -q --now "$timer"
+    rm "$units/$timer"
+    systemctl --user mask -q "$timer"
+    stays_off 'masked' 'unmask'
+    [ "$(readlink "$units/$timer")" = /dev/null ] || fail 'the mask is gone'
+    as_listed 'unmask'
+    # A run that stops between the link and the file.
+    systemctl --user stop "$timer"
+    rm "$units/$timer"
+    systemctl --user daemon-reload
+    systemctl --user restart timers.target
+    [ -z "$(systemctl --user list-units --failed --no-legend)" ] || fail 'a link without its file makes a failed unit'
+    ikarus onboard >"$out.on"
+    timer
+    echo 'Timer: switched off and masked stay so, and the command of the list works'
 }
 
 untidy() {

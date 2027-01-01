@@ -716,8 +716,12 @@ fn only_leftovers_of_stopped_runs_go() {
     let live = entry(std::process::id(), "abcdefabcdefabcdefabcdef", "payload");
     let mine = entry(dead, "ghijklghijklghijklghijkl", "letter");
     let named = entry(dead, "my-own-notes", "payload");
+    let link = temp
+        .path()
+        .join(format!(".ikarus-tmp-{dead}-mnopqrmnopqrmnopqrmnopqr"));
+    std::os::unix::fs::symlink(&mine, &link).unwrap();
     sweep(temp.path(), false).unwrap();
-    assert!(!left.exists());
+    assert!(!left.exists() && link.is_symlink());
     for dir in [&live, &mine, &named] {
         assert_eq!(fs::read_dir(dir).unwrap().count(), 1, "{dir:?}");
     }

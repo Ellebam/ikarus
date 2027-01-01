@@ -138,7 +138,7 @@ fn describe(home: &Path, paths: &Paths, steps: &mut Vec<Step>) -> io::Result<Str
 fn kept(home: &Path, lines: &str, steps: &mut Vec<Step>) -> Vec<String> {
     let mut rest = vec![];
     let mut skipped: BTreeMap<String, Vec<&str>> = BTreeMap::new();
-    let mut edited = vec![];
+    let (mut edited, mut held) = (vec![], vec![]);
     for line in lines.lines() {
         if let Some(path) = line
             .strip_prefix("review merge ")
@@ -153,10 +153,7 @@ fn kept(home: &Path, lines: &str, steps: &mut Vec<Step>) -> Vec<String> {
                 how: format!("ikarus install --reset {path}"),
             });
         } else if let Some(path) = line.strip_prefix(install::HELD) {
-            steps.push(Step {
-                text: format!("The part of Ikarus in ~/{} was changed, so the file stays. Replace that part only if you want the one of Ikarus.", path.trim_start()),
-                how: "ikarus install".into(),
-            });
+            held.push(format!("~/{}", path.trim_start()));
         } else if let Some(path) = line.strip_prefix("preserve foreign ") {
             let path = path.strip_prefix("skill ").unwrap_or(path);
             steps.push(Step {
@@ -191,6 +188,16 @@ fn kept(home: &Path, lines: &str, steps: &mut Vec<Step>) -> Vec<String> {
         } else if line != "preserved edited files, review with install --diff" {
             rest.push(line.to_owned());
         }
+    }
+    if !held.is_empty() {
+        let (stay, parts) = match held.len() {
+            1 => ("was changed, so the file stays", "that part"),
+            _ => ("was changed, so each file stays", "all these parts"),
+        };
+        steps.push(Step {
+            text: format!("The part of Ikarus in {} {stay}. Replace {parts} only if you want the one of Ikarus.", held.join(", ")),
+            how: "ikarus install".into(),
+        });
     }
     if !edited.is_empty() {
         steps.push(Step {
@@ -245,6 +252,20 @@ fn timers(home: &Path, modules: &[Module], steps: &mut Vec<Step>) -> io::Result<
             how: "ikarus node units".into(),
         });
     }
+    if !done.off.is_empty() {
+        let names = done.off.join(" ");
+        steps.push(Step {
+            text: format!("You switched off {names}. That stays so until you switch it on."),
+            how: format!("systemctl --user enable --now {names}"),
+        });
+    }
+    if !done.masked.is_empty() {
+        let names = done.masked.join(" ");
+        steps.push(Step {
+            text: format!("You masked {names}. That stays so until you switch it on."),
+            how: format!("systemctl --user unmask {names} && {AGAIN}"),
+        });
+    }
     let mut text = format!("{} ready", done.count);
     for line in done.waiting {
         text.push_str(&format!("\n  {line}"));
@@ -260,10 +281,15 @@ pub(super) fn all(
 ) -> io::Result<String> {
     let paths = Paths::new(home)?;
     linked(home, &paths)?;
-    let (mut steps, mut lines, mut failed) = (vec![], vec![], false);
+    let (mut steps, mut lines) = (vec![], vec![]);
+    let mut faults: Vec<(String, String)> = vec![];
     let mut note = |name: &str, result: io::Result<String>| {
         let text = result.unwrap_or_else(|e| {
-            failed = true;
+            let fault = e.to_string();
+            match faults.iter_mut().find(|(_, known)| *known == fault) {
+                Some((names, _)) => names.push_str(&format!(", {name}")),
+                None => faults.push((name.into(), fault)),
+            }
             format!("not done, {e}")
         });
         lines.push(format!("{name}: {text}"));
@@ -333,6 +359,12 @@ pub(super) fn all(
         Err(e) => note("Tools and sign-ins", Err(e)),
     }
 
+    let failed = !faults.is_empty();
+    let faults = faults.into_iter().map(|(names, fault)| Step {
+        text: format!("Not done: {names}. Repair the cause: {fault}"),
+        how: format!("then {AGAIN}"),
+    });
+    steps.splice(0..0, faults);
     if steps.is_empty() {
         lines.push("Only you can do this (0): nothing is left.".into());
     } else {

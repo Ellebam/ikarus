@@ -176,6 +176,15 @@ fn apply(
         return Err(io::Error::other(duplicates.join("\n")));
     }
     for job in jobs {
+        let manager = Manager {
+            mac,
+            user: job.user,
+        };
+        let link = if mac || !job.user || job.off {
+            None
+        } else {
+            job.link_first(home)?
+        };
         for change in &job.changes {
             install::atomic(
                 &change.path,
@@ -183,11 +192,14 @@ fn apply(
                 change.before.as_deref(),
             )?;
         }
-        let manager = Manager {
-            mac,
-            user: job.user,
-        };
-        if let Err(error) = former::start(home, job, manager, &mut call) {
+        if job.off {
+            if !job.changes.is_empty() {
+                success(manager.ctl(&["daemon-reload"], &mut call)?)?;
+            }
+        } else if let Err(error) = former::start(home, job, manager, &mut call) {
+            if let Some(link) = link {
+                let _ = std::fs::remove_file(link);
+            }
             // Otherwise a retry can mistake an old active job for the new schedule.
             for change in job.changes.iter().rev() {
                 if let Err(restore) = change.restore() {
@@ -266,7 +278,7 @@ const WORKSTATION: &[Unit] = &[
 
 /// Why a timer that is not there yet would only fail on this computer.
 fn waits(home: &Path, unit: &Unit, orca: impl Fn() -> bool) -> io::Result<Option<String>> {
-    let base = home.join(".config/systemd/user");
+    let base = home.join(inspect::USER);
     let there = [unit.name.to_owned(), former_name(unit.name)]
         .iter()
         .flat_map(|name| inspect::files(name, false))
@@ -283,7 +295,7 @@ fn waits(home: &Path, unit: &Unit, orca: impl Fn() -> bool) -> io::Result<Option
 
 /// Files of this job that a person changed. The texts of all releases differ only in these names and one line.
 fn edited(home: &Path, unit: &Unit) -> io::Result<Vec<String>> {
-    let base = home.join(".config/systemd/user");
+    let base = home.join(inspect::USER);
     let plain = |text: &str| {
         text.replace("KillMode=process\n", "")
             .replace(" mainframe sweep", " cellar sweep")
@@ -316,6 +328,9 @@ pub(crate) struct Done {
     pub waiting: Vec<String>,
     /// Files that a person changed.
     pub edited: Vec<String>,
+    /// Jobs that a person switched off.
+    pub off: Vec<String>,
+    pub masked: Vec<String>,
 }
 
 /// Sets up the jobs. With `able` it leaves out new timers that would only fail and jobs that a person changed.
@@ -363,6 +378,11 @@ pub(crate) fn setup(modules: &[Module], check: bool, able: bool) -> io::Result<D
         for unit in units {
             let mine = edited(&home, unit)?;
             if !mine.is_empty() {
+                let base = home.join(inspect::USER);
+                let (masked, mine): (Vec<_>, Vec<_>) = mine.into_iter().partition(|name| {
+                    std::fs::read_link(base.join(name)).is_ok_and(|to| to == Path::new("/dev/null"))
+                });
+                done.masked.extend(masked);
                 done.edited.extend(mine);
                 continue;
             }
@@ -383,7 +403,10 @@ pub(crate) fn setup(modules: &[Module], check: bool, able: bool) -> io::Result<D
             return Err(io::Error::other(errors.join("\n")));
         }
     }
-    let jobs = jobs?;
+    let mut jobs = jobs?;
+    for job in &mut jobs {
+        job.off = able && !mac && job.user && job.is_off(&home);
+    }
     if !check {
         if !mac && jobs.iter().any(|job| job.user) {
             match session(&home)? {
@@ -403,7 +426,9 @@ pub(crate) fn setup(modules: &[Module], check: bool, able: bool) -> io::Result<D
         }
         apply(&home, &jobs, mac, service)?;
     }
-    done.count = jobs.len();
+    let (off, on): (Vec<_>, Vec<_>) = jobs.into_iter().partition(|job| job.off);
+    done.off = off.into_iter().map(|job| job.target).collect();
+    done.count = on.len();
     Ok(done)
 }
 

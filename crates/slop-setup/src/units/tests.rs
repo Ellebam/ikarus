@@ -662,3 +662,92 @@ fn a_timer_that_a_person_changed_is_told_from_an_old_one() {
         assert_eq!(edited(&home, unit).unwrap(), [timer]);
     }
 }
+
+#[test]
+fn a_job_that_a_person_switched_off_stays_off() {
+    let all: Vec<_> = WORKSTATION.iter().chain([&COLLECT]).collect();
+    // The home is new, comes from a release with the old names, or has the files of today.
+    for (old, killed) in [(false, true), (false, false), (true, false)] {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let mut services = old_home(&home, if old { &all } else { &[] }, false);
+        let plan = || {
+            let mut jobs = inspect::plan(&home, &all, false, false, false).unwrap();
+            for job in &mut jobs {
+                job.off = job.is_off(&home);
+            }
+            jobs
+        };
+        let link = |target: &str| {
+            let kind = if target.ends_with(".timer") {
+                "timers"
+            } else {
+                "default"
+            };
+            home.join(format!("{}/{kind}.target.wants/{target}", inspect::USER))
+        };
+        assert!(plan().iter().all(|job| !job.off));
+        if killed {
+            // A run that stops right after the link is finished by the next one.
+            for job in plan() {
+                assert!(job.link_first(&home).unwrap().is_some());
+                assert!(job.link_first(&home).unwrap().is_none());
+            }
+            assert!(plan().iter().all(|job| !job.off && !job.changes.is_empty()));
+        }
+        if old {
+            for file in all
+                .iter()
+                .flat_map(|unit| inspect::files(&former_name(unit.name), false))
+            {
+                if file.contains(".wants/") {
+                    let _ = std::fs::remove_file(home.join(inspect::USER).join(file));
+                }
+            }
+            services.loaded.clear();
+            assert!(plan().iter().all(|job| job.off));
+        }
+        apply(&home, &plan(), false, |_, args| Ok(services.call(args))).unwrap();
+        if !old {
+            for job in plan() {
+                let file = home.join(inspect::USER).join(&job.target);
+                assert_eq!(std::fs::read_link(link(&job.target)).unwrap(), file);
+                assert!(!job.off && job.changes.is_empty());
+                // Like systemctl disable --now.
+                std::fs::remove_file(link(&job.target)).unwrap();
+                // A newer release brings other files.
+                std::fs::write(file, "older").unwrap();
+            }
+            services.loaded.clear();
+            assert!(plan().iter().all(|job| job.off && !job.changes.is_empty()));
+            apply(&home, &plan(), false, |_, args| Ok(services.call(args))).unwrap();
+        }
+        // The files are of today, the old names are gone, and nothing starts again.
+        for job in plan() {
+            assert!(job.off && job.changes.is_empty() && !inspect::present(&link(&job.target)));
+            assert!(
+                !job.former
+                    .unwrap()
+                    .files(false)
+                    .iter()
+                    .any(|f| inspect::present(f))
+            );
+        }
+        assert!(services.loaded.is_empty(), "{:?}", services.loaded);
+    }
+}
+
+#[test]
+fn a_new_job_that_does_not_start_leaves_no_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    let jobs = inspect::plan(&home, &[&WORKSTATION[0]], false, false, false).unwrap();
+    let refuse = |_: &str, args: &[&str]| Ok(i32::from(args.contains(&"daemon-reload")));
+    apply(&home, &jobs, false, |program, args| match args {
+        ["--user", "is-active", _] => Ok(4),
+        _ => refuse(program, args),
+    })
+    .unwrap_err();
+    let mut left = inspect::files("ikarus-meter", false).into_iter();
+    assert!(!left.any(|file| inspect::present(&home.join(inspect::USER).join(file))));
+}

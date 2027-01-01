@@ -42,8 +42,11 @@ pub(crate) fn sweep(dir: &Path, own: bool) -> io::Result<()> {
         if rustix::process::test_kill_process(maker) != Err(rustix::io::Errno::SRCH) {
             continue;
         }
-        let path = entry.path();
-        if !entry.file_type()?.is_dir() {
+        let (path, meta) = (entry.path(), entry.metadata()?);
+        if meta.is_symlink() || meta.uid() != rustix::process::getuid().as_raw() {
+            continue;
+        }
+        if !meta.is_dir() {
             gone(fs::remove_file(path))?;
         } else if own {
             gone(fs::remove_dir_all(path))?;
