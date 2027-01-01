@@ -1,0 +1,10 @@
+{
+  "file": "src/main/cli/launchers/orca-cli-child-path.ts",
+  "line": "env.ORCA_CLI_BIN_DIR = bundledCliBin",
+  "text": [
+    "env.ORCA_CLI_BIN_DIR = bundledCliBin",
+    "env.ORCA_CLI_COMMAND = join(bundledCliBin, 'orca')"
+  ],
+  "reason": "A terminal on a Mac names its own command, as on Linux, so the full path of Orca leads back to it.",
+  "test": "fork/test/one-command.test.mjs"
+}

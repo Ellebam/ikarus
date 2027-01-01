@@ -67,6 +67,11 @@ jobs:
         run: |
           corepack enable
           fork/mac/build.sh "$RUNNER_TEMP/orca"
+      - name: Our own program, for a call from the terminal
+        run: CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p slop --bin ikarus
       - name: Open a terminal with the outside blocked
         timeout-minutes: 11
-        run: fork/mac/terminal.sh "$(echo "$RUNNER_TEMP"/orca/dist/mac*/Ikarus.app)"
+        # Our program knows the app by the place where a person puts it.
+        run: |
+          mv "$RUNNER_TEMP"/orca/dist/mac*/Ikarus.app /Applications/Ikarus.app
+          IKARUS_COMMAND="$PWD/target/debug/ikarus" fork/mac/terminal.sh /Applications/Ikarus.app

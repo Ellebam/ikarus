@@ -165,6 +165,30 @@ pub fn current() -> &'static App {
     terminal().unwrap_or(orca())
 }
 
+/// Where `ikarus` stands when it is asked for a command of the app.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Place {
+    /// A terminal of this app.
+    Inside,
+    /// No app made this terminal.
+    Outside,
+}
+
+/// The app that the words behind `ikarus` lead to, which is never Orca. Nothing in a terminal of Orca or of an app that
+/// the table does not know, and outside when that app is not on this computer.
+pub fn behind() -> Option<(&'static App, Place)> {
+    if let Some(app) = terminal() {
+        return (!std::ptr::eq(app, orca())).then_some((app, Place::Inside));
+    }
+    let made = |(name, _): (OsString, _)| name.as_encoded_bytes().starts_with(b"ORCA_");
+    if stand_in().is_some() || env::vars_os().any(made) {
+        return None;
+    }
+    let mut others = all()[1..].iter();
+    let app = others.find(|app| Path::new(app.program()).is_file())?;
+    Some((app, Place::Outside))
+}
+
 /// A stand-in for the program, set by tests and by people who keep Orca elsewhere.
 pub fn stand_in() -> Option<OsString> {
     env::var_os("PLOT_SESSION_ORCA").filter(|p| !p.is_empty())

@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/discovery/help.ts",
+  "line": "const movedTo = retiredGroupDestination(specs, groupPath)",
+  "text": "const movedTo = retiredGroupDestination(specs, groupPath) ?? groupOfShortNames(groupPath)",
+  "reason": "The short names behind `ikarus` are the command itself, with the same words and the same help.",
+  "test": "fork/test/one-command.test.mjs"
+}

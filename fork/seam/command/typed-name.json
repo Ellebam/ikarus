@@ -1,0 +1,12 @@
+{
+  "file": "src/cli/orchestration/recovery/runtime-compatibility.ts",
+  "line": "export function resolveInvokedCliCommand(): string {",
+  "text": [
+    "export function resolveInvokedCliCommand(): string {",
+    "  if (process.env.IKARUS_TYPED === '1') {",
+    "    return '%link%'",
+    "  }"
+  ],
+  "reason": "Help and next steps name the command that the person typed.",
+  "test": "fork/test/one-command.test.mjs"
+}

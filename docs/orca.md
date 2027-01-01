@@ -100,6 +100,18 @@ An app marks its terminals with `ORCA_CLI_BIN_DIR`. A server without a window ca
 
 A worker that starts in Ikarus gets each [rule about a command of Orca](permissions.md) under its new names too. A worker in Orca gets the same rules as before.
 
+### One command in Ikarus
+
+In a terminal of Ikarus `ikarus` also takes the commands of the app, for example `ikarus terminal list` or `ikarus mail check`. [One list](../crates/slop-core/src/app/words.rs) says who owns a word. Where both have it, as with `account`, `serve`, `workspace`, `mail` and `worker`, our own second words come first and the rest goes to the app. `ikarus app <words>` always reaches the app, and `ikarus app --help` shows its commands. In the three groups `account`, `serve` and `workspace` the option `--help` shows the commands of the app, and the word `help` shows ours. The old names `orca` and `orca-ide` stay and reach the same app there.
+
+In a terminal of Orca nothing of this exists, and a command of the app behind `ikarus` is refused as an unknown word. In a plain terminal `ikarus` reaches Ikarus when it is installed, and words that it knew before keep their meaning.
+
+The command comes first and its options after it. An option in front of the command is refused, because the rules for agents read a command from its start. The words of a command also stay together, without an option between them. A wrong word is answered with the right one. A session whose rules do not know the new names, because it began in Orca or before this existed, is told the old name. A program of the app that leads back to `ikarus` ends with a sentence.
+
+[One table](command-table.md) lists each command of both, with the computer, who has to agree and the issue that ends an old way. Three things keep the old name `orca` for now. An `agy` worker uses it in Ikarus too, because the app approves only its own program there by itself. A chat that `ikarus` did not start has only the rules of the home settings, which know the old name. And `orca skills install` with the name of a skill stays refused in Ikarus, because that folder belongs to Orca. Without a name it only lists the skills.
+
+A command can also reach another computer that is paired, for example with `ikarus terminal list --environment <name>`. This was tried with two servers on one computer. The way between two real computers, such as a Mac and a Linux server, is not tried yet.
+
 When the app is too old for something that `ikarus` needs, the command stops with one sentence, for example ``Orca 1.4.290 does not know `bot chats --all`, which Ikarus needs, so update Orca and repeat the command``. Steps that can go on without the answer go on as before. Mail names it only when the refused word cannot be part of your subject.
 
 ## Terminal control and orchestration

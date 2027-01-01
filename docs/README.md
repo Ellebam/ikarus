@@ -111,4 +111,5 @@ Start with [Contributing](../CONTRIBUTING.md).
 | Build our own phone app and try it in the simulator | [Phone app](phone-app.md) |
 | Read how computers will sign in at our own relay | [Account service](account-service.md) |
 | Look up a command, an option or a hook | [All commands](commands.md) |
+| See whose command it is, where it runs and who must agree | [One table](command-table.md) |
 | List all tasks | [Taskfile](../Taskfile.yml), or run `task --list-all` |

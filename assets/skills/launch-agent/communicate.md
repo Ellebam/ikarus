@@ -58,6 +58,7 @@ Set the platform executable in each shell used for the exchange. Use `Mac` or th
 |---|---|
 | Linux | `orca_cli=/usr/bin/orca-ide` |
 | macOS | `orca_cli=/Applications/Orca.app/Contents/Resources/bin/orca` |
+| A terminal of Ikarus on both, where `ikarus app --help` works | `orca_cli=ikarus` |
 
 Check command-specific help and report missing commands. Never substitute terminal injection, orchestration preambles, `dispatch`, `worker-start`, `ask`, decision gates or bundled instructions. `terminal send` remains the dispatcher's, manager bot's or proof owner's separate procedure. `docs/remote-dispatch.md` owns pairing.
 

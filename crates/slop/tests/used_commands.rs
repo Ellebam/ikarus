@@ -160,3 +160,205 @@ fn a_command_of_orca_is_refused_and_never_handed_on() {
         ))
     });
 }
+
+/// The words of a used command of the app and the call that the stand-in saw.
+fn handed(words: &str, env: &[(&str, &str)], tools: &Tools) -> (home::Seen, String) {
+    let home = tools.home(home::Kind::Empty);
+    let mut command = home.command(&tools.ikarus, Place::Ikarus);
+    command.args(words.split(' ')).envs(env.iter().copied());
+    let seen = home.run(&mut command, "");
+    let calls = seen.calls.join("\n");
+    (seen, calls)
+}
+
+#[test]
+fn a_command_of_the_app_reaches_it_from_a_terminal_of_ikarus() {
+    let app = app();
+    let tools = Tools::new();
+    let cases: Vec<_> = app
+        .keys()
+        .flat_map(|name| ["", "app "].map(|before| (name, before)))
+        .collect();
+    side_by_side(&cases, |(name, before)| {
+        let (seen, calls) = handed(&format!("{before}{name} --json"), &[], &tools);
+        if seen.exit == Some(0) && calls == format!("orca-ide {name} --json") {
+            return Ok(());
+        }
+        Err(format!(
+            "ikarus {before}{name}: {:?} [{calls}] {}",
+            seen.exit, seen.err
+        ))
+    });
+}
+
+#[test]
+fn a_command_of_ours_answers_in_ikarus_as_in_orca() {
+    let tools = Tools::new();
+    let rows = ours();
+    let cases: Vec<_> = rows
+        .iter()
+        .filter(|(_, row)| row.places().any(|place| place == Place::Terminal))
+        .collect();
+    side_by_side(&cases, |(name, row)| row.check(name, Place::Ikarus, &tools));
+}
+
+#[test]
+fn a_wrong_word_or_order_gets_the_right_one_and_reaches_no_program() {
+    let tools = Tools::new();
+    for (words, sentence) in [
+        (
+            "--json terminal send --text private",
+            "The command comes first and its options after it: `ikarus terminal send [options]`.",
+        ),
+        (
+            "app --json terminal send",
+            "The command comes first and its options after it: `ikarus app terminal send [options]`.",
+        ),
+        (
+            "app --text private terminal send",
+            "The command comes first and its options after it: `ikarus app terminal send [options]`.",
+        ),
+        (
+            "terminal --text private send",
+            "The command comes first and its options after it: `ikarus terminal send [options]`.",
+        ),
+        (
+            "mail chek",
+            "There is no `ikarus mail chek`. Did you mean `ikarus mail check`?",
+        ),
+        (
+            "delivr",
+            "There is no `ikarus delivr`. Did you mean `ikarus deliver`?",
+        ),
+        (
+            "browser start x",
+            "`ikarus browser` is the browser of the app here. The sign-in is `ikarus login start`.",
+        ),
+    ] {
+        let (seen, calls) = handed(words, &[], &tools);
+        assert_eq!(
+            (seen.exit, seen.err.trim(), &*seen.out, &*calls),
+            (Some(2), sentence, "", ""),
+            "{words}"
+        );
+    }
+}
+
+/// A session that began in Orca holds `ikarus terminal send` back in no rule, so the way itself refuses it.
+#[test]
+fn a_session_without_rules_for_the_new_names_gets_the_old_one() {
+    let tools = Tools::new();
+    for (rules, works) in [
+        (
+            r#"{"permissions":{"deny":["Bash(slop deliver *)","Bash(ikarus deliver *)"]}}"#,
+            false,
+        ),
+        (
+            r#"{"permissions":{"deny":["Bash(ikarus app terminal send *)"]}}"#,
+            true,
+        ),
+    ] {
+        let home = tools.home(home::Kind::Empty);
+        home.put("work/.claude/access-settings.json", rules);
+        for (words, old) in [
+            ("terminal send", "orca-ide terminal send"),
+            ("app terminal send", "orca-ide terminal send"),
+            ("mail check", "orca-ide orchestration check"),
+        ] {
+            let mut command = home.command(&tools.ikarus, Place::Ikarus);
+            command
+                .args(words.split(' '))
+                .env("SLOPMEISTER_SESSION_WORKSPACE", home.path().join("work"));
+            let before = home
+                .run(&mut home.command("/bin/true", Place::Plain), "")
+                .calls
+                .len();
+            let seen = home.run(&mut command, "");
+            assert_eq!(seen.calls.len() - before, usize::from(works), "{words}");
+            assert_eq!(seen.exit, Some(if works { 0 } else { 2 }), "{words}");
+            assert_eq!(
+                seen.err.contains(&format!("Use `{old}`.")),
+                !works,
+                "{}",
+                seen.err
+            );
+        }
+    }
+    // A file that is missing allows nothing.
+    let gone = [("SLOPMEISTER_SESSION_WORKSPACE", "/nowhere")];
+    let (seen, calls) = handed("terminal list", &gone, &tools);
+    assert_eq!((seen.exit, &*calls), (Some(2), ""));
+}
+
+/// A program of the app that gives the call back, once in the same process and once in a new one. It gives up after a
+/// few rounds, so a missing stop is a red test and no endless one.
+#[test]
+fn a_call_that_comes_back_ends() {
+    let tools = Tools::new();
+    for back in ["exec ", ""] {
+        let home = tools.home(home::Kind::Empty);
+        let script = format!(
+            "#!/bin/sh\necho pass >>\"$HOME/calls\"\nn=0; while read -r _; do n=$((n+1)); done <\"$HOME/calls\"; [ $n -lt 5 ] || exit 9\n{back}'{}' \"$@\"\n",
+            tools.ikarus.display()
+        );
+        let program = home.path().join("back");
+        slop_testkit::api::write_program(&program, &script, 0o700);
+        let mut command = home.command(&tools.ikarus, Place::Ikarus);
+        command
+            .args(["terminal", "list"])
+            .env("PLOT_SESSION_ORCA", &program);
+        let seen = home.run(&mut command, "");
+        assert_eq!((seen.exit, seen.calls), (Some(2), vec!["pass".to_owned()]));
+        assert!(seen.err.contains("leads back to `ikarus`"), "{}", seen.err);
+    }
+    // The program itself as the command of the app, under another name.
+    let home = tools.home(home::Kind::Empty);
+    let link = home.path().join("orca-ide");
+    std::os::unix::fs::symlink(&tools.ikarus, &link).unwrap();
+    let mut command = home.command(&tools.ikarus, Place::Ikarus);
+    command
+        .args(["terminal", "list"])
+        .env("PLOT_SESSION_ORCA", &link);
+    let seen = home.run(&mut command, "");
+    assert!(
+        seen.exit == Some(2) && seen.err.contains("leads back"),
+        "{}",
+        seen.err
+    );
+}
+
+/// The help in a terminal of Ikarus names the words that come from the app, and the one in Orca stays.
+#[test]
+fn the_help_names_the_way_to_the_app_only_in_ikarus() {
+    let tools = Tools::new();
+    let home = tools.home(home::Kind::Empty);
+    for (place, way) in [
+        (Place::Ikarus, true),
+        (Place::Terminal, false),
+        (Place::Plain, false),
+    ] {
+        let seen = home.run(home.command(&tools.ikarus, place).arg("--help"), "");
+        for text in [
+            "`ikarus app --help` shows them",
+            "`ikarus mail check --run <own Run>`",
+            "bot-clear-push, and of the app check, inbox, reply",
+            "timer, and of the app abandon, keep-open",
+        ] {
+            assert_eq!(seen.out.contains(text), way, "{place:?} {text}");
+        }
+        assert_eq!(
+            seen.out.contains("orchestration check --run <own Run>"),
+            !way,
+            "{place:?}"
+        );
+        let seen = home.run(
+            home.command(&tools.ikarus, place)
+                .args(["account", "--help"]),
+            "",
+        );
+        let ours = "`ikarus account help` explains status, stop, which are not of the app.\n";
+        assert_eq!(seen.out.starts_with(ours), way, "{place:?} {}", seen.out);
+    }
+    let (seen, _) = handed("terminal --help", &[], &tools);
+    assert!(!seen.out.contains("not of the app"), "{}", seen.out);
+}

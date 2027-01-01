@@ -1,6 +1,8 @@
 mod api;
 mod list;
 mod remote;
+mod table;
+mod way;
 
 use clap::{Arg, ArgAction, Command};
 use slop_core::api::On;
@@ -151,15 +153,17 @@ fn add(parent: &mut Command, path: &'static [&'static str], from: &slop_core::ap
 /// The commands of a group in one line.
 fn names(group: &Command) -> Option<String> {
     let names: Vec<_> = group.get_subcommands().map(Command::get_name).collect();
-    // Agents look here for the way to read mail, which Orca has and this program has not.
+    let added = way::added(group.get_name()).unwrap_or_default();
+    // Agents look here for the way to read mail, which comes from the app.
     let more = match group.get_name() {
-        "mail" => format!(
+        "mail" if added.is_empty() => format!(
             ". Read your mail with `{} orchestration check --run <own Run>`",
             slop_core::api::app::current().command()
         ),
+        "mail" => ". Read your mail with `ikarus mail check --run <own Run>`".to_owned(),
         _ => String::new(),
     };
-    (!names.is_empty()).then(|| format!("Commands: {}{more}", names.join(", ")))
+    (!names.is_empty()).then(|| format!("Commands: {}{added}{more}", names.join(", ")))
 }
 
 /// The last group that the words name, without options.
@@ -214,8 +218,12 @@ fn cli() -> Command {
         }
     }
     let (remote, help) = list::INNER[0];
+    let mut after = alias(&[]).unwrap_or_default();
+    if slop_core::api::app::behind().is_some() {
+        after.push_str("\nEach command of the app works here too, such as `ikarus terminal list`. `ikarus app --help` shows them.");
+    }
     root.subcommand(Command::new(remote).about(help))
-        .after_help(alias(&[]).unwrap_or_default())
+        .after_help(after)
         .name(slop_core::api::names::called())
 }
 
@@ -228,6 +236,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         };
         args.splice(1..1 + usize::from(replaces), now.iter().map(OsString::from));
+    }
+    if let Some(code) = way::go(&args[1..]) {
+        return code;
     }
     if let Some(code) = slop_cellar::api::run(&args[1..]) {
         return code;
@@ -302,7 +313,7 @@ fn main() -> ExitCode {
         return remote::dispatch();
     }
     if path == ["commands"] {
-        return list::run(&root, parsed.get_flag("json"));
+        return list::run(&root, parsed.get_flag("json"), matches.get_flag("table"));
     }
     let _ = slop_core::api::planets::SOURCE.set(slop_setup::api::planet_names);
     let _ = slop_core::api::planets::SHIPPED.set(slop_setup::api::shipped_planets);

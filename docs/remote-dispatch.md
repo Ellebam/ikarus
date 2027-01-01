@@ -74,7 +74,7 @@ A remote Claude worker uses the [Claude account](claude-accounts.md) selected in
 
 ## Status and operator input
 
-A bot or dispatcher reads local Orca and each paired remote host separately, tagging every row with its host alias. Use `/Applications/Orca.app/Contents/Resources/bin/orca` on macOS and `/usr/bin/orca-ide` (with `XDG_RUNTIME_DIR=/run/user/$(id -u)`) on Linux.
+A bot or dispatcher reads local Orca and each paired remote host separately, tagging every row with its host alias. Use `/Applications/Orca.app/Contents/Resources/bin/orca` on macOS and `/usr/bin/orca-ide` (with `XDG_RUNTIME_DIR=/run/user/$(id -u)`) on Linux. In a terminal of Ikarus use `ikarus` instead.
 
 From a paired controller:
 
