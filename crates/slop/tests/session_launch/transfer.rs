@@ -129,7 +129,11 @@ fn transfer_moves_mail_restart_and_watch() {
     let agent = "#!/bin/sh\necho \"$*\" >\"$HOME/agent\"\n";
     executable(t.home.join(".local/bin/codex"), agent);
     let command = t.state.join("slopmeister-transfer.command");
-    let out = t.cmd(&t.ws, path(&command)).output().unwrap();
+    let mut tab = t.cmd(&t.ws, path(&command));
+    let out = tab
+        .env("ORCA_TERMINAL_HANDLE", "term_fixture")
+        .output()
+        .unwrap();
     assert!(t.home.join("agent").exists(), "{out:?}");
     let again = call(&t, &bots.new, "bot:other", &["--redispatch"]);
     assert_eq!(again["ok"], true, "{again}");
