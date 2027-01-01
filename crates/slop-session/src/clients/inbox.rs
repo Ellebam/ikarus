@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{launch::sheet, workspace};
 use serde_json::Value;
-use slop_core::api::state;
+use slop_core::api::{app, state};
 use std::{
     fs,
     os::unix::fs::MetadataExt,
@@ -79,9 +79,15 @@ fn own(ws: &Path, records: &Path) -> Result<(), String> {
     let (Some(state), Some(start)) = (load("state.json"), load("pending.json")) else {
         return Ok(());
     };
-    let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
-    if !open(&start) || sheet::of(&state, &start).is_none() || !valid(&handle, "term_") {
+    if !open(&start) || sheet::of(&state, &start).is_none() {
         return Ok(());
+    }
+    if start["app"] != app::current().name {
+        return Err("this start belongs to another app".into());
+    }
+    let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
+    if !valid(&handle, "term_") {
+        return Err("this tab has no handle".into());
     }
     let task = state["task"].as_str().ok_or("missing task")?;
     if take(&records.join(format!("{task}.orca")), &handle)? != handle {

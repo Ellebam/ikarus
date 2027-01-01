@@ -14,7 +14,16 @@ app=${0##*/}
 echo "$1 $2" >>"$HOME/apps/$app/calls"
 [ ! -e "$HOME/apps/$app/off" ] || exit 1
 export TEST_TAB="term_$app" PLOT_SESSION_ORCA="$0"
+export ORCA_CLI_BIN_DIR="$HOME/apps/$app/bin"
+[ ! -e "$HOME/apps/$app/before" ] || [ "$1 $2" != "terminal create" ] || . "$HOME/apps/$app/before"
 exec node "$TEST_ORCA" "$@"
+"#;
+
+/// The tab asks `slop` too, and there it also needs to know both apps.
+const TAB: &str = r#"#!/bin/sh
+[ "$1" = __inbox ] || exec "$REAL_SLOP" "$@"
+export TEST_TWO_APPS='["__inbox"]'
+exec "$TEST_GUEST" apps::guest --exact --nocapture
 "#;
 
 fn program(home: &Path, name: &str) -> PathBuf {
@@ -34,6 +43,16 @@ fn guest() {
         App::new(name, path(&program(&home, dir)), dir, &bots)
     };
     know(vec![app("Orca", "orca"), app("Second", "second")]);
+    if args == ["__inbox"] {
+        let code = match slop_session::api::bootstrap() {
+            Ok(()) => 0,
+            Err((code, error)) => {
+                eprintln!("{error}");
+                code.into()
+            }
+        };
+        exit(code);
+    }
     let commands = slop_session::api::COMMANDS.iter().copied().flatten();
     let command = commands
         .filter(|c| args.starts_with(&c.path.iter().map(|s| s.to_string()).collect::<Vec<_>>()))
@@ -68,6 +87,12 @@ fn guest() {
 fn apps(name: &str) -> World {
     let mut t = world(name);
     t.env.remove("PLOT_SESSION_ORCA");
+    let slop = t.home.join("slop-of-the-tab");
+    executable(&slop, TAB);
+    t.env.insert("REAL_SLOP", SLOP.into());
+    t.env
+        .insert("TEST_GUEST", path(&env::current_exe().unwrap()).into());
+    t.env.insert("TEST_SLOP", path(&slop).into());
     for app in ["orca", "second"] {
         executable(program(&t.home, app), APP);
     }
@@ -191,4 +216,36 @@ fn both_apps_share_one_claim() {
     assert_eq!(moved["result"]["terminal"], "term_second", "{moved}");
     assert_eq!(read(t.config(&t.ws).join("issue.json"))["phase"], "claimed");
     assert_eq!(text(t.state.join("claimed")), "claimed\n");
+}
+
+/// The tab of a start that was cut in one app opens when the other app repeats the start.
+#[test]
+fn a_late_tab_of_the_other_app_gets_nothing() {
+    let t = apps("slopmeister-late-app");
+    let agent = t.home.join(".local/bin/codex");
+    executable(agent, "#!/bin/sh\necho \"$TEST_TAB\" >>\"$HOME/agent\"\n");
+    let before = |app: &str| t.home.join("apps").join(app).join("before");
+    put(before("orca"), "kill -9 $PPID; exit");
+    let name = t.ws.file_name().unwrap().to_str().unwrap();
+    let guest = env::current_exe().unwrap();
+    let args = [&["launch", path(&t.repo), "slopmeister", name][..], &TOOL].concat();
+    let mut cmd = t.cmd(&t.home, path(&guest));
+    cmd.env(
+        "ORCA_CLI_BIN_DIR",
+        program(&t.home, "orca").parent().unwrap(),
+    )
+    .env(GUEST, json!(args).to_string())
+    .args(["apps::guest", "--exact", "--nocapture"]);
+    assert_eq!(run_with_input(&mut cmd, t.kickoff).status.code(), None);
+    assert_eq!(opened_by(&t), "Orca");
+    put(
+        before("second"),
+        r#"env ORCA_TERMINAL_HANDLE=term_orca TEST_TAB=term_orca PLOT_SESSION_ORCA="$HOME/apps/orca/bin/orca" \
+            ORCA_CLI_BIN_DIR="$HOME/apps/orca/bin" "$PLOT_SESSION_STATE_DIR/slopmeister-late-app.command" >"$HOME/late" 2>&1"#,
+    );
+    fs::remove_file(before("orca")).unwrap();
+    let reply = launch(&t, "second", &[&TOOL[..], &["--redispatch"]].concat());
+    assert_eq!(reply["result"]["terminal"], "term_second", "{reply}");
+    assert!(text(t.home.join("late")).contains("belongs to another app"));
+    assert_eq!(text(t.home.join("agent")), "term_second\n");
 }

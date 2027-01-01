@@ -100,6 +100,10 @@ fn a_foreign_tab_and_an_old_command_take_nothing_over() {
         "{error}"
     );
     assert_eq!(handle(&t), own);
+    for handle in ["", "no terminal"] {
+        let (ran, error) = rerun(&t, handle);
+        assert!(!ran && error.contains("has no handle"), "{error}");
+    }
     let reply = t.launch(&["--confirm"]);
     assert_eq!(reply["ok"], true, "{reply}");
 
@@ -317,4 +321,75 @@ fn a_worker_stays_when_only_github_fails_after_the_delivery() {
     assert!(error.contains("--confirm"), "{refused}");
     assert!(t.state.join("live").exists());
     assert_eq!(calls(&t, "terminal close"), 0);
+}
+
+fn abandon(t: &World) -> Value {
+    put(t.ws.join("handoff.md"), "Done.");
+    let handoff = path(&t.ws.join("handoff.md")).to_owned();
+    t.launch(&["--abandon", "--handoff", &handoff])
+}
+
+/// A start of an issue whose tab did not run yet, and that the app does not list yet.
+fn on_its_way(name: &str) -> World {
+    let t = world(name);
+    github(&t);
+    during(&t, "terminal create", "kill -9 $PPID; exit", false);
+    let command = [
+        "launch",
+        path(&t.repo),
+        "slopmeister",
+        name,
+        "--issue-id",
+        "17",
+    ];
+    let out = run_with_input(t.cmd(&t.home, SLOP).args(command).args(TOOL), t.kickoff);
+    assert_eq!(out.status.code(), None, "{out:?}");
+    plain(&t);
+    t
+}
+
+/// The issue is free only when no tab of the start can begin any more.
+#[test]
+fn a_tab_of_an_abandoned_start_starts_no_agent() {
+    let phase = |t: &World| read(t.config(&t.ws).join("issue.json"))["phase"].clone();
+    // The tab comes after the end of the command.
+    let t = on_its_way("slopmeister-left");
+    let reply = abandon(&t);
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(phase(&t), "released");
+    let (ran, error) = rerun(&t, "term_late");
+    assert!(!ran && error.contains("record of this start"), "{error}");
+    restart_open(&t);
+
+    // The tab read the record before and sees the end only in its last look.
+    let t = on_its_way("slopmeister-read");
+    put(t.ws.join("handoff.md"), "Done.");
+    let script = format!(
+        "#!/bin/sh\nif [ ! -e \"$HOME/once\" ]; then\n: >\"$HOME/once\"\nrm -f \"$PLOT_SESSION_STATE_DIR\"/*.orca\n\
+         env -u ORCA_TERMINAL_HANDLE \"$TEST_SLOP\" --json launch '{}' slopmeister slopmeister-read --abandon \
+         --handoff \"$TEST_WS/handoff.md\" >\"$HOME/left\" 2>&1 </dev/null\nfi\nexec node \"$TEST_ORCA\" \"$@\"\n",
+        path(&t.repo)
+    );
+    executable(t.tools.join("orca"), script);
+    let (ran, error) = rerun(&t, "term_late");
+    let left = text(t.home.join("left"));
+    assert!(left.contains("\"abandoned\":true"), "{left}");
+    assert!(!ran && error.contains("record of this start"), "{error}");
+    assert_eq!(phase(&t), "released");
+
+    // A tab that runs its agent already keeps the issue.
+    let t = world("slopmeister-runs");
+    github(&t);
+    cut_with(&t, "0", &[&TOOL[..], &["--issue-id", "17"]].concat());
+    tab(&t);
+    let reply = abandon(&t);
+    assert!(
+        reply["error"]
+            .as_str()
+            .unwrap()
+            .contains("unverified occupant"),
+        "{reply}"
+    );
+    assert_eq!(phase(&t), "pending");
+    restart_open(&t);
 }

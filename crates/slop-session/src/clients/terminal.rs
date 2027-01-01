@@ -158,16 +158,10 @@ pub(super) fn opener(start: &Value) -> Result<&'static App, String> {
 
 /// The last start of this workspace and its app. Without a start it is the app of the caller.
 fn last(ws: &Path) -> Result<(Value, &'static App), String> {
-    let load = || {
-        let dir = workspace::location(ws).ok()?;
-        state::load::<Value>(&dir.join("pending.json")).ok()
-    };
     // The owner of a proof session is asked for by its name alone.
-    let start = if ws.as_os_str().is_empty() {
-        None
-    } else {
-        load()
-    };
+    let named = ws.as_os_str().is_empty();
+    let dir = (!named).then(|| workspace::location(ws).ok()).flatten();
+    let start = dir.and_then(|dir| state::load::<Value>(&dir.join("pending.json")).ok());
     match start {
         Some(start) => opener(&start).map(|app| (start, app)),
         None => Ok((Value::Null, app::current())),
@@ -269,7 +263,8 @@ fn listed(app: &App, ws: &Path, home: &Path, name: &str) -> Result<Option<String
                 .collect();
             let shown = repository::sanitize(&format!("{id} \"{title}\""));
             return Err(format!(
-                "{UNOWNED} {shown} in workspace. Look at it, close it in Orca, then repeat this command"
+                "{UNOWNED} {shown} in workspace. Look at it, close it in {}, then repeat this command",
+                app.name
             ));
         }
     }
@@ -576,6 +571,18 @@ pub(crate) fn preflight_start(
         return Err("workspace already active".into());
     }
     Ok(())
+}
+
+/// Ends a start that can still get its tab. The last look of that tab finds no sheet then.
+pub(crate) fn retract(ws: &Path) -> Result<bool, String> {
+    let (mut start, _) = last(ws)?;
+    let cut = open(&start);
+    if cut {
+        start["sheet"] = Value::Null;
+        let file = workspace::location(ws)?.join("pending.json");
+        state::save(&file, &start).map_err(|_| "cannot end the pending launch")?;
+    }
+    Ok(cut)
 }
 
 pub(crate) fn stop(ws: &Path, home: &Path, name: &str, caller: Option<&str>) -> Result<(), String> {
