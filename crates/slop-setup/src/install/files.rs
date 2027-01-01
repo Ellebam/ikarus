@@ -185,7 +185,7 @@ impl Install {
             {
                 true
             }
-            Entry::Link(link) if *link == target || *link == root.join("current/slop") => {
+            Entry::Link(link) if Self::is_ours(link, &root) => {
                 return Ok(true);
             }
             _ => {
@@ -204,14 +204,43 @@ impl Install {
         Ok(true)
     }
 
+    fn is_ours(link: &Path, root: &Path) -> bool {
+        link == Path::new("../share/slop/current/slop") || link == root.join("current/slop")
+    }
+
+    /// The name that hooks may call once this installation is done. A foreign or missing program cannot answer a guard.
+    pub(super) fn hook_name(&mut self) -> io::Result<&'static str> {
+        let path = self.home.join(IKARUS);
+        let root = Paths::new(&self.home)?.data();
+        let planned = self.actions.iter().find(|change| change.path == path);
+        let entry = match planned {
+            Some(change) => change.after.clone(),
+            None => Snapshot::inspect(&path)?.value,
+        };
+        Ok(match entry {
+            Entry::Link(link) if Self::is_ours(&link, &root) => {
+                if crate::update::answers(&root, "current", "ikarus")? {
+                    "ikarus"
+                } else {
+                    "slop"
+                }
+            }
+            Entry::Missing => "slop",
+            _ => {
+                self.changes.push(
+                    "hooks keep ~/.local/bin/slop, because ~/.local/bin/ikarus is another program"
+                        .into(),
+                );
+                "slop"
+            }
+        })
+    }
+
     /// The rules of a release from before the second name know only `slop`, so that name must not start such a release.
     fn plan_unlink(&mut self, root: &Path) -> io::Result<()> {
         let path = self.home.join(IKARUS);
         let before = Snapshot::inspect(&path)?;
-        let ours = |link: &Path| {
-            link == Path::new("../share/slop/current/slop") || link == root.join("current/slop")
-        };
-        if matches!(&before.value, Entry::Link(link) if ours(link)) {
+        if matches!(&before.value, Entry::Link(link) if Self::is_ours(link, root)) {
             self.report("unlink", &path);
             self.actions.push(Change {
                 path,
@@ -238,37 +267,46 @@ impl Install {
             return Ok(false);
         };
         let toml = path.extension().is_some_and(|ext| ext == "toml");
-        let value = |data: &[u8]| -> io::Result<serde_json::Value> {
+        let json = |data: &[u8]| -> io::Result<serde_json::Value> {
+            serde_json::from_slice(data).map_err(io::Error::other)
+        };
+        let value = |data: &[u8]| {
             if toml {
                 let text = std::str::from_utf8(data).map_err(io::Error::other)?;
                 let table: toml::Table = toml::from_str(text).map_err(io::Error::other)?;
                 serde_json::to_value(table).map_err(io::Error::other)
             } else {
-                serde_json::from_slice(data).map_err(io::Error::other)
+                json(data)
             }
         };
         if old.is_empty() {
             return Ok(false);
         }
         let (mut old, mut new) = (value(&old)?, value(bytes)?);
-        let mut distrusted = false;
-        if toml {
+        // A new name of the program is no change by a person.
+        hooks::rename(&mut old, self.hooks);
+        let known = self.state.files.contains_key(path);
+        let taken = if toml {
             let trust = |settings: &mut serde_json::Value| {
                 let hooks = settings.get_mut("hooks").and_then(|v| v.as_object_mut());
                 hooks.and_then(|v| v.remove("state")).unwrap_or_default()
             };
             let (old, new) = (trust(&mut old), trust(&mut new));
             // A new hook needs new trust. Trust that is gone for the same hook was taken away by a person.
-            distrusted = self.state.files.contains_key(path)
-                && !self
-                    .actions
-                    .iter()
-                    .any(|c| c.path.ends_with(".codex/hooks.json"))
-                && new
-                    .as_object()
-                    .is_some_and(|new| new.keys().any(|key| old[key]["trusted_hash"].is_null()));
-        }
-        if !distrusted && keeps(&old, &new) {
+            let mut same = true;
+            let hooks = |c: &&Change| c.path.ends_with(".codex/hooks.json");
+            if let Some(change) = self.actions.iter().find(hooks) {
+                let mut saved = json(&existing(&change.path)?.unwrap_or(b"{}".into()))?;
+                hooks::rename(&mut saved, self.hooks);
+                same = saved == json(&change.bytes)?;
+            }
+            same && new
+                .as_object()
+                .is_some_and(|new| new.keys().any(|key| old[key]["trusted_hash"].is_null()))
+        } else {
+            !keeps(&new, &old)
+        };
+        if !(known && taken) && keeps(&old, &new) {
             return Ok(false);
         }
         self.report(HELD, path);
@@ -311,7 +349,7 @@ impl Install {
             }
         }
         if tool {
-            bytes = settings::merge(&self.home, relative, &bytes, old.as_deref())?;
+            bytes = settings::merge(&self.home, relative, &bytes, old.as_deref(), self.hooks)?;
         }
         let hash = Sha256::digest(&bytes).to_vec();
         if let Entry::File(current, old_mode) = &before.value {

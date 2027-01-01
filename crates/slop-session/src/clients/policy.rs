@@ -203,7 +203,7 @@ pub(crate) fn opencode(source: &str, home: &Path, s: &Value) -> Result<String, S
 }
 
 pub(super) fn check_agy(source: &str, home: &Path) -> Result<(), String> {
-    use slop_policy::hooks::{AGY_GUARD, AGY_SETTINGS, agy_home, agy_home_denies};
+    use slop_policy::hooks::{AGY_SETTINGS, agy_guard, agy_home, agy_home_denies, home_program};
     let expected = render(Tool::Agy, source).map_err(|_| "invalid agy policy")?;
     let policy: Value = serde_json::from_slice(&expected).map_err(|_| "invalid agy policy")?;
     let denies = agy_home_denies(home)?;
@@ -236,16 +236,26 @@ pub(super) fn check_agy(source: &str, home: &Path) -> Result<(), String> {
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default();
-    for (name, hook) in agy_home() {
-        if hooks[name] != hook {
+    // A home from before the second name calls the first one, which stays installed.
+    let lacks = |program: &str| {
+        let mut wanted = agy_home(program).into_iter();
+        wanted
+            .find(|(name, hook)| hooks[*name] != *hook)
+            .map(|(name, _)| name)
+    };
+    let program = match lacks("ikarus") {
+        Some(_) if lacks("slop").is_none() => "slop",
+        Some(name) => {
             return Err(format!(
                 "~/.gemini/config/hooks.json lacks the current {name} hook, run ikarus install"
             ));
         }
-    }
-    let handler = AGY_GUARD;
+        None => "ikarus",
+    };
+    let handler = agy_guard(&home_program(program));
     const PROBE: &str = "slopmeister-agy-guard-probe";
-    const FAILED: &str = "~/.local/bin/slop hook agy-guard failed its probe, run ikarus install";
+    let failed =
+        || format!("~/.local/bin/{program} hook agy-guard failed its probe, run ikarus install");
     for (rules, decision) in [
         (json!([]), "allow"),
         (json!([format!("command({PROBE})")]), "deny"),
@@ -254,13 +264,13 @@ pub(super) fn check_agy(source: &str, home: &Path) -> Result<(), String> {
         cmd.env("SLOPMEISTER_AGY_DENY",rules.to_string()).args(["-c",&format!("printf '%s' '{{\"toolCall\":{{\"args\":{{\"CommandLine\":\"{PROBE}\"}}}}}}' | ( {handler}\n)")]);
         let result =
             slop_core::api::process::run(&mut cmd, std::time::Duration::from_secs(10), 65536)
-                .map_err(|_| FAILED)?;
-        let answer: Value = serde_json::from_slice(&result.stdout).map_err(|_| FAILED)?;
+                .map_err(|_| failed())?;
+        let answer: Value = serde_json::from_slice(&result.stdout).map_err(|_| failed())?;
         if result.code != 0
             || answer["decision"] != decision
             || decision == "deny" && !answer["reason"].as_str().is_some_and(|s| s.contains(PROBE))
         {
-            return Err(FAILED.into());
+            return Err(failed());
         }
     }
     Ok(())

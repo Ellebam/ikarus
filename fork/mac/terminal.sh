@@ -8,6 +8,9 @@ app=$(cd "$1" && pwd)
 name=$(basename "$app" .app)
 id=$(node -p 'require(process.argv[1]).id' "$here/../brand.json")
 inner=$(node -p 'require(process.argv[1]).innerName' "$here/../brand.json")
+port=$(node -p 'require(process.argv[1]).port' "$here/../brand.json")
+# An invented address of the private network, with the sign by which the app knows the adapter of Tailscale.
+private=100.64.77.7
 work=$(mktemp -d "$RUNNER_TEMP/first-start.XXXXXX")
 home="$work/home"
 mkdir -p "$home/work/demo"
@@ -72,6 +75,13 @@ python3 -I -m http.server 18080 --bind 127.0.0.1 --directory "$work" >/dev/null 
 for _ in $(seq 8); do curl -s -o /dev/null --max-time 2 http://127.0.0.1:18080/ && break; sleep 1; done
 curl -sS -o /dev/null --max-time 2 http://127.0.0.1:18080/ && echo "this computer itself stays open"
 
+# listening <folder of the programs>: every place where they wait for a call, without the ones of this computer alone.
+listening() {
+  local programs
+  programs=$(pgrep -d, -f "$1") || return 0
+  { lsof -nP -a -p "$programs" -iTCP -sTCP:LISTEN -Fn 2>/dev/null || true; } | sed -n 's/^n//p' | grep -vE '^(127\.|\[::1\])' | sort -u || true
+}
+
 run() {
   : >"$work/answer"
   python3 -I "$here/start.py" "$home" "$work/answer" "$app/Contents/Resources/bin/orca" "$@"
@@ -118,6 +128,10 @@ start_app() {
   return 1
 }
 
+say "a private address"
+if ! { sudo ifconfig lo0 alias "$private/32" && sudo ifconfig lo0 inet6 fd7a:115c:a1e0::7/128 alias; }; then bad "no private address was made"; fi
+if nc -z -w 1 "$private" "$port"; then bad "something answers on our port before the start"; else echo "nothing answers there yet"; fi
+
 say "start"
 ready=0
 if start_app 22; then
@@ -129,6 +143,15 @@ else
   say "second start, without the keychain of the system"
   : >"$work/app.log"
   if start_app 18 --use-mock-keychain; then ready=1; fi
+fi
+
+if [ "$ready" = 1 ]; then
+  say "port"
+  for _ in 1 2 3 4; do [ -z "$(listening "$app/Contents/")" ] || break; sleep 1; done
+  places=$(listening "$app/Contents/" | paste -sd ' ' -)
+  if [ "$places" = "$private:$port" ]; then echo "ANSWER it listens on $places and nowhere else"; else bad "it listens on ${places:-nothing}"; fi
+  if nc -z -w 1 "$private" "$port"; then echo "the port answers"; else bad "the port does not answer"; fi
+  grep -oE "$name (does not listen for other computers|listens on)[^/]*" "$work/app.log" || true
 fi
 
 say "terminal"

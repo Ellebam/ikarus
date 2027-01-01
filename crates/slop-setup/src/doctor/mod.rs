@@ -295,7 +295,7 @@ pub(crate) fn needed(home: &Path) -> io::Result<Vec<Step>> {
     let (mut packages, mut steps, mut logins) = (vec![], vec![], vec![]);
     if !executable(&home.join(".local/bin/slop").to_string_lossy()) {
         steps.push(Step {
-            text: "Install Ikarus itself. The hooks call ~/.local/bin/slop, and it does not run.".into(),
+            text: "Install Ikarus itself. The hooks call the program in ~/.local/bin, and it does not run.".into(),
             how: "curl -fsSL --proto '=https' --tlsv1.2 https://github.com/Ellebam/ikarus/releases/latest/download/install.sh | sh".into(),
         });
     }

@@ -35,7 +35,7 @@ On an empty home it writes these files.
 
 ## The single files
 
-These files give every agent on this computer the Ikarus rules, permissions and hooks. `~/.local/bin/slop --version` must work first, because the hooks call that program and commands can be refused without it. After a source build, do the [First install](releases.md#install-or-update-from-a-release) with your own file.
+These files give every agent on this computer the Ikarus rules, permissions and hooks. `~/.local/bin/slop --version` must work first, because the hooks need that program and commands can be refused without it. The hooks call it by its name `~/.local/bin/ikarus`. When another program has that name, the installation says so and the hooks keep `~/.local/bin/slop`. The guards of Codex and agy also ask `~/.local/bin/slop` when `~/.local/bin/ikarus` is gone, for example after you go back to a version before 1.2.0. Run `slop install` from `~/.local/share/slop/current` then, so the hooks of that version are back. After a source build, do the [First install](releases.md#install-or-update-from-a-release) with your own file.
 
 Run the commands in any folder. Only in a rendered checkout of Ikarus they take the files of that checkout. On a first install the preview often offers a merge for `.claude/settings.json`, because Claude Code has already written that file. That is normal, and your own settings stay. Use the `--adopt` command from the preview. A plain install skips that file. If the preview asks for `chmod go-w`, run it on the named file in your home folder, for example `chmod go-w ~/.claude/settings.json`. On Ubuntu your group can change new files, and the install refuses that.
 
@@ -68,7 +68,7 @@ If the preview shows only plain install, merge or link actions, use `ikarus inst
 
 With a release installed, `ikarus install --diff .local/bin/op` previews the Rust [1Password wrapper](1password-access.md). A full install or `ikarus install .local/bin/op` links a missing entry to the active release. For the original Python launcher, review the preview and run `ikarus install --adopt <digest> .local/bin/op` to back it up and replace it. Other files and links stay in place with `preserve foreign`. Use `ikarus install --rollback .local/bin/op` to restore the previous launcher or undo a new link.
 
-A full `slop install` or `slop install .local/bin/ikarus` links `~/.local/bin/ikarus` to the active release. It leaves any other file or link there untouched and prints `preserve foreign`. Debian and Ubuntu have a Scheme compiler package with the same name. `slop doctor` warns you when another `ikarus` comes first in `PATH`. Run `slop install --rollback .local/bin/ikarus` to undo a new link.
+A full `slop install` or `slop install .local/bin/ikarus` links `~/.local/bin/ikarus` to the active release. It leaves any other file or link there untouched and prints `preserve foreign`. Debian and Ubuntu have a Scheme compiler package with the same name. `slop doctor` warns you when another `ikarus` comes first in `PATH`. Run `slop install --rollback .local/bin/ikarus` to undo a new link. Hooks that call this name then give no notice until the next full `slop install`, which sets the link again. The guards keep working.
 
 Use `task home:install` only for an approved full installation. It checks the render and then does the same as `ikarus install --all`. Review the [permissions](permissions.md) and [bot definitions](orca.md#bots) separately.
 

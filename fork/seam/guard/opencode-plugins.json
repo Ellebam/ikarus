@@ -1,0 +1,7 @@
+{
+  "file": "src/main/opencode/status-hooks/hook-service.ts",
+  "line": "const resolvedSource = isLinkPointingToDir ? realpathSync(sourcePath) : sourcePath",
+  "text": "const resolvedSource = isLinkPointingToDir && process.platform === 'win32' ? realpathSync(sourcePath) : sourcePath",
+  "reason": "A link of ours names the folder of the user and not where that one leads, so the next start does not refuse our own link.",
+  "test": "fork/test/own-folders.test.mjs"
+}

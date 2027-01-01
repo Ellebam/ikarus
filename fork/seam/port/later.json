@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts",
+  "line": "console.error('[runtime] Failed to start WebSocket transport:', error)",
+  "text": "listenLater(host, pairingIdentity.deviceRegistry, { active: activeTransports, published: transportsMeta }, error)",
+  "reason": "A taken port or a missing address gives one sentence and a new try.",
+  "test": "fork/test/rehearsal.mjs port"
+}

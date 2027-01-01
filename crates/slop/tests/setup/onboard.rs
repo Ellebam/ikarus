@@ -267,6 +267,120 @@ fn a_changed_hook_of_ikarus_stays_and_is_named() {
     assert!(text(&settings).contains("trusted_hash"));
 }
 
+/// A release gives the hooks a new name. Only what a person did to them makes a file stay, under both names.
+#[test]
+fn hooks_follow_the_name_of_the_program_and_keep_what_a_person_did() {
+    const FILES: [(&str, &str); 3] = [
+        (".claude/settings.json", "/hooks/Stop"),
+        (".codex/hooks.json", "/hooks/PermissionRequest"),
+        (".gemini/config/hooks.json", "/slopmeister-turn-end/Stop"),
+    ];
+    let t = empty();
+    let ikarus = t.home.join(".local/bin/ikarus");
+    let read = |file: &str| -> Value { serde_json::from_str(&text(t.home.join(file))).unwrap() };
+    let calls =
+        |file: &str, name: &str| text(t.home.join(file)).contains(&format!(".local/bin/{name}"));
+    // While another program has the new name, the hooks keep the old one.
+    let old_name = || {
+        let _ = fs::remove_file(&ikarus);
+        put(&ikarus, "another program");
+        t.ok(&["install"]);
+        for (file, _) in FILES {
+            assert!(calls(file, "slop") && !calls(file, "ikarus"), "{file}");
+        }
+    };
+    let held = |file: &str| match file {
+        ".claude/settings.json" => format!("changed ~/{file}"),
+        _ => format!("The part of Ikarus in ~/{file}"),
+    };
+    let trust = t.home.join(".codex/config.toml");
+    let edit = |file: &str, change: &dyn Fn(&mut Value)| {
+        let mut saved = read(file);
+        change(&mut saved);
+        put(t.home.join(file), saved.to_string());
+    };
+
+    // A hook of another program is no reason to keep the old name.
+    old_name();
+    let other = serde_json::json!([{"hooks":[{"type":"command","command":"other"}]}]);
+    for (file, _) in FILES {
+        edit(file, &|saved| match file {
+            ".gemini/config/hooks.json" => saved["other"] = serde_json::json!({"Stop":other}),
+            _ => saved["hooks"]["SubagentStop"] = other.clone(),
+        });
+    }
+    let trusted = format!(
+        "{}\n[projects.x]\ntrust_level = \"trusted\"\n",
+        text(&trust)
+    );
+    put(&trust, &trusted);
+    fs::remove_file(&ikarus).unwrap();
+    let out = t.ok(&["onboard", "--headless"]);
+    assert!(!out.contains("The part of Ikarus"), "{out}");
+    // A changed file of Claude always waits for its person, and the old name works.
+    assert!(out.contains("changed ~/.claude/settings.json"), "{out}");
+    for (file, _) in &FILES[1..] {
+        assert!(
+            calls(file, "ikarus") && text(t.home.join(file)).contains("\"other\""),
+            "{file}"
+        );
+    }
+    let first = snapshot(&t.home);
+    t.ok(&["onboard", "--headless"]);
+    assert!(first == snapshot(&t.home), "the second run changed a file");
+
+    for old in [false, true] {
+        for (file, place) in FILES {
+            for removed in [false, true] {
+                fs::remove_file(&ikarus).unwrap();
+                fs::remove_file(t.home.join(file)).unwrap();
+                t.ok(&["install"]);
+                if old {
+                    old_name();
+                }
+                edit(file, &|saved| {
+                    let list = saved.pointer_mut(place).unwrap();
+                    if removed {
+                        *list = serde_json::json!([]);
+                    } else if list[0]["hooks"].is_array() {
+                        list[0]["hooks"][0]["timeout"] = 11.into();
+                    } else {
+                        list[0]["timeout"] = 11.into();
+                    }
+                });
+                if old {
+                    fs::remove_file(&ikarus).unwrap();
+                }
+                let mine = text(t.home.join(file));
+                let case = format!("{file}, old name {old}, removed {removed}");
+                let out = t.ok(&["onboard", "--headless"]);
+                assert!(out.contains(&held(file)), "{case}: {out}");
+                let mut step = t.cmd(&t.slop);
+                step.args(["onboard", "--headless", "--step", "install"]);
+                // Without the Codex hooks this step stops and says why.
+                step.output().unwrap();
+                assert_eq!(text(t.home.join(file)), mine, "{case}");
+            }
+        }
+        // Trust that a person took stays away, also when the hook gets its new name.
+        fs::remove_file(&ikarus).unwrap();
+        t.ok(&["install"]);
+        if old {
+            old_name();
+        }
+        let given = text(&trust);
+        let (before, rest) = given.split_once("trusted_hash").unwrap();
+        let taken = format!("{before}{}", rest.split_once('\n').unwrap().1);
+        put(&trust, &taken);
+        if old {
+            fs::remove_file(&ikarus).unwrap();
+        }
+        let out = t.ok(&["onboard", "--headless"]);
+        assert!(out.contains(&held(".codex/config.toml")), "{old}: {out}");
+        assert_eq!(text(&trust), taken, "{old}");
+    }
+}
+
 /// Only the files that are missing are written, and the groups of a known computer are its owner's choice.
 #[test]
 fn a_computer_with_one_old_file_keeps_its_groups() {

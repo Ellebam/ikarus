@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-parts.ts",
+  "line": "requirePinnedWsPort = false,",
+  "text": "requirePinnedWsPort = true,",
+  "reason": "A taken port gives a sentence and never another port.",
+  "test": "fork/test/rehearsal.mjs port"
+}

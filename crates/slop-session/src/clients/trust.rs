@@ -220,6 +220,11 @@ fn codex_trust_is_bound_to_both_pinned_hooks() {
     let path = ws.join(".codex/hooks.json");
     fs::create_dir(path.parent().unwrap()).unwrap();
     let hooks = workspace::payload::codex_hooks("/pinned/slop");
+    // Open workspaces hold this text. With another one their restart is refused.
+    assert_eq!(
+        slop_core::api::hex::sha256(hooks.to_string()),
+        "9ea3ea14b52458159e6e0a06ccc7944339f9cfb5a2e191e7c1e084d8aa05b214"
+    );
     fs::write(&path, format!("{hooks}\n")).unwrap();
     let binary = Path::new("/pinned/slop");
     let apply = |s: &str| codex(s, "repo", &ws, binary, &[], false);

@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/remote-runtime/serve-supervisor/orcad-serve-argv.ts",
+  "line": "'--bind',",
+  "text": "// Without an address the server takes the private one of this computer.",
+  "reason": "The command hands on only an address that the user named, and never all addresses.",
+  "test": "fork/test/rehearsal.mjs port"
+}

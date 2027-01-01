@@ -1,6 +1,6 @@
 pub use crate::{
-    Command, Flag, OLD, On, app, boardwire, config, doctor, envelope, hex, hosts, ledger, lock,
-    names, paths, planets, process, release, state, units, validate,
+    Command, Flag, GOING, OLD, On, app, boardwire, config, doctor, envelope, hex, hosts, ledger,
+    lock, names, paths, planets, process, release, state, units, validate,
 };
 
 #[derive(Debug, PartialEq, Eq)]

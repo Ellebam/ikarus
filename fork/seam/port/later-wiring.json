@@ -1,0 +1,11 @@
+{
+  "file": "src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts",
+  "line": "host.sockets.dispose()",
+  "hit": [
+    1,
+    2
+  ],
+  "text": "// The paired sockets stay ready for the new try.",
+  "reason": "Other parts hold on to them from the start, so they must be the same when the new try works.",
+  "test": "fork/test/rehearsal.mjs port"
+}

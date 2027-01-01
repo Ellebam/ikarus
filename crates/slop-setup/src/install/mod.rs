@@ -96,6 +96,8 @@ struct Install {
     onward: bool,
     /// Keeps a part of Ikarus that somebody changed in a shared file.
     keeps: bool,
+    /// The name of the program that the hooks call.
+    hooks: &'static str,
     changes: Vec<String>,
     actions: Vec<Change>,
 }
@@ -316,6 +318,7 @@ fn begin(
         ask_souls: matches!(approval, Approval::Onward(true) | Approval::Step(true)),
         onward: matches!(approval, Approval::Onward(_)),
         keeps: matches!(approval, Approval::Onward(_) | Approval::Step(_)),
+        hooks: "slop",
         changes: vec![],
         actions: vec![],
     };
@@ -559,12 +562,15 @@ fn select(
             session.pass(&home.join(link), result)?;
         }
     }
+    if !files.is_empty() {
+        session.hooks = session.hook_name()?;
+    }
     let config = dist.join("codex/config.toml");
     if selected.is_none() && names.is_empty() && config.is_file() {
         parents(config.parent().unwrap(), false)?;
         files.retain(|(source, _)| source != &config);
         let mut held = false;
-        for (path, planned) in hooks::plan(home, &config) {
+        for (path, planned) in hooks::plan(home, &config, session.hooks) {
             let result = planned.and_then(|(original, bytes)| {
                 if held && path.ends_with(".codex/config.toml") {
                     return Err(io::Error::other("needs .codex/hooks.json first"));
@@ -595,7 +601,7 @@ fn select(
             } else if src == config {
                 hooks::settings(&path, &src, vec![])?
             } else if src == dist.join("claude/settings.json") {
-                hooks::claude(&src)?
+                hooks::claude(&src, session.hooks)?
             } else if src.ends_with("settings.json.tmpl") || src.ends_with("bot-settings.json.tmpl")
             {
                 let text = String::from_utf8(read(&src, false)?)

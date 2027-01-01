@@ -8,7 +8,7 @@ Create an owner-only env file outside Git with the references of the whole login
 
 ```
 op tier-two --reason "Log into the authorized service for the requested browser task" -- \
-  op run --env-file=<reference-file> -- ikarus browser fill <state> \
+  op run --env-file=<reference-file> -- ikarus login fill <state> \
   --step '{"url": "https://service.example/login", "fields": [["<username-selector>", "BROWSER_LOGIN_USERNAME"]], "submit": "<continue-selector>"}' \
   --step '{"url": "https://service.example/password", "fields": [["<password-selector>", "BROWSER_LOGIN_PASSWORD"]], "submit": "<submit-selector>"}' \
   --step '{"url": "https://service.example/code", "fields": [["<code-selector>", "BROWSER_LOGIN_OTP"]], "submit": "<verify-selector>"}'
@@ -17,7 +17,7 @@ op tier-two --reason "Log into the authorized service for the requested browser 
 Before you ask for approval, send the same steps through `check`, which needs no `op` and no secret:
 
 ```
-ikarus browser check <state> --step '<the first step>' --step '<the second step>' --step '<the third step>'
+ikarus login check <state> --step '<the first step>' --step '<the second step>' --step '<the third step>'
 ```
 
 `check` tests the session and the page in front of it. `BROWSER_FILL_READY` means `fill` can start. Any other result cost no approval, so resolve it and never request approval over it.
@@ -61,13 +61,13 @@ Use a mailed code only when the account's login entry names no 1Password code, A
 
 Give the code page its own step, with `BROWSER_LOGIN_MAIL_CODE` as its only field, once per `fill`. It can come before the password page. Split boxes work as above.
 
-1. Start `fill` in native managed background execution. At the code page it waits up to ten minutes. Repeat `ikarus browser code <state> < /dev/null` until it answers `BROWSER_CODE_WAITING` or the `fill` ends. `since` is the UTC time before the first step. When the code page is the first step it is missing, so note the time before the click that sends the code.
+1. Start `fill` in native managed background execution. At the code page it waits up to ten minutes. Repeat `ikarus login code <state> < /dev/null` until it answers `BROWSER_CODE_WAITING` or the `fill` ends. `since` is the UTC time before the first step. When the code page is the first step it is missing, so note the time before the click that sends the code.
 2. Send the reader one question with `ikarus mail send --to <reader> --type question --subject 'Sign-in code' --body-file - --wait-ms 0`. A wait would print the reply. Name the service, account, start time in UTC, page without query, task with its order, and yourself with manager and terminal handle. Ask for the code alone.
 3. On the inbox notice, use only these commands, with `orca_cli` as [peer mail](../launch-agent/communicate.md) sets it. Run the last one only when the reply is settled. It hides the reader's text.
 
 ```
 "$orca_cli" orchestration check --run '<own-run-id>' --peek --json | jq -c '.result.messages[] | {id, from, subject}'
-"$orca_cli" orchestration check --run '<own-run-id>' --peek --full --json | jq -er '.result.messages[] | select(.id == "<message-id>") | .body' | ikarus browser code <state>
+"$orca_cli" orchestration check --run '<own-run-id>' --peek --full --json | jq -er '.result.messages[] | select(.id == "<message-id>") | .body' | ikarus login code <state>
 "$orca_cli" orchestration check --run '<own-run-id>' --json | jq 'del(.result.messages[]? | select(.from == "<from>") | .body)'
 ```
 

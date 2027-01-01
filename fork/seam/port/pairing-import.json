@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/rpc/server/pairing/pairing-offer-prerequisites.ts",
+  "line": "import { resolveAdvertisedPairingEndpoint } from './network/pairing-endpoint'",
+  "text": [
+    "import { whyNotListening } from '../../../../ikarus/own-listener'",
+    "import { resolveAdvertisedPairingEndpoint } from './network/pairing-endpoint'"
+  ],
+  "reason": "The answer to a pairing says why.",
+  "test": "fork/test/rehearsal.mjs port"
+}
