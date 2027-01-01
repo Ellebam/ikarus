@@ -8,8 +8,9 @@ use serde_json::{Value, json};
 use slop_core::{lock::Lock, paths::Paths};
 use std::{
     env, fs,
-    os::unix::fs::{DirBuilderExt, symlink},
+    os::unix::fs::{DirBuilderExt, MetadataExt, symlink},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 const AGAIN: &str = "then run this command again";
@@ -44,9 +45,16 @@ impl Pending {
         serde_json::from_slice(&bytes).unwrap_or_default()
     }
     fn write(&self, value: &Value) -> Result<()> {
+        self.write_at(value, None)
+    }
+    /// The time of the file says when the copy was complete, so a later line in it keeps that time.
+    fn write_at(&self, value: &Value, time: Option<SystemTime>) -> Result<()> {
         let dir = self.0.parent().ok_or_else(usage)?;
         let tmp = tempfile::NamedTempFile::new_in(dir)?;
         fs::write(tmp.path(), value.to_string())?;
+        if let Some(time) = time {
+            tmp.as_file().set_modified(time)?;
+        }
         tmp.as_file().sync_all()?;
         tmp.persist(&self.0).map_err(|e| e.error)?;
         Ok(())
@@ -83,9 +91,9 @@ fn known(r: &Repo) -> Result<bool> {
 }
 
 /// Puts the link of the agents in place. A real folder there gets another name in the same step.
-fn aim(link: &Path, place: &Path) -> Result<Option<PathBuf>> {
+fn aim(link: &Path, place: &Path, pending: &Pending) -> Result<()> {
     if resolved(link)? == resolved(place)? {
-        return Ok(None);
+        return Ok(());
     }
     let parent = link.parent().ok_or_else(usage)?;
     fs::DirBuilder::new()
@@ -103,7 +111,7 @@ fn aim(link: &Path, place: &Path) -> Result<Option<PathBuf>> {
             fs::remove_dir(link)?;
         }
         fs::rename(new, link)?;
-        return Ok(None);
+        return Ok(());
     }
     let day = date("+%F")?;
     let old = (1..)
@@ -116,13 +124,53 @@ fn aim(link: &Path, place: &Path) -> Result<Option<PathBuf>> {
             old.symlink_metadata().is_err() || old.read_link().is_ok_and(|aim| aim == place)
         })
         .ok_or_else(usage)?;
+    let mut left = pending.read();
+    left["renamed"] = json!(old);
+    let time = pending.0.metadata().and_then(|meta| meta.modified()).ok();
+    pending.write_at(&left, time)?;
     fs::rename(new, &old)?;
     renameat_with(CWD, &old, CWD, link, RenameFlags::EXCHANGE).map_err(std::io::Error::from)?;
-    Ok(Some(old))
+    Ok(())
+}
+
+/// Notes that an agent wrote into the old folder after the copy. New ones come along, the others are named.
+fn late(old: &Path, place: &Path, since: &fs::Metadata) -> Result<String> {
+    let (then, now) = (copy::tree(old)?, copy::tree(place)?);
+    let (mut taken, mut differ) = (vec![], vec![]);
+    for name in copy::only(&then, &now) {
+        let meta = old.join(&name).symlink_metadata()?;
+        // The copy does not touch the old folder, so only a later change has a later time here.
+        if meta.is_dir() || (meta.ctime(), meta.ctime_nsec()) < (since.mtime(), since.mtime_nsec())
+        {
+            continue;
+        }
+        if now.contains_key(&name) || !meta.is_file() {
+            differ.push(name.display().to_string());
+            continue;
+        }
+        let note = place.join(&name);
+        fs::create_dir_all(note.parent().ok_or_else(usage)?)?;
+        fs::copy(old.join(&name), note)?;
+        taken.push(name.display().to_string());
+    }
+    let mut told = String::new();
+    if !taken.is_empty() {
+        told.push_str(&format!(
+            "\nWritten during the move and taken along: {}",
+            taken.join(", ")
+        ));
+    }
+    if !differ.is_empty() {
+        told.push_str(&format!(
+            "\nChanged during the move, look at them in the old folder: {}",
+            differ.join(", ")
+        ));
+    }
+    Ok(told)
 }
 
 /// The commands and the agents both use the new place from here on.
-fn switch(r: &mut Repo, paths: &Paths, link: &Path, place: &Path) -> Result<Option<PathBuf>> {
+fn switch(r: &mut Repo, paths: &Paths, link: &Path, place: &Path, pending: &Pending) -> Result<()> {
     r.root = place.to_owned();
     let bound = if r.dir.is_dir() {
         let bound = r.output(&["config", "--local", "--get", "core.worktree"])?;
@@ -145,7 +193,7 @@ fn switch(r: &mut Repo, paths: &Paths, link: &Path, place: &Path) -> Result<Opti
         let place = place.to_str().ok_or_else(usage)?;
         r.git(&["config", "--local", "core.worktree", place])?;
     }
-    aim(link, place)
+    aim(link, place, pending)
 }
 
 pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
@@ -232,7 +280,6 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
     let parent = target.parent().ok_or_else(usage)?;
     let stage = parent.join(format!(".{name}.ikarus-move"));
     let mut told;
-    let mut from = None;
     match (sources.as_slice(), holds(&target)?) {
         ([], true) => {
             let lost = r.root.clone();
@@ -263,7 +310,6 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
             told = format!("The notes are in {shown}, with a few first ones.");
         }
         ([old], there) => {
-            from = Some(old.clone());
             told = format!("The notes moved to {shown}.");
             // Once the settings name the new place, its notes may already be newer.
             if !(ours && settled) {
@@ -285,10 +331,12 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
                     return Err(fail(&format!("{} is in the way", stage.display())));
                 }
                 fs::create_dir_all(parent)?;
-                pending.write(&json!({"to": target, "stage": stage}))?;
+                pending.write(&json!({"from": old, "to": target, "stage": stage}))?;
                 if there {
                     // Only our own full copy or equal notes come here, and nobody uses them yet.
-                    pending.write(&json!({"to": target, "stage": stage, "sum": sum(&now)}))?;
+                    pending.write(
+                        &json!({"from": old, "to": target, "stage": stage, "sum": sum(&now)}),
+                    )?;
                     fs::rename(&target, &stage)?;
                 } else {
                     fs::create_dir(&stage)?;
@@ -296,7 +344,9 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
                 let mut rounds = 0;
                 loop {
                     let copied = copy::settle(old, &stage)?;
-                    pending.write(&json!({"to": target, "stage": stage, "sum": sum(&copied)}))?;
+                    pending.write(
+                        &json!({"from": old, "to": target, "stage": stage, "sum": sum(&copied)}),
+                    )?;
                     fs::rename(&stage, &target)?;
                     // A note that came while the folder got its name.
                     if copy::tree(old)? == copied {
@@ -320,21 +370,19 @@ pub(super) fn run(home: &Path, paths: &Paths, folder: &str) -> Result<String> {
             )));
         }
     }
-    let renamed = switch(&mut r, paths, &link, &new)?;
-    if let Some(old) = from {
-        let old = renamed.unwrap_or(old);
-        let late = copy::only(&copy::tree(&old)?, &copy::tree(&target)?);
+    switch(&mut r, paths, &link, &new, &pending)?;
+    // Also what an earlier run that stopped has moved.
+    let left = pending.read();
+    let old = ["renamed", "from"]
+        .into_iter()
+        .filter_map(|key| left[key].as_str().map(PathBuf::from))
+        .find(|old| old.symlink_metadata().is_ok_and(|meta| meta.is_dir()));
+    if let Some(old) = old.filter(|_| left["to"] == json!(target)) {
         told.push_str(&format!(
             " The old ones stay in {}, delete them when you miss nothing.",
             old.display()
         ));
-        if !late.is_empty() && !(ours && settled) {
-            let late = late.iter().map(|name| name.display().to_string());
-            let late = late.collect::<Vec<_>>().join(", ");
-            told.push_str(&format!(
-                "\nThese changed during the move, look at them there: {late}"
-            ));
-        }
+        told.push_str(&late(&old, &target, &pending.0.metadata()?)?);
     }
     if pending.0.exists() {
         fs::remove_file(&pending.0)?;
