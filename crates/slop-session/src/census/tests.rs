@@ -689,6 +689,75 @@ fn a_used_old_word_counts_apart_from_failures() {
     assert_eq!(result["failures"], json!({}));
 }
 
+/// The weekly report compares weeks, so its numbers and the logs behind them stay as they are.
+#[test]
+fn the_weekly_numbers_take_the_same_logs_as_before() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let logs = home.path().join(".claude/projects/demo");
+    let cwd = "/work/tools-1";
+    write(&logs.join("main.jsonl"), &[answer("a1", cwd, json!([]))]);
+    write(
+        &logs.join("main/subagents/agent-1.jsonl"),
+        &[answer("s1", cwd, json!([]))],
+    );
+    // A row without its end and a broken row leave the whole log out.
+    let row = answer("a2", cwd, json!([]));
+    fs::write(logs.join("open.jsonl"), format!("{row}\n{{\"type\":")).unwrap();
+    fs::write(logs.join("broken.jsonl"), format!("{row}\nno row\n")).unwrap();
+    write(
+        &home.path().join(".codex/sessions/2026/rollout-1.jsonl"),
+        &[
+            json!({"type":"session_meta","payload":{"id":"c1","cwd":cwd}}),
+            json!({"type":"event_msg","timestamp":"2026-01-01T03:00:00Z","payload":{"type":"token_count",
+                "info":{"last_token_usage":{"input_tokens":7,"output_tokens":3},"total_token_usage":{"input_tokens":7}}}}),
+        ],
+    );
+    // Of agy only conversations with a parent count.
+    let root = home.path().join(".gemini/antigravity-cli");
+    let ids = [1, 2].map(|n| format!("00000000-0000-4000-8000-00000000000{n}"));
+    for id in &ids {
+        write(
+            &root.join(format!(
+                "brain/{id}/.system_generated/logs/transcript_full.jsonl"
+            )),
+            &[
+                json!({"type":"PLANNER_RESPONSE","created_at":"2026-01-01T02:00:00Z",
+                "step_index":0,"input_tokens":10,"cache_read_tokens":0,"output_tokens":2}),
+            ],
+        );
+    }
+    let db = root.join("conversation_summaries.db");
+    let store = rusqlite::Connection::open(&db).unwrap();
+    store
+        .execute_batch(&format!(
+            "CREATE TABLE conversation_summaries(conversation_id TEXT PRIMARY KEY,
+            parent_conversation_id TEXT,workspace_uris TEXT,last_modified_time TEXT);
+            INSERT INTO conversation_summaries VALUES ('{}','main','[]','2026-01-01'),('{}','','[]','2026-01-01')",
+            ids[0], ids[1]
+        ))
+        .unwrap();
+    drop(store);
+    for path in [&root, &db] {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let result = census(home.path());
+    let cells = result["cells"].as_array().unwrap().iter();
+    let cells = cells.map(|c| json!([c["client"], c["role"], c["usage_records"], c["input"]]));
+    assert_eq!(
+        cells.collect::<Vec<_>>(),
+        [
+            json!(["agy", "subagent", 1, 10]),
+            json!(["claude", "launched", 1, 10]),
+            json!(["claude", "subagent", 1, 10]),
+            json!(["codex", "launched", 1, 7]),
+        ]
+    );
+    assert_eq!(result["files"], 4);
+    assert_eq!(result["coverage"]["unreadable_files"], 2);
+    assert_eq!(result["coverage"]["left_out_files"], 0);
+}
+
 #[test]
 fn a_store_that_is_busy_for_one_try_is_counted() {
     use std::os::unix::fs::PermissionsExt;

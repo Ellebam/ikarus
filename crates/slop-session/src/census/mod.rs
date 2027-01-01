@@ -2,7 +2,7 @@ use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[Command {
     path: &["meter", "census"],
-    help: "Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. The old_words field counts calls with an old word that goes. Status 1 with counts means that a named source exists but could not be read.",
+    help: "Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. The old_words field counts calls with an old word that goes. With --used it lists instead how often each command of Ikarus and Orca, each skill and each agent program was used, and which never. Status 1 with counts means that a named source, or with --used any log or row, could not be read.",
     on: On::Any,
     flags: &[
         ("since", 1, "Start of the period"),
@@ -20,6 +20,16 @@ pub const COMMANDS: &[Command] = &[Command {
             1,
             "Folder with task notes whose sizes are counted",
         ),
+        (
+            "used",
+            0,
+            "List what was used and what was not, only names from our lists and numbers",
+        ),
+        (
+            "add",
+            1,
+            "With --used, file with the result of the other computer for the same days",
+        ),
     ],
 }];
 
@@ -29,6 +39,7 @@ mod prompts;
 mod stops;
 #[cfg(test)]
 mod tests;
+mod uses;
 mod vault;
 use crate::usage;
 use clap::ArgMatches;
@@ -42,7 +53,7 @@ use std::path::{Path, PathBuf};
 /// The roles of a session that is no helper, reviewer or one-shot run.
 const MAIN: [&str; 4] = ["dispatcher", "worker", "direct", "launched"];
 
-fn stamp(text: &str, bound: bool) -> Option<i128> {
+pub(crate) fn stamp(text: &str, bound: bool) -> Option<i128> {
     let d = text.parse::<toml::value::Datetime>().ok()?;
     let date = d.date?;
     let offset = match d.offset {
@@ -162,6 +173,12 @@ struct Log {
 
 /// The counts, and status 1 when a source exists but could not be read.
 pub(crate) fn run(m: &ArgMatches) -> Result<(u8, Value), String> {
+    if m.get_flag("used") {
+        return uses::run(m);
+    }
+    if m.contains_id("add") {
+        return Err("--add needs --used".into());
+    }
     let root = std::env::var_os("SLOPMEISTER_VAULT")
         .filter(|p| !p.is_empty())
         .map_or_else(

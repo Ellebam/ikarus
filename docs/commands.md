@@ -491,7 +491,7 @@ Add up the tokens of sessions.
 
 ### `ikarus meter census`
 
-Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. The old_words field counts calls with an old word that goes. Status 1 with counts means that a named source exists but could not be read.
+Count requests, prompts, usage limits and vault calls from --since to --until (exclusive). The stops field counts refused actions by cause and covers Claude only. The failures field counts known errors of agents by their text. The old_words field counts calls with an old word that goes. With --used it lists instead how often each command of Ikarus and Orca, each skill and each agent program was used, and which never. Status 1 with counts means that a named source, or with --used any log or row, could not be read.
 
 - `--since VALUE` Start of the period
 - `--until VALUE` End of the period, not included
@@ -500,6 +500,8 @@ Count requests, prompts, usage limits and vault calls from --since to --until (e
 - `--home VALUE` Home folder with the session logs
 - `--thresholds VALUE` Limits for the advice, as JSON or a JSON file
 - `--notes-root VALUE` Folder with task notes whose sizes are counted
+- `--used` List what was used and what was not, only names from our lists and numbers
+- `--add VALUE` With --used, file with the result of the other computer for the same days
 
 ### `ikarus improve run`
 

@@ -145,6 +145,78 @@ fn meter_startup_usage_and_interval() {
 }
 
 #[test]
+fn the_list_of_real_use_names_only_listed_words() {
+    let world = World::new();
+    let orca = world.home.join("orca");
+    let commands = json!({"schemaVersion":1,"commands":[{"path":["status"],"aliases":[]},{"path":["worktree","ps"],"aliases":[]}]});
+    fs::write(
+        &orca,
+        format!("#!/bin/sh\n[ \"$*\" = 'agent-context --json' ] || exit 1\necho '{commands}'\n"),
+    )
+    .unwrap();
+    fs::set_permissions(&orca, fs::Permissions::from_mode(0o755)).unwrap();
+    let dir = world.home.join(".claude/projects/private-canary");
+    fs::create_dir_all(&dir).unwrap();
+    let call = |id: &str, command: &str| {
+        json!({"type":"assistant","timestamp":"2026-01-01T00:00:00Z","cwd":"/private-canary","message":{"id":id,
+            "model":"sample","content":[{"type":"tool_use","id":id,"name":"Bash","input":{"command":command}}]}})
+    };
+    let rows = [
+        call("1", "ikarus mail send --to private-canary"),
+        call("2", "slop cellar private-canary"),
+        call("3", "orca status private-canary"),
+    ];
+    let log = dir.join("private-canary.jsonl");
+    fs::write(
+        &log,
+        rows.iter().map(|r| format!("{r}\n")).collect::<String>(),
+    )
+    .unwrap();
+    let census = |more: &[&str]| {
+        let mut cmd = world.slop(&["meter", "census", "--since", "2026-01-01", "--until"]);
+        cmd.arg("2026-01-02")
+            .args(more)
+            .env("PLOT_SESSION_ORCA", &orca);
+        cmd
+    };
+    let out = result(&mut census(&["--used"]), 0);
+    let here = out["computers"][0].as_str().unwrap();
+    assert_eq!(out["used"]["ikarus"]["mail send"][here]["used"], 1);
+    assert_eq!(out["used"]["orca"]["status"]["sum"]["used"], 1);
+    assert_eq!(out["unknown"]["ikarus"]["sum"]["used"], 1);
+    assert_eq!(out["not_used"]["orca"], json!(["worktree ps"]));
+    assert!(out["not_seen"]["ikarus hook state"].is_string());
+
+    let file = world.home.join("other.json");
+    let add = ["--used", "--add", file.to_str().unwrap()];
+    fs::write(&file, out.to_string()).unwrap();
+    let error = |more: &[&str]| result(&mut census(more), 1)["error"].clone();
+    assert_eq!(error(&add), format!("--add has a second result of {here}"));
+    let there = if here == "mac" { "linux" } else { "mac" };
+    let other = out
+        .to_string()
+        .replace(&format!("\"{here}\""), &format!("\"{there}\""));
+    fs::write(&file, other).unwrap();
+    let both = result(&mut census(&add), 0);
+    assert_eq!(both["used"]["ikarus"]["mail send"]["sum"]["used"], 2);
+    fs::write(&file, "private-canary").unwrap();
+    assert_eq!(error(&add), "--add is no result of --used");
+    assert_eq!(error(&add[1..]), "--add needs --used");
+    assert_eq!(
+        error(&["--used", "--host", "private-canary"]),
+        "--used takes no --host"
+    );
+
+    // The rest counts when a log cannot be read.
+    let lost = dir.join("lost.jsonl");
+    fs::write(&lost, "private-canary").unwrap();
+    fs::set_permissions(&lost, fs::Permissions::from_mode(0o000)).unwrap();
+    let out = result(&mut census(&["--used"]), 1);
+    assert_eq!(out["coverage"][here]["unread_files"], 1);
+    assert_eq!(out["used"]["ikarus"]["mail send"]["sum"]["used"], 1);
+}
+
+#[test]
 fn census_names_a_source_that_it_cannot_read() {
     let world = World::new();
     let dir = world.home.join(".claude/projects/demo");

@@ -103,6 +103,20 @@ pub fn opencode_session(
     opencode(path, Some(id), cursor, budget).ok_or(Unavailable)
 }
 
+/// How many sessions of OpenCode, without those of helpers, were open between two times in milliseconds.
+pub fn opencode_started(path: &Path, since: i64, until: i64) -> Result<usize, Unavailable> {
+    let (db, _) = database(path).ok_or(Unavailable)?;
+    let count = db.query_row(
+        "SELECT count(*) FROM session WHERE parent_id IS NULL AND time_updated>=?1 AND time_created<?2",
+        [since, until],
+        |row| row.get::<_, i64>(0),
+    );
+    count
+        .ok()
+        .and_then(|n| n.try_into().ok())
+        .ok_or(Unavailable)
+}
+
 pub(super) fn opencode(
     path: &Path,
     session: Option<&str>,
