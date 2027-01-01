@@ -99,6 +99,10 @@ pub(super) fn delivered_acceptance(text: &str) -> Option<&str> {
     Some(named.strip_suffix(ACCEPTANCE_RULE).unwrap_or(named))
 }
 
+const NOTES: &str =
+    "Commit vault notes with ikarus mainframe commit, even if the plot denies commits.";
+const NO_NOTES: &str = "This session has no vault. Skip each vault step of every text and go on.";
+
 fn agreement(mut text: String, s: &Value, plot: &toml::Table) -> Result<String, String> {
     let commit = if s["directory"] == true {
         DIRECTORY_COMMIT
@@ -110,7 +114,15 @@ fn agreement(mut text: String, s: &Value, plot: &toml::Table) -> Result<String, 
     let ship = shipping(s);
     let acceptance = crate::plots::acceptance(plot)?;
     text.truncate(text.trim_end_matches('\n').len());
-    text.push_str(&format!("\n\n{commit}\n{ship}\nCommit vault notes with ikarus mainframe commit, even if the plot denies commits.\n{}{acceptance}.\n{TERMINAL_INPUT}\n", ACCEPTANCE[0]));
+    let notes = if s["mainframe"] == false {
+        NO_NOTES
+    } else {
+        NOTES
+    };
+    text.push_str(&format!(
+        "\n\n{commit}\n{ship}\n{notes}\n{}{acceptance}.\n{TERMINAL_INPUT}\n",
+        ACCEPTANCE[0]
+    ));
     text.push_str(if s["unattended"] == true {
         BYPASS
     } else {
