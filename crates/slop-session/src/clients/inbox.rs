@@ -287,7 +287,10 @@ fn bind(
         return Err("unconfirmed terminal".into());
     }
     let current = orca(&["orchestration", "run-current", "--from", handle, "--full"])?;
-    if !current.get("run").ok_or("missing binding")?.is_null() {
+    let run = current.get("run").ok_or("missing binding")?;
+    // In a tab that the app opened again the saved inbox still has the old handle, so this tab takes it over.
+    let moved = previous.is_some_and(|id| run["id"] == id) && run["coordinator_handle"] != handle;
+    if !run.is_null() && !moved {
         Ok(current)
     } else if let Some(id) = previous {
         orca(&[

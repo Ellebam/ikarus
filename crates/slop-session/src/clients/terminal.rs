@@ -688,7 +688,10 @@ pub(crate) fn close(
         return Err("live or current terminal".into());
     }
     let closed = ask(app, &["terminal", "close", "--terminal", &handle])?;
-    if closed["close"]["handle"] != handle || closed["close"]["ptyKilled"] != true {
+    // A tab that the app opened again after a crash has no process that the app could end.
+    let empty =
+        || Ok::<_, String>(sheet::runs(&start)? == Some(false) && known(ws, home, name)?.is_none());
+    if closed["close"]["handle"] != handle || closed["close"]["ptyKilled"] != true && !empty()? {
         return Err("unconfirmed terminal stop".into());
     }
     Ok(true)

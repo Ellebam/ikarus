@@ -778,6 +778,13 @@ fn a_restarted_worker_can_retry_the_binding_check() {
     restart_inbox("run-current", 1, None);
 }
 
+/// After a crash the app opens the tab again with a new handle. Its Run still has the old one.
+#[test]
+fn a_tab_that_the_app_opens_again_takes_its_run_over() {
+    restart_inbox("moved", 1, None);
+    restart_inbox("theirs", 0, Some("foreign inbox binding"));
+}
+
 #[test]
 fn a_restarted_worker_stops_if_another_run_appears() {
     restart_inbox("foreign", 1, Some("foreign inbox binding"));
@@ -800,7 +807,7 @@ fn restart_inbox(refusal: &str, attempts: usize, failure: Option<&str>) {
         r#"#!/bin/sh
 set -eu
 echo "$*" >> "$HOME/orca-calls"
-run() { printf '{"ok":true,"result":{"run":{"id":"%s","objective":"demo","coordinator_handle":"term_new","legacy":0}}}' "$1"; }
+run() { printf '{"ok":true,"result":{"run":{"id":"%s","objective":"demo","coordinator_handle":"%s","legacy":0}}}' "$1" "${2-term_new}"; }
 refuse() {
     printf '{"ok":false,"error":{"code":"%s"}}' "$1"
     exit 1
@@ -815,6 +822,10 @@ elif test "$REFUSAL $2" = "foreign run-current"; then
     run run_other
     exit 0
 fi
+case "$REFUSAL $2" in
+    "moved run-current") run run_abcdef term_old; exit 0 ;;
+    "theirs run-current") run run_other term_old; exit 0 ;;
+esac
 case "$1 $2" in
     "terminal list") printf '{"ok":true,"result":{"truncated":false,"terminals":[{"handle":"term_new","worktreePath":"%s/demo"}]}}' "$HOME" ;;
     "orchestration run-current") echo '{"ok":true,"result":{"run":null}}' ;;
@@ -845,7 +856,7 @@ esac
         assert!(!out.status.success(), "{out:?}");
         let error = String::from_utf8(out.stderr).unwrap();
         assert!(error.contains(code), "{error}");
-        if refusal != "foreign" {
+        if !["foreign", "theirs"].contains(&refusal) {
             assert!(error.contains("run-use"), "{error}");
         }
     } else {
@@ -855,7 +866,8 @@ esac
     let run = fs::read_to_string(records.join("demo.run")).unwrap();
     assert_eq!(run.trim(), "run_abcdef");
     let calls = fs::read_to_string(w.home.join("orca-calls")).unwrap();
-    assert!(calls.contains("run-use --id run_abcdef --from term_new"));
+    let taken = calls.contains("run-use --id run_abcdef --from term_new");
+    assert_eq!(taken, attempts > 0, "{calls}");
     assert_eq!(calls.matches("run-use").count(), attempts, "{calls}");
     assert!(!calls.contains("run-create"), "{calls}");
 }

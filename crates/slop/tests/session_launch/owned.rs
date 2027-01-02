@@ -1228,3 +1228,34 @@ fn each_writer_waits_for_the_holder_of_the_record() {
         }
     });
 }
+
+/// After a crash nothing runs in the tab that the app opens again. The app closes it and says that it ended no process.
+#[test]
+fn a_restart_after_a_crash_closes_the_empty_tab() {
+    let (t, _) = finished("slopmeister-empty");
+    put(t.state.join("live"), r#"{"handle":"term_new"}"#);
+    let close = |gone: &str| {
+        format!(
+            "{gone}; echo \"{{\\\"ok\\\":true,\\\"result\\\":{{\\\"close\\\":{{\\\"handle\\\":\\\"$4\\\",\\\"ptyKilled\\\":false}}}}}}\"; exit"
+        )
+    };
+    let gone = close("rm \"$PLOT_SESSION_STATE_DIR/live\"");
+    let refused = |cause: &str| {
+        let reply = patient(&t, &[&TOOL[..], &["--redispatch"]].concat());
+        assert!(
+            reply.to_string().contains("unconfirmed terminal stop"),
+            "{cause} {reply}"
+        );
+    };
+    // The tab stays, or nobody knows whether its agent ended.
+    during(&t, "terminal close", &close(":"), false);
+    refused("the tab stays");
+    let begun = record(&t)["begun"].clone();
+    rewrite(&t, &[("begun", Value::Null)]);
+    during(&t, "terminal close", &gone, false);
+    refused("no note");
+    rewrite(&t, &[("begun", begun)]);
+    put(t.state.join("live"), r#"{"handle":"term_new"}"#);
+    restart_open(&t);
+    assert_eq!(calls(&t, "terminal create"), 2);
+}
