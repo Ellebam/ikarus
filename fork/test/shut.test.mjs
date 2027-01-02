@@ -49,17 +49,23 @@ test('a rule that is too wide is found', onMac, () => {
 })
 test('a program reaches only the socket files of its own build', onMac, async () => {
   const [own, other] = [fresh(), fresh()]
-  const servers = await Promise.all([join(own, 's'), join(other, 's')].map((path) => new Promise((done) => { const s = createServer((c) => c.end()); s.listen(path, () => done(s)) })))
+  // The name that a check of the release takes for itself, and one that only looks like it.
+  const [check, like] = ['oth-', 'noth-'].map((name) => mkdtempSync(`/private/tmp/${name}`))
+  after(() => [check, like].forEach((path) => rmSync(path, { recursive: true })))
+  const servers = await Promise.all([own, other, check, like].map((path) => join(path, 's')).map((path) => new Promise((done) => { const s = createServer((c) => c.end()); s.listen(path, () => done(s)) })))
   after(() => servers.forEach((s) => s.close()))
   const shut = (...words) => new Promise((done) => execFile('/usr/bin/sandbox-exec', ['-D', `own=${own}`, '-f', join(mac, 'shut.sb'), ...words], (_, out) => done(out.trim())))
   const call = (path) => shut(process.execPath, '-e', "const s = require('net').connect(process.argv[1]); s.on('connect', () => { console.log('open'); process.exit() }); s.on('error', (e) => { console.log(e.code); process.exit() })", path)
   assert.equal(await call(join(own, 's')), 'open')
   assert.equal(await call(join(other, 's')), 'EPERM')
+  assert.deepEqual([await call(join(check, 's')), await call(join(like, 's'))], ['open', 'EPERM'])
   await shut('/bin/ln', '-s', join(other, 's'), join(own, 'soft'))
   assert.equal(await call(join(own, 'soft')), 'EPERM')
-  await shut('/bin/ln', join(other, 's'), join(own, 'hard'))
-  await shut('/bin/mv', join(other, 's'), join(own, 'moved'))
-  assert.deepEqual([existsSync(join(own, 'hard')), existsSync(join(own, 'moved'))], [false, false])
+  for (const into of [own, check]) {
+    await shut('/bin/ln', join(other, 's'), join(into, 'hard'))
+    await shut('/bin/mv', join(other, 's'), join(into, 'moved'))
+    assert.deepEqual([existsSync(join(into, 'hard')), existsSync(join(into, 'moved'))], [false, false])
+  }
 })
 test('no service of the Mac calls out for a program in the fence', onMac, () => {
   const folder = fresh()

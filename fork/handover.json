@@ -46,7 +46,6 @@
       "Ikarus.app/Contents/**/{PkgInfo,CodeResources,Copyright,LICENSE,LICENSE-MIT,UNLICENSE,SLJIT-LICENSE,MUSL-COPYRIGHT,JEMALLOC-COPYING,Jenkinsfile}",
       "Ikarus.app/Contents/**/LICENSE{_,.}{QCMS,PDFJS_QCMS,JBIG2,PDFJS_JBIG2,OPENJPEG,PDFJS_OPENJPEG,LIBERATION,FOXIT,miniz,ggml,silero_vad}",
       "Ikarus.app/Contents/**/{.editorconfig,.forge-meta,.eslintignore,.npmignore,.browser-network-version}",
-      "Ikarus.app/Contents/Resources/node-compile-cache/*/*",
       "Ikarus.app/Contents/Frameworks/*.framework/{Resources,Libraries,Helpers,Electron Framework,Mantle,ReactiveObjC,Squirrel}",
       "Ikarus.app/Contents/Frameworks/*.framework/Versions/Current"
     ],

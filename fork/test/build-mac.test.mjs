@@ -2,6 +2,7 @@
 // It needs a Mac with a network, because the build first looks that its fence makes the difference.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -9,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { after, test } from 'node:test'
 
 const fork = dirname(dirname(fileURLToPath(import.meta.url)))
+const require = createRequire(import.meta.url)
 const onMac = { skip: process.platform !== 'darwin' && 'only a Mac has this fence' }
 // Every node and pnpm of the build is this one. It writes down what it was asked and what two calls to outside said.
 const spy = `#!${process.execPath}
@@ -80,6 +82,27 @@ test('the Swift of the Mac builds inside the fence', onMac, () => {
   assert.ok(plain.status !== 0 && (plain.stdout + plain.stderr).includes('sandbox_apply'), 'Swift does without our own file fork/mac/tools/swift now')
   const ours = swift(join(fork, 'mac/tools/swift'))
   assert.equal(ours.status, 0, ours.stdout + ours.stderr)
+})
+test('the packer starts no whole app for a cache on a Mac, and elsewhere it still does', async () => {
+  const seam = JSON.parse(readFileSync(join(fork, 'seam/mac/code-cache.json'), 'utf8'))
+  const folder = mkdtempSync(join(tmpdir(), 'ikarus-cache-'))
+  after(() => rmSync(folder, { recursive: true }))
+  const resources = join(folder, 'app.app/Contents/Resources')
+  const old = join(resources, 'node-compile-cache/old')
+  const cache = (text) => {
+    writeFileSync(join(folder, 'cache.cjs'), text)
+    delete require.cache[join(folder, 'cache.cjs')]
+    mkdirSync(old, { recursive: true })
+    // No app lies there, so looking for it is as far as this can come.
+    return require(join(folder, 'cache.cjs')).generateNodeCompileCache({ appOutDir: folder, resourcesDir: resources, platform: process.platform, arch: process.arch, productFilename: 'app', executableName: 'app' })
+  }
+  const release = readFileSync(join(fork, '../orca', seam.file), 'utf8')
+  assert.equal(release.split(seam.line).length, 2)
+  await assert.rejects(cache(release), /missing packaged executable/)
+  const changed = cache(release.replace(seam.line, seam.text))
+  if (process.platform !== 'darwin') return assert.rejects(changed, /missing packaged executable/)
+  assert.deepEqual(await changed, { skipped: true })
+  assert.ok(!existsSync(old))
 })
 test('GitHub starts each half of the build only through the script that closes it', () => {
   const flow = readFileSync(join(dirname(fork), '.github/workflows/fork-mac.yml'), 'utf8')
