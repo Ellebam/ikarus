@@ -11,7 +11,7 @@ Use `ikarus login`. It works in a named, persistent Chrome profile for agents, n
 
 ## Bound the task
 
-For Jira and Confluence use the commands and tools that your working agreement names. Open the browser only for a job that none of their forms offers. When one of them is missing or does not start, mail your manager instead.
+For Jira and Confluence use the commands and tools that your working agreement names. Open the browser only for a job none of their forms offers. If one is missing or does not start, tell your manager, else the operator.
 
 For local fixtures under the global rule, use repository routes instead.
 
