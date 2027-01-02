@@ -80,6 +80,7 @@ jobs:
           sparse-checkout: |
             fork
             orca
+            app-tests
             docs
             .github/workflows
             crates/slop-core/src/app
