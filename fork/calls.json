@@ -272,7 +272,7 @@
     {
       "word": "allowed",
       "what": "The form of a settings file, so the editor can check it",
-      "when": "the user opens such a file",
+      "when": "the user switched this on and opens such a file",
       "program": "window",
       "to": [
         "json.schemastore.org",
