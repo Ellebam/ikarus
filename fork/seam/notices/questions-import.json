@@ -1,0 +1,11 @@
+{
+  "file": "cloud/apps/push/src/push-server.ts",
+  "line": "import type { PushConfig } from './config.js'",
+  "text": [
+    "import type { PushConfig } from './config.js'",
+    "import { isQuestion } from './ikarus/question-notice.js'",
+    "import { Questions } from './ikarus/questions.js'"
+  ],
+  "reason": "Used by questions.json and question-name.json.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/questions.test.ts"
+}

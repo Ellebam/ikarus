@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/delivery/push-queue-accept.ts",
+  "line": "import { reconcileQueuedDismissal } from './push-queued-dismissal.js'",
+  "text": [
+    "import { lifeOf } from '../ikarus/question-notice.js'",
+    "import { reconcileQueuedDismissal } from './push-queued-dismissal.js'"
+  ],
+  "reason": "Used by question-life.json.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/questions.test.ts"
+}

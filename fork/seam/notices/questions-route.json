@@ -1,0 +1,13 @@
+{
+  "file": "cloud/apps/push/src/push-server.ts",
+  "line": "app.post('/v1/send', limitBody, async (context) => {",
+  "text": [
+    "app.post('/v1/questions', limitBody, (context) =>",
+    "  questions.answer(context, context.get('hostFingerprint'), () => worker.wake())",
+    ")",
+    "",
+    "app.post('/v1/send', limitBody, async (context) => {"
+  ],
+  "reason": "A computer sends its list of open questions, number and key only.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/questions.test.ts"
+}
