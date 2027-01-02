@@ -1105,6 +1105,8 @@ fn a_cut_start_goes_on_in_the_tab_that_the_app_opens_again() {
 #[test]
 fn a_foreign_process_with_the_number_of_a_worker_lives_on() {
     let (t, tab) = finished("slopmeister-number");
+    // A Mac knows only the second in which a process started, so the foreign one starts in a later one.
+    std::thread::sleep(Duration::from_millis(1100));
     let mut foreign = sleeper(Stdio::null());
     let born = record(&t)["begun"]["born"].clone();
     assert!(born.is_string());
@@ -1215,6 +1217,338 @@ fn a_tab_starts_no_agent_when_its_start_is_given_up_at_any_step() {
     );
     let (steps, runs) = at_each_step(&t, &tab, "term_fixture", &end);
     assert!(steps > 10 && runs, "{steps} {runs}");
+}
+
+/// Also the tab of a confirmed start takes nothing once the start was given up, whatever handle it has by then.
+#[test]
+fn a_finished_start_that_was_given_up_starts_no_agent() {
+    let (t, tab) = finished("slopmeister-ended");
+    let run = t.state.join("slopmeister-ended.run");
+    let reply = abandon(&t);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let _ = fs::remove_file(&run);
+    for terminal in ["term_fixture", "term_new"] {
+        put(
+            t.state.join("live"),
+            json!({"handle": terminal}).to_string(),
+        );
+        put(t.state.join("calls"), "");
+        let _ = fs::remove_file(t.home.join("agent"));
+        let mut cmd = t.cmd(&t.ws, "/bin/sh");
+        let cmd = cmd.args(["-c", &tab]).env("ORCA_TERMINAL_HANDLE", terminal);
+        let error = String::from_utf8(cmd.output().unwrap().stderr).unwrap();
+        assert!(!t.home.join("agent").exists(), "{terminal} {error}");
+        assert!(error.contains("record of this start"), "{terminal} {error}");
+        let asked = text(t.state.join("calls"));
+        assert!(!asked.contains("orchestration"), "{terminal} {asked}");
+        assert!(!run.exists(), "{terminal}");
+    }
+    fs::remove_file(t.state.join("live")).unwrap();
+    restart_open(&t);
+    let (ran, error) = rerun(&t, "term_fixture");
+    assert!(ran, "{error}");
+}
+
+/// A tab without a readable record says once that no worker starts, and names the command that starts one.
+#[test]
+fn a_tab_without_its_record_names_the_way_out_once() {
+    let (t, _) = finished("slopmeister-way");
+    let pending = t.config(&t.ws).join("pending.json");
+    for record in [
+        Some("{"),
+        Some(""),
+        Some(r#"{"app":"Orca","sheet":null}"#),
+        None,
+    ] {
+        match record {
+            Some(text) => put(&pending, text),
+            None => fs::remove_file(&pending).unwrap(),
+        }
+        let (ran, error) = rerun(&t, "term_fixture");
+        let said = error.matches("starts no worker then").count();
+        assert!(!ran && said == 1, "{record:?} {error}");
+        let way = format!(
+            "Run ikarus launch {} slopmeister slopmeister-way --redispatch --tool codex < ",
+            path(&t.repo)
+        );
+        assert!(error.contains(&way), "{record:?} {error}");
+    }
+    let (ran, error) = {
+        put(t.config(&t.ws).join("state.json"), "{");
+        rerun(&t, "term_fixture")
+    };
+    assert!(!ran && error.contains("record of this start"), "{error}");
+}
+
+/// A record that holds something else than a start counts as a damaged one, and the worker can still be ended.
+#[test]
+fn a_record_that_is_no_start_lets_the_worker_be_given_up() {
+    let (t, _) = finished("slopmeister-odd");
+    for record in ["[]", "\"x\"", "5", "null"] {
+        put(t.config(&t.ws).join("pending.json"), record);
+        let reply = abandon(&t);
+        assert_eq!(reply["ok"], true, "{record} {reply}");
+    }
+    restart_open(&t);
+}
+
+/// The launcher ended too early, so only the record of the start is there. The refusal names the command that reads the
+/// receipt, and after it the worker restarts the normal way.
+#[test]
+fn a_cut_start_is_confirmed_by_the_named_command_and_restarts_normally() {
+    let t = world("slopmeister-named");
+    let inspect = ["redispatch", "inspect"];
+    cut(&t, "0");
+    tab(&t);
+    let repo = path(&t.repo);
+    let way = format!(
+        "is not confirmed yet. Run ikarus launch {repo} slopmeister slopmeister-named --confirm"
+    );
+    let reason = || t.reply(&t.ws, &inspect)["result"]["reason"].to_string();
+    let unknown = r#""unknown launch identity""#;
+    // Its worker has ended by now, so a restart is the way.
+    assert_eq!(reason(), unknown);
+    let codex = t.home.join(".local/bin/codex");
+    let quick = text(&codex);
+    let agent = "#!/bin/sh\n: >\"$HOME/lives\"\nexec sleep 60 >/dev/null 2>&1\n";
+    executable(codex.clone(), agent);
+    let command = format!(
+        "exec '{}'",
+        path(&t.state.join("slopmeister-named.command"))
+    );
+    let mut cmd = t.cmd(&t.ws, "/bin/sh");
+    cmd.args(["-c", &command])
+        .env("ORCA_TERMINAL_HANDLE", "term_fixture");
+    let living = Ends(cmd.spawn().unwrap());
+    let begin = Instant::now();
+    while !t.home.join("lives").exists() {
+        assert!(begin.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(reason().contains(&way), "{}", reason());
+    let start = record(&t);
+    for none in ["", "{}", r#"{"sheet":null}"#] {
+        put(t.config(&t.ws).join("pending.json"), none);
+        assert_eq!(reason(), unknown, "{none}");
+    }
+    put(t.config(&t.ws).join("pending.json"), start.to_string());
+    // The tab of a start that did not begin yet can still come. An older release gives no number, so nobody knows.
+    rewrite(&t, &[("begun", Value::Null)]);
+    assert!(reason().contains(&way), "{}", reason());
+    rewrite(&t, &[("number", Value::Null)]);
+    assert_eq!(reason(), unknown);
+    put(t.config(&t.ws).join("pending.json"), start.to_string());
+    drop(living);
+    assert_eq!(reason(), unknown);
+    executable(codex, quick);
+    let reply = t.launch(&["--confirm"]);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let refused = t.reply(&t.ws, &inspect);
+    assert!(!refused.to_string().contains("--confirm"), "{refused}");
+    let first = record(&t);
+    let again = t.launch(&[&TOOL[..], &["--redispatch"]].concat());
+    assert_eq!(
+        (&again["ok"], &again["result"]["confirmed"]),
+        (&json!(true), &json!(true)),
+        "{again}"
+    );
+    assert_ne!(record(&t)["number"], first["number"]);
+    assert_eq!(
+        (calls(&t, "terminal close"), calls(&t, "terminal create")),
+        (1, 2)
+    );
+}
+
+/// Without the file of its inbox nothing restarts a worker by itself. `--confirm` asks the app for it once more.
+#[test]
+fn confirm_brings_a_lost_inbox_back_or_says_so() {
+    let (mut t, _) = finished("slopmeister-inbox");
+    let file = t.state.join("slopmeister-inbox.run");
+    let good = text(&file);
+    // The caller can be a worker itself, and then it has the number of its own start.
+    let caller = "00000000-0000-4000-8000-00000000000a";
+    t.env.insert("PLOT_SESSION_START", caller.into());
+    let row = |id: &str, tab: &str, task: &str, legacy: u8| json!({"id":id,"coordinator_handle":tab,"objective":task,"legacy":legacy});
+    let own = row(good.trim(), "term_fixture", "slopmeister-inbox", 0);
+    let others = [
+        row("run_tab", "term_other", "slopmeister-inbox", 0),
+        row("run_task", "term_fixture", "other", 0),
+        row("run_old", "term_fixture", "slopmeister-inbox", 1),
+    ];
+    let second = row("run_second", "term_fixture", "slopmeister-inbox", 0);
+    let bad = row("other", "term_fixture", "slopmeister-inbox", 0);
+    let with = |more: &[&Value]| {
+        json!(
+            [
+                &others[..],
+                &more.iter().map(|v| (*v).clone()).collect::<Vec<_>>()
+            ]
+            .concat()
+        )
+    };
+    for (runs, found) in [
+        (with(&[&own]), true),
+        (with(&[]), false),
+        (with(&[&own, &second]), false),
+        (with(&[&bad]), false),
+    ] {
+        fs::remove_file(&file).unwrap_or_default();
+        t.env.insert("TEST_RUN_LIST", runs.to_string());
+        let reply = t.launch(&["--confirm"]);
+        assert_eq!(reply["result"]["confirmed"], true, "{reply}");
+        assert_eq!(
+            fs::read_to_string(&file).ok(),
+            found.then(|| good.clone()),
+            "{runs}"
+        );
+        let said = reply["result"]["inbox"]
+            .to_string()
+            .contains("--redispatch --tool codex");
+        assert_eq!(said, !found, "{reply}");
+    }
+    // Another start comes while the app answers. Its inbox is not this one.
+    t.env.insert("TEST_RUN_LIST", with(&[&own]).to_string());
+    let record = path(&t.config(&t.ws).join("pending.json")).to_owned();
+    let other =
+        format!("sed -i.bak 's/\"number\": *\"[^\"]*\"/\"number\":\"{caller}\"/' '{record}'");
+    during(&t, "orchestration run-list", &other, false);
+    let reply = t.launch(&["--confirm"]);
+    let said = reply["result"]["inbox"].to_string();
+    assert!(
+        said.contains("another start came") && !file.exists(),
+        "{reply}"
+    );
+    // The tab writes the file itself while the app answers.
+    let own = format!("(umask 077; echo run_tab >'{}')", path(&file));
+    during(&t, "orchestration run-list", &own, false);
+    let reply = t.launch(&["--confirm"]);
+    assert!(reply["result"]["inbox"].is_null(), "{reply}");
+    assert_eq!(text(&file), "run_tab\n");
+    plain(&t);
+    // A file that is there stays, and nobody asks.
+    put(&file, &good);
+    let asked = calls(&t, "orchestration run-list");
+    let reply = t.launch(&["--confirm"]);
+    assert!(reply["result"]["inbox"].is_null(), "{reply}");
+    assert_eq!(
+        (text(&file), calls(&t, "orchestration run-list")),
+        (good.clone(), asked)
+    );
+    // A restart keeps a damaged file, so the answer says what to do first.
+    put(&file, "");
+    let reply = t.launch(&["--confirm"]);
+    let said = reply["result"]["inbox"].to_string();
+    let first = format!("Remove {} first", path(&file));
+    assert!(said.contains(&first), "{reply}");
+    fs::remove_file(&file).unwrap();
+    restart_open(&t);
+    assert_eq!(text(&file), good);
+    // The pages of the app never end.
+    fs::remove_file(&file).unwrap();
+    t.env.insert("TEST_RUN_LOOP", "1".into());
+    let reply = t.launch(&["--confirm"]);
+    assert_eq!(reply["result"]["confirmed"], true, "{reply}");
+    let said = reply["result"]["inbox"].to_string();
+    assert!(said.contains("does not end") && !file.exists(), "{reply}");
+}
+
+/// The worker stopped itself and its workspace stays. Its old command starts nothing, and only a restart goes on.
+#[test]
+fn a_worker_that_stopped_itself_starts_again_only_by_a_restart() {
+    let (mut t, _) = finished("slopmeister-itself");
+    let inspect = ["redispatch", "inspect"];
+    t.env.insert("ORCA_TERMINAL_HANDLE", "term_fixture".into());
+    let reply = super::notes::leave(&t, "Not done.", &["--stop-only"]);
+    super::notes::ends(&reply, "workspace kept");
+    t.env.remove("ORCA_TERMINAL_HANDLE");
+    let seen = t.reply(&t.ws, &inspect);
+    assert_eq!(
+        seen["result"]["reason"], "unknown launch identity",
+        "{seen}"
+    );
+    // Another worker of the app, or a person, can have the handle of the closed tab.
+    put(t.state.join("live"), r#"{"handle":"term_fixture"}"#);
+    let (ran, error) = rerun(&t, "term_fixture");
+    assert!(!ran && error.contains("starts no worker then"), "{error}");
+    fs::remove_file(t.state.join("live")).unwrap();
+    restart_open(&t);
+    let (ran, error) = rerun(&t, "term_fixture");
+    assert!(ran, "{error}");
+}
+
+/// Only the stop of an account switch leaves a session that can go on. A worker that stopped itself left none, and a
+/// restart without that option works.
+#[test]
+fn a_claude_worker_that_stopped_itself_has_no_session_to_resume() {
+    let mut t = world("slopmeister-switch");
+    let tool = ["--tool", "claude", "--model", "fixture-model"];
+    t.env.insert("TEST_TOOL", "claude".into());
+    private_dir(&t.root.join("claude/projects"));
+    executable(
+        t.tools.join("claude"),
+        "#!/bin/sh\n[ \"$1\" = agents ] && echo '[]'\nexit 0\n",
+    );
+    let first = t.launch(&tool);
+    assert_eq!(first["ok"], true, "{first}");
+    let session = first["result"]["session"].as_str().unwrap();
+    t.env.insert("ORCA_TERMINAL_HANDLE", "term_fixture".into());
+    let reply = super::notes::leave(&t, "Not done.", &["--stop-only"]);
+    super::notes::ends(&reply, "workspace kept");
+    t.env.remove("ORCA_TERMINAL_HANDLE");
+    let again = [&["--redispatch"], &tool[..]].concat();
+    let resume = t.launch(&[&again[..], &["--resume", session]].concat());
+    assert_eq!(resume["error"], "unknown launch identity", "{resume}");
+    let reply = patient(&t, &again);
+    assert_eq!(reply["ok"], true, "{reply}");
+}
+
+/// A restart stopped the worker and then failed. Nothing is there to confirm.
+#[test]
+fn a_restart_that_failed_after_the_stop_has_nothing_to_confirm() {
+    let (t, _) = finished("slopmeister-half");
+    let refs = t.home.join(".local/state/slop/launch-refs");
+    fs::set_permissions(&refs, fs::Permissions::from_mode(0o755)).unwrap();
+    let failed = t.launch(&[&TOOL[..], &["--redispatch"]].concat());
+    assert!(
+        failed.to_string().contains("previous worker stopped"),
+        "{failed}"
+    );
+    let seen = t.reply(&t.ws, &["redispatch", "inspect"]);
+    assert_eq!(
+        seen["result"]["reason"], "unknown launch identity",
+        "{seen}"
+    );
+}
+
+/// The saved handle of the last tab cannot be removed, so the next start stops there and its record stays away.
+#[test]
+fn a_restart_stops_when_the_last_handle_cannot_be_removed() {
+    let (t, _) = finished("slopmeister-stuck");
+    let before = record(&t);
+    let (saved, command) = (
+        t.state.join("slopmeister-stuck.orca"),
+        t.state.join("slopmeister-stuck.command"),
+    );
+    put(&command, "old");
+    let real = t.cmd(&t.ws, "/bin/sh");
+    let real = { real }.args(["-c", "command -v git"]).output().unwrap();
+    let real = String::from_utf8(real.stdout).unwrap();
+    // The launcher asks Git once more between the new start command and the new record.
+    let git = format!(
+        "#!/bin/sh\n[ \"$(cat '{}')\" = old ] || [ -d '{1}' ] || {{ rm -f '{1}'; mkdir '{1}'; }}\nexec {2} \"$@\"\n",
+        path(&command),
+        path(&saved),
+        real.trim()
+    );
+    executable(t.tools.join("git"), git);
+    let reply = t.launch(&[&TOOL[..], &["--redispatch"]].concat());
+    let error = reply["error"].as_str().unwrap_or_default();
+    assert!(
+        error.contains("cannot retire previous terminal") && error.contains("no terminal started"),
+        "{reply}"
+    );
+    assert_eq!(record(&t), before);
+    assert_eq!(calls(&t, "terminal create"), 1, "only the first start");
 }
 
 /// An old tab finds a changed rule while the next start comes and is refused. The reason of the next start stays.

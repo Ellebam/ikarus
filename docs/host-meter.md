@@ -24,7 +24,7 @@ Each of them comes once. The card does not turn unread again after you opened it
 
 Run `ikarus --json meter run --dry-run` to see which workers qualify without reserving or starting a session. The `checked` field counts workspaces with agents. A workspace can pass through this list without a count if it has no current recovery request. Check the task, workspace and native session in the action list. A worker needs at least three compactions, one live agent, an ended turn and an explicit empty wait. Proof workers and workers with another recovery owner stay out.
 
-An `owner-held` result leaves the request available for a later run. Check the host drain and planet owner. For `unconfirmed-run`, check that the saved terminal and Run still match the live workspace.
+An `owner-held` result leaves the request available for a later run. Check the host drain and planet owner. For `unconfirmed-run`, check that the saved terminal and Run still match the live workspace. If the file with the Run is gone, [`--confirm`](launcher-recovery.md#late-confirmation) brings it back.
 
 For `question-not-clear`, check the [decision board](board.md), including outstanding answers. `board-unreadable` means that the board could not be read, which also blocks recovery. For `unknown-mode`, check that the saved kickoff is readable. If it has a `Mode:` line, one of its first five lines must be exactly `Mode: spine` or `Mode: freeform`.
 
