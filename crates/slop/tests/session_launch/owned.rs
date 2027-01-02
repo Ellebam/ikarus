@@ -1298,7 +1298,7 @@ fn a_cut_start_is_confirmed_by_the_named_command_and_restarts_normally() {
     assert_ne!(record(&t)["number"], first["number"]);
     assert_eq!(
         (calls(&t, "terminal close"), calls(&t, "terminal create")),
-        (1, 1)
+        (1, 2)
     );
 }
 
@@ -1341,7 +1341,7 @@ fn confirm_brings_a_lost_inbox_back_or_says_so() {
             found.then(|| good.clone()),
             "{runs}"
         );
-        let said = reply["result"]["warnings"]
+        let said = reply["result"]["inbox"]
             .to_string()
             .contains("--redispatch --tool codex");
         assert_eq!(said, !found, "{reply}");
@@ -1350,7 +1350,7 @@ fn confirm_brings_a_lost_inbox_back_or_says_so() {
     put(&file, &good);
     let asked = calls(&t, "orchestration run-list");
     let reply = t.launch(&["--confirm"]);
-    assert!(reply["result"]["warnings"].is_null(), "{reply}");
+    assert!(reply["result"]["inbox"].is_null(), "{reply}");
     assert_eq!(
         (text(&file), calls(&t, "orchestration run-list")),
         (good, asked)

@@ -1213,10 +1213,10 @@ pub(crate) fn start(
         output["terminal_create_retries"] = json!(create_retries);
     }
     if let Err(e) = super::inbox::found(ws, &file("run"), &start) {
-        output["warnings"] = json!([format!(
+        output["inbox"] = json!(format!(
             "The inbox of this worker is not saved: {e}. Nothing restarts it by itself until you run {}",
             restart(ws, s)
-        )]);
+        ));
     }
     Ok((output, proof))
 }
