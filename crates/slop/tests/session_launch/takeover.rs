@@ -519,6 +519,8 @@ fn a_break_at_any_step_leaves_one_manager_and_the_same_command_goes_on() {
         p.away(GONE);
         p.ask("other");
         p.answer("phone", 1, "");
+        // The tab runs its start command as a real one does, so it knows itself after the launcher died.
+        p.t.env.insert("TEST_TOOL", "codex".into());
         p.t.env.insert("TEST_KILL", step.into());
         act_as(&mut p.t, "other");
         p.t.env.insert("HOME", path(&p.worker).into());

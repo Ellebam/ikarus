@@ -94,7 +94,7 @@ Claude's `AskUserQuestion` is denied in launched sessions, and global rules forb
 
 ## Which app a command reaches
 
-Every call from `ikarus` to the app goes through [one place in the code](../crates/slop-core/src/app/mod.rs). Programs and folders of each known app are in [`host/ikarus/apps.json`](../host/ikarus/apps.json), Orca first and then Ikarus. The launcher, mail and the watch over workers speak to the app whose terminal they run in. A command from a plain terminal or from a service speaks to Orca. So do the permission prompt, the install and the doctor, except that `PLOT_SESSION_ORCA` can replace the program for the doctor.
+Every call from `ikarus` to the app goes through [one place in the code](../crates/slop-core/src/app/mod.rs). Programs and folders of each known app are in [`host/ikarus/apps.json`](../host/ikarus/apps.json), Orca first and then Ikarus. The launcher, mail and the watch over workers speak to the app whose terminal they run in. A worker belongs to the app that opened its tab. `pending.json` keeps the name of that app, and a start without a name belongs to Orca. To look for, restart or stop a worker, the launcher asks the app of that worker from any terminal. A restart opens the new tab in the app of the caller. The host meter starts the watch of each bot again in the app of that bot. A command from a plain terminal or from a service speaks to Orca. So do the permission prompt, the install and the doctor, except that `PLOT_SESSION_ORCA` can replace the program for the doctor.
 
 An app marks its terminals with `ORCA_CLI_BIN_DIR`. A server without a window can have its command in any folder, so its data folder in `ORCA_USER_DATA_PATH` counts too. These marks only pick an app from the list and never name a program to run.
 
