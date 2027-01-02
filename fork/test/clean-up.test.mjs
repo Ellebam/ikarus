@@ -16,9 +16,10 @@ const script = job.slice(job.indexOf('        run: |\n') + '        run: |\n'.le
 const ago = (hours) => new Date(Date.now() - hours * 3600000).toISOString().replace('Z', '123456Z')
 const box = (id, key, { ref = 'refs/pull/7/merge', hours = 1 } = {}) => ({ id, key, ref, created_at: ago(hours) })
 const own = [box(1, 'fork-common-500-1'), box(2, 'fork-app-500-1'), box(3, 'fork-signed-500-1')]
+const second = [box(4, 'fork-common-500-2'), box(5, 'fork-app-500-2')]
 
 /** Runs the lines against these caches and returns the ids that are left. */
-function left(caches, { attempt = 1, results = 'success success', sign = '', broken = false, runs = {} } = {}) {
+function left(caches, { results = 'success success', sign = '', broken = false, runs = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ikarus-clean-up-'))
   after(() => rmSync(root, { recursive: true }))
   const held = join(root, 'held.json')
@@ -39,19 +40,22 @@ if (run) {
 } else console.log(JSON.stringify(held))
 `, { mode: 0o755 })
   // As GitHub starts a step, without the start files of a person.
-  const { status, stderr } = spawnSync('bash', ['--noprofile', '--norc', '-e', '-c', script.replace(/\bsleep \d+/, 'sleep 0')], { encoding: 'utf8', env: { PATH: `${root}:${process.env.PATH}`, GITHUB_REPOSITORY: 'a/b', GITHUB_RUN_ID: '500', GITHUB_REF: 'refs/pull/7/merge', ATTEMPT: String(attempt), RESULTS: results, SIGN: sign } })
+  const { status, stderr } = spawnSync('bash', ['--noprofile', '--norc', '-e', '-c', script.replace(/\bsleep \d+/, 'sleep 0')], { encoding: 'utf8', env: { PATH: `${root}:${process.env.PATH}`, GITHUB_REPOSITORY: 'a/b', GITHUB_RUN_ID: '500', GITHUB_REF: 'refs/pull/7/merge', RESULTS: results, SIGN: sign } })
   return { status, stderr, ids: JSON.parse(readFileSync(held, 'utf8')).actions_caches.map((one) => one.id) }
 }
 
 test('a green run leaves nothing', () => {
   assert.deepEqual(left(own), { status: 0, stderr: '', ids: [] })
+  assert.deepEqual(left([...own, ...second]).ids, [], 'also not of an earlier try')
 })
-test('after a job that failed or was dropped the builds stay for one repeat, and the repeat deletes them', () => {
+test('after a job that failed or was dropped the builds stay until a repeat is green, and the one Mac of a pull request counts too', () => {
   assert.deepEqual(left(own, { results: 'success failure skipped' }).ids, [1, 2, 3])
   assert.deepEqual(left(own, { results: 'success cancelled skipped' }).ids, [1, 2, 3])
   // GitHub had no Mac for 15 minutes, and this is the word it gave then.
   assert.deepEqual(left(own, { results: 'success abandoned skipped' }).ids, [1, 2, 3])
-  for (const results of ['success success', 'success failure']) assert.deepEqual(left(own, { attempt: 2, results }).ids, [], results)
+  // A repeat keeps the number of its run. The lines do not ask for the number of the try, so the second and the third one behave alike.
+  assert.doesNotMatch(job, /run_attempt|ATTEMPT/)
+  assert.match(job, /needs: \[.*\bone-mac\b.*\]/)
 })
 test('a run with the real key keeps nothing, also after a fault', () => {
   assert.deepEqual(left(own, { results: 'success failure', sign: 'real' }).ids, [])
