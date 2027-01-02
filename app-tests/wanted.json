@@ -317,8 +317,7 @@
         "ClaudeHookService CAS retries (#18092) preserves concurrent edits across local install, statusLine retire, local remove, and remote install"
       ],
       "src/main/claude/hooks/posix-only-hook-location.test.ts": [
-        "Claude hook command on POSIX-only homes keeps the Windows branch when the config folder links onto a Windows drive",
-        "Claude hook command on POSIX-only homes replaces every older long form with one short command that still reaches the script"
+        "Claude hook command on POSIX-only homes keeps the Windows branch when the config folder links onto a Windows drive"
       ],
       "src/main/droid/hook-service.test.ts": [
         "Droid managed hooks fails cleanly without overwriting when remote hooks.json keeps changing on every attempt",
@@ -410,6 +409,43 @@
     "tests": {
       "src/main/daemon/providers/lifecycle/daemon-provider-deferred-restart.test.ts": [
         "connects on first start when the runtime dir filesystem refuses socket binds (#63885)"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/programs/other-computer.json",
+      "fork/seam/state/hook-path.json"
+    ],
+    "reason": "The test lets the app write hooks on the other computer and looks for the script in .orca. Ikarus changes no file of the agents there, and its script lies in .ikarus.",
+    "guard": "fork/test/agent-state.test.mjs",
+    "tests": {
+      "src/main/claude/hooks/posix-only-hook-location.test.ts": [
+        "Claude hook command on POSIX-only homes replaces every older long form with one short command that still reaches the script"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/state/hook-path.json"
+    ],
+    "reason": "The test asks whether the app knows its own hook by the folder .orca. The hook of Ikarus lies in .ikarus, and it looks for itself in the settings before it tells anything.",
+    "guard": "fork/test/agent-state.test.mjs",
+    "tests": {
+      "src/main/claude/hooks/claude-hook-plugin.test.ts": [
+        "CLAUDE_MANAGED_HOOK_COMMAND_PATTERN recognizes every command form Orca writes for Claude"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/state/steps-back.json"
+    ],
+    "reason": "In the test the settings name a hook of Orca whose script is not there, and the test wants our hook to stay silent. Ikarus tells the state then, because nobody else does.",
+    "guard": "fork/test/agent-state.test.mjs",
+    "tests": {
+      "src/main/claude/hooks/claude-hook-plugin-guard.test.ts": [
+        "the plugin's copy of Orca's Claude hook reports only while the settings file Claude reads has no Orca hook"
       ]
     }
   }
