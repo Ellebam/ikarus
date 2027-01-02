@@ -1003,14 +1003,14 @@ Count the installed versions on a server. It removes none. Works only on Linux.
 
 ### `ikarus fork import`
 
-Bring one release such as v1.2.3 in: untouched on the branch orca-releases and staged as orca/. Runs nothing of it and pushes nothing. --from names another source.
+Bring one release such as v1.2.3 in: untouched on the branch orca-releases and staged as orca/, also in the place of an older one. Runs nothing of it and pushes nothing. --from names another source.
 
 - `--from VALUE` Repository that has the release
 - `--root VALUE` Checkout that gets or has it
 
 ### `ikarus fork verify`
 
-Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. A moved tag is refused.
+Compare orca/ and the branch orca-releases with the release as the source has it now, with rights and links. Takes no release, it reads the one in orca.lock. A moved tag is refused.
 
 - `--from VALUE` Repository that has the release
 - `--root VALUE` Checkout that gets or has it
