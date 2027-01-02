@@ -5,6 +5,7 @@ use rustix::{
 };
 use slop_core::{api::validate::is_git_sha, process, state};
 use std::{
+    collections::HashSet,
     fs,
     io::{self, BufRead, BufReader, Read, Write},
     os::unix::process::CommandExt,
@@ -259,7 +260,8 @@ fn base(root: &Path) -> io::Result<String> {
 
 pub(super) fn history(root: &Path, pattern: &Scan) -> io::Result<()> {
     let base = base(root)?;
-    changes(root, pattern, None, "index")?;
+    let mut done = Done::new();
+    changes(root, pattern, None, "index", &mut done)?;
     scan(
         pattern,
         &git(root, &["branch", "--show-current"])?,
@@ -289,10 +291,14 @@ pub(super) fn history(root: &Path, pattern: &Scan) -> io::Result<()> {
         // Keep per-line identity rules and scan the raw message even after invalid bytes.
         scan(pattern, authors.as_bytes(), &label)?;
         scan(pattern, &git(root, &["cat-file", "commit", id])?, &label)?;
-        changes(root, pattern, Some(id), &label)?;
+        changes(root, pattern, Some(id), &label, &mut done)?;
     }
     Ok(())
 }
+
+/// The path and the blob of each file that this run has read in full, and never one that failed.
+/// The path belongs to it, because an entry of a person counts for one path alone.
+type Done = HashSet<(String, String)>;
 
 struct Change {
     path: String,
@@ -346,7 +352,13 @@ fn incomplete() -> io::Error {
     io::Error::other("incomplete Git change record")
 }
 
-fn changes(root: &Path, pattern: &Scan, commit: Option<&str>, label: &str) -> io::Result<()> {
+fn changes(
+    root: &Path,
+    pattern: &Scan,
+    commit: Option<&str>,
+    label: &str,
+    done: &mut Done,
+) -> io::Result<()> {
     let mut check_bundle = false;
     let mut blobs = None;
     for change in records(root, commit, "HEAD", &[])? {
@@ -355,12 +367,17 @@ fn changes(root: &Path, pattern: &Scan, commit: Option<&str>, label: &str) -> io
         if matches!(path, BUNDLE | MANIFEST | SOURCE) {
             check_bundle = true;
         }
-        if !change.gone && !change.module && path != BUNDLE {
+        if change.gone || change.module || path == BUNDLE {
+            continue;
+        }
+        let file = (change.path, change.blob);
+        if !done.contains(&file) {
             let blobs = match &mut blobs {
                 Some(blobs) => blobs,
                 None => blobs.insert(Blobs::new(root)?),
             };
-            scan_file(pattern, path, &blobs.read(&change.blob)?, label)?;
+            scan_file(pattern, &file.0, &blobs.read(&file.1)?, label)?;
+            done.insert(file);
         }
     }
     if check_bundle {
@@ -409,6 +426,7 @@ pub(crate) fn differs(root: &Path, path: &str) -> io::Result<bool> {
 pub(crate) type Version<'a> = (Option<&'a str>, &'a str, &'a str, Option<&'a [u8]>);
 
 /// Hands out every version of a file in this folder that the branch brings, first the index and then each commit.
+/// A version that it could read comes once. One that is too large comes again with each commit that brings it.
 /// Returns the paths whose files on the disk differ from the index.
 pub(crate) fn outgoing(
     root: &Path,
@@ -418,7 +436,7 @@ pub(crate) fn outgoing(
     let base = base(root)?;
     let range = format!("{base}..HEAD");
     let commits = text(root, &["rev-list", &range, "--"])?;
-    let mut blobs = Blobs::new(root)?;
+    let (mut blobs, mut done) = (Blobs::new(root)?, Done::new());
     for commit in std::iter::once(None).chain(commits.lines().map(Some)) {
         for change in records(root, commit, &base, &[folder])? {
             if change.gone {
@@ -428,7 +446,11 @@ pub(crate) fn outgoing(
                 let what = "a part of another repository stands in the folder";
                 return Err(io::Error::other(format!("{what} {folder}/")));
             }
-            let data = match blobs.read(&change.blob) {
+            let file = (change.path, change.blob);
+            if done.contains(&file) {
+                continue;
+            }
+            let data = match blobs.read(&file.1) {
                 Ok(data) => Some(data),
                 Err(e) if e.kind() == io::ErrorKind::FileTooLarge => {
                     // The bytes of this file are still on their way.
@@ -438,7 +460,10 @@ pub(crate) fn outgoing(
                 Err(e) => return Err(e),
             };
             let short = commit.map(|id| &id[..10]);
-            each((short, &change.path, &change.blob, data.as_deref()))?;
+            each((short, &file.0, &file.1, data.as_deref()))?;
+            if data.is_some() {
+                done.insert(file);
+            }
         }
     }
     let mut names = text(root, &["diff-files", "--name-only", "-z", "--", folder])?;

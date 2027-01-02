@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/rpc-contract/client-ui/client-ui-params.ts",
+  "line": "'mobile'",
+  "text": [
+    "'mobile',",
+    "'ikarus'"
+  ],
+  "reason": "The page that was open comes back after a restart.",
+  "test": "fork/pages/needs-you.test.mjs"
+}
