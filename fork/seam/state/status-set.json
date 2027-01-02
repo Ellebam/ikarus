@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-hooks/installation/managed-agent-hook-controls.ts",
+  "line": "recordManagedAgentHookOutcomes(results)",
+  "text": [
+    "results.splice(0, results.length, ...(await Promise.all(results.map(async (status) => withReason(await trueState(status))))))",
+    "recordManagedAgentHookOutcomes(results)"
+  ],
+  "reason": "Switching on says for each program whether it worked, and why not.",
+  "test": "fork/test/agent-state.test.mjs"
+}

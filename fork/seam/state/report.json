@@ -1,0 +1,11 @@
+{
+  "file": "src/main/agent-hooks/installation/managed-agent-hook-status-report.ts",
+  "line": "return status",
+  "hit": [
+    2,
+    2
+  ],
+  "text": "return withReason(status)",
+  "reason": "The list of the command says why a program has no hook.",
+  "test": "fork/test/agent-state.test.mjs"
+}
