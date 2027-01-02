@@ -51,11 +51,11 @@ const KINDS = [
 
 test('the answer screen', { timeout: 600_000 }, async (t) => {
   const show = await openPages(t)
-  const own = (outcome, work) => {
+  const own = (outcome, work, more = {}, width = 1440) => {
     const sent = []
-    const question = { number: 7, title: 'Which colour?', context: '', recommendation: '', options: ['Blue', 'Green'], input: { type: 'single' }, table: null, actions: null, approve_all: false, images: [] }
+    const question = { number: 7, title: 'Which colour?', context: '', recommendation: '', options: ['Blue', 'Green'], input: { type: 'single' }, table: null, actions: null, approve_all: false, images: [], ...more }
     const bridge = { questions: () => ({ state: 'ready', questions: [question] }), answer: async (...words) => (sent.push(words), outcome(sent.length)) }
-    return show({ id: `${SCREEN}:live`, query: { number: '7' }, bridge }, (page) => work(page, sent))
+    return show({ id: `${SCREEN}:live`, query: { number: '7' }, width, bridge }, (page) => work(page, sent))
   }
   const again = async (page) => {
     await page.reload({ timeout: 90_000 })
@@ -136,6 +136,30 @@ test('the answer screen', { timeout: 600_000 }, async (t) => {
       await status(page).getByText(/already/).waitFor()
       assert.equal(sent.length, 1)
     }))
+
+  await t.test('a setting that is switched off and on again is the same one', async () => {
+    const use = (page) => page.getByRole('checkbox').click()
+    await own(() => 'stored', async (page, sent) => {
+      await press(page, 'Move up: Green')
+      await use(page)
+      await use(page)
+      await press(page, 'Send answer')
+      await status(page).getByText('Saved.').waitFor()
+      assert.deepEqual(sent, [[7, { picks: [2, 1] }]])
+    }, { input: { type: 'rank' } })
+    for (const [type, keep] of [['number', { value: 3 }], ['range', { from: 3, to: 9 }]]) {
+      await own(() => 'stored', async (page, sent) => {
+        await keys(page, type === 'number' ? 'Value' : 'From', 'ArrowRight', 'ArrowRight')
+        await use(page)
+        await page.getByText('Nothing chosen yet').waitFor()
+        await use(page)
+        await press(page, 'Send answer')
+        await status(page).getByText('Saved.').waitFor()
+        // An empty field does not travel.
+        assert.deepEqual(JSON.parse(JSON.stringify(sent)), [[7, keep]])
+      }, { options: [], input: { type, min: 1, max: 9 } })
+    }
+  })
 
   await t.test('the text of an agent is drawn, loads nothing and hides nothing', () =>
     show({ id: `${SCREEN}:marks` }, async (page) => {

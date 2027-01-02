@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BoardDraft, BoardQuestion } from '#shared/ikarus/board-answer'
 import { Button } from '@/components/ui/button'
@@ -67,8 +67,13 @@ function Use({ label, on, set, disabled }: { label: string; on: boolean; set: (o
 }
 
 function Rank({ question, draft, change, disabled }: ChoiceProps) {
-  const start = question.options.map((_, index) => index + 1)
-  const order = draft.picks?.length ? draft.picks : start
+  // What was set before it was switched off.
+  const [before, setBefore] = useState(() => question.options.map((_, index) => index + 1))
+  const order = draft.picks?.length ? draft.picks : before
+  const use = (on: boolean): void => {
+    setBefore(order)
+    change({ picks: on ? order : undefined })
+  }
   const move = (from: number, to: number): void => {
     const next = [...order]
     next.splice(to, 0, ...next.splice(from, 1))
@@ -95,7 +100,7 @@ function Rank({ question, draft, change, disabled }: ChoiceProps) {
           )
         })}
       </ol>
-      <Use label="Use this order" on={Boolean(draft.picks?.length)} disabled={disabled} set={(on) => change({ picks: on ? order : undefined })} />
+      <Use label="Use this order" on={Boolean(draft.picks?.length)} disabled={disabled} set={use} />
     </div>
   )
 }
@@ -104,8 +109,15 @@ function Scale({ question, draft, change, disabled }: ChoiceProps) {
   const { type, min = 0, max = 0 } = question.input
   const range = type === 'range'
   const used = range ? draft.from !== undefined : draft.value !== undefined
-  const values = range ? [draft.from ?? min, draft.to ?? max] : [draft.value ?? min]
+  // What was set before it was switched off.
+  const [before, setBefore] = useState(range ? [min, max] : [min])
+  const values = range ? [draft.from ?? before[0], draft.to ?? before[1]] : [draft.value ?? before[0]]
   const set = (next: number[]): void => change(range ? { from: next[0], to: next[1] } : { value: next[0] })
+  const use = (on: boolean): void => {
+    setBefore(values)
+    if (on) set(values)
+    else change({ value: undefined, from: undefined, to: undefined })
+  }
   return (
     <div className="grid gap-3">
       <p className="text-sm tabular-nums">{used ? values.join(' to ') : 'Nothing chosen yet'}</p>
@@ -114,7 +126,7 @@ function Scale({ question, draft, change, disabled }: ChoiceProps) {
         <span>{min}</span>
         <span>{max}</span>
       </div>
-      <Use label={`Use ${values.join(' to ')}`} on={used} disabled={disabled} set={(on) => (on ? set(values) : change({ value: undefined, from: undefined, to: undefined }))} />
+      <Use label={`Use ${values.join(' to ')}`} on={used} disabled={disabled} set={use} />
     </div>
   )
 }
