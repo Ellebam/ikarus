@@ -1,0 +1,10 @@
+{
+  "file": "src/main/index.ts",
+  "line": "state.deepLinks.capture(argv, publishDeepLink)",
+  "text": [
+    "state.deepLinks.capture(argv, publishDeepLink)",
+    "takeQuestionLinks(argv, sendToMainWindow)"
+  ],
+  "reason": "A link opens one question in an app that runs already.",
+  "test": "fork/test/board-window.test.mjs"
+}

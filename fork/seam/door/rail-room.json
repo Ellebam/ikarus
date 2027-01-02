@@ -1,0 +1,9 @@
+{
+  "file": "src/renderer/src/components/app-rail/AppRail.tsx",
+  "line": "(activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)",
+  "text": [
+    "1 + (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)"
+  ],
+  "reason": "Our button takes one place.",
+  "test": "fork/pages/needs-you.test.mjs"
+}
