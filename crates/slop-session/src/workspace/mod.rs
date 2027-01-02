@@ -63,11 +63,48 @@ fn exited(pid: u32) -> bool {
 }
 
 pub(crate) fn signature_if_present(pid: u32) -> Result<Option<String>, String> {
+    shown(pid, "stat=,lstart=,comm=", &[])
+}
+
+/// When a running process started. It stays the same when the process turns into another program. On Linux it also
+/// stays the same when somebody sets the clock, which moves the times that `ps` shows there.
+pub(crate) fn born(pid: u32) -> Result<Option<String>, String> {
+    if !cfg!(target_os = "linux") {
+        // The next one who asks can have another language or time zone.
+        return shown(pid, "stat=,lstart=", &[("LC_ALL", "C"), ("TZ", "UTC")]);
+    }
+    let row = match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(row) => row,
+        // A hidden process belongs to somebody else, and an ended one is not there.
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+            ) || e.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error()) =>
+        {
+            return Ok(None);
+        }
+        Err(_) => return Err("cannot read a process".into()),
+    };
+    // The name stands in brackets and can hold anything. The state comes right after it, the start 19 fields later.
+    let fields = row.rsplit_once(") ").map_or("", |(_, rest)| rest);
+    let mut fields = fields.split(' ');
+    if fields.next() == Some("Z") {
+        return Ok(None);
+    }
+    let start = fields.nth(18).ok_or("invalid process row")?;
+    let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
+        .map_err(|_| "cannot read the start of this computer")?;
+    Ok(Some(format!("{} {start}", boot.trim())))
+}
+
+fn shown(pid: u32, fields: &str, env: &[(&str, &str)]) -> Result<Option<String>, String> {
     if exited(pid) {
         return Ok(None);
     }
     let mut cmd = Process::new("ps");
-    cmd.args(["-ww", "-p", &pid.to_string(), "-o", "stat=,lstart=,comm="]);
+    cmd.envs(env.iter().copied());
+    cmd.args(["-ww", "-p", &pid.to_string(), "-o", fields]);
     const PS_OUTPUT_LIMIT: usize = 1024 * 1024;
     let out = slop_core::api::process::run(
         &mut cmd,

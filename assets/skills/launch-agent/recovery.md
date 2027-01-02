@@ -93,6 +93,6 @@ Run a fresh `--redispatch --upgrade` once, with a kickoff that says to continue 
 
 Never use `--resume` after a switch. Claude Code then asks whether to copy the chat to the other account, and the launcher cannot confirm that start.
 
-If the hook saved no tab, as in an older release, the launcher refuses with `unowned terminal`. A tab of a start that was cut saves itself and needs none of this. If the workspace has no agent process and exactly one tab, close that tab and repeat the command. `--upgrade` brings the new hook.
+If neither the hook nor the start saved the tab, as in an older release, the launcher refuses with `unowned terminal`. A tab of a start that was cut saves itself and needs none of this. If the workspace has no agent process and exactly one tab, close that tab and repeat the command. `--upgrade` brings the new hook.
 
 Report any other refusal once with its reason. A start that fails after the stop removes the row, so then follow the launcher's retry line. Confirm delivery from the launcher's evidence and tell the operator in one line the host, worker and reason. This grants no fresh task, abandonment, permission input, shipping, merge or docking authority.
