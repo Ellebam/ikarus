@@ -1045,6 +1045,9 @@ fn steps(
     }
     result["readiness_ms"] = json!(readiness.ms());
     if !warnings.is_empty() {
+        if let Some(more) = result["warnings"].as_array() {
+            warnings.extend(more.iter().filter_map(|w| Some(w.as_str()?.to_owned())));
+        }
         result["warnings"] = json!(warnings);
     }
     Ok(result)

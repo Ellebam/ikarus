@@ -203,6 +203,25 @@ fn arriving(start: &Value) -> bool {
 
 /// The command that starts the worker of this state again.
 pub(crate) fn restart(ws: &Path, state: &Value) -> String {
+    let tool = safe_arg(state["tool"].as_str().unwrap_or_default());
+    let way = format!("--redispatch --tool {tool} < <kickoff-file>");
+    launch(ws, state, &way)
+}
+
+/// Why a workspace has no identity. A start that nobody gave up can still be confirmed.
+pub(crate) fn nameless(ws: &Path) -> String {
+    let load = |file: &str| state::load::<Value>(&workspace::location(ws).ok()?.join(file)).ok();
+    let open = load("pending.json").filter(|s| s["workspace"] == json!(ws) && !sheet::ended(s));
+    match open.and_then(|_| load("state.json")) {
+        Some(state) => format!(
+            "the start of this worker is not confirmed yet. Run {}",
+            launch(ws, &state, "--confirm")
+        ),
+        None => "unknown launch identity".into(),
+    }
+}
+
+fn launch(ws: &Path, state: &Value, way: &str) -> String {
     let word = |key: &str| safe_arg(state[key].as_str().unwrap_or_default());
     let repo = ws
         .ancestors()
@@ -211,10 +230,9 @@ pub(crate) fn restart(ws: &Path, state: &Value) -> String {
     let repo = repo.map_or(String::new(), |r| safe_arg(&r.to_string_lossy()) + " ");
     let folder = ["--directory ", ""][usize::from(!repo.is_empty())];
     format!(
-        "ikarus launch {repo}{} {} {folder}--redispatch --tool {} < <kickoff-file>",
+        "ikarus launch {repo}{} {} {folder}{way}",
         word("plot"),
-        word("task"),
-        word("tool")
+        word("task")
     )
 }
 
@@ -1193,6 +1211,12 @@ pub(crate) fn start(
     let mut output = json!({"workspace":ws,"task":o.name,"tool":o.tool(),"session":proof["session"],"orca_session":proof["orca_session"],"terminal":start["terminal"],"release":s["release"],"pid":proof["pid"],"evidence":proof["evidence"],"confirmed":true});
     if create_retries > 0 {
         output["terminal_create_retries"] = json!(create_retries);
+    }
+    if let Err(e) = super::inbox::found(ws, &file("run"), &start) {
+        output["warnings"] = json!([format!(
+            "The inbox of this worker is not saved: {e}. Nothing restarts it by itself until you run {}",
+            restart(ws, s)
+        )]);
     }
     Ok((output, proof))
 }

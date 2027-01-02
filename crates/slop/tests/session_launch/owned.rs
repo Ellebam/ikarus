@@ -1264,6 +1264,99 @@ fn a_tab_without_its_record_names_the_way_out_once() {
     assert!(!ran && error.contains("record of this start"), "{error}");
 }
 
+/// The launcher ended too early, so only the record of the start is there. The refusal names the command that reads the
+/// receipt, and after it the worker restarts the normal way.
+#[test]
+fn a_cut_start_is_confirmed_by_the_named_command_and_restarts_normally() {
+    let t = world("slopmeister-named");
+    let inspect = ["redispatch", "inspect"];
+    cut(&t, "0");
+    tab(&t);
+    let repo = path(&t.repo);
+    let way = format!(
+        "is not confirmed yet. Run ikarus launch {repo} slopmeister slopmeister-named --confirm"
+    );
+    let reason = || t.reply(&t.ws, &inspect)["result"]["reason"].to_string();
+    assert!(reason().contains(&way), "{}", reason());
+    let start = record(&t);
+    for none in ["", "{}", r#"{"sheet":null}"#] {
+        put(t.config(&t.ws).join("pending.json"), none);
+        assert_eq!(reason(), r#""unknown launch identity""#, "{none}");
+    }
+    put(t.config(&t.ws).join("pending.json"), start.to_string());
+    let reply = t.launch(&["--confirm"]);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let refused = t.reply(&t.ws, &inspect);
+    assert!(!refused.to_string().contains("--confirm"), "{refused}");
+    let first = record(&t);
+    let again = t.launch(&[&TOOL[..], &["--redispatch"]].concat());
+    assert_eq!(
+        (&again["ok"], &again["result"]["confirmed"]),
+        (&json!(true), &json!(true)),
+        "{again}"
+    );
+    assert_ne!(record(&t)["number"], first["number"]);
+    assert_eq!(
+        (calls(&t, "terminal close"), calls(&t, "terminal create")),
+        (1, 1)
+    );
+}
+
+/// Without the file of its inbox nothing restarts a worker by itself. `--confirm` asks the app for it once more.
+#[test]
+fn confirm_brings_a_lost_inbox_back_or_says_so() {
+    let (mut t, _) = finished("slopmeister-inbox");
+    let file = t.state.join("slopmeister-inbox.run");
+    let good = text(&file);
+    let row = |id: &str, tab: &str, task: &str, legacy: u8| json!({"id":id,"coordinator_handle":tab,"objective":task,"legacy":legacy});
+    let own = row(good.trim(), "term_fixture", "slopmeister-inbox", 0);
+    let others = [
+        row("run_tab", "term_other", "slopmeister-inbox", 0),
+        row("run_task", "term_fixture", "other", 0),
+        row("run_old", "term_fixture", "slopmeister-inbox", 1),
+    ];
+    let second = row("run_second", "term_fixture", "slopmeister-inbox", 0);
+    let bad = row("other", "term_fixture", "slopmeister-inbox", 0);
+    let with = |more: &[&Value]| {
+        json!(
+            [
+                &others[..],
+                &more.iter().map(|v| (*v).clone()).collect::<Vec<_>>()
+            ]
+            .concat()
+        )
+    };
+    for (runs, found) in [
+        (with(&[&own]), true),
+        (with(&[]), false),
+        (with(&[&own, &second]), false),
+        (with(&[&bad]), false),
+    ] {
+        fs::remove_file(&file).unwrap_or_default();
+        t.env.insert("TEST_RUN_LIST", runs.to_string());
+        let reply = t.launch(&["--confirm"]);
+        assert_eq!(reply["result"]["confirmed"], true, "{reply}");
+        assert_eq!(
+            fs::read_to_string(&file).ok(),
+            found.then(|| good.clone()),
+            "{runs}"
+        );
+        let said = reply["result"]["warnings"]
+            .to_string()
+            .contains("--redispatch --tool codex");
+        assert_eq!(said, !found, "{reply}");
+    }
+    // A file that is there stays, and nobody asks.
+    put(&file, &good);
+    let asked = calls(&t, "orchestration run-list");
+    let reply = t.launch(&["--confirm"]);
+    assert!(reply["result"]["warnings"].is_null(), "{reply}");
+    assert_eq!(
+        (text(&file), calls(&t, "orchestration run-list")),
+        (good, asked)
+    );
+}
+
 /// The saved handle of the last tab cannot be removed, so the next start stops there and its record stays away.
 #[test]
 fn a_restart_stops_when_the_last_handle_cannot_be_removed() {
