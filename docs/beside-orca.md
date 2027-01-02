@@ -51,7 +51,7 @@ Ikarus waits for other computers and phones on one private address, by default t
 Ikarus calls no server of the makers of Orca. What needs one does not work.
 
 - Bots in Slack, GitHub, Linear, Discord and Teams.
-- Webhooks, and automations that start with an event in one of these services.
+- Webhooks, and automations that start with an event in one of these services. For GitHub, Ikarus asks `gh` each minute for news in the projects that a rule names. It only writes down what it would have started and starts nothing.
 - Sharing of bots, skills and pages.
 - Sign-in to Orca, its relay, and notices to the phone while the app is not open.
 - The setup of a Telegram bot with one tap.
