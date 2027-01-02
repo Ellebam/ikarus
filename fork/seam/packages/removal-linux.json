@@ -1,0 +1,7 @@
+{
+  "file": "src/main/uninstall/orca-install-identity.ts",
+  "line": "const LINUX_PACKAGE_NAME = 'orca-ide'",
+  "text": "const LINUX_PACKAGE_NAME = '%data%'",
+  "reason": "Ikarus never advises a command that removes Orca.",
+  "test": "fork/test/removal-advice.test.mjs"
+}

@@ -368,9 +368,10 @@ if (!replace(file, /(let \w+=\w+)&&process\.platform===(["'`])win32\2(\?\(0,\w+\
   'a second window changes the title of the user': {
     run: ['watch', 'chosen'],
     plant: (copy) => {
-      if (!replace(path.join(copy.app, 'resources/app.asar'), /(menu\.windowTitleFormat`.{0,80}?)(\.replace\(`Orca`,`Ikarus`\))/g, (_, text, cut) => text + ' '.repeat(cut.length), true)) throw new Error('no place for the fault')
+      // Our name goes in after the title of the user, so it also changes that one.
+      if (!replace(path.join(copy.app, 'resources/app.asar'), /(menu\.windowTitleFormat`.{0,80}?)(\.replace\(`Orca`,`Ikarus`\))(\.replace\(`\{\{title\}\}`,\(\)=>\w+\))/g, '$1$3$2', true)) throw new Error('no place for the fault')
     },
-    red: [['watch, chosen, window: a second window keeps the title and has our name', 'Orca Notes']],
+    red: [['watch, chosen, window: a second window keeps the title and has our name', 'Ikarus Notes']],
     exact: true
   },
   'the server touches four places when it stops': {

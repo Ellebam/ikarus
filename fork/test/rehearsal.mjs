@@ -13,16 +13,16 @@ import { names, owner, readWatch, traced } from './watch.mjs'
 
 const brand = JSON.parse(fs.readFileSync(new URL('../brand.json', import.meta.url), 'utf8'))
 const serverIn = (folder) => path.join(folder, fs.readdirSync(folder).find((name) => name.startsWith('orca-server-')))
-const ORCA = { server: serverIn('/srv/orca'), app: '/opt/Orca' }
-const IKARUS = { server: process.env.IKARUS_SERVER ?? serverIn('/srv/ikarus'), app: process.env.IKARUS_APP ?? '/opt/Ikarus' }
+export const ORCA = { server: serverIn('/srv/orca'), app: '/opt/Orca' }
+export const IKARUS = { server: process.env.IKARUS_SERVER ?? serverIn('/srv/ikarus'), app: process.env.IKARUS_APP ?? '/opt/Ikarus' }
 const AGENTS = { claude: 'claude', codex: 'codex', opencode: 'opencode', antigravity: 'agy' }
 // Several runs at once need accounts and addresses of their own. A window without one would take that of a port run.
-const RUN = Number(process.env.REHEARSAL_RUN ?? 0)
-const HERE = `127.77.${RUN}.10`
+export const RUN = Number(process.env.REHEARSAL_RUN ?? 0)
+export const HERE = `127.77.${RUN}.10`
 const ONE = process.argv[3]
 const SENTENCE = /^Ikarus did not start, because \S.* leads into \S.*, a folder of Orca\. Remove that link and start Ikarus again\.$/
-const wait = (ms) => new Promise((done) => setTimeout(done, ms))
-const lines = []
+export const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+export const lines = []
 let red = 0
 function check(name, ok, detail = '') {
   if (!ok) red++
@@ -40,10 +40,11 @@ const broken = (why) => {
   process.exit(3)
 }
 
-function account(kind) {
+export function account(kind) {
   const name = `${kind}r${RUN}`
   spawnSync('pkill', ['-KILL', '-u', name])
-  if (spawnSync('id', [name]).status !== 0) execFileSync('useradd', ['-M', '-s', '/bin/bash', name])
+  // On a busy computer useradd gives up after 15 s behind the accounts of the other runs, so they queue up here.
+  if (spawnSync('id', [name]).status !== 0) execFileSync('flock', ['-w', '120', '/run/accounts', 'useradd', '-M', '-s', '/bin/bash', name])
   const home = `/home/${name}`
   const uid = Number(execFileSync('id', ['-u', name], { encoding: 'utf8' }))
   for (const folder of [home, `/tmp/.ikarus-daemon-${uid}`, `/tmp/.orca-daemon-${uid}`, `/tmp/ikarus-clipboard-files-${uid}`]) fs.rmSync(folder, { recursive: true, force: true })
@@ -61,19 +62,19 @@ function account(kind) {
   return who
 }
 
-const environment = (who, more = {}) => ({
+export const environment = (who, more = {}) => ({
   HOME: who.home, USER: who.name, LOGNAME: who.name, SHELL: '/bin/bash', LANG: 'C.UTF-8',
   PATH: `${who.home}/bin:/usr/local/bin:/usr/bin:/bin`, ...more
 })
 const identity = (who) => ({ uid: who.uid, gid: who.uid, cwd: who.home })
-function as(who, command, more = {}, timeout = 30000) {
+export function as(who, command, more = {}, timeout = 30000) {
   return spawnSync(command[0], command.slice(1), { ...identity(who), env: environment(who, more), encoding: 'utf8', timeout })
 }
-function start(who, log, command, more = {}) {
+export function start(who, log, command, more = {}) {
   const out = fs.openSync(path.join(who.logs, log), 'a')
   return spawn(command[0], command.slice(1), { ...identity(who), env: environment(who, more), stdio: ['ignore', out, out], detached: true })
 }
-const command = (programs) => path.join(programs.server, 'bin/orca-ide')
+export const command = (programs) => path.join(programs.server, 'bin/orca-ide')
 async function cli(who, programs, ...args) {
   const line = [command(programs), ...args, '--json']
   // The command writes by itself too. Only the calls that wait for a start are not watched.
@@ -233,12 +234,15 @@ async function work(who, kind, launch) {
   check(`watch, ${kind}: a terminal takes text`, fs.existsSync(`${who.home}/seen/typed`), JSON.stringify(term.error ?? handle))
 }
 
-function judge(who, kind) {
+export function judge(who, kind, byRight) {
   const by = { orca: [], other: [], shared: [], throwaway: [], desktop: [], own: [] }
   const leading = []
   let programs = 0
-  for (const trace of who.traces) {
-    const seen = readWatch(trace, who.home)
+  const watches = who.traces.map((trace) => [trace, readWatch(trace, who.home, byRight)])
+  // A throwaway name is ours only when one of our programs made it. Otherwise it may be one of Orca's.
+  const top = (place) => place.split('/').slice(0, 3).join('/')
+  const made = new Set(watches.flatMap(([, watch]) => [...watch.made]))
+  for (const [trace, seen] of watches) {
     if (!seen.programs.size || seen.lost) broken(`${kind}: ${seen.programs.size} programs were watched and ${seen.lost} processes lost in ${path.basename(trace)}`)
     programs += seen.programs.size
     for (const [link, target] of seen.links) if (names(target, seen.links).some((one) => owner(one, who) === 'orca')) leading.push(`${link} to ${target}`)
@@ -247,11 +251,12 @@ function judge(who, kind) {
       const all = /^(unlink|rename|symlink|link|lchown|lsetxattr|rmdir)|AT_SYMLINK_NOFOLLOW/.test(line) ? [...new Set([place, ...names(path.dirname(place), seen.links).map((folder) => path.join(folder, path.basename(place)))])] : names(place, seen.links)
       const owners = all.map((one) => [owner(one, who), one])
       const [whose, one] = ['orca', 'shared', 'other'].map((word) => owners.find(([found]) => found === word)).find(Boolean) ?? owners[0]
-      by[whose].push(one === place ? place : `${place} (${one})`)
+      by[whose === 'throwaway' && !made.has(top(one)) ? 'other' : whose].push(one === place ? place : `${place} (${one})`)
     }
   }
   if (programs < 5) broken(`${kind}: only ${programs} programs were watched`)
-  const some = (places) => [...new Set(places)].slice(0, 12).join(', ')
+  // The order follows the processes and changes on a busy computer, so a short list would leave out another place each time.
+  const some = (places) => [...new Set(places)].slice(0, 200).join(', ')
   check(`watch, ${kind}: no link into a folder of Orca`, leading.length === 0, some(leading))
   check(`watch, ${kind}: no folder of Orca touched`, by.orca.length === 0, some(by.orca))
   check(`watch, ${kind}: no file touched that Orca and the agents share`, by.shared.length === 0, some(by.shared))
@@ -271,7 +276,7 @@ function savedStatus(file) {
 }
 
 /** What the page in the window of the app answers. */
-async function inWindow(port, question) {
+export async function inWindow(port, question) {
   let page
   for (let i = 0; i < 80 && !page; i++) {
     page = await fetch(`http://127.0.0.1:${port}/json`).then((reply) => reply.json()).then((all) => all.find((one) => one.type === 'page'), () => undefined)
@@ -298,9 +303,9 @@ async function inWindow(port, question) {
 }
 
 /** Orca puts the hooks for all four agents into their files, as on a computer where it is in use. */
-async function orcaWithHooks(who, port) {
+export async function orcaWithHooks(who, port) {
   start(who, 'orca', [command(ORCA), 'serve', '--port', String(port), '--bind', HERE, '--json'])
-  if (!(await ready(who, ORCA))) broken('Orca did not start')
+  if (!(await ready(who, ORCA, 120))) broken('Orca did not start')
   await cli(who, ORCA, 'repo', 'add', '--path', `${who.home}/work/demo`)
   const on = await cli(who, ORCA, 'agent', 'hooks', 'on')
   if (!on.ok) broken(`Orca did not switch the hooks on: ${JSON.stringify(on.error).slice(0, 200)}`)
@@ -310,15 +315,21 @@ async function orcaWithHooks(who, port) {
   if (missing().length) broken(`Orca did not write ${missing().join(', ')}`)
   // It goes on with its own work on these files for a moment.
   for (let i = 0, last; i < 20; i++) {
-    const now = [...snapshot(who)].join()
-    if (now === last) break
+    let now
+    try {
+      now = [...snapshot(who)].join()
+    } catch (error) {
+      // A file that Orca takes away during the look shows that it still works.
+      if (error.code !== 'ENOENT') throw error
+    }
+    if (now && now === last) break
     last = now
     await wait(1000)
   }
 }
 
 /** The key of a server opens it for its paired phones, so the two apps must never have the same one. */
-function keys(who, kind) {
+export function keys(who, kind) {
   const [theirs, ours] = ['orca', 'ikarus-desktop'].map((folder) => {
     try {
       return fs.readFileSync(path.join(who.home, '.config', folder, 'orca-e2ee-keypair.json'), 'utf8')
@@ -336,7 +347,7 @@ async function watch() {
       // Orca worked here before and is closed, so any changed file is the work of Ikarus.
       const who = account('watch1')
       start(who, 'orca', [command(ORCA), 'serve', '--port', '6771', '--bind', HERE, '--json'])
-      if (!(await ready(who, ORCA))) broken('Orca did not start')
+      if (!(await ready(who, ORCA, 120))) broken('Orca did not start')
       await cli(who, ORCA, 'repo', 'add', '--path', `${who.home}/work/demo`)
       await stop(who)
       // Its user also keeps a second Orca in a folder of his own, and Ikarus is started from a terminal of that one.
@@ -354,7 +365,7 @@ async function watch() {
       // Here Orca runs the whole time beside the window of Ikarus.
       const who = account('watch2')
       start(who, 'orca', [command(ORCA), 'serve', '--port', '6768', '--bind', HERE, '--json'])
-      if (!(await ready(who, ORCA))) broken('Orca did not start')
+      if (!(await ready(who, ORCA, 120))) broken('Orca did not start')
       // Both apps clean up by name in the folder for all programs. What Orca left there a month ago is not ours to delete.
       const left = [`/tmp/orca-clipboard-file-1700000000000-${randomUUID()}`, `/tmp/orca-launch-${randomUUID().slice(0, 8)}.sh`]
       as(who, ['sh', '-c', 'mkdir -m 700 "$0" && echo keep > "$0/a" && echo keep > "$1" && touch -d "30 days ago" "$0/a" "$0" "$1"', ...left])
@@ -538,8 +549,8 @@ async function watch() {
 }
 
 /** Every place where a program of this account waits for connections, as the system sees it. */
-const sockets = (who) => execFileSync('ss', ['-Hltne'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter((l) => new RegExp(`uid:${who.uid}\\b`).test(l)).map((l) => l.trim().split(/\s+/)[3])
-const forOthers = (who) => sockets(who).filter((place) => !/^(127\.|\[::1\]|\[::ffff:127\.)/.test(place))
+export const sockets = (who) => execFileSync('ss', ['-Hltne'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter((l) => new RegExp(`uid:${who.uid}\\b`).test(l)).map((l) => l.trim().split(/\s+/)[3])
+export const forOthers = (who) => sockets(who).filter((place) => !/^(127\.|\[::1\]|\[::ffff:127\.)/.test(place))
 const answersAt = (place) => spawnSync('curl', ['-s', '-o', '/dev/null', '--max-time', '3', `http://${place}/`]).status === 0
 const ofOrca = (place) => { const port = Number(place.split(':').at(-1)); return port >= 6768 && port <= 6831 }
 async function until(test, seconds = 20) {
@@ -585,7 +596,7 @@ async function port() {
   async function comes(name, n, line, more, host) {
     const who = account(`port${n}`)
     start(who, 'orca', [command(ORCA), 'serve', '--json', '--bind', at.own(n)])
-    if (!(await ready(who, ORCA))) broken('Orca did not start')
+    if (!(await ready(who, ORCA, 120))) broken('Orca did not start')
     const theirs = sockets(who).filter(ofOrca)
     if (!theirs.length) broken('Orca does not listen')
     const begin = async () => {
@@ -843,11 +854,14 @@ async function words() {
   shown.close()
 }
 
-const only = process.argv[2]
-if (!{ link, watch, port, words }[only]) broken('usage: node fork/test/rehearsal.mjs link|watch|port|words')
-if (process.getuid() !== 0) broken('runs as root in a container')
-if (spawnSync('curl', ['-sS', '--max-time', '4', 'https://github.com']).status === 0) broken('this container has a way out')
-const begun = Date.now()
-await { link, watch, port, words }[only]()
-console.log(`${lines.length - red} of ${lines.length} ok after ${Math.round((Date.now() - begun) / 1000)} s`)
-process.exit(red ? 1 : 0)
+// The hour uses the same functions, and then nothing starts here.
+if (import.meta.main) {
+  const only = process.argv[2]
+  if (!{ link, watch, port, words }[only]) broken('usage: node fork/test/rehearsal.mjs link|watch|port|words')
+  if (process.getuid() !== 0) broken('runs as root in a container')
+  if (spawnSync('curl', ['-sS', '--max-time', '4', 'https://github.com']).status === 0) broken('this container has a way out')
+  const begun = Date.now()
+  await { link, watch, port, words }[only]()
+  console.log(`${lines.length - red} of ${lines.length} ok after ${Math.round((Date.now() - begun) / 1000)} s`)
+  process.exit(red ? 1 : 0)
+}
