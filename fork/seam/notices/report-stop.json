@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/push/desktop-push-service.ts",
+  "line": "this.dispatcher.stop()",
+  "text": [
+    "this.dispatcher.stop()",
+    "this.endQuestions?.()"
+  ],
+  "reason": "No look at the board after the end.",
+  "test": "fork/notices/questions.test.mjs"
+}

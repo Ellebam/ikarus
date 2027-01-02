@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/push/desktop-push-service.ts",
+  "line": "private stopped = false",
+  "text": [
+    "private stopped = false",
+    "private endQuestions: (() => void) | null = null"
+  ],
+  "reason": "Used by report-start.json and report-stop.json.",
+  "test": "fork/notices/questions.test.mjs"
+}

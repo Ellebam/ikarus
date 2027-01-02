@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/push/desktop-push-service.ts",
+  "line": "import { PushGatewayClient } from './push-gateway-client'",
+  "text": [
+    "import { PushGatewayClient } from './push-gateway-client'",
+    "import { reportQuestions } from '../../ikarus/question-notices'"
+  ],
+  "reason": "Used by report-start.json.",
+  "test": "fork/notices/questions.test.mjs"
+}

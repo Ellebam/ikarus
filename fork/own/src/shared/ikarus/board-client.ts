@@ -14,7 +14,10 @@ function after(ms: number): AbortSignal {
   return end.signal
 }
 
-export function openBoard(address: string | null, patience = PATIENCE_MS): BoardBridge {
+/** Number and key of each open question, or null when the board gave no whole list. The caller makes the key, and the token stays in here. */
+type Waiting = { waiting: (keyOf: (token: string) => string) => Promise<{ number: number; key: string }[] | null> }
+
+export function openBoard(address: string | null, patience = PATIENCE_MS): BoardBridge & Waiting {
   const seen = new Map<number, { question: BoardQuestion; token: string }>()
   const ask = (path: string, form?: string): Promise<Response> =>
     fetch(`${address}${path}`, {
@@ -58,5 +61,12 @@ export function openBoard(address: string | null, patience = PATIENCE_MS): Board
     }
   }
 
-  return { questions, answer }
+  async function waiting(keyOf: (token: string) => string): Promise<{ number: number; key: string }[] | null> {
+    const { state, questions: open } = await questions()
+    const tokens = open.map(({ number }) => ({ number, token: seen.get(number)?.token }))
+    if (state !== 'ready' || tokens.some(({ token }) => !token)) return null
+    return tokens.map(({ number, token }) => ({ number, key: keyOf(token!) }))
+  }
+
+  return { questions, answer, waiting }
 }

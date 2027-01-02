@@ -11,6 +11,7 @@ const PACKAGES = at('cloud/apps/push/package.json')
 registerHooks({
   resolve: (name, context, next) => {
     // The test hands in the way out itself, so the proxies of the app and their packages stay away.
+    if (name === 'electron') return { url: 'data:text/javascript,export const ipcMain = { handle: () => {} }; export const BrowserWindow = {}', shortCircuit: true }
     if (name === './http-client') return { url: 'data:text/javascript,export const getMainHttpClient = null', shortCircuit: true }
     if (name.startsWith('#shared/')) return next(at(`src/shared/${name.slice(8)}.ts`), context)
     if (name === 'zod' || name === 'tweetnacl') return next(name, { ...context, parentURL: PACKAGES })
