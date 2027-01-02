@@ -248,6 +248,7 @@ fn a_wrong_word_or_order_gets_the_right_one_and_reaches_no_program() {
 #[test]
 fn a_session_without_rules_for_the_new_names_gets_the_old_one() {
     let tools = Tools::new();
+    let app = slop_core::api::app::orca().command();
     for (rules, works) in [
         (
             r#"{"permissions":{"deny":["Bash(slop deliver *)","Bash(ikarus deliver *)"]}}"#,
@@ -261,17 +262,17 @@ fn a_session_without_rules_for_the_new_names_gets_the_old_one() {
         let home = tools.home(home::Kind::Empty);
         home.put("work/.claude/access-settings.json", rules);
         for (words, old) in [
-            ("terminal send", "orca-ide terminal send"),
-            ("app terminal send", "orca-ide terminal send"),
-            ("mail check", "orca-ide orchestration check"),
-            ("account --help", "orca-ide account"),
+            ("terminal send", "terminal send"),
+            ("app terminal send", "terminal send"),
+            ("mail check", "orchestration check"),
+            ("account --help", "account"),
         ] {
             let mut command = home.command(&tools.ikarus, Place::Ikarus);
             command
                 .args(words.split(' '))
                 .env("SLOPMEISTER_SESSION_WORKSPACE", home.path().join("work"));
             let before = home
-                .run(&mut home.command("/bin/true", Place::Plain), "")
+                .run(&mut home.command("/usr/bin/true", Place::Plain), "")
                 .calls
                 .len();
             let seen = home.run(&mut command, "");
@@ -279,7 +280,7 @@ fn a_session_without_rules_for_the_new_names_gets_the_old_one() {
             assert_eq!(seen.exit, Some(if works { 0 } else { 2 }), "{words}");
             assert!(works || seen.out.is_empty(), "{words}: {}", seen.out);
             assert_eq!(
-                seen.err.contains(&format!("Use `{old}`.")),
+                seen.err.contains(&format!("Use `{app} {old}`.")),
                 !works,
                 "{}",
                 seen.err
