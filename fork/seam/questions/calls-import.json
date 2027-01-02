@@ -1,0 +1,10 @@
+{
+  "file": "src/main/startup/main-process-ipc-bootstrap.ts",
+  "line": "import { ipcMain, type WebContents } from 'electron'",
+  "text": [
+    "import { ipcMain, type WebContents } from 'electron'",
+    "import { registerBoardCalls } from '../ikarus/board-calls'"
+  ],
+  "reason": "Our own window reads and answers the questions of the board.",
+  "test": "fork/test/board-window.test.mjs"
+}

@@ -34,7 +34,7 @@ pub(super) fn manager(ws: &Path) -> Result<String> {
     Err(if super::bots() {
         "no manager_run in saved session state; pass --to explicitly"
     } else {
-        "nothing was sent, because this session has no manager and this computer has no bots. Put the question or the result in the last message of your chat"
+        "nothing was sent, because this session has no manager and bots are switched off on this computer. Put the question or the result in the last message of your chat"
     })
 }
 

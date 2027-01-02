@@ -63,7 +63,35 @@ asked() {
   log show --start "$1" --info --debug --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "AUTHREQ_"' 2>/dev/null >"$work/asked" || true
   node "$here/asked.mjs" "$id" <"$work/asked"
 }
-windows() { ps -axo comm= | grep -oE 'SecurityAgent|CoreServicesUIAgent|UserNotificationCenter' | sort | uniq -c || echo "no window of the system is open"; }
+windows() {
+  ps -axo comm= | sed 's#.*/##' | grep -xE 'SecurityAgent|CoreServicesUIAgent|UserNotificationCenter' | sort | uniq -c >"$work/windows" || echo "no window of the system is open"
+  cat "$work/windows"
+  ! grep -q SecurityAgent "$work/windows" || bad "the Mac asks for a password"
+}
+number_of() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
+locks() {
+  : >"$work/chain"
+  python3 -I "$here/start.py" "$home" "$work/chain" /usr/bin/security dump-keychain -a "$chain" || bad "the keychain cannot be read"
+  node "$here/locks.mjs" <"$work/chain"
+}
+# An app keeps a key in the keychain. The Mac binds it to the team of the app, and without a team to the one build that saved it.
+# So it asks for a password when the second trial build reads the key, although one certificate signed both. Builds of a real team share it, and the key of Orca shows that here.
+# This gives the two trial builds what a team would give them. Another certificate would still be asked.
+as_one_team() {
+  local first second name bound ours_seen=""
+  say "to whom the saved keys belong"
+  first=$(number_of "${builds[0]}")
+  second=$(number_of "${builds[1]}")
+  locks >"$work/locks"
+  cat "$work/locks"
+  grep -q "teamid:$(of orca.json team)\$" "$work/locks" || bad "no key of Orca is bound to its team"
+  while IFS=$'\t' read -r name bound; do
+    [ "$bound" = "cdhash:$first" ] || continue
+    ours_seen=yes
+    keychain set-generic-password-partition-list -S "$bound,cdhash:$second" -s "$name" -k empty "$chain" || bad "the key stays bound to the first build"
+  done <"$work/locks"
+  [ -n "$ours_seen" ] || bad "no key is bound to the first build"
+}
 
 round() {
   local number=$1 build=$2 begun folder handle mark
@@ -103,6 +131,7 @@ round() {
 }
 
 round 1 "${builds[0]}"
+as_one_team
 round 2 "${builds[1]}"
 say "Orca after it"
 if [ "$(print_of "$orca")" = "$untouched" ] && codesign --verify --deep --strict -R "$theirs" "$orca"; then echo "Orca is byte for byte the same"; else bad "the app of Orca was changed"; fi

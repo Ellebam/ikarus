@@ -363,7 +363,7 @@ jobs:
         run: |
           set -euo pipefail
           keep=false
-          if [ "$ATTEMPT" = 1 ] && [ "$SIGN" != real ] && grep -qE 'failure|cancelled' <<<"$RESULTS"; then keep=true; fi
+          if [ "$ATTEMPT" = 1 ] && [ "$SIGN" != real ] && grep -qvxE 'success|skipped' <<<"${RESULTS// /$'\n'}"; then keep=true; fi
           old() {
             gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&key=fork-" |
               jq -r --argjson keep "$keep" --argjson run "$GITHUB_RUN_ID" --arg ref "$GITHUB_REF" '
