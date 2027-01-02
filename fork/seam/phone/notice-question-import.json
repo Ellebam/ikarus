@@ -1,0 +1,10 @@
+{
+  "file": "mobile/app/_layout.tsx",
+  "line": "import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-recovery'",
+  "text": [
+    "import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-recovery'",
+    "import { isQuestionNotice } from '../ikarus/question-notice'"
+  ],
+  "reason": "Used by notice-question.json.",
+  "test": "fork/phone/test/board.test.mjs"
+}
