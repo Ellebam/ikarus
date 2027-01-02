@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-hooks/installation/managed-agent-hook-controls.ts",
+  "line": "import { errorMessage } from '../../../shared/errors/error-message'",
+  "text": [
+    "import { errorMessage } from '../../../shared/errors/error-message'",
+    "import { trueState, withReason } from '../../ikarus/agent-state'"
+  ],
+  "reason": "The state of a hook is read by what really reports.",
+  "test": "fork/test/agent-state.test.mjs"
+}

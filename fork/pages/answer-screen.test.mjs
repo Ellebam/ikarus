@@ -215,6 +215,12 @@ test('the answer screen', { timeout: 600_000 }, async (t) => {
       assert.deepEqual(asked.filter((url) => url.includes('example.com')), [])
     }))
 
+  await t.test('a tag for a program stands there as it was written', () =>
+    own(() => 'stored', async (page) => {
+      const text = await page.getByRole('article').innerText()
+      for (const written of ['<script>one()</script>', 'In a line <script>two()</script> too', '<b title="&lt;">']) assert.ok(text.includes(written), `${written} in ${text}`)
+    }, { context: '<script>one()</script>\n\nIn a line <script>two()</script> too\n\n> <b title="&lt;">' }))
+
   await t.test('the draft of one question never moves to another one', () =>
     show({ id: `${SCREEN}:pair` }, async (page) => {
       const title = (name) => page.getByRole('heading', { name }).waitFor()
@@ -235,9 +241,22 @@ test('the answer screen', { timeout: 600_000 }, async (t) => {
       assert.equal(await page.getByLabel('Your own words').inputValue(), 'for the second')
     }))
 
+  await t.test('after an unclear reply an answer that is there already may be the first one', () =>
+    inLanes([['taken', /already has an answer.*may be the one you sent before/], ['gone', /is gone.*sent before may have arrived/]], ([said, text]) => own((time) => (time === 1 ? 'unclear' : said), async (page) => {
+      await tick(page, 'Green')
+      await press(page, 'Send answer')
+      await status(page).getByText(/No clear reply/).waitFor()
+      await press(page, 'Send answer')
+      await status(page).getByText(text).waitFor()
+      assert.doesNotMatch(await status(page).textContent(), /Not saved/)
+    }, { title: `Which colour, ${said}?` })))
+
   await t.test('a text that is too long says so before it is sent', () =>
     own(() => 'stored', async (page, sent) => {
       await write(page, 'a'.repeat(5000))
+      await status(page).getByText(/longer than the board takes/).waitFor()
+      // Close to the limit too, before the app adds what the board wants to know besides.
+      await write(page, 'ä'.repeat(2728))
       await status(page).getByText(/longer than the board takes/).waitFor()
       await write(page, 'short')
       await status(page).filter({ hasNotText: /\w/ }).waitFor({ state: 'attached' })
@@ -245,6 +264,15 @@ test('the answer screen', { timeout: 600_000 }, async (t) => {
       await status(page).getByText('Saved.', { exact: true }).waitFor()
       assert.equal(sent.length, 1)
     }))
+
+  await t.test('nor is an approval sent with a text that is too long', () =>
+    own(() => 'stored', async (page) => {
+      const approve = page.getByRole('button', { name: 'Approve 1' })
+      await approve.click({ trial: true })
+      await write(page, 'ä'.repeat(2728))
+      await status(page).getByText(/longer than the board takes/).waitFor()
+      assert.ok(await approve.isDisabled())
+    }, { options: [], actions: [{ ...REVIEW, command: 'do it' }] }))
 
   await t.test('nobody answers before each picture was seen, and a document leads to the board page', async () => {
     const question = { number: 7, title: 'Which colour?', context: '', recommendation: '', options: ['Blue', 'Green'], input: { type: 'single' }, table: null, actions: null, approve_all: false, images: [{ position: 1 }, { position: 2 }] }

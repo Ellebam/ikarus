@@ -109,6 +109,7 @@ Start with [Contributing](../CONTRIBUTING.md).
 | Keep instructions short enough | [Size budgets](budgets.md) |
 | Publish a version | [Releases](releases.md) |
 | Bring a release of Orca in and check it | [Orca import](orca-import.md) |
+| Run Orca's own tests against our changes | [Orca's own tests](app-tests.md) |
 | Know how the app for the Mac is built and signed | [The app for the Mac](mac-app.md) |
 | Make the guides for the people who use the app | [The guides](guides.md) |
 | Build our own phone app and try it in the simulator | [Phone app](phone-app.md) |

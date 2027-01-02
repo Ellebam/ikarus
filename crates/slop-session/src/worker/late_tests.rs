@@ -195,6 +195,41 @@ fn a_told_merge_stays_told() {
     assert!(!next.told("demo/shop#109"));
 }
 
+/// Someone can delete the notes, and a launch without bots writes none.
+#[test]
+fn a_finished_worker_without_notes_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = dir.path().canonicalize().unwrap().join("demo");
+    std::fs::create_dir(&ws).unwrap();
+    let t = now();
+    let notes = ws.join("demo-NOTES.md");
+    std::fs::write(&notes, "- Waiting on: review\n").unwrap();
+    let agent =
+        json!({"state":"done","agentWait":null,"lastAssistantMessage":"ready","stateStartedAt":t});
+    let look = || {
+        let mut seen = row(ws.to_str().unwrap(), "", &agent, t);
+        let read = activity::read(&ws, t).unwrap();
+        for key in ["waiting", "notesAt", "workAt"] {
+            seen[key] = read[key].clone();
+        }
+        seen["activityRead"] = true.into();
+        seen
+    };
+    let w = Member {
+        since: t,
+        ..member()
+    };
+    let mut p = Progress::default();
+    p.since = t;
+    assert_eq!(p.stall(&w, &look(), t + HOUR), None);
+    std::fs::remove_file(notes).unwrap();
+    assert_eq!(p.stall(&w, &look(), t + HOUR), None);
+    let at = t + HOUR + 21 * MINUTE;
+    assert_eq!(p.stall(&w, &look(), at), Some("nudge"));
+    p.sent("nudge", at);
+    assert_eq!(p.stall(&w, &look(), at + 2 * MINUTE), None);
+}
+
 #[test]
 fn a_failed_read_does_not_hide_a_finished_worker() {
     let w = member();

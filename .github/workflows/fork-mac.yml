@@ -1,6 +1,6 @@
 # Builds Ikarus from the release in orca/ and our changes, and starts it on a throwaway Mac.
 # Nobody gets the build: no artifact. Between the jobs it goes through the cache of GitHub, in a form of our own (fork/handover.mjs),
-# and the last job deletes it again, after a fault only once the failed jobs were repeated. The log holds our own lines and no text of Orca's files.
+# and the last job deletes it again, after a fault only once a repeat of the failed jobs is green. The log holds our own lines and no text of Orca's files.
 #
 # What each job may read and hold. Only the job sign-real has a secret, and only for a start by hand from main.
 #   scope     our files                 no code of others. Says which Macs are needed.
@@ -11,6 +11,7 @@
 #   sign-real only fork/                runs no code of others, signs with the real key and lets Apple check the app
 #   try       our files                 builds our own program, takes the signed app, starts it and calls it through that program, without any key
 #   beside    only fork/                takes two signed builds, fetches Orca and starts them beside it
+#   one-mac   our files, the release    only for a pull request: mac-app, sign-trial, try and beside on one Mac, with the trial certificate and without any key
 #   release   only fork/                packs the app, lets GitHub prove it and keeps it a draft until all is there. The only one that may make a release
 #   clean-up  nothing                   no code but its own lines. The only one that may delete a cache.
 # Settings of the repository behind this: runs from outside wait for a yes, and the token may only read unless a job says more.
@@ -61,6 +62,10 @@ jobs:
         env:
           OURS: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SIGN: ${{ inputs.sign }}
+          RELEASE: ${{ inputs.release }}
+          PUBLIC: ${{ inputs.public }}
         run: fork/scope.sh "$EVENT" "$OURS" >>"$GITHUB_OUTPUT"
 
   # What needs no Mac runs first, and a fault here costs no Mac.
@@ -76,6 +81,7 @@ jobs:
           sparse-checkout: |
             fork
             orca
+            app-tests
             docs
             .github/workflows
             crates/slop-core/src/app
@@ -121,9 +127,10 @@ jobs:
           key: fork-common-${{ github.run_id }}-${{ github.run_attempt }}
 
   # It waits for the checks on Linux and then goes on also after a red one, so one run shows all faults. The real key and a release need all of them green.
+  # A pull request takes the job one-mac instead.
   mac-app:
     needs: [names, common]
-    if: ${{ !cancelled() && needs.common.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.common.result == 'success' }}
     runs-on: macos-15
     timeout-minutes: 60
     outputs:
@@ -136,12 +143,14 @@ jobs:
       - *fetch
       - *tests
       # Without restore-keys, so no older or foreign build can stand in for this one.
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+      - &common
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         with:
           path: box/common
           key: ${{ needs.common.outputs.key }}
-      - name: Build the helpers and pack the app
+      - &build
+        name: Build the helpers and pack the app
         id: build
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
         env:
@@ -184,19 +193,21 @@ jobs:
         env:
           FILES: ${{ needs.mac-app.outputs.files }}
           LIST: ${{ needs.mac-app.outputs.list }}
-        run: node fork/handover.mjs take app box/app "$RUNNER_TEMP/app" "$FILES" "$LIST"
+        run: &take_run node fork/handover.mjs take app box/app "$RUNNER_TEMP/app" "$FILES" "$LIST"
       - name: Sign with a certificate of this run
         id: sign
-        run: |
+        run: &sign_run |
           fork/mac/second.sh "$RUNNER_TEMP/app/Ikarus.app" "$RUNNER_TEMP/second"
           fork/mac/sign.sh trial "$RUNNER_TEMP/app/Ikarus.app" "$RUNNER_TEMP/second/Ikarus.app"
       # What the Mac says about each program, also when a signature is not right.
-      - name: The report of all signatures
+      - &report
+        name: The report of all signatures
         if: ${{ !cancelled() && steps.sign.outcome != 'skipped' }}
         run: |
           codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/app/Ikarus.app" 2>&1 | sed "s#$RUNNER_TEMP/app/##g" || true
           node fork/mac/sign.mjs report "$RUNNER_TEMP/app/Ikarus.app"
-      - name: One helper of another certificate stops
+      - &wrong
+        name: One helper of another certificate stops
         if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
         run: |
           helper="Contents/Helpers/Ikarus Agents.app/Contents/MacOS/orca-process-query"
@@ -212,7 +223,8 @@ jobs:
         id: give
         if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
         run: node fork/handover.mjs give app "$RUNNER_TEMP/app" box/signed/first >>"$GITHUB_OUTPUT"
-      - name: Give the second build too
+      - &second
+        name: Give the second build too
         id: second
         if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
         run: node fork/handover.mjs give app "$RUNNER_TEMP/second" box/signed/second >>"$GITHUB_OUTPUT"
@@ -281,15 +293,15 @@ jobs:
         env:
           FILES: ${{ needs.sign-real.outputs.files || needs.sign-trial.outputs.files }}
           LIST: ${{ needs.sign-real.outputs.list || needs.sign-trial.outputs.list }}
-        run: node fork/handover.mjs take app box/signed/first "$RUNNER_TEMP/app" "$FILES" "$LIST"
+        run: &signed_run node fork/handover.mjs take app box/signed/first "$RUNNER_TEMP/app" "$FILES" "$LIST"
       - name: The signature survived the way here
-        run: codesign --verify --deep --strict "$RUNNER_TEMP/app/Ikarus.app"
+        run: &survived_run codesign --verify --deep --strict "$RUNNER_TEMP/app/Ikarus.app"
       - name: Our own program, for a call from the terminal
-        run: CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p slop --bin ikarus
+        run: &program_run CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p slop --bin ikarus
       - name: Open a terminal with the outside blocked
         timeout-minutes: 11
         # Our program knows the app by the place where a person puts it. No later step looks for it in the old one.
-        run: |
+        run: &terminal_run |
           mv "$RUNNER_TEMP/app/Ikarus.app" /Applications/Ikarus.app
           IKARUS_COMMAND="$PWD/target/debug/ikarus" fork/mac/terminal.sh /Applications/Ikarus.app
 
@@ -312,12 +324,89 @@ jobs:
           LIST: ${{ needs.sign-trial.outputs.list }}
           SECOND_FILES: ${{ needs.sign-trial.outputs.second_files }}
           SECOND_LIST: ${{ needs.sign-trial.outputs.second_list }}
-        run: |
+        run: &both_run |
           node fork/handover.mjs take app box/signed/first "$RUNNER_TEMP/first" "$FILES" "$LIST"
           node fork/handover.mjs take app box/signed/second "$RUNNER_TEMP/second" "$SECOND_FILES" "$SECOND_LIST"
       - name: Start each build beside Orca
         timeout-minutes: 14
-        run: fork/mac/beside.sh "$RUNNER_TEMP/first/Ikarus.app" "$RUNNER_TEMP/second/Ikarus.app"
+        run: &beside_run fork/mac/beside.sh "$RUNNER_TEMP/first/Ikarus.app" "$RUNNER_TEMP/second/Ikarus.app"
+
+  # A pull request gets one Mac for the four jobs above, because GitHub often has none for a quarter of an hour and then drops the job.
+  # The steps are the same ones. What is missing against the separate jobs is a fresh Mac for each, and docs/mac-app.md says how a release gets that back.
+  one-mac:
+    needs: [scope, names, common]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.common.result == 'success' }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      # Everything, for the release, our changes and our own program.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - *node
+      - *fetch
+      - *tests
+      - *common
+      - *build
+      - name: Take the app
+        id: take
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          FILES: ${{ steps.build.outputs.files }}
+          LIST: ${{ steps.build.outputs.list }}
+        run: *take_run
+      - name: Sign with a certificate of this run
+        id: sign
+        if: ${{ !cancelled() && steps.take.outcome == 'success' }}
+        run: *sign_run
+      - *report
+      - *wrong
+      - *give
+      - *second
+      - name: Put the build out of the way
+        id: away
+        if: ${{ !cancelled() && steps.give.outcome == 'success' && steps.second.outcome == 'success' }}
+        run: fork/mac/away.sh "$RUNNER_TEMP/away" "$RUNNER_TEMP/orca" "$RUNNER_TEMP/app" "$RUNNER_TEMP/second" box/common box/app
+      - name: Take the signed app
+        id: signed
+        if: ${{ !cancelled() && steps.away.outcome == 'success' }}
+        env:
+          FILES: ${{ steps.give.outputs.files }}
+          LIST: ${{ steps.give.outputs.list }}
+        run: *signed_run
+      - name: The signature survived the way here
+        if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
+        run: *survived_run
+      - name: Our own program, for a call from the terminal
+        id: program
+        if: ${{ !cancelled() && steps.signed.outcome == 'success' }}
+        run: *program_run
+      - name: Open a terminal with the outside blocked
+        if: ${{ !cancelled() && steps.program.outcome == 'success' }}
+        timeout-minutes: 11
+        run: *terminal_run
+      # The next start expects a Mac without Ikarus and without the private address of the one before.
+      - name: Take the first start away
+        id: again
+        if: ${{ !cancelled() && steps.signed.outcome == 'success' && needs.scope.outputs.beside == 'yes' }}
+        run: |
+          rm -rf /Applications/Ikarus.app
+          sudo ifconfig lo0 -alias 100.64.77.7 || true
+          sudo ifconfig lo0 inet6 fd7a:115c:a1e0::7 -alias || true
+          if ifconfig lo0 | grep -E '100\.64\.77\.7|fd7a:115c:a1e0::7'; then echo "the private address is still there"; exit 1; fi
+      - name: Take both builds
+        id: both
+        if: ${{ !cancelled() && steps.again.outcome == 'success' }}
+        env:
+          FILES: ${{ steps.give.outputs.files }}
+          LIST: ${{ steps.give.outputs.list }}
+          SECOND_FILES: ${{ steps.second.outputs.files }}
+          SECOND_LIST: ${{ steps.second.outputs.list }}
+        run: *both_run
+      - name: Start each build beside Orca
+        if: ${{ !cancelled() && steps.both.outcome == 'success' }}
+        timeout-minutes: 14
+        run: *beside_run
 
   # The normal and the urgent release go this one way, so each is signed. Nothing of others runs here apart from the proof of GitHub.
   release:
@@ -358,9 +447,9 @@ jobs:
 
   # Runs also after a fault or a stop. It takes no file of ours or of others, because it may delete.
   # GitHub often drops a job for want of a Mac. Only the failed jobs start again then, and they need the builds of the first try.
-  # So these stay after a fault, until the repeat ends, the next run of the same branch ends or a day is over. What the real key signed never stays.
+  # So these stay after a fault, also after one in a repeat, until a repeat is green, the next run of the same branch ends or a day is over. What the real key signed never stays.
   clean-up:
-    needs: [names, common, mac-app, sign-trial, sign-real, try, beside, release]
+    needs: [names, common, mac-app, sign-trial, sign-real, try, beside, one-mac, release]
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -370,19 +459,24 @@ jobs:
       - name: Delete the builds that nobody needs any more
         env:
           GH_TOKEN: ${{ github.token }}
-          ATTEMPT: ${{ github.run_attempt }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
           SIGN: ${{ inputs.sign }}
         run: |
           set -euo pipefail
           keep=false
-          if [ "$ATTEMPT" = 1 ] && [ "$SIGN" != real ] && grep -qvxE 'success|skipped' <<<"${RESULTS// /$'\n'}"; then keep=true; fi
+          if [ "$SIGN" != real ] && grep -qvxE 'success|skipped' <<<"${RESULTS// /$'\n'}"; then keep=true; fi
+          # A run that is not over keeps its builds, also one that waits for the yes of a person. Without an answer a run counts as not over.
+          over() {
+            local state
+            if state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" --jq .status 2>&1); then [ "$state" = completed ]; else grep -q 'HTTP 404' <<<"$state"; fi
+          }
           old() {
             gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&key=fork-" |
               jq -r --argjson keep "$keep" --argjson run "$GITHUB_RUN_ID" --arg ref "$GITHUB_REF" '
                 (now - 86400 | todate) as $day | .actions_caches[]
                 | (.key | capture("^fork-(common|app|signed)-(?<run>[0-9]+)-[0-9]+$").run | tonumber) as $of
-                | select(if $of == $run then ($keep | not) else (.ref == $ref and $of < $run) or .created_at < $day end) | .id'
+                | select(if $of == $run then ($keep | not) else (.ref == $ref and $of < $run) or .created_at < $day end) | "\(.id) \($of)"' |
+              while read -r id of; do if [ "$of" = "$GITHUB_RUN_ID" ] || over "$of"; then echo "$id"; fi; done
           }
           for try in 1 2 3; do
             ids=$(old)
@@ -392,4 +486,4 @@ jobs:
           done
           ids=$(old)
           test -z "$ids"
-          if [ "$keep" = true ]; then echo "the builds of this run stay for one repeat of the failed jobs"; else echo "no build of this run is left"; fi
+          if [ "$keep" = true ]; then echo "the builds of this run stay for a repeat of the failed jobs"; else echo "no build of this run is left"; fi

@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/i18n/locales/fr.json",
+  "line": "\"serverTooOld\": \"Cette app a besoin d’Orca {{version}} ou d’une version plus récente sur {{host}}. Sur cet ordinateur, ouvrez orca.dev/download, installez Orca par-dessus l’ancienne version et redémarrez-le. En attendant, tout ce qui s’y exécute continue de tourner.\",",
+  "text": "\"serverTooOld\": \"Cette app a besoin d’une version plus récente d’Orca sur {{host}}. Mettez Orca à jour sur cet ordinateur et redémarrez-le. En attendant, tout ce qui s’y exécute continue de tourner.\",",
+  "reason": "The sentence sent a person to the download of the makers.",
+  "test": "fork/test/links.test.mjs"
+}

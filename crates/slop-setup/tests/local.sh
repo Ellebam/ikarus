@@ -30,7 +30,7 @@ links() {
 }
 original=$(digest "$1")
 prior="$data/releases/$original/slop"
-mkdir -p "$(dirname "$prior")" "$HOME/.local/bin" "$checkout/host/dil" "$checkout/host/ikarus" "$checkout/fixtures"
+mkdir -p "$(dirname "$prior")" "$HOME/.local/bin" "$checkout/host/dil" "$checkout/host/ikarus" "$checkout/fixtures" "$checkout/fork/own/src/shared/ikarus"
 cp "$1" "$prior"
 chmod 755 "$prior"
 ln -s "releases/$original" "$data/current"
@@ -47,6 +47,7 @@ cp -R crates xtask assets examples LICENSE Cargo.toml Cargo.lock rust-toolchain.
 cp -R fixtures/minimal-workspace "$checkout/fixtures/"
 cp host/dil/bloom.js.gz host/dil/hashes.json "$checkout/host/dil/"
 cp host/ikarus/page-files.txt host/ikarus/apps.json "$checkout/host/ikarus/"
+cp fork/own/src/shared/ikarus/programs.json "$checkout/fork/own/src/shared/ikarus/"
 while IFS= read -r file; do cp "host/ikarus/$file" "$checkout/host/ikarus/"; done < host/ikarus/page-files.txt
 cd "$checkout"
 # Embed throwaway keys only in the isolated verifier. Production must reject them.

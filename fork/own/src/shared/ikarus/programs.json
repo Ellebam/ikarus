@@ -1,0 +1,91 @@
+{
+  "about": [
+    "How Ikarus finds out whether a program of this computer is ready. ikarus doctor reads this one list too, and fork/test/ready-cases.json tries both with the same made-up programs.",
+    "The questions of a program are asked one after the other. The first rule whose text stands in the answer gives the state, blanks do not count. When no rule fits, the next question is asked, and after the last one the state is no-answer. Nobody guesses from that.",
+    "seconds: the time that a program gets for all its questions together.",
+    "closed: the program is asked with its way out closed. Claude and glab renew a sign-in when they are asked, and a renewal pass works only once, so two programs that ask at the same time could end it.",
+    "doors: settings of a company, which count more than ours and can open the way out again. When one of them is there, the program is not asked and the state is no-answer.",
+    "unless: asked for each host that the question before named. When one says true, the open question is not asked, because it would renew the sign-in, and the state is ready without a check.",
+    "checked false: the program has a sign-in, but it cannot say whether the service still takes it."
+  ],
+  "programs": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "seconds": 5,
+      "doors": [
+        "/etc/claude-code/managed-settings.json",
+        "/etc/claude-code/managed-settings.d",
+        "/Library/Application Support/ClaudeCode/managed-settings.json",
+        "/Library/Application Support/ClaudeCode/managed-settings.d",
+        "/Library/Managed Preferences/com.anthropic.claudecode.plist"
+      ],
+      "asks": [
+        {
+          "about": "A file of the person can open the way out again. Settings on the command line count more, so they close it once more.",
+          "args": ["--settings", "{\"env\":{\"HTTPS_PROXY\":\"http://127.0.0.1:1\",\"HTTP_PROXY\":\"http://127.0.0.1:1\",\"ALL_PROXY\":\"http://127.0.0.1:1\",\"https_proxy\":\"http://127.0.0.1:1\",\"http_proxy\":\"http://127.0.0.1:1\",\"all_proxy\":\"http://127.0.0.1:1\",\"NO_PROXY\":\"\",\"no_proxy\":\"\"}}", "auth", "status", "--json"], "closed": true,
+          "rules": [{ "text": "\"loggedIn\":false", "state": "signed-out" }, { "text": "\"loggedIn\":true", "state": "ready", "checked": false }]
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "seconds": 5,
+      "asks": [
+        {
+          "args": ["login", "status"],
+          "rules": [{ "text": "Not logged in", "state": "signed-out" }, { "text": "Logged in using", "state": "ready", "checked": false }, { "text": "API key configured", "state": "ready", "checked": false }]
+        }
+      ]
+    },
+    {
+      "id": "agy",
+      "name": "Antigravity",
+      "seconds": 5,
+      "asks": [
+        {
+          "args": ["login", "--status"],
+          "rules": [{ "text": "expired or revoked", "state": "expired" }, { "text": "not signed in", "state": "signed-out" }, { "text": "Signed in", "state": "ready", "checked": true }]
+        }
+      ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "seconds": 5,
+      "asks": [{ "args": ["--version"], "rules": [{ "text": ".", "state": "ready", "checked": false }] }]
+    },
+    {
+      "id": "gh",
+      "name": "GitHub",
+      "seconds": 5,
+      "asks": [
+        {
+          "args": ["auth", "status", "--active", "--json", "hosts"],
+          "rules": [{ "text": "\"state\":\"success\"", "state": "ready", "checked": true }, { "text": "HTTP 401", "state": "expired" }, { "text": "\"hosts\":{}", "state": "signed-out" }]
+        },
+        {
+          "args": ["auth", "status"],
+          "rules": [{ "text": "Logged in to", "state": "ready", "checked": true }, { "text": "not logged into any", "state": "signed-out" }]
+        }
+      ]
+    },
+    {
+      "id": "glab",
+      "name": "GitLab",
+      "seconds": 15,
+      "env": { "GLAB_CHECK_UPDATE": "false", "GLAB_SEND_TELEMETRY": "false" },
+      "asks": [
+        {
+          "args": ["auth", "status", "--all"], "closed": true,
+          "rules": [{ "text": "Logged in to", "state": "ready", "checked": true }, { "text": "/oauth/token", "state": "ready", "checked": false }, { "text": "Token found", "state": "next" }, { "text": "No token", "state": "signed-out" }, { "text": "not logged in", "state": "signed-out" }]
+        },
+        {
+          "args": ["auth", "status", "--all"], "unless": ["config", "get", "is_oauth2", "--host"],
+          "rules": [{ "text": "Logged in to", "state": "ready", "checked": true }, { "text": "dial tcp", "state": "no-answer" }, { "text": ": 401 {", "state": "expired" }]
+        }
+      ]
+    }
+  ]
+}

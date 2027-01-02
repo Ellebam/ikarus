@@ -1,30 +1,57 @@
 // The silent look at GitHub with made-up news: node --test fork/test/hear-github.test.mjs
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { registerHooks, stripTypeScriptTypes } from 'node:module'
+import { builtinModules, registerHooks, stripTypeScriptTypes } from 'node:module'
 import fs, { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 
-/** Says yes to each form, for the packages of Orca that are not installed here. */
-const ANY_FORM = `data:text/javascript,${encodeURIComponent(`export const z = new Proxy(() => z, { get: (_, name) => (name === Symbol.toPrimitive ? () => "" : z), apply: () => z }); export { ${'EpochMsSchema OpaqueIdSchema SequenceSchema string number boolean object strictObject looseObject array record union discriminatedUnion literal enum unknown custom tuple lazy preprocess any never null'.split(' ').map((one) => `z as ${one}`).join()} }`)}`
+/** Says yes to each form, with the names that a file of Orca wants from a package that is not installed here. */
+function missingPackage(name, file) {
+  const text = readFileSync(new URL(file), 'utf8')
+  const names = [...text.matchAll(/import\s+(?:type\s+)?(?:\*\s*as\s+(\w+)|\w*\s*,?\s*(?:\{([^}]*)\})?)\s*from\s*'([^']+)'/g)]
+    .filter((found) => found[3] === name)
+    .flatMap(([, all, some = '']) => (all ? [...text.matchAll(new RegExp(`\\b${all}\\s*\\.\\s*(\\w+)`, 'g'))].map((found) => found[1]) : some.split(',')))
+    .map((one) => one.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0])
+  const any = 'const any = new Proxy(function () {}, { get: (_, name) => (name === Symbol.toPrimitive ? () => "" : any), apply: () => any, construct: () => any })'
+  return `data:text/javascript,${encodeURIComponent(`${any}; export default any; ${[...new Set(names)].filter(Boolean).map((one) => `export { any as ${one} }`).join(';')}`)}`
+}
 
-/** What the binding takes from the app: the program gh and the data folder. */
-const PARTS_OF_THE_APP = `data:text/javascript,${encodeURIComponent('export const ghExecFileAsync = (...all) => globalThis.madeUpGh(...all); export const getDataFile = () => globalThis.madeUpFolder + "/orca-data.json"')}`
+/** What the binding takes from the app: the program gh, the data folder and the lock on it. */
+const PARTS_OF_THE_APP = `data:text/javascript,${encodeURIComponent('export const ghExecFileAsync = (...all) => globalThis.madeUpGh(...all); export const getDataFile = () => globalThis.madeUpFolder + "/orca-data.json"; export const acquireOrcadInstanceLock = (...all) => globalThis.madeUpLock(...all)')}`
+const TREE = process.env.IKARUS_TREE
+/** The real lock of Orca reads its file with this package, so the tree needs it installed. */
+const REAL_LOCK = TREE && fs.existsSync(path.join(TREE, 'node_modules/zod')) && 'src/main/orcad/instance-lock/orcad-instance-lock.ts'
+const REAL = /\/shared\/|\/(ask-github|github-news|hear-github|heard-files|orcad-unexpected-exit)$|\/orcad-[\w-]*lock[\w-]*$|\/orcad-(data-root|process)-[\w-]+$|\/parse-linux-start-ticks$|\/endpoint\/identity\/|\/profile-state\/access\//
 registerHooks({
   resolve: (name, context, next) => {
     if (!context.parentURL?.endsWith('.ts')) return next(name, context)
+    if (name === 'zod' && REAL_LOCK) return next(name, context)
+    if (name === '@orca/process-host' && REAL_LOCK) return next(pathToFileURL(path.join(TREE, 'src/packages/process-host/src/run-process.ts')).href, context)
+    // Only Windows needs it, and it wants a built part.
+    if (name.startsWith('#shared/secure-storage/')) return next(missingPackage(name, context.parentURL), context)
+    if (name.startsWith('#shared/')) return next(pathToFileURL(path.join(TREE, 'src/shared', `${name.slice(8)}.ts`)).href, context)
     if (context.parentURL.includes('/fork/own/') && name.startsWith('../')) return next(PARTS_OF_THE_APP, context)
-    if (name === 'zod' || name.startsWith('@')) return next(ANY_FORM, context)
-    return next(name.startsWith('.') ? `${name.replace(/\.js$/, '')}.ts` : name, context)
+    // Of the app itself only the lock is real. What lies behind it is a stand-in.
+    if (name.startsWith('.') && context.parentURL.includes('/src/main/') && !REAL.test(new URL(name, context.parentURL).pathname)) return next(missingPackage(name, context.parentURL), context)
+    if (name.startsWith('.')) return next(`${name.replace(/\.js$/, '')}.ts`, context)
+    return next(name.startsWith('node:') || name.startsWith('data:') || name.startsWith('file:') || builtinModules.includes(name) ? name : missingPackage(name, context.parentURL), context)
   },
   load: (url, context, next) =>
     url.endsWith('.ts') ? { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) } : next(url, context)
 })
 const { HearGitHub, EMPTY_STATE } = await import('../own/src/main/ikarus/hear-github.ts')
 const { GitHubQuestions } = await import('../own/src/main/ikarus/ask-github.ts')
+
+/** As the lock of Orca for a data folder: the second one is refused until the first one lets go. */
+const locked = new Set()
+globalThis.madeUpLock = (folder) => {
+  if (locked.has(folder)) throw new Error('held')
+  locked.add(folder)
+  return { release: () => locked.delete(folder) }
+}
 
 const MINUTE = 60_000
 const START = Date.UTC(2027, 0, 1, 12)
@@ -109,8 +136,8 @@ function look(automations, world = gitHub()) {
     seen.ear = new HearGitHub({
       automations: () => seen.automations,
       ask: (path) => seen.questions.ask(path),
-      readState: () => structuredClone(seen.state),
-      writeState: (state) => (seen.state = structuredClone(state)),
+      readState: () => (seen.files ? seen.files.readState() : structuredClone(seen.state)),
+      writeState: (state) => (seen.files ? seen.files.writeState(state) : (seen.state = structuredClone(state))),
       note: (row) => seen.rows.push(row),
       now: () => seen.now
     })
@@ -163,10 +190,60 @@ for (const [kind, happen] of Object.entries(KINDS)) {
   })
 }
 
-test('nothing in the look can start a rule', () => {
-  for (const file of ['hear-github.ts', 'ask-github.ts', 'hear-github-runtime.ts']) {
-    assert.doesNotMatch(readFileSync(new URL(`../own/src/main/ikarus/${file}`, import.meta.url), 'utf8'), /runForEvent|runNow|createRun/)
+test('no news of any kind starts a bot, writes into a chat or sends a mail, whatever the settings say', async (t) => {
+  const { hearGitHub } = await import('../own/src/main/ikarus/hear-github-runtime.ts')
+  const folder = fs.mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'heard-'))
+  t.after(() => fs.rmSync(folder, { recursive: true }))
+  const world = gitHub()
+  globalThis.madeUpFolder = folder
+  // Each call reads, `world.run` looks at that.
+  globalThis.madeUpGh = async (words) => ({ stdout: await world.run(words), stderr: '' })
+  const all = [...Object.keys(KINDS), 'review', 'deploy_finished', 'issue_closed']
+  fs.writeFileSync(path.join(folder, 'ikarus-news.json'), JSON.stringify({ starts: all, enabled: true }))
+  const now = Date.now()
+  const automations = all.map((kind) => automation([rule(kind), { id: 'call', source: 'webhook', event: 'call' }], { createdAt: now, updatedAt: now, missedRunGraceMinutes: 1e9 }))
+  // Whatever else the look takes from the app is written down and fails.
+  const touched = []
+  const only = (name, parts) =>
+    new Proxy(parts, {
+      get: (one, part) => (part in one ? one[part] : (touched.push(`${name}.${String(part)}`), () => assert.fail(`${name}.${String(part)}`))),
+      set: (one, part, value) => (part in one || touched.push(`${name}.${String(part)}=`), Reflect.set(one, part, value))
+    })
+  const service = only('service', { onTick: null, stop: () => {} })
+  hearGitHub(service, only('store', { listAutomations: () => automations }), only('runtime', {}))
+  t.after(() => service.stop())
+  const minute = async () => {
+    service.onTick()
+    await new Promise((done) => setTimeout(done, 60))
   }
+  await minute()
+  for (const happen of Object.values(KINDS)) happen(world, Date.now() + 5)
+  await minute()
+  await minute()
+  assert.deepEqual(touched, [])
+  const rows = readFileSync(path.join(folder, 'ikarus-heard.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual(new Set(rows.filter((row) => row.outcome === 'would start').map((row) => row.kind)), new Set(Object.keys(KINDS)))
+  assert.deepEqual(rows.filter((row) => row.outcome !== 'would start').map((row) => `${row.kind} ${row.outcome}`), ['review not heard', 'deploy_finished not heard', 'issue_closed not heard'])
+  assert.deepEqual(fs.readdirSync(folder).sort(), ['ikarus-github-look.json', 'ikarus-github-projects.json', 'ikarus-heard.jsonl', 'ikarus-news.json'])
+})
+
+test('nothing in the look can start a rule, and it has no other part of the app in its hands', () => {
+  const files = ['hear-github.ts', 'ask-github.ts', 'github-news.ts', 'heard-files.ts', 'hear-github-runtime.ts']
+  const taken = files.flatMap((file) => {
+    const code = readFileSync(new URL(`../own/src/main/ikarus/${file}`, import.meta.url), 'utf8')
+    assert.doesNotMatch(code, /runForEvent|runNow|createRun/)
+    assert.doesNotMatch(code, /\bimport\s*\(|\brequire\b/)
+    return [...code.matchAll(/^import (?!type\b).*? from '([^']+)'$/gm)].map((found) => found[1])
+  })
+  assert.deepEqual([...new Set(taken)].filter((name) => !name.startsWith('./')).sort(), [
+    '../git/command-runner/hosted-cli/gh-exec-file',
+    '../orcad/instance-lock/orcad-instance-lock',
+    '../persistence/loading-store/user-data-path',
+    'node:fs',
+    'node:path'
+  ])
+  const { text } = JSON.parse(readFileSync(new URL('../seam/news/github.json', import.meta.url), 'utf8'))
+  assert.deepEqual(text.slice(1), ['hearGitHub(service, store)'])
 })
 
 test('the key of a merge is the one of Orca, and its text is title and body', async () => {
@@ -339,13 +416,13 @@ test('an unchanged answer costs nothing, and ten bots ask no more than one', asy
   }
   const one = await costs(ten.slice(0, 1))
   assert.deepEqual(await costs(ten), one)
-  assert.ok(one.paid <= 7, `${one.paid} paid questions in a quiet hour`)
+  assert.ok(one.paid <= 8, `${one.paid} paid questions in a quiet hour`)
   assert.ok(one.asked >= 60 * 5)
 })
 
 test('only these questions go out', async () => {
   const questions = new GitHubQuestions(async () => assert.fail('asked'))
-  for (const path of ['user/starred/stablyai/orca', 'repos/a/..', 'repos/a/b/issues', 'repositories/7/issues/../../../user', 'repositories/7/issues?x=1 --method POST', '-XPOST', 'graphql', 'https://example.org/user', 'repositories/7/hooks?x=1']) {
+  for (const path of ['user/starred/stablyai/orca', 'repos/a/..', 'repos/a/b/issues', 'repositories/7/issues/../../../user', 'repositories/7/issues?x=1 --method POST', '-XPOST', 'graphql', 'https://example.org/user', 'repositories/7/hooks?x=1', 'repositories/7/deployments?x=1', 'repositories/7/pulls/5/reviews?x=1', 'repositories/7/pulls/5/merge?x=1']) {
     await assert.rejects(questions.ask(path), /does not ask GitHub/, path)
   }
 })
@@ -373,7 +450,7 @@ function takeOver(seen) {
   const { answer } = seen.world
   seen.world.name = 'acme/moved'
   seen.world.answer = (path) => {
-    if (path.toLowerCase() === 'repos/acme/tool') return { id: 666, full_name: 'acme/tool' }
+    if (['repos/acme/tool', 'repositories/666'].includes(path.toLowerCase())) return { id: 666, full_name: 'acme/tool' }
     if (!path.startsWith('repositories/666/')) return answer(path)
     const at = iso(seen.now - 1000)
     const list = path.includes('issues?') ? 'pull' : 'issues'
@@ -590,6 +667,445 @@ for (const changed of [false, true]) {
   })
 }
 
+const RESPELLED = {
+  'by its number': (one, seen) => edit(one, { in: ['github:900:77'] }, seen.now),
+  'by its new name': (one, seen) => {
+    seen.world.name = 'acme/moved'
+    edit(one, { in: ['acme/moved'] }, seen.now)
+  }
+}
+for (const [what, change] of Object.entries(RESPELLED)) {
+  test(`what came while GitHub gave no answer is not lost when the rule names the project ${what} then`, async () => {
+    const one = automation([rule('comment', { in: ['acme/tool'] })])
+    const seen = look([one])
+    const { answer } = seen.world
+    seen.world.answer = (path) => answer(path.replace(/^repos\/acme\/moved$/, 'repos/acme/tool'))
+    await seen.look()
+    seen.world.down = true
+    const lost = seen.world.comment(seen.now + 1000)
+    await seen.look()
+    change(one, seen)
+    for (let i = 0; i < 3; i += 1) await seen.look(10 * MINUTE)
+    seen.world.down = false
+    for (let i = 0; i < 3; i += 1) await seen.look(61 * MINUTE)
+    assert.deepEqual(seen.rows.filter((row) => row.url).map((row) => `${row.outcome} ${row.url}`), [`skipped ${lost.html_url}`])
+  })
+}
+
+test('what came while GitHub gave no answer is not lost when the kind is changed and changed back then', async () => {
+  const one = automation([rule('comment')])
+  const seen = look([one])
+  await seen.look()
+  seen.world.down = true
+  const lost = seen.world.comment(seen.now + 1000)
+  await seen.look()
+  edit(one, { event: 'issue_opened' }, seen.now)
+  await seen.look()
+  await seen.look()
+  edit(one, { event: 'comment' }, seen.now)
+  await seen.look()
+  seen.world.down = false
+  for (let i = 0; i < 3; i += 1) await seen.look(61 * MINUTE)
+  assert.deepEqual(seen.rows.filter((row) => row.url).map((row) => row.url), [lost.html_url])
+})
+
+test('a kind that was not wanted for a week brings up nothing of that week', async () => {
+  const one = automation([rule('comment')])
+  const seen = look([one])
+  await seen.look()
+  edit(one, { event: 'issue_opened' }, seen.now)
+  for (let i = 0; i < 7; i += 1) {
+    await seen.look(24 * 60 * MINUTE)
+    seen.world.comment(seen.now)
+  }
+  await seen.look()
+  edit(one, { event: 'comment' }, seen.now)
+  for (let i = 0; i < 3; i += 1) await seen.look()
+  assert.deepEqual(seen.rows, [])
+})
+
+test('a saved rule of an older form counts as a new one and is heard', async () => {
+  const seen = look([automation([rule('comment', { in: ['acme/tool'] })])])
+  await seen.look()
+  const { places: _, ...state } = seen.state
+  state.rules = Object.fromEntries(Object.entries(state.rules).map(([id, { of, since }]) => [id, { of, since, upTo: {} }]))
+  state.projects = { 'acme/tool': Object.values(state.projects)[0] }
+  seen.state = state
+  await seen.look()
+  const one = seen.world.comment(seen.now + 1000)
+  await seen.look()
+  await seen.look()
+  assert.deepEqual(says(seen), ['comment would start'])
+  assert.equal(seen.rows[0].url, one.html_url)
+})
+
+test('a clock that is set back by hours brings nothing twice', async () => {
+  const seen = look([automation([rule('comment')])])
+  await seen.look()
+  const all = []
+  for (let i = 0; i < 10; i += 1) {
+    all.push(seen.world.comment(seen.now + 1000).html_url)
+    await seen.look(30 * MINUTE)
+  }
+  seen.now -= 5 * 60 * MINUTE
+  for (let i = 0; i < 15; i += 1) await seen.look(30 * MINUTE)
+  assert.deepEqual(seen.rows.flatMap((row) => row.url ?? []), all)
+})
+
+test('a clock that was days ahead in a failed look does not hold up the next ones', async () => {
+  const seen = look([automation([rule('comment', { in: ['acme/tool'] })])])
+  await seen.look()
+  const DAYS = 3 * 24 * 60 * MINUTE
+  seen.world.down = true
+  await seen.look(DAYS)
+  seen.world.down = false
+  seen.now -= DAYS
+  const one = seen.world.comment(seen.now + 1000)
+  await seen.look()
+  assert.deepEqual(seen.starts().map((row) => row.url), [one.html_url])
+})
+
+for (const beside of [[], [rule('comment')]]) {
+  test(`a rule whose thread and places disagree brings up nothing old when it is put right${beside.length ? ', also beside a good one' : ''}`, async () => {
+    const one = automation([rule('comment', { subject: 'acme/tool#5', in: ['acme/two'] }), ...beside])
+    const seen = look([one])
+    const { answer } = seen.world
+    seen.world.answer = (path) => (path === 'repos/acme/two' ? { id: 88, full_name: 'acme/two' } : answer(path))
+    await seen.look()
+    for (let i = 0; i < 48; i += 1) {
+      seen.world.comment(seen.now + 1000)
+      await seen.look(60 * MINUTE)
+    }
+    edit(one, { in: ['acme/tool'] }, seen.now)
+    for (let i = 0; i < 3; i += 1) await seen.look()
+    assert.equal(seen.rows.length, beside.length * 48)
+  })
+}
+
+test('a second rule that finds its project only after two days brings nothing twice', async () => {
+  const seen = look([automation([rule('comment'), rule('comment', { in: ['acme/tool'] })])])
+  const { answer } = seen.world
+  seen.world.answer = (path) => (path === 'repos/acme/tool' ? null : answer(path))
+  await seen.look()
+  const all = []
+  for (let i = 0; i < 50; i += 1) {
+    all.push(seen.world.comment(seen.now + 1000).html_url)
+    await seen.look(60 * MINUTE)
+  }
+  seen.world.answer = answer
+  for (let i = 0; i < 3; i += 1) await seen.look(10 * MINUTE)
+  assert.deepEqual(seen.rows.flatMap((row) => row.url ?? []), all)
+})
+
+test('a take-over is noticed also when the clock was a year ahead at the last look for the name', async () => {
+  const seen = look([automation([rule('comment', { in: ['acme/tool'] })])])
+  await seen.look()
+  const YEAR = 365 * 24 * 60 * MINUTE
+  await seen.look(YEAR)
+  seen.now -= YEAR
+  takeOver(seen)
+  await seen.look()
+  await seen.look(61 * MINUTE)
+  assert.deepEqual(says(seen), [TAKEN])
+  assert.ok(unread(seen))
+})
+
+test('a project that no rule named for ten days brings up nothing old, also beside a name that leads nowhere', async () => {
+  const typo = rule('comment', { in: ['acme/typo'] })
+  const one = automation([rule('comment'), typo])
+  const seen = look([one])
+  await seen.look()
+  Object.assign(one, { on: [typo], updatedAt: seen.now + 1000 })
+  for (let i = 0; i < 10; i += 1) {
+    await seen.look(24 * 60 * MINUTE)
+    seen.world.comment(seen.now)
+  }
+  await seen.look()
+  Object.assign(one, { on: [rule('comment'), typo], updatedAt: seen.now + 1000 })
+  for (let i = 0; i < 3; i += 1) await seen.look()
+  assert.deepEqual(seen.rows.filter((row) => row.url), [])
+})
+
+test('a rule whose thread and places disagree takes nothing from a good one that could not read its list', async () => {
+  const seen = look([automation([rule('comment', { subject: 'acme/tool#5', in: ['acme/two'] }), rule('comment', { in: ['acme/tool'] })])])
+  const { answer } = seen.world
+  let down = false
+  seen.world.answer = (path) => (path === 'repos/acme/two' ? { id: 88, full_name: 'acme/two' } : down && path.includes('comments') ? null : answer(path))
+  await seen.look()
+  down = true
+  const one = seen.world.comment(seen.now + 1000)
+  for (let i = 0; i < 5; i += 1) await seen.look(60 * MINUTE)
+  down = false
+  for (let i = 0; i < 3; i += 1) await seen.look(10 * MINUTE)
+  assert.deepEqual(seen.starts().map((row) => row.url), [one.html_url])
+})
+
+test('a bot that the app leaves out of its list for a while keeps its project and its place', async () => {
+  const one = automation([rule('comment', { in: ['acme/tool'] })])
+  const other = automation([rule('issue_opened')])
+  const seen = look([one, other])
+  await seen.look()
+  const all = [seen.world.comment(seen.now + 1000)]
+  seen.automations = [other]
+  await seen.look(61 * MINUTE)
+  await seen.look(61 * MINUTE)
+  seen.automations = [one, other]
+  await seen.look()
+  assert.deepEqual(seen.starts().map((row) => row.url), [all[0].html_url])
+  takeOver(seen)
+  seen.automations = [other]
+  await seen.look(61 * MINUTE)
+  seen.automations = [one, other]
+  for (let i = 0; i < 3; i += 1) await seen.look(61 * MINUTE)
+  assert.deepEqual(says(seen).slice(1), [TAKEN])
+  assert.ok(unread(seen))
+  // Gone for good it is forgotten, so the file does not grow.
+  seen.automations = [other]
+  for (let i = 0; i < 9; i += 1) await seen.look(24 * 60 * MINUTE)
+  assert.deepEqual([...new Set(['places', 'read', 'rules'].flatMap((part) => Object.keys(seen.state[part])).map((id) => id.split(' ')[0]))], [other.id])
+})
+
+/** At its start the app puts numbers in place of names and writes each name beside its number. */
+function renumber(one, number, label, now) {
+  const put = (text) => text.replace(/^acme\/tool(?:#(\d+))?$/, (_, thread) => `github:900:${number}${thread ? `:${thread}` : ''}`)
+  one.on = one.on.map(({ id: _, source: __, event, ...rest }) => {
+    const places = { ...(rest.in ? { in: rest.in.map(put) } : {}), ...(rest.subject ? { subject: put(rest.subject) } : {}) }
+    const made = rule(event, { in: undefined, ...rest, ...places })
+    const [ref] = places.subject ? [places.subject] : places.in
+    return label ? { ...made, names: { [ref]: places.subject ? `${label}#5` : label } } : made
+  })
+  one.updatedAt = now + 1000
+}
+const SWAPPED = 'look not heard: a number of another project came in place of a name of this automation, so nothing of it is heard. If that project is right, take the place out of all rules of this automation, save, wait two minutes and put it in again'
+
+for (const [what, place, label, before] of [
+  ['with its name', { in: ['acme/tool'] }, 'acme/tool'],
+  ['with its name in capitals', { in: ['acme/tool'] }, 'ACME/Tool'],
+  ['without a name', { in: ['acme/tool'] }],
+  ['for one thread', { in: undefined, subject: 'acme/tool#5' }, 'acme/tool'],
+  ['after the take-over was told', { in: ['acme/tool'] }, 'acme/tool', [TAKEN]],
+  ['before the project was ever found', { in: ['acme/tool'] }, 'acme/tool', []]
+]) {
+  test(`a number of somebody else that the app puts in place of a name is not heard, ${what}`, async () => {
+    const one = automation([rule('comment', place)])
+    const seen = look([one])
+    const never = what.startsWith('before')
+    seen.world.down = never
+    await seen.look()
+    takeOver(seen)
+    if (before && !never) await seen.look(61 * MINUTE)
+    renumber(one, 666, label, seen.now)
+    await seen.look()
+    seen.world.down = false
+    for (let i = 0; i < 3; i += 1) {
+      seen.restart()
+      await seen.look(61 * MINUTE)
+    }
+    assert.deepEqual(says(seen).filter((line) => !/not read|read again/.test(line)), [...(before ?? []), SWAPPED])
+    assert.ok(unread(seen))
+    // The person says that this project is right.
+    const was = one.on
+    Object.assign(one, { on: [rule('comment')], updatedAt: seen.now + 1000 })
+    await seen.look()
+    Object.assign(one, { on: was, updatedAt: seen.now + 1000 })
+    await seen.look()
+    await seen.look()
+    assert.ok(strangers(seen).some((row) => row.outcome === 'would start'))
+  })
+}
+
+test('the right number in place of a name goes on, and another project that a person picks is heard', async () => {
+  const one = automation([rule('comment', { in: ['acme/tool'] })])
+  const seen = look([one])
+  await seen.look()
+  seen.world.name = 'acme/moved'
+  renumber(one, 77, 'acme/moved', seen.now)
+  await seen.look()
+  const first = seen.world.comment(seen.now + 1000)
+  await seen.look()
+  const { answer } = seen.world
+  seen.world.answer = (path) => (path === 'repositories/88' ? { id: 88, full_name: 'acme/two' } : answer(path.replace('repositories/88/', 'repositories/77/')))
+  edit(one, { in: ['github:900:88'] }, seen.now)
+  one.on[0].names = { 'github:900:88': 'acme/two' }
+  await seen.look()
+  const second = seen.world.comment(seen.now + 1000)
+  await seen.look()
+  assert.deepEqual(seen.rows.map((row) => `${row.outcome} ${row.url}`), [`would start ${first.html_url}`, `would start ${second.html_url}`])
+})
+
+test('a second project that a person picks beside a name or in its place is heard', async () => {
+  const one = automation([rule('comment', { in: ['acme/tool'] })])
+  const seen = look([one])
+  const { answer } = seen.world
+  seen.world.answer = (path) => (/^repositories\/(88|99)$/.test(path) ? { id: Number(path.slice(-2)), full_name: 'acme/two' } : answer(path.replace(/repositories\/(88|99)\//, 'repositories/77/')))
+  await seen.look()
+  // Beside the name, written without a label.
+  one.on = [...one.on, rule('issue_opened', { in: ['github:900:88'] })]
+  one.updatedAt = seen.now + 1000
+  await seen.look()
+  const first = seen.world.issue(seen.now + 1000)
+  await seen.look()
+  // In place of the name, picked in the window, which writes the other name beside it.
+  one.on = [{ ...rule('issue_opened', { in: ['github:900:99'] }), names: { 'github:900:99': 'acme/two' } }]
+  one.updatedAt = seen.now + 1000
+  await seen.look()
+  const second = seen.world.issue(seen.now + 1000)
+  await seen.look()
+  assert.deepEqual(seen.rows.map((row) => `${row.outcome} ${row.url}`), [`would start ${first.html_url}`, `would start ${second.html_url}`])
+})
+
+const LOST = {
+  'is gone': (file) => fs.rmSync(file),
+  'is cut off': (file) => fs.writeFileSync(file, '{"rules": ')
+}
+for (const [what, lose] of Object.entries(LOST)) {
+  test(`a rule keeps to its project also when the file with the last look ${what}`, async (t) => {
+    const { heardFiles } = await import('../own/src/main/ikarus/heard-files.ts')
+    const folder = fs.mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'heard-'))
+    t.after(() => fs.rmSync(folder, { recursive: true }))
+    const seen = look([automation([rule('comment', { in: ['acme/tool'] })])])
+    seen.files = heardFiles(folder)
+    const numbers = path.join(folder, 'ikarus-github-projects.json')
+    await seen.look()
+    await seen.look()
+    // Alone it is no loss, and it is written again.
+    fs.rmSync(numbers)
+    seen.files = heardFiles(folder)
+    await seen.look()
+    lose(path.join(folder, 'ikarus-github-look.json'))
+    seen.files = heardFiles(folder)
+    seen.restart()
+    const before = readFileSync(numbers)
+    fs.writeFileSync(numbers, '{"a')
+    takeOver(seen)
+    await assert.rejects(seen.look(), /ikarus-github-projects.json cannot be read/)
+    assert.ok(unread(seen), 'without the numbers nobody asks')
+    assert.ok(!fs.existsSync(path.join(folder, 'ikarus-heard.jsonl')), 'and no line says that it listens')
+    fs.writeFileSync(numbers, before)
+    for (let i = 0; i < 3; i += 1) await seen.look(61 * MINUTE)
+    assert.ok(unread(seen))
+    assert.deepEqual(says(seen), [TAKEN])
+    // What is lost stays lost when the file goes once more.
+    lose(path.join(folder, 'ikarus-github-look.json'))
+    await seen.look(61 * MINUTE)
+    await seen.look(61 * MINUTE)
+    assert.ok(unread(seen))
+    assert.deepEqual(says(seen), [TAKEN], 'and is not said again')
+    assert.equal(fs.statSync(numbers).mode & 0o077, 0)
+  })
+}
+
+test('the very first rule hears what comes in its first minute, and an old one brings up nothing at the first look', async () => {
+  const fresh = automation([rule('comment')], { id: 'fresh', updatedAt: START + 5000 })
+  const old = automation([rule('comment')], { id: 'old', updatedAt: START - 30 * 24 * 60 * MINUTE })
+  const seen = look([fresh, old])
+  seen.world.comment(START - 10 * MINUTE)
+  const one = seen.world.comment(START + 20_000)
+  await seen.look()
+  await seen.look()
+  assert.deepEqual(seen.rows.map((row) => `${row.automationId} ${row.outcome} ${row.url}`), [`fresh would start ${one.html_url}`])
+})
+
+test('the first rule after weeks without one asks for no old news', async () => {
+  const one = automation([rule('pr_merged')])
+  const seen = look([one])
+  await seen.look()
+  one.on = []
+  await seen.look()
+  for (let i = 0; i < 50; i += 1) seen.world.merge(seen.world.pull(seen.now + i * 60 * MINUTE), seen.now + i * 60 * MINUTE + 1000)
+  seen.now += 21 * 24 * 60 * MINUTE
+  seen.world.calls.length = 0
+  for (const made of [one, automation([rule('pr_merged')], { id: 'another' })]) {
+    Object.assign(made, { on: [rule('pr_merged')], updatedAt: seen.now + 1000 })
+    seen.automations = [made]
+    await seen.look()
+  }
+  assert.deepEqual(seen.rows, [])
+  assert.ok(seen.world.calls.length < 8, `${seen.world.calls.length} questions`)
+})
+
+test('an own account without a number is named once and not silent', async () => {
+  const seen = look([automation([rule('comment')])])
+  const { answer } = seen.world
+  seen.world.answer = (path) => (path === 'user' ? { login: 'owner' } : answer(path))
+  for (let i = 0; i < 4; i += 1) await seen.look(10 * MINUTE)
+  assert.deepEqual(says(seen), ['look not read: GitHub named no number of the own account'])
+})
+
+test('no text of anybody reaches the list through an answer that cannot be read', async () => {
+  const world = gitHub()
+  const { run } = world
+  world.run = async (words) => (words[4].includes('comments') ? 'HTTP/2.0 200 OK\r\nEtag: "1"\r\n\r\nPlease look at my secret' : run(words))
+  const seen = look([automation([rule('comment')])], world)
+  await seen.look()
+  await seen.look()
+  assert.deepEqual(says(seen), ['look not read: GitHub gave an answer that Ikarus cannot read'])
+})
+
+test('while the last look cannot be saved each piece of news stands on the list once', async () => {
+  const seen = look([automation([rule('comment')])])
+  await seen.look()
+  const saved = structuredClone(seen.state)
+  let full = true
+  seen.files = {
+    readState: () => structuredClone(saved),
+    writeState: (state) => {
+      if (full) throw new Error('no space left')
+      Object.assign(saved, structuredClone(state))
+    }
+  }
+  const all = []
+  for (let i = 0; i < 4; i += 1) {
+    all.push(seen.world.comment(seen.now + 1000).html_url)
+    await assert.rejects(seen.look(), /no space left/)
+  }
+  full = false
+  await seen.look()
+  seen.restart()
+  await seen.look()
+  assert.deepEqual(seen.rows.map((row) => row.url), all)
+})
+
+test('a line that was cut off takes no other line with it', async (t) => {
+  const { heardFiles } = await import('../own/src/main/ikarus/heard-files.ts')
+  const folder = fs.mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'heard-'))
+  t.after(() => fs.rmSync(folder, { recursive: true }))
+  const list = path.join(folder, 'ikarus-heard.jsonl')
+  fs.writeFileSync(list, '{"at":1}\n{"at":2,"ki')
+  const { note } = heardFiles(folder)
+  note({ at: 3, kind: 'look', outcome: 'read again' })
+  note({ at: 4, kind: 'look', outcome: 'read again' })
+  const lines = readFileSync(list, 'utf8').split('\n')
+  assert.deepEqual([lines.length, JSON.parse(lines[2]).at, JSON.parse(lines[3]).at, lines[4]], [5, 3, 4, ''])
+})
+
+for (const [what, more] of [['a time', { created_at: 'no time' }], ['a number', { id: undefined }], ['anything', null]]) {
+  test(`an entry without ${what} is named once and holds up no other one`, async () => {
+    const seen = look([automation([rule('issue_opened')])])
+    await seen.look()
+    const { answer } = seen.world
+    let odd = true
+    // It stands at the end of a full page, where the look decides whether to read on.
+    for (let i = 0; i < 99; i += 1) seen.world.issue(seen.now + 30_000 + i * 100)
+    const older = seen.world.issue(seen.now + 1000)
+    seen.world.answer = (path) => {
+      const list = answer(path)
+      if (!odd || !path.includes('issues?')) return list
+      const all = answer(path.replace(/&page=\d+/, ''))
+      return path.includes('&page=2') ? [older] : path.includes('&page=') ? [] : [...all.slice(0, 99), more && { ...older, ...more }]
+    }
+    for (let i = 0; i < 3; i += 1) await seen.look()
+    assert.equal(seen.starts().length, 100)
+    assert.ok(seen.starts().some((row) => row.url === older.html_url))
+    assert.deepEqual(says(seen).filter((line) => !line.endsWith('would start')), ['look not read: an entry of GitHub has no valid time or number'])
+    odd = false
+    await seen.look()
+    odd = true
+    await seen.look()
+    assert.equal(seen.rows.length, 102, 'a new one is named again')
+  })
+}
+
 test('an entry with a time in the future does not hide the news after it', async () => {
   const seen = look([automation([rule('issue_opened')])])
   await seen.look()
@@ -598,6 +1114,27 @@ test('an entry with a time in the future does not hide the news after it', async
   const real = seen.world.issue(seen.now + 1000)
   await seen.look()
   assert.equal(seen.rows.filter((row) => row.key === `issue:${real.id}:opened`).length, 1)
+})
+
+test('an entry without a time does not stop the place in the list', async () => {
+  const seen = look([automation([rule('issue_opened')])])
+  await seen.look()
+  seen.world.issue(seen.now, { created_at: 'no time' })
+  const later = seen.world.issue(seen.now + 30 * MINUTE)
+  await seen.look(40 * MINUTE)
+  const last = seen.world.issue(seen.now + 1000)
+  for (let i = 0; i < 3; i += 1) await seen.look(50 * MINUTE)
+  assert.deepEqual(seen.rows.flatMap((row) => row.url ?? []), [later.html_url, last.html_url])
+  const [read] = Object.values(seen.state.places).flatMap((one) => Object.values(one)).map((one) => one.read.issue_opened)
+  assert.equal(read, Math.floor(seen.now / 1000) * 1000)
+})
+
+test('an answer without a mark takes the place of the one before it', async () => {
+  const answers = ['HTTP/2.0 200 OK\r\nEtag: "1"\r\n\r\n[1]', 'HTTP/2.0 200 OK\r\n\r\n[2]', 'HTTP/2.0 200 OK\r\n\r\n[3]']
+  const asked = []
+  const questions = new GitHubQuestions(async (words) => asked.push(words.join(' ')) && answers.shift())
+  for (let i = 0; i < 3; i += 1) await questions.ask('repositories/77/issues?page=1')
+  assert.deepEqual(asked.map((words) => /if-none-match/i.test(words)), [false, true, false])
 })
 
 test('the answers that are kept for the next question stay few', async () => {
@@ -645,6 +1182,33 @@ test('a rule whose project could not be named at first still gets what came mean
   for (let i = 0; i < 10; i += 1) await seen.look()
   const of = (id) => seen.starts().filter((row) => row.automationId === id).length
   assert.deepEqual([of('by number'), of('by name')], [2, 2])
+})
+
+test('a busy hour of ten bots in ten projects stays far below the 5000 questions that GitHub allows', async (t) => {
+  const projects = Array.from({ length: 10 }, (_, n) => Object.assign(gitHub(), { number: 100 + n, id: (n + 1) * 1e6 }))
+  const world = projects[0]
+  const answer = projects.map((one) => one.answer)
+  world.answer = (path) => {
+    const [, number, rest = ''] = /^repositories\/(\d+)(.*)$/.exec(path) ?? []
+    return number ? (rest ? answer[number - 100](`repositories/77${rest}`) : { id: Number(number), full_name: `acme/tool-${number}` }) : answer[0](path)
+  }
+  const places = projects.map((one) => `github:900:${one.number}`)
+  const seen = look(Array.from({ length: 10 }, (_, n) => automation(Object.keys(KINDS).map((kind) => rule(kind, { in: places })), { id: `bot-${n}` })), world)
+  await seen.look()
+  const before = { asked: seen.questions.asked, paid: seen.questions.paid }
+  for (let minute = 0; minute < 60; minute += 1) {
+    for (const [n, one] of projects.entries()) {
+      const at = seen.now + 1000
+      if ((minute + n) % 6 === 0) one.comment(at)
+      if ((minute + n) % 20 === 0) one.issue(at)
+      if ((minute + n) % 30 === 0) one.merge(one.pull(at), at + 1000)
+    }
+    await seen.look()
+  }
+  const hour = { asked: seen.questions.asked - before.asked, paid: seen.questions.paid - before.paid }
+  t.diagnostic(`ten bots, ten projects, one busy hour: ${hour.asked} asked, ${hour.paid} counted, ${seen.starts().length} starts`)
+  assert.ok(hour.paid < 1000, `${hour.paid} counted`)
+  assert.equal(new Set(seen.starts().map((row) => `${row.automationId} ${row.key} ${row.url}`)).size, seen.starts().length)
 })
 
 /** The matcher of Orca in the same tree. Its checks of a form are left out, because their packages are not installed. */
@@ -695,10 +1259,15 @@ test('the minute of the app drives the look, and its files survive a new start',
   const now = Date.now()
   let automations = []
   let others = 0
+  let stops = 0
+  let quit = () => {}
   const start = () => {
-    const service = { onTick: () => (others += 1) }
+    quit()
+    const service = { onTick: () => (others += 1), stop: () => (stops += 1) }
     hearGitHub(service, { listAutomations: () => automations })
+    quit = () => service.stop()
     return async () => {
+      await new Promise((done) => setTimeout(done))
       service.onTick()
       await new Promise((done) => setTimeout(done, 50))
     }
@@ -732,11 +1301,61 @@ test('the minute of the app drives the look, and its files survive a new start',
   fs.writeFileSync(state, '{"rules": ')
   await tick()
   assert.match(rows().at(-1).reason, /could not be read/)
-  for (const other of ['{"rules": null, "projects": {}, "heard": {}}', '[]', 'null', '{"rules": {}, "projects": {}, "heard": {}, "looked": "x"}']) {
+  for (const other of ['{"rules": null, "projects": {}, "heard": {}}', '[]', 'null', '{"rules": {}, "projects": {}, "heard": {}, "looked": "x"}', '{"rules": {}, "projects": {}, "heard": []}', '{"rules": {}, "projects": {}, "heard": {"77 issues": 1}}', '{"rules": {}, "projects": {}, "heard": {}, "looked": null}']) {
     const before = rows().length
     fs.writeFileSync(state, other)
     await tick()
     assert.deepEqual([rows().length, rows().at(-1).outcome], [before + 1, 'missed'], other)
   }
   assert.equal(fs.statSync(list).mode & 0o077, 0)
+  assert.equal(stops, 1, 'the stop of the app goes on')
 })
+
+for (const [name, file, skip] of [['a made-up lock', null, false], ['the lock of Orca', REAL_LOCK, !REAL_LOCK && 'needs IKARUS_TREE with zod']]) {
+  test(`of two programs on one data folder only one looks, and the other one takes over: ${name}`, { skip }, async (t) => {
+    const { hearGitHub } = await import('../own/src/main/ikarus/hear-github-runtime.ts')
+    const folder = fs.mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'heard-'))
+    t.after(() => fs.rmSync(folder, { recursive: true }))
+    t.mock.method(console, 'warn', () => {})
+    const before = globalThis.madeUpLock
+    if (file) globalThis.madeUpLock = (await import(pathToFileURL(path.join(TREE, file)).href)).acquireOrcadInstanceLock
+    t.after(() => (globalThis.madeUpLock = before))
+    const world = gitHub()
+    globalThis.madeUpFolder = folder
+    globalThis.madeUpGh = async (words) => ({ stdout: await world.run(words), stderr: '' })
+    const now = Date.now()
+    const automations = [automation([rule('comment')], { createdAt: now, updatedAt: now })]
+    const program = () => {
+      const service = { onTick: null, stop: () => {} }
+      hearGitHub(service, { listAutomations: () => automations })
+      return service
+    }
+    const window = program()
+    const server = program()
+    t.after(() => (window.stop(), server.stop()))
+    const minute = async (...services) => {
+      for (const one of services) one.onTick()
+      await new Promise((done) => setTimeout(done, 60))
+    }
+    const asked = () => world.calls.splice(0).filter((words) => words[4].includes('issues/comments')).length
+    await minute(window, server)
+    asked()
+    const one = world.comment(Date.now() + 5)
+    await minute(server, window)
+    await minute(server, window)
+    assert.equal(asked(), 2, 'one question in each of the two minutes')
+    const rows = () => readFileSync(path.join(folder, 'ikarus-heard.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    const heard = () => rows().flatMap((row) => row.key ?? [])
+    assert.deepEqual(heard(), [`comment:${one.id}`])
+    assert.deepEqual(rows().filter((row) => row.kind === 'look').map((row) => `${row.outcome}: ${row.reason}`), ['not read: another program looks for this data folder, or its lock cannot be read'])
+    // The first one stops, and the second one goes on where it ended.
+    const two = world.comment(Date.now() + 5)
+    window.stop()
+    await new Promise((done) => setTimeout(done, 20))
+    await minute(server)
+    await minute(server)
+    assert.equal(asked(), 2)
+    assert.deepEqual(heard(), [`comment:${one.id}`, `comment:${two.id}`])
+    assert.equal(rows().at(-2).outcome, 'read again')
+  })
+}

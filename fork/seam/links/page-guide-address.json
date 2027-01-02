@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/mobile/mobile-platform-copy.ts",
+  "line": "export const ANDROID_INSTALL_GUIDE_URL = 'https://orca.dev/docs/android-apk'",
+  "text": "export const ANDROID_INSTALL_GUIDE_URL = 'https://github.com/Ellebam/ikarus/releases'",
+  "reason": "The button and the picture to scan lead to our releases.",
+  "test": "fork/test/links.test.mjs"
+}
