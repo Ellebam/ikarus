@@ -1,0 +1,7 @@
+{
+  "file": "src/main/ipc/preflight/preflight.ts",
+  "line": "return runPreflightAct(args, () => runPreflightCheck(args?.force, args))",
+  "text": "return runPreflightAct(args, () => withPrograms(args?.programs, runPreflightCheck(args?.force, args)))",
+  "reason": "The answer of a computer holds the state of its programs.",
+  "test": "fork/test/ready.test.mjs"
+}

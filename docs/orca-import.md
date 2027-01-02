@@ -234,6 +234,42 @@ These files of Orca lose the most in that estimate. The first ten hold about hal
 | `src/main/provider-process/provider-process-spawn.ts` | 3 | 0.9 |
 | `src/main/daemon/process-scopes/terminal-scopes-runtime.ts` | 2 | 0.7 |
 
+## Put our changes in and make files again
+
+Orca makes some of its files with programs, for example lists of texts and types. When a change of ours touches what such a program reads, the made file is old. This command puts our changes into a release and then runs these programs again.
+
+```sh
+node fork/made.mjs <folder of an untouched release with its dependencies>
+```
+
+This runs code of the release. Use it only in a closed container without network and keys, and only after the release was read. The folder must be a Git checkout of its own, no subfolder and no linked worktree, without any change. Install the dependencies fresh in the folder itself, and run nothing there before. It can never be the folder `orca/` of this repository.
+
+The program takes every script in `package.json` whose name starts with `generate:` or `sync:`, so a new one of Orca is found by itself. It copies the folder into the temporary folder, runs the scripts there without our changes and throws the copy away. So it needs room for a second copy with all dependencies. Each of the two runs gets an empty home folder and an empty temporary folder, so that no store of one run reaches the other. Then it puts our changes into the folder itself and runs the scripts at least twice and until nothing changes any more. It reads the list again before, because our changes can add a script. The exit code is 0 for `fits`, 1 for `stops` and 2 for a wrong call.
+
+| What happens | What the program does |
+|---|---|
+| A made file changes only with our changes | It keeps the new file and names it as made again |
+| A made file changes in the same way without our changes | Orca forgot to make it again. It leaves the file as Orca ships it and names it |
+| A script fails with and without our changes, for example because it needs the network or more than five minutes | It asks the check of Orca for the same file, `verify:` instead of `generate:` or `sync:`. Without such a check, when the check fails, or when the script leaves a file half made, it stops |
+| A script fails only with our changes | It stops and gives the reason that the script printed |
+| A script changes a file that we change too, or brings back one that we delete | It stops and names the file. Put the finished text into our change, or change what the script reads |
+| The files still change after one round more than there are scripts | It stops and names the files |
+| A script in the copy writes into the folder itself, or the release holds another repository | It stops and names it |
+| A file that Orca forgot to make again does not come back as Orca ships it, for example because a change of ours sets a rule for line ends | It stops and names it |
+| Our changes do not fit the release | It stops. `fork/fit.mjs` says where |
+
+After a stop the folder holds a part of the work. Throw it away and begin with a fresh one. When you end the program yourself, a script can go on and the copy stays in the temporary folder, so throw the whole container away.
+
+`fits` has limits, so know them before you trust it.
+
+- Nothing in `node_modules` is looked at. When scripts hand something on through such a place in more than one step and in the wrong order, a file can stay old. Files that Git leaves out stay as the scripts leave them, and the program does not name them.
+- Only the home folder and the temporary folder are kept apart. A script that keeps something at another fixed place, also through an absolute link in `node_modules`, or that starts a service that goes on, can still carry something from one run to the other.
+- A script that writes the path of its folder or the state of Git into a file gives another text in the copy, so that file counts as made again. Work that a script leaves in the background is ended with the script.
+- A script that prints an error but ends with 0 counts as good, and Orca's own check is not asked then. Steps of `package.json` that start with `pre` or `post` do not run, and the variables that npm sets are missing.
+- When our change removes a script, the file that it made stays as it is.
+- When a made file was old in Orca already, Orca's own check for it can fail afterwards as it does in the untouched release, and a file that is made from it was made from the fresh one.
+- Of the rights only the one to run a file counts. What a script changes in Git itself, such as a tag, stays. Empty folders are not named.
+
 ## What Orca switches on and Ikarus leaves off
 
 The changes for it stand in `fork/seam/off/`, and `fork/test/off.test.mjs` tries each of them in the changed release.
