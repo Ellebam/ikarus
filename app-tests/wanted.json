@@ -278,6 +278,18 @@
   },
   {
     "changes": [
+      "fork/seam/packages/package-list.json"
+    ],
+    "reason": "The test expects the file list of the package of Orca, and the package of Ikarus has a name and a list of its own.",
+    "guard": "fork/test/own-names.test.mjs",
+    "tests": {
+      "src/main/updater/linux-package/linux-repo-detection.test.ts": [
+        "linux-repo-detection delegates routine stable deb/rpm with repo, allows RC/pinned, keeps repackaged managed"
+      ]
+    }
+  },
+  {
+    "changes": [
       "fork/seam/places/command-runtime-folder-linux.json"
     ],
     "reason": "The test expects the faster runtime from a folder of Orca, and the command of Ikarus starts no program from there.",

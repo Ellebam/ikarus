@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { registerHooks, stripTypeScriptTypes } from 'node:module'
+import disk from 'node:fs/promises'
+import { registerHooks, stripTypeScriptTypes, syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test, { after } from 'node:test'
@@ -18,11 +19,17 @@ const stand = (parent, name) => {
   const names = [...readFileSync(new URL(parent), 'utf8').matchAll(new RegExp(`import \\{([^}]*)\\} from '${name}'`, 'g'))].flatMap(([, list]) => list.split(','))
   return names.map((word) => word.trim().split(' as ')[0]).filter((word) => word && !word.startsWith('type ')).map((word) => `export const ${word} = (key, text) => text`).join('\n')
 }
+/** An installed app on a computer whose package manager can be trusted. */
+const INSTALLED = {
+  './linux-package-install-command': 'export const hasTrustedPackageManagerFor = async () => true',
+  '#shared/app-lifecycle/app-environment': 'export const hasAppEnvironment = () => true, getAppEnvironment = () => ({ isPackaged: () => true })'
+}
 const isFile = (file) => statSync(file, { throwIfNoEntry: false })?.isFile()
 registerHooks({
   resolve: (name, context, next) => {
     if (!context.parentURL?.startsWith(pathToFileURL(path.join(tree, 'src')).href)) return next(name, context)
     if (name.startsWith('node:')) return next(name, context)
+    if (context.parentURL.endsWith('/linux-update-package-type.ts') && INSTALLED[name]) return next(`data:text/javascript,${encodeURIComponent(INSTALLED[name])}`, context)
     if (name.endsWith('/main-i18n') || !/^(#shared\/|\.)/.test(name)) return next(`data:text/javascript,${encodeURIComponent(name === 'zod' ? ZOD : stand(context.parentURL, name))}`, context)
     const base = name.startsWith('.') ? path.resolve(path.dirname(new URL(context.parentURL).pathname), name) : path.join(tree, 'src/shared', name.slice('#shared/'.length))
     return next(pathToFileURL([base, `${base}.ts`, path.join(base, 'index.ts')].find(isFile) ?? base).href, context)
@@ -210,4 +217,29 @@ test('an old key goes only when nobody uses it any more, and never one of Orca',
   }
   await removeAbandonedVirtualDisplayAuthFiles(live, env)
   assert.deepEqual([used, elsewhere, orca, live].map(existsSync), [false, true, true, true])
+})
+
+test('an installed package of Ikarus is known by its own list of files, not by the one of Orca', async (t) => {
+  const { platform, resourcesPath } = process
+  const folder = room()
+  writeFileSync(path.join(folder, 'package-type'), 'deb')
+  const asked = []
+  const own = `/var/lib/dpkg/info/${brand.innerName}.list`
+  t.mock.method(disk, 'access', async (file) => {
+    asked.push(file)
+    if (file !== own) throw Object.assign(new Error('not there'), { code: 'ENOENT' })
+  })
+  syncBuiltinESMExports()
+  Object.defineProperty(process, 'platform', { value: 'linux' })
+  Object.defineProperty(process, 'resourcesPath', { value: folder, configurable: true })
+  try {
+    const { isRepackagedLinuxInstall } = await load('src/main/updater/linux-package/linux-update-package-type.ts')
+    assert.equal(await isRepackagedLinuxInstall(), false)
+    assert.deepEqual(asked, [own])
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+    Object.defineProperty(process, 'resourcesPath', { value: resourcesPath, configurable: true })
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+  }
 })
