@@ -283,6 +283,17 @@ impl Progress {
     pub fn has_stall_notice(&self) -> bool {
         self.notices > 0
     }
+    /// Whether the worker was at work or in a wait of its own when it was last seen.
+    pub fn at_work(&self) -> bool {
+        self.active
+    }
+    /// Whether a file, a note or an answer is newer than the last notice. Nobody wrote to this worker, so each is its own work.
+    pub fn moved_on(&self) -> bool {
+        self.notices > 0 && self.latest > self.last_notice
+    }
+    pub fn waits_late(&self) -> bool {
+        self.wait.as_ref().is_some_and(|wait| wait.sent)
+    }
     /// Whether the next stall reminder is the last one.
     pub fn last_stall(&self) -> bool {
         self.notices >= 2

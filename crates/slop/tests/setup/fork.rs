@@ -2,7 +2,7 @@ use super::*;
 
 /// An invented release with everything that a copy can lose: a program, a link, a file that Git ignores and line
 /// ends that a rule of the release would change.
-fn release(t: &Setup) -> PathBuf {
+pub(super) fn release(t: &Setup) -> PathBuf {
     let dir = t.root.join("release");
     let git = |args: &[&str]| t.git(&[&["-C", dir.to_str().unwrap()], args].concat());
     fs::create_dir(&dir).unwrap();
@@ -31,7 +31,7 @@ fn imported() -> (Setup, PathBuf) {
     (t, from)
 }
 
-fn ours() -> Setup {
+pub(super) fn ours() -> Setup {
     let mut t = Setup::new();
     t.cwd = t.root.join("ours");
     fs::create_dir(&t.cwd).unwrap();
@@ -45,7 +45,7 @@ fn ours() -> Setup {
     t
 }
 
-fn path(p: &Path) -> &str {
+pub(super) fn path(p: &Path) -> &str {
     p.to_str().unwrap()
 }
 
@@ -134,7 +134,7 @@ fn each_change_of_the_release_is_named() {
     t.git(&["update-index", "--no-skip-worktree", "orca/kept.log"]);
     t.git(&["rm", "-q", "orca/kept.log"]);
     t.git(&["commit", "-qm", "Lose a file"]);
-    t.check(&verify, "missing in the commit: kept.log");
+    t.check(&verify, "missing in the commit: orca/kept.log");
     t.git(&["reset", "-q", "--hard", "HEAD~1"]);
     t.ok(&verify);
 
@@ -142,7 +142,7 @@ fn each_change_of_the_release_is_named() {
     fs::write(&lines, "other").unwrap();
     t.git(&["commit", "-qam", "Change a file"]);
     t.git(&["checkout", "-q", "HEAD~1", "--", "orca"]);
-    t.check(&verify, "other content in the commit: lines.txt");
+    t.check(&verify, "other content in the commit: orca/lines.txt");
     t.git(&["reset", "-q", "--hard", "HEAD~1"]);
     // A folder without files is no file with another content, but another release all the same.
     let good = t.git(&["rev-parse", "HEAD"]);
@@ -329,4 +329,58 @@ fn a_failed_import_takes_back_only_its_own_files() {
     t.ok(&import);
     t.git(&["commit", "-qm", "Bring the release in"]);
     t.ok(&["fork", "verify", "--from", path(&from)]);
+}
+
+#[test]
+fn a_wrong_call_says_what_is_wrong_with_it() {
+    let (mut t, from) = imported();
+    let source = path(&from);
+    t.check(
+        &["fork", "verify", "v1.0.0", "--from", source],
+        "`ikarus fork verify` takes no release, it reads the one in orca.lock",
+    );
+    for other in ["", "missing", "git@example.invalid:a/b.git"] {
+        t.check(
+            &["fork", "verify", "--from", other],
+            "--from is neither a folder on this computer nor an https address without a login",
+        );
+    }
+    // GitHub asks for a name when there is no such repository.
+    let git = "#!/bin/sh\ncase \"$*\" in *' fetch '*) echo \"fatal: could not read Username for 'https://example.invalid'\" >&2; exit 128;; esac\nexec /usr/bin/git \"$@\"\n";
+    let tool = t.root.join("tools/git");
+    write_program(&tool, git, 0o700);
+    t.check(
+        &["fork", "verify", "--from", "https://example.invalid/a"],
+        "the source wants a login, or has no such repository",
+    );
+    fs::remove_file(&tool).unwrap();
+
+    // From a folder inside, the top is meant. A named root must be the top.
+    let inside = t.cwd.join("orca/bin");
+    let top = std::mem::replace(&mut t.cwd, inside);
+    t.ok(&["fork", "verify", "--from", source]);
+    t.ok(&["fork", "verify", "--from", "../../../release"]);
+    t.check(
+        &["fork", "verify", "--root", ".", "--from", source],
+        "--root is not the top of a repository",
+    );
+    t.cwd = top;
+
+    // A lock with another tag names the same commit as the source, so both are named.
+    let lock = t.cwd.join("orca.lock");
+    let tag = t.git(&["-C", source, "rev-parse", "v1.0.0"]);
+    let commit = t.git(&["-C", source, "rev-parse", "v1.0.0^{commit}"]);
+    put(&lock, text(&lock).replace(&tag, &"1".repeat(40)));
+    t.git(&["commit", "-qm", "Another tag", "--", "orca.lock"]);
+    let was = format!(
+        "orca.lock names tag {} with commit {commit}",
+        "1".repeat(40)
+    );
+    for part in [
+        "the tag v1.0.0 moved, or somebody changed orca.lock",
+        was.as_str(),
+        &format!("the source names tag {tag} with commit {commit}"),
+    ] {
+        t.check(&["fork", "verify", "--from", source], part);
+    }
 }

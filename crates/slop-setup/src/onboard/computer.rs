@@ -306,7 +306,10 @@ pub(super) fn all(
         });
         lines.push(format!("{name}: {text}"));
     };
-    note("Computer", describe(home, &paths, &mut steps));
+    // Settings that nobody can read stop several parts, and all of them name that one cause.
+    let computer = describe(home, &paths, &mut steps);
+    let computer = computer.or_else(|e| crate::config::load(home).and(Err(e)));
+    note("Computer", computer);
     // Files and timers follow the answers about the notes and the bots.
     let notes = notes::set_up(home, &paths, interactive, &mut steps);
     note("Notes", notes);

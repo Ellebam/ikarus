@@ -109,6 +109,7 @@ Start with [Contributing](../CONTRIBUTING.md).
 | Keep instructions short enough | [Size budgets](budgets.md) |
 | Publish a version | [Releases](releases.md) |
 | Bring a release of Orca in and check it | [Orca import](orca-import.md) |
+| Know how the app for the Mac is built and signed | [The app for the Mac](mac-app.md) |
 | Build our own phone app and try it in the simulator | [Phone app](phone-app.md) |
 | Read how computers will sign in at our own relay | [Account service](account-service.md) |
 | Look up a command, an option or a hook | [All commands](commands.md) |

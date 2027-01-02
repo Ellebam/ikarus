@@ -51,6 +51,9 @@ fn result(cmd: &mut Command, code: i32) -> Value {
     v.get("result").cloned().unwrap_or(v)
 }
 
+#[path = "session_worker/alone.rs"]
+mod alone;
+
 #[path = "session_worker/limits.rs"]
 mod limits;
 
