@@ -12,6 +12,8 @@ const CLOSED = 'mobile/ikarus/closed.ts'
 const FIRST = 'mobile/ikarus/first-pairing.ts'
 const BOARD = 'mobile/ikarus/board.ts'
 const FORM = 'mobile/ikarus/board-form.ts'
+const ROW = 'mobile/ikarus/board-row.ts'
+const NOTICE = 'mobile/ikarus/question-notice.ts'
 const CLIENT = 'src/shared/ikarus/board-client.ts'
 const VERBS = 'mobile/src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs.ts'
 const FAULTS = [
@@ -104,6 +106,17 @@ const FAULTS = [
   ['a drawing shows its plan', FORM, "context !== '' && !context.startsWith(DRAWING)", "context !== ''", 'board', 'a question with pictures'],
   ['an old warning stays', FORM, '=== OUTCOME_SAYS.unclear ? problem : null', '!== null ? problem : null', 'board', 'a warning about the draft'],
   ['the address stays', BOARD, 'await AsyncStorage.removeItem(KEY)', '', 'board', 'the address of the board can'],
+  ['a tap opens a question that is not open', ROW, "state !== 'ready' || questions.some((question) => question.number === number)", 'true', 'board', 'a tap on a notice'],
+  ['a tap without the board says nothing', ROW, "state !== 'ready' || questions.some", 'questions.some', 'board', 'a tap on a notice'],
+  ['an old tap opens a question later', ROW, '    asked = null\n    push', '    push', 'board', 'a tap on a notice'],
+  ['a tap opens its question twice', ROW, '  asked = null\n  return', '  return', 'board', 'a tap on a notice'],
+  ['a tap that waits is forgotten', ROW, "  if (state !== 'ready') {\n    return null\n  }\n", '', 'board', 'a tap on a notice'],
+  ['any end of the id counts', NOTICE, '[\\w-]{43}$/', '[\\w-]{43}/', 'board', 'a tap on a notice'],
+  ['a number with a zero before it counts', NOTICE, '[1-9]\\d{0,8}', '\\d{1,9}', 'board', 'a tap on a notice'],
+  ['a broken notice opens a page of a computer', NOTICE, "return id.startsWith('ikarus-question:')", 'return number !== undefined', 'board', 'a tap on a notice'],
+  ['the id is read from the name that the system gives', NOTICE, "readOrcaPushPayload(readNativeNotificationData(request))?.notificationId ?? ''", '(request as unknown as { identifier: string }).identifier', 'board', 'a tap on a notice'],
+  ['a tap goes past our question', 'mobile/app/_layout.tsx', 'isQuestionNotice(response.notification.request) ? null : ', '', 'board', 'a tap on a notice'],
+  ['the screen forgets the tapped question', 'mobile/app/ikarus/board.tsx', 'setPicked(askedQuestion(read))', '', 'board', 'a tap on a notice'],
   ['another project at Expo', BUILDS, 'af955e97', 'bf955e97', 'cloud', 'every build belongs'],
   ['the owner is not said', SETTINGS, 'owner: expo.owner,', '', 'cloud', 'every build belongs']
 ]

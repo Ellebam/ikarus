@@ -21,6 +21,7 @@ import { TextField } from '../../src/ui/components/TextField'
 import { boardAddress, dropBoard, keepBoard, keptBoard } from '../../ikarus/board'
 import { OUTCOME_SAYS } from '../../ikarus/board-form'
 import { BoardQuestionForm } from '../../ikarus/board-question'
+import { askedQuestion } from '../../ikarus/board-row'
 
 const SAYS = {
   unreachable: 'The board cannot be reached. Is the private network of this phone on?',
@@ -71,7 +72,12 @@ export default function BoardScreen() {
     let current = true
     setList(null)
     if (address !== null) {
-      void board.questions().then((read) => current && setList(read))
+      void board.questions().then((read) => {
+        if (current) {
+          setList(read)
+          setPicked(askedQuestion(read))
+        }
+      })
     }
     return () => {
       current = false

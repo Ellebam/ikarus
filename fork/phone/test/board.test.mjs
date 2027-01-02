@@ -205,3 +205,61 @@ test('the address of the board can be removed', skip, async () => {
   const screen = code('app/ikarus/board.tsx')
   assert.match(screen, /title="Remove this board" onPress=\{\(\) => setAsking\('remove'\)\}/)
 })
+test('a tap on a notice opens the question with its number, and nothing when no open question has it', skip, async () => {
+  const went = (globalThis.went = [])
+  const load = release('prod', {
+    '@react-native-async-storage/async-storage': 'export default { getItem: async (key) => store.get(key) ?? null }',
+    'expo-router': 'export const router = { push: (to) => void went.push(to) }',
+    'lucide-react-native': 'export const ListChecks = null'
+  })
+  const { isQuestionNotice } = await load('ikarus/question-notice.ts')
+  const { askedQuestion, boardRow } = await load('ikarus/board-row.ts')
+  const key = 'aB3-_'.repeat(9).slice(0, 43)
+  // As the system hands a notice over that came through a gateway.
+  const notice = (notificationId, identifier = 'by-the-system') => ({ identifier, content: { data: null }, trigger: { type: 'push', payload: { aps: {}, orca: { hostFingerprint: 'f', source: 'plugin', notificationId } } } })
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+  const calls = []
+  let open = [{ ...QUESTION, token: 's' }, { ...QUESTION, number: 12, title: 'Which roof?', token: 't' }]
+  const answers = async (to, { method }) => (calls.push([method, to]), Response.json({ questions: open }))
+  const list = () => ({ state: 'ready', questions: open })
+  const tap = async (...id) => {
+    went.length = calls.length = 0
+    const ours = isQuestionNotice(notice(...id))
+    await settled()
+    return ours
+  }
+  globalThis.fetch = answers
+  store.set('ikarus:board', 'https://board.ikarus.ae')
+
+  assert.equal(await tap(`ikarus-question:12:${key}`), true)
+  assert.deepEqual(went, ['/ikarus/board'], 'the address carries no number')
+  assert.deepEqual(calls, [['GET', 'https://board.ikarus.ae/api/questions']], 'a tap answers nothing')
+  assert.equal(askedQuestion(list()).title, 'Which roof?')
+  assert.equal(askedQuestion(list()), null, 'and only once')
+
+  assert.equal(await tap(`ikarus-question:13:${key}`), true, 'it is ours, so no page of a computer opens instead')
+  assert.deepEqual(went, [], 'nobody asks this any more')
+  assert.equal(askedQuestion(list()), null)
+
+  for (const bad of ['', '0', '07', '-7', '7.0', ' 7', '٧', '1234567890', '7/answer'].map((number) => `ikarus-question:${number}:${key}`).concat('ikarus-question:7', 'ikarus-question:7:short', `ikarus-question:7:${key}x`, `ikarus-question:7:${key}\n`)) {
+    assert.equal(await tap(bad), true, JSON.stringify(bad))
+    assert.deepEqual([...went, ...calls], [], JSON.stringify(bad))
+  }
+  for (const other of ['agent:7', `x-ikarus-question:7:${key}`, undefined]) {
+    assert.equal(await tap(other, `ikarus-question:7:${key}`), false, `${other}: the notice goes the way of the release`)
+    assert.deepEqual([...went, ...calls], [])
+  }
+
+  // Nobody knows whether the question is open: the screen says why, and opens it when the board answers again.
+  globalThis.fetch = async () => Promise.reject(new TypeError('no network'))
+  await tap(`ikarus-question:7:${key}`)
+  assert.deepEqual(went, ['/ikarus/board'])
+  assert.equal(askedQuestion({ state: 'unreachable', questions: [] }), null)
+  assert.equal(askedQuestion(list()).number, 7)
+  await tap(`ikarus-question:7:${key}`)
+  boardRow(() => undefined).onPress()
+  assert.equal(askedQuestion(list()), null, 'an old tap opens nothing when somebody comes from the settings')
+
+  assert.match(code('app/_layout.tsx'), /const target = isQuestionNotice\(response\.notification\.request\) \? null : await getNavigationTarget\(response\.notification\)\n/)
+  assert.match(code('app/ikarus/board.tsx'), /if \(current\) \{\s+setList\(read\)\s+setPicked\(askedQuestion\(read\)\)/)
+})
