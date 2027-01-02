@@ -207,7 +207,7 @@ fn a_bot_step_that_fails_changes_nothing() {
     let plot = t.home.join(".config/ikarus/overlay/plots/my-project");
     assert!(plot.join("plot.toml").exists(), "{said}");
     assert!(said.contains("`plots/my-project/target.md`"), "{said}");
-    put(&plot.join("target.md"), "The project of this session.\n");
+    put(plot.join("target.md"), "The project of this session.\n");
     let job = t
         .home
         .join(".config/ikarus/overlay/bots/Dispatcher/SOUL.md");
