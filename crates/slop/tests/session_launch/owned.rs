@@ -1233,6 +1233,68 @@ fn a_finished_start_that_was_given_up_starts_no_agent() {
     assert!(ran, "{error}");
 }
 
+/// A tab without a readable record says once that no worker starts, and names the command that starts one.
+#[test]
+fn a_tab_without_its_record_names_the_way_out_once() {
+    let (t, _) = finished("slopmeister-way");
+    let pending = t.config(&t.ws).join("pending.json");
+    for record in [
+        Some("{"),
+        Some(""),
+        Some(r#"{"app":"Orca","sheet":null}"#),
+        None,
+    ] {
+        match record {
+            Some(text) => put(&pending, text),
+            None => fs::remove_file(&pending).unwrap(),
+        }
+        let (ran, error) = rerun(&t, "term_fixture");
+        let said = error.matches("starts no worker then").count();
+        assert!(!ran && said == 1, "{record:?} {error}");
+        let way = format!(
+            "Run ikarus launch {} slopmeister slopmeister-way --redispatch --tool codex < ",
+            path(&t.repo)
+        );
+        assert!(error.contains(&way), "{record:?} {error}");
+    }
+    let (ran, error) = {
+        put(t.config(&t.ws).join("state.json"), "{");
+        rerun(&t, "term_fixture")
+    };
+    assert!(!ran && error.contains("record of this start"), "{error}");
+}
+
+/// The saved handle of the last tab cannot be removed, so the next start stops there and its record stays away.
+#[test]
+fn a_restart_stops_when_the_last_handle_cannot_be_removed() {
+    let (t, _) = finished("slopmeister-stuck");
+    let before = record(&t);
+    let (saved, command) = (
+        t.state.join("slopmeister-stuck.orca"),
+        t.state.join("slopmeister-stuck.command"),
+    );
+    put(&command, "old");
+    let real = t.cmd(&t.ws, "/bin/sh");
+    let real = { real }.args(["-c", "command -v git"]).output().unwrap();
+    let real = String::from_utf8(real.stdout).unwrap();
+    // The launcher asks Git once more between the new start command and the new record.
+    let git = format!(
+        "#!/bin/sh\n[ \"$(cat '{}')\" = old ] || [ -d '{1}' ] || {{ rm -f '{1}'; mkdir '{1}'; }}\nexec {2} \"$@\"\n",
+        path(&command),
+        path(&saved),
+        real.trim()
+    );
+    executable(t.tools.join("git"), git);
+    let reply = t.launch(&[&TOOL[..], &["--redispatch"]].concat());
+    let error = reply["error"].as_str().unwrap_or_default();
+    assert!(
+        error.contains("cannot retire previous terminal") && error.contains("no terminal started"),
+        "{reply}"
+    );
+    assert_eq!(record(&t), before);
+    assert_eq!(calls(&t, "terminal create"), 1, "only the first start");
+}
+
 /// An old tab finds a changed rule while the next start comes and is refused. The reason of the next start stays.
 #[test]
 fn an_old_tab_leaves_the_reason_of_the_next_start_alone() {

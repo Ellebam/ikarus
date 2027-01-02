@@ -168,6 +168,23 @@ fn last(ws: &Path) -> Result<(Value, &'static App), String> {
     }
 }
 
+/// The other apps where the tab of a worker can be when nobody can read which one opened it.
+fn elsewhere(ws: &Path) -> String {
+    if last(ws).is_ok_and(|(start, _)| !start.is_null()) {
+        return String::new();
+    }
+    let here = app::current();
+    let others = app::all().iter().filter(|app| app.name != here.name);
+    let others: Vec<_> = others.map(|app| app.name.as_str()).collect();
+    if others.is_empty() {
+        return String::new();
+    }
+    format!(
+        ". The record of its start cannot be read, so its tab can also be in {}",
+        others.join(" or ")
+    )
+}
+
 /// Whether the launcher ended before it knew the tab of this start. Then the tab names itself. Older releases wrote no
 /// app, and their tabs do not do that.
 pub(super) fn open(start: &Value) -> bool {
@@ -703,15 +720,16 @@ pub(crate) fn settle(ws: &Path, home: &Path, name: &str, closed: bool) -> Result
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while known(ws, home, name)?.is_some() || !workspace::occupants(ws)?.is_empty() {
             if std::time::Instant::now() >= deadline {
-                return Err("terminal closure not confirmed".into());
+                return Err(format!("terminal closure not confirmed{}", elsewhere(ws)));
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
     if !workspace::occupants(ws)?.is_empty() {
         return Err(format!(
-            "workspace still occupied by an agent. Find it with ikarus workspace occupants {}, end it, then repeat this command",
-            safe_arg(&ws.to_string_lossy())
+            "workspace still occupied by an agent. Find it with ikarus workspace occupants {}, end it, then repeat this command{}",
+            safe_arg(&ws.to_string_lossy()),
+            elsewhere(ws)
         ));
     }
     let id = identity(ws)?;

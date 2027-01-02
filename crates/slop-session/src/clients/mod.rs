@@ -195,6 +195,9 @@ impl OrcaError {
             Self::Unavailable => "Orca unavailable".into(),
             Self::Timeout => "Orca timed out".into(),
             Self::UnreadableReply => "invalid Orca response".into(),
+            Self::Failed { code } if code == "runtime_unavailable" => {
+                "Orca is not running. Start it, then repeat this command".into()
+            }
             Self::Truncated | Self::Failed { .. } => "Orca request failed or truncated".into(),
             Self::TooOld { .. } => self.reason(),
         }

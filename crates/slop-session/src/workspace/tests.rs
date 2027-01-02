@@ -632,3 +632,11 @@ fn delivered_rules_carry_the_merge_permission_under_both_names() {
         assert!(rules(&tables).is_err(), "{tables:?}");
     }
 }
+
+#[test]
+fn only_these_errors_say_that_a_process_is_gone() {
+    use rustix::io::Errno;
+    let away = |e: Errno| super::away(&std::io::Error::from_raw_os_error(e.raw_os_error()));
+    assert!([Errno::NOENT, Errno::ACCESS, Errno::SRCH].map(away) == [true; 3]);
+    assert!([Errno::IO, Errno::MFILE, Errno::NOMEM].map(away) == [false; 3]);
+}
