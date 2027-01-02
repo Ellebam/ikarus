@@ -10,7 +10,7 @@ const store = new Map()
 globalThis.store = store
 const open = (kind) =>
   release(kind, {
-    '@react-native-async-storage/async-storage': 'export default { getItem: async (key) => store.get(key) ?? null, setItem: async (key, value) => void store.set(key, value) }'
+    '@react-native-async-storage/async-storage': 'export default { getItem: async (key) => store.get(key) ?? null, setItem: async (key, value) => void store.set(key, value), removeItem: async (key) => void store.delete(key) }'
   })
 const code = (file) => readFileSync(path.join(tree, 'mobile', file), 'utf8')
 
@@ -142,4 +142,124 @@ test('the note and its button stay above the keyboard', skip, () => {
   assert.match(screen, /onContentSizeChange=\{follow\}/)
   assert.match(screen, /const askAgain = \(words: string \| null\) => \{\s+writing\.current = false/)
   assert.match(form, /onFocus=\{\(\) => onNote\(true\)\}\s+onBlur=\{\(\) => onNote\(false\)\}\s+multiline/)
+})
+test('a board that is off gets nothing, and the app says so and keeps the answer', skip, async () => {
+  const { closesForm, OUTCOME_SAYS, sendAnswer } = await open('prod')('ikarus/board-form.ts')
+  const { openBoard } = await open('prod')('../src/shared/ikarus/board-client.ts')
+  const page = 'https://board.ikarus.ae'
+  const calls = []
+  let token = 'shown'
+  globalThis.fetch = async (to, { method, body }) => (calls.push(method, body), Response.json(method === 'GET' ? { questions: [{ ...QUESTION, token }] } : { number: 7, outcome: 'stored' }))
+  const board = openBoard(page)
+  await board.questions()
+  token = 'changed since'
+  calls.length = 0
+  assert.equal(await sendAnswer(page, board.answer, QUESTION, { choice: 2 }), 'stored')
+  assert.deepEqual(calls, ['GET', undefined, 'POST', 'token=shown&choice=2&note='], 'the answer belongs to the question that was shown, not to a newer one')
+  globalThis.fetch = async (_, { method }) => (calls.push(method), Promise.reject(new TypeError('no network')))
+  calls.length = 0
+  assert.equal(await sendAnswer(page, board.answer, QUESTION, {}), 'incomplete', 'an empty answer asks nobody')
+  assert.deepEqual(calls, [])
+  assert.equal(await sendAnswer(page, board.answer, QUESTION, { choice: 2 }), 'not-sent')
+  assert.deepEqual(calls, ['GET'])
+  assert.match(OUTCOME_SAYS['not-sent'], /Nothing was sent/)
+  assert.equal(closesForm('not-sent'), false)
+  // The board answers the list and is gone before the answer: nobody knows whether it arrived.
+  globalThis.fetch = async (_, { method }) => (method === 'GET' ? Response.json({ questions: [] }) : Promise.reject(new TypeError('lost')))
+  assert.equal(await sendAnswer(page, board.answer, QUESTION, { choice: 2 }), 'unclear')
+  assert.match(code('ikarus/board-question.tsx'), /await sendAnswer\(page, answer, question, whole\)/)
+})
+test('a half answer is not thrown away without a question', skip, async () => {
+  const { begun } = await open('prod')('ikarus/board-form.ts')
+  for (const nothing of [{}, { choice: undefined }, { picks: [] }, { note: ' ' }]) assert.equal(begun(nothing), false, JSON.stringify(nothing))
+  for (const some of [{ choice: 1 }, { picks: [2] }, { action: 'all' }, { note: 'a' }]) assert.equal(begun(some), true, JSON.stringify(some))
+  assert.equal(begun({}, '', '4'), true, 'a typed number')
+  const screen = code('app/ikarus/board.tsx')
+  // The button, and the ways of the phone itself: a swipe or its own Back.
+  assert.match(screen, /onBack=\{\(\) => \(picked === null \? router\.back\(\) : half \? setAsking\('leave'\) : askAgain\(null\)\)\}/)
+  assert.match(screen, /useHoldScreen\(half, \(\) => setAsking\('leave'\)\)/)
+  assert.match(screen, /const askAgain = [^}]*setHalf\(false\)/)
+  assert.match(code('ikarus/board-question.tsx'), /useEffect\(\(\) => onHalf\(half\), \[half, onHalf\]\)/)
+})
+test('a question with pictures says what it is about', skip, async () => {
+  const { explained } = await open('prod')('ikarus/board-form.ts')
+  const about = { ...QUESTION, context: 'Two roofs, see the pictures.' }
+  for (const shown of [about, { ...about, images: [{ position: 1 }] }, { ...about, input: { type: 'colour' } }]) assert.equal(explained(shown), true)
+  for (const hidden of [QUESTION, { ...QUESTION, context: '#!opendil/v1\n<Card/>' }]) assert.equal(explained(hidden), false)
+  assert.match(code('ikarus/board-question.tsx'), /\{explained\(question\) \? <ListRow title=\{question\.context\} wrapTitle \/> : null\}/)
+})
+test('a warning about the draft goes with the next change, one about a sent answer stays', skip, async () => {
+  const { stays, OUTCOME_SAYS } = await open('prod')('ikarus/board-form.ts')
+  for (const gone of ['incomplete', 'too-long', 'not-sent']) assert.equal(stays(OUTCOME_SAYS[gone]), null, gone)
+  assert.equal(stays('Type both numbers. Nothing was sent.'), null)
+  assert.equal(stays(OUTCOME_SAYS.unclear), OUTCOME_SAYS.unclear)
+  const form = code('ikarus/board-question.tsx')
+  assert.equal((form.match(/\bsetDraft\(/g) ?? []).length, 0, 'every change of the draft goes one way')
+  assert.match(form, /const change = [^}]*setProblem\(stays\)/)
+})
+test('the address of the board can be removed', skip, async () => {
+  const { dropBoard, keepBoard, keptBoard } = await open('prod')('ikarus/board.ts')
+  await keepBoard('https://board.ikarus.ae')
+  await dropBoard()
+  assert.equal(await keptBoard(), null)
+  const screen = code('app/ikarus/board.tsx')
+  assert.match(screen, /title="Remove this board" onPress=\{\(\) => setAsking\('remove'\)\}/)
+})
+test('a tap on a notice opens the question with its number, and nothing when no open question has it', skip, async () => {
+  const went = (globalThis.went = [])
+  const load = release('prod', {
+    '@react-native-async-storage/async-storage': 'export default { getItem: async (key) => store.get(key) ?? null }',
+    'expo-router': 'export const router = { push: (to) => void went.push(to) }',
+    'lucide-react-native': 'export const ListChecks = null'
+  })
+  const { isQuestionNotice } = await load('ikarus/question-notice.ts')
+  const { askedQuestion, boardRow } = await load('ikarus/board-row.ts')
+  const key = 'aB3-_'.repeat(9).slice(0, 43)
+  // As the system hands a notice over that came through a gateway.
+  const notice = (notificationId, identifier = 'by-the-system') => ({ identifier, content: { data: null }, trigger: { type: 'push', payload: { aps: {}, orca: { hostFingerprint: 'f', source: 'plugin', notificationId } } } })
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20))
+  const calls = []
+  let open = [{ ...QUESTION, token: 's' }, { ...QUESTION, number: 12, title: 'Which roof?', token: 't' }]
+  const answers = async (to, { method }) => (calls.push([method, to]), Response.json({ questions: open }))
+  const list = () => ({ state: 'ready', questions: open })
+  const tap = async (...id) => {
+    went.length = calls.length = 0
+    const ours = isQuestionNotice(notice(...id))
+    await settled()
+    return ours
+  }
+  globalThis.fetch = answers
+  store.set('ikarus:board', 'https://board.ikarus.ae')
+
+  assert.equal(await tap(`ikarus-question:12:${key}`), true)
+  assert.deepEqual(went, ['/ikarus/board'], 'the address carries no number')
+  assert.deepEqual(calls, [['GET', 'https://board.ikarus.ae/api/questions']], 'a tap answers nothing')
+  assert.equal(askedQuestion(list()).title, 'Which roof?')
+  assert.equal(askedQuestion(list()), null, 'and only once')
+
+  assert.equal(await tap(`ikarus-question:13:${key}`), true, 'it is ours, so no page of a computer opens instead')
+  assert.deepEqual(went, [], 'nobody asks this any more')
+  assert.equal(askedQuestion(list()), null)
+
+  for (const bad of ['', '0', '07', '-7', '7.0', ' 7', '٧', '1234567890', '7/answer'].map((number) => `ikarus-question:${number}:${key}`).concat('ikarus-question:7', 'ikarus-question:7:short', `ikarus-question:7:${key}x`, `ikarus-question:7:${key}\n`)) {
+    assert.equal(await tap(bad), true, JSON.stringify(bad))
+    assert.deepEqual([...went, ...calls], [], JSON.stringify(bad))
+  }
+  for (const other of ['agent:7', `x-ikarus-question:7:${key}`, undefined]) {
+    assert.equal(await tap(other, `ikarus-question:7:${key}`), false, `${other}: the notice goes the way of the release`)
+    assert.deepEqual([...went, ...calls], [])
+  }
+
+  // Nobody knows whether the question is open: the screen says why, and opens it when the board answers again.
+  globalThis.fetch = async () => Promise.reject(new TypeError('no network'))
+  await tap(`ikarus-question:7:${key}`)
+  assert.deepEqual(went, ['/ikarus/board'])
+  assert.equal(askedQuestion({ state: 'unreachable', questions: [] }), null)
+  assert.equal(askedQuestion(list()).number, 7)
+  await tap(`ikarus-question:7:${key}`)
+  boardRow(() => undefined).onPress()
+  assert.equal(askedQuestion(list()), null, 'an old tap opens nothing when somebody comes from the settings')
+
+  assert.match(code('app/_layout.tsx'), /const target = isQuestionNotice\(response\.notification\.request\) \? null : await getNavigationTarget\(response\.notification\)\n/)
+  assert.match(code('app/ikarus/board.tsx'), /if \(current\) \{\s+setList\(read\)\s+setPicked\(askedQuestion\(read\)\)/)
 })

@@ -23,11 +23,9 @@
       <path d="M373 800 Q382 793 405 795 H625 Q649 795 649 808 V836 Q649 851 633 852 H388 Q368 851 368 837 V812 Q368 804 373 800Z"/>
     </clipPath>
 
-    <path id="arm-bands" d="M172 667 C209 675 243 650 244 616 L258 626 C264 656 232 691 192 695Z M207 714 C234 712 261 685 269 659 L290 678 C293 707 270 744 228 756Z M288 671 C329 676 365 714 323 789 L344 796 C388 727 371 691 302 660Z"/>
-    <path id="belt-loops" d="M433 791 H458 V855 H433Z M575 791 H605 V855 H575Z"/>
     
     <g id="left-arm" stroke-linejoin="round">
-      <g clip-path="url(#arm-edge)" stroke="none"><rect x="110" y="560" width="310" height="245" fill="#e6eaf4"/><use href="#arm-bands" fill="#9aa4bd"/></g>
+      <g clip-path="url(#arm-edge)" stroke="none"><rect x="110" y="560" width="310" height="245" fill="#e6eaf4"/><path d="M172 667 C209 675 243 650 244 616 L258 626 C264 656 232 691 192 695Z M207 714 C234 712 261 685 269 659 L290 678 C293 707 270 744 228 756Z M288 671 C329 676 365 714 323 789 L344 796 C388 727 371 691 302 660Z" fill="#9aa4bd"/></g>
       <use href="#arm" fill="none" stroke="#03060c" stroke-width="0"/>
     </g>
   </defs>
@@ -57,7 +55,7 @@
       <path d="M317 625 C334 576 384 546 428 557 C451 563 465 579 463 604 C441 612 422 629 402 652 C371 635 344 625 322 638Z" fill="#eef1f8" stroke-width="11"/>
       <path d="M627 565 C670 571 697 597 709 641 Q714 655 702 656 L678 648 C676 618 654 585 627 565Z" fill="#eef1f8" stroke-width="8"/>
 
-      <g clip-path="url(#belt-edge)" stroke="none"><rect x="360" y="790" width="302" height="72" fill="#eef1f8"/><use href="#belt-loops" fill="#9aa4bd"/></g>
+      <g clip-path="url(#belt-edge)" stroke="none"><rect x="360" y="790" width="302" height="72" fill="#eef1f8"/><path d="M433 791 H458 V855 H433Z M575 791 H605 V855 H575Z" fill="#9aa4bd"/></g>
       <use href="#belt" fill="none" stroke="#03060c" stroke-width="0"/>
       <rect x="498" y="792" width="80" height="70" rx="15" fill="#ffcf46" stroke="#03060c" stroke-width="8"/>
     </g>

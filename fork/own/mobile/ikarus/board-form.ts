@@ -1,16 +1,20 @@
-import type { BoardDraft, BoardOutcome, BoardQuestion } from '../../src/shared/ikarus/board-answer'
+import { answerForm, type BoardBridge, type BoardDraft, type BoardOutcome, type BoardQuestion } from '../../src/shared/ikarus/board-answer'
+import { openBoard } from '../../src/shared/ikarus/board-client'
 
 export type Row = { readonly key: number | 'all'; readonly title: string; readonly more?: string; readonly picked: boolean; readonly place?: number }
+/** What the app says after a press. `not-sent` means that the board did not answer before anything was sent. */
+export type Said = BoardOutcome | 'not-sent'
 type Action = { readonly kind: string; readonly target: Record<string, unknown>; readonly text: string; readonly command: string }
 type Table = { readonly headers: readonly string[]; readonly rows: readonly (readonly string[])[] }
 
+const DRAWING = '#!opendil/'
 const DRAWN = 'This question has a drawing that the app cannot show. Answer it on the page of the board.'
 const PICTURES = 'This question has pictures that the app cannot show. Answer it on the page of the board.'
 const OTHER = 'The app does not know this kind of question. Answer it on the page of the board.'
 
 /** Why this question is not answered here, or null. Nobody shall answer what the app does not show. */
 export function notHere({ context, images, input, actions }: BoardQuestion): string | null {
-  if (context.startsWith('#!opendil/')) {
+  if (context.startsWith(DRAWING)) {
     return DRAWN
   }
   if (Array.isArray(images) && images.length > 0) {
@@ -19,6 +23,13 @@ export function notHere({ context, images, input, actions }: BoardQuestion): str
   const known = ['single', 'multiple', 'rank', 'number', 'range', 'text'].includes(input?.type ?? 'single')
   return actions || known ? null : OTHER
 }
+
+/** Whether the text of the question can be read. The text of a drawing is its plan. */
+export const explained = ({ context }: BoardQuestion): boolean => context !== '' && !context.startsWith(DRAWING)
+
+/** Whether there is something to lose. */
+export const begun = ({ choice, picks, action, note }: BoardDraft, ...typed: string[]): boolean =>
+  choice !== undefined || action !== undefined || Boolean(picks?.length) || [note ?? '', ...typed].some((text) => text.trim() !== '')
 
 /** Each line of the table with the name of its column before each value. */
 export function tableLines({ table }: BoardQuestion): string[] {
@@ -90,7 +101,7 @@ export function whatIsWrong({ input }: BoardQuestion, draft: BoardDraft): string
 export const noteLabel = ({ options, actions, input }: BoardQuestion): string =>
   actions || options.length > 0 || input?.type === 'number' || input?.type === 'range' ? 'Note' : 'Your answer'
 
-export const OUTCOME_SAYS: Record<BoardOutcome, string> = {
+export const OUTCOME_SAYS: Record<Said, string> = {
   stored: 'The board has saved your answer.',
   taken: 'This question already had an answer. Yours was not saved.',
   removed: 'This question was removed before. Your answer was not saved.',
@@ -98,9 +109,19 @@ export const OUTCOME_SAYS: Record<BoardOutcome, string> = {
   invalid: 'The board did not take this answer. Nothing was saved.',
   refused: 'The board does not let this app answer. Nothing was saved.',
   unclear: 'Your answer was sent, but no clear reply came back. Go back and look at the list before you send it again.',
+  'not-sent': 'The board cannot be reached. Nothing was sent, and your answer is still here.',
   incomplete: 'Choose or write an answer first. Nothing was sent.',
   'too-long': 'The note is too long. Nothing was sent.'
 }
 
 /** After these the question is closed. After the others the form stays with all that was typed. */
-export const closesForm = (outcome: BoardOutcome): boolean => ['stored', 'taken', 'removed', 'gone'].includes(outcome)
+export const closesForm = (outcome: Said): outcome is 'stored' | 'taken' | 'removed' | 'gone' => ['stored', 'taken', 'removed', 'gone'].includes(outcome)
+
+/** What is still true after a change of the draft: only that an answer may have arrived. */
+export const stays = (problem: string | null): string | null => (problem === OUTCOME_SAYS.unclear ? problem : null)
+
+/** Sends nothing to a board that does not answer. It looks with a list of its own, so the answer stays with the question that was shown. */
+export async function sendAnswer(page: string, answer: BoardBridge['answer'], question: BoardQuestion, draft: BoardDraft): Promise<Said> {
+  const whole = !('problem' in answerForm(question, draft, ''))
+  return whole && (await openBoard(page).questions()).state === 'unreachable' ? 'not-sent' : answer(question.number, draft)
+}
