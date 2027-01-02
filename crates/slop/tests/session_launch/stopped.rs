@@ -875,6 +875,18 @@ fn folder(name: &str) -> (World, Vec<String>) {
     (t, args.into_iter().map(String::from).collect())
 }
 
+/// The app knows a plain folder at once, so only a new worktree makes the launcher ask for its list.
+#[test]
+fn a_late_folder_makes_nobody_ask_for_worktrees() {
+    let (mut t, args) = folder("slopmeister-plain");
+    t.env.insert("TEST_ORCA_SELECTOR_MISSES", "2".into());
+    let args: Vec<_> = args.iter().map(String::as_str).collect();
+    t.ok(&t.home, &args);
+    let calls = text(t.state.join("calls"));
+    assert_eq!(calls.matches("terminal create").count(), 3, "{calls}");
+    assert_eq!(calls.matches("worktree list").count(), 0, "{calls}");
+}
+
 #[test]
 fn a_failed_folder_launch_finishes_with_the_same_command() {
     let (t, args) = folder("slopmeister-folder");
