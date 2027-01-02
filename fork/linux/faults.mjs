@@ -8,6 +8,7 @@ const HELPER = 'orcad/daemon-entry.js'
 const COMMAND = 'orcad/out/cli/index.js'
 const BELOW = 'every process of Ikarus lies below its group'
 const both = (from, to) => [[SERVER, from, to], [HELPER, from, to]]
+const noMove = [[SERVER, String.raw`/^\.ho-([0-9a-f]{8})\.(?:pid|tok|sock)$/`, String.raw`/^\.no-([0-9a-f]{8})\.(?:pid|tok|sock)$/`]]
 const worth = (number) => both(/Math\.max\([\w$]+,Number\(\(0,[\w$]+\.readFileSync\)\(e,"utf8"\)\)\)/, String(number))
 /** `ikarus` and `orca` are places in a package with their faults, `plant` is a wrong step, `red` are the checks that must see it. */
 const faults = {
@@ -28,6 +29,9 @@ const faults = {
   'a stopped program ends its whole terminal': { run: 'memory', ikarus: both('OOMPolicy=continue', 'OOMPolicy=stop'), red: ['many: its terminal goes on', 'many: the other terminals go on'] },
   'the limit is there from the start': { run: 'memory', plant: { first: '1G' }, red: ['without a limit the same program takes what it wants'] },
   'the limit is too wide': { run: 'memory', plant: { limit: 20 }, red: ['one: the system stopped some of them', 'many: the system stopped some of them'] },
+  'the wish for the programs gets lost': { run: 'programs', plant: { unasked: true }, red: ['each program that can be signed-out says so', 'each program that can be expired says so', 'each program that can be ready says so'] },
+  'the programs keep their way out': { run: 'programs', ikarus: [[SERVER, '="http://127.0.0.1:1",', '="http://127.0.0.1:2",']], red: ['each program that can be ready says so'] },
+  'the next start does not finish the move of the terminals': { run: 'killed-update', ikarus: noMove, plant: { next: noMove }, red: ['killed when the terminals have moved to the new helper, the terminal still takes text'] },
   'a new limit starts everything again': { run: 'memory', plant: { also: ['restart', 'ikarus.slice'] }, red: ['a new limit holds at once and no terminal ends'] }
 }
 

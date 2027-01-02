@@ -62,7 +62,12 @@ pub fn bootstrap() -> Result<(), (u8, String)> {
     // The start command of an older release does not ask for the look and pipes no kickoff.
     let kickoff = std::env::var_os("PLOT_SESSION_SHEET")
         .map(|_| std::io::read_to_string(std::io::stdin()).unwrap_or_default());
-    let refuse = |e: String| (REFUSED, format!("{e}. Ikarus starts no worker then"));
+    let refuse = |mut e: String| {
+        if !e.contains(sheet::NONE) {
+            e = format!("{e}. {}", sheet::NONE);
+        }
+        (REFUSED, e)
+    };
     let first = kickoff.is_some().then(|| own(&ws, &records)).transpose();
     let first = first.map_err(refuse)?;
     let mut place = None;
@@ -91,7 +96,7 @@ fn begin(ws: &Path, records: &Path, first: &Value, place: Option<String>) -> Res
     }
     // Somebody gave the start up since the look.
     if start["sheet"] != first["sheet"] {
-        return Err(sheet::changed("the record of this start", ""));
+        return Err(sheet::lost(ws));
     }
     let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
     // The app can lose this tab while it waits, and then a new one in its pane has the start.
@@ -121,6 +126,9 @@ fn own(ws: &Path, records: &Path) -> Result<Value, String> {
     let start = sheet::newest(ws, None)?;
     if start["app"].is_null() {
         return Ok(start);
+    }
+    if sheet::ended(&start) {
+        return Err(sheet::lost(ws));
     }
     if start["app"] != app::current().name {
         return Err("this start belongs to another app".into());
@@ -282,6 +290,60 @@ fn inbox(
     let _held = first.map(|_| sheet::hold(ws)).transpose()?;
     newest()?;
     write(&path, &format!("{id}\n"), 0o600)
+}
+
+/// So many pages of 100 inboxes are read at most.
+const PAGES: u8 = 50;
+
+/// A confirmed worker whose inbox file is gone gets it back from the list of its app. The app lets nobody ask in the name
+/// of another tab, so the list is the only way.
+pub(super) fn found(ws: &Path, file: &Path, start: &Value) -> Result<(), String> {
+    // A restart keeps a damaged file as it is.
+    let damaged = |e| format!("{e}. Remove {} first", file.display());
+    if saved(file).map_err(damaged)?.is_some() {
+        return Ok(());
+    }
+    let app = super::terminal::opener(start)?;
+    let mut own = Vec::new();
+    let mut next: Option<String> = None;
+    let mut pages = 0;
+    loop {
+        let mut args = vec!["orchestration", "run-list", "--limit", "100", "--full"];
+        if let Some(cursor) = &next {
+            args.extend(["--cursor", cursor]);
+        }
+        let list = ask(app, &args)?;
+        let rows = list["runs"].as_array().ok_or("invalid list of inboxes")?;
+        own.extend(rows.iter().filter_map(|run| {
+            let own = run["coordinator_handle"] == start["terminal"]
+                && run["objective"] == start["task"]
+                && run["legacy"] == 0;
+            own.then(|| run["id"].as_str().unwrap_or_default().to_owned())
+        }));
+        next = list["nextCursor"].as_str().map(str::to_owned);
+        if next.is_none() {
+            break;
+        }
+        pages += 1;
+        if pages == PAGES {
+            return Err("the list of inboxes does not end".into());
+        }
+    }
+    let [id] = &own[..] else {
+        return Err(format!("{} has {} inboxes of its tab", app.name, own.len()));
+    };
+    if !valid(id, "run_") {
+        return Err("invalid inbox".into());
+    }
+    let _held = sheet::hold(ws)?;
+    if !sheet::last(ws, start) {
+        return Err("another start came".into());
+    }
+    // The tab can have written it since the first look.
+    if saved(file)?.is_some() {
+        return Ok(());
+    }
+    write(file, &format!("{id}\n"), 0o600)
 }
 
 fn bind(

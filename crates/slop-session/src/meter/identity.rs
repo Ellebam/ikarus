@@ -60,7 +60,7 @@ impl Identity {
     pub fn read(ws: &Path) -> Result<Self, String> {
         let file = path(ws)?;
         workspace::private(file.parent().unwrap())?;
-        let i: Self = state::load(&file).map_err(|_| "unknown launch identity")?;
+        let i: Self = state::load(&file).map_err(|_| crate::clients::nameless(ws))?;
         if i.version != 1
             || i.state != "confirmed"
             || i.workspace != ws

@@ -184,6 +184,13 @@ switch (key) {
     result = {truncated:false,worktrees:[{path:ws,agents}]}
     break
   }
+  case 'orchestration run-list': {
+    // Each page has two rows, so a reader that stops at the first one misses the rest.
+    const at = process.argv.indexOf('--cursor'), from = at < 0 ? 0 : Number(process.argv[at+1])
+    const runs = JSON.parse(process.env.TEST_RUN_LIST || '[]')
+    result = {runs:runs.slice(from,from+2), nextCursor:process.env.TEST_RUN_LOOP ? String(from ? 0 : 2) : from+2 < runs.length ? String(from+2) : null}
+    break
+  }
   default:
     if (key.startsWith('orchestration run-')) {
       const asked = process.argv[process.argv.indexOf('--id')+1]

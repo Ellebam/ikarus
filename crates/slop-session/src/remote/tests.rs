@@ -83,6 +83,34 @@ fn launch_refusal_shows_only_on_a_matching_reply() {
 }
 
 #[test]
+fn a_call_that_a_signal_ends_proves_no_refusal() {
+    let answer = |reason: &str, end: &str, mutate| {
+        let mut cmd = Command::new("sh");
+        cmd.args([
+            "-c",
+            r#"id=$(sed 's/.*"request_id":"\([0-9a-f]*\)".*/\1/'); printf '{"v":1,"request_id":"%s","ok":false,"exit_code":1,"error":"%s"}\n' "$id" "$1"; eval "$2""#,
+            "sh",
+            reason,
+            end,
+        ]);
+        exchange(&mut cmd, Operation::Launch, json!({}), mutate).unwrap_err()
+    };
+    for (mutate, lost) in [(true, "uncertain_mutation"), (false, "remote unreachable")] {
+        for reason in ["launch_refused: no room", "workspace_exists"] {
+            let refused = answer(reason, "exit 1", mutate);
+            assert!(refused.starts_with("remote launch refused: "), "{refused}");
+            for signal in ["INT", "TERM", "KILL"] {
+                let cut = answer(reason, &format!("kill -{signal} $$"), mutate);
+                assert_eq!(cut, lost, "{reason} {signal}");
+            }
+        }
+    }
+    // This one names what exists and how to go on, and it claims nothing.
+    let partial = "uncertain_mutation: no answer; exists: workspace /tmp/x";
+    assert_eq!(answer(partial, "kill -INT $$", true), partial);
+}
+
+#[test]
 fn reuse_without_tool_confirms_the_saved_tool_only() {
     let options = |flags: &[(&str, &[&str])]| crate::launch::Options {
         repo: None,

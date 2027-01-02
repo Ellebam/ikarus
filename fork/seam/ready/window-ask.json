@@ -1,0 +1,7 @@
+{
+  "file": "src/main/ipc/preflight/preflight.ts",
+  "line": "PreflightWake & { force?: boolean; reuseWslHostedCli?: boolean }",
+  "text": "PreflightWake & { force?: boolean; reuseWslHostedCli?: boolean; programs?: boolean }",
+  "reason": "A caller that wants to know which programs are ready says so, every other caller starts none.",
+  "test": "fork/test/ready.test.mjs"
+}
