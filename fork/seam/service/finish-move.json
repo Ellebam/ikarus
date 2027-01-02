@@ -1,0 +1,13 @@
+{
+  "file": "src/main/daemon/launch/daemon-out-of-process-launcher.ts",
+  "line": "ensureDaemonSocketDir(socketPath)",
+  "text": [
+    "ensureDaemonSocketDir(socketPath)",
+    "// Only a start of the whole app may find an update that was cut off. Later starts have their own reason.",
+    "if (policy.entryFileName !== 'daemon-relay-entry.js' && !getKnownOwner && restartOwner === undefined && !replaceReason) {",
+    "  await finishMove(runtimeDir, { socketPath, tokenPath, pidPath })",
+    "}"
+  ],
+  "reason": "A server that dies in an update can leave the open terminals where the next start does not look.",
+  "test": "fork/linux/service.mjs killed-update"
+}

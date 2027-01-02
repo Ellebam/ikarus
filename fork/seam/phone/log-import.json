@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/diagnostics/connection-log-redaction.ts",
+  "line": "import type { ConnectionLogEntry } from './connection/connection-log-types'",
+  "text": [
+    "import type { ConnectionLogEntry } from './connection/connection-log-types'",
+    "import { hideMore } from '../../ikarus/log'"
+  ],
+  "reason": "Used by log.json.",
+  "test": "fork/phone/test/log.test.mjs"
+}

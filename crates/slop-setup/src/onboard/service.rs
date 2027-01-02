@@ -7,7 +7,7 @@ use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, symlink},
     path::{Component, Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const UNIT: &str = "ikarus-serve.service";
@@ -25,6 +25,19 @@ pub(crate) struct Service<'a> {
 
 fn fault(text: impl Into<String>) -> io::Error {
     io::Error::other(text.into())
+}
+
+/// Removes a folder. Unpacking goes on for a moment after its command was killed and can write into it meanwhile.
+fn clear(folder: &Path) -> io::Result<()> {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        match fs::remove_dir_all(folder) {
+            Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty && Instant::now() < end => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            done => return done,
+        }
+    }
 }
 
 impl<'a> Service<'a> {
@@ -104,7 +117,7 @@ impl<'a> Service<'a> {
                 .file_name()
                 .is_some_and(|n| n.to_string_lossy().starts_with(".new-"))
             {
-                fs::remove_dir_all(path)?;
+                clear(&path)?;
             }
         }
         if place.join("bin/orca-ide").is_file() {
@@ -440,10 +453,10 @@ impl<'a> Service<'a> {
         // The link goes last, so a stop in between is finished by the next run.
         let versions = self.root.join("versions");
         if versions.is_dir() {
-            fs::remove_dir_all(versions)?;
+            clear(&versions)?;
         }
         if self.root.is_dir() {
-            fs::remove_dir_all(&self.root)?;
+            clear(&self.root)?;
         }
         Ok(text)
     }
@@ -594,4 +607,35 @@ fn worker() -> bool {
 struct Unit {
     name: String,
     content: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_goes_although_a_killed_command_still_unpacks_into_it() {
+        for _ in 0..20 {
+            let home = tempfile::tempdir().unwrap();
+            let folder = home.path().join(".new-left");
+            fs::create_dir(&folder).unwrap();
+            let inside = folder.clone();
+            let unpacking = std::thread::spawn(move || {
+                let end = Instant::now() + Duration::from_millis(60);
+                (0..)
+                    .take_while(|n| {
+                        Instant::now() < end && fs::write(inside.join(n.to_string()), "x").is_ok()
+                    })
+                    .count()
+            });
+            let patience = Instant::now() + Duration::from_secs(10);
+            while fs::read_dir(&folder).unwrap().next().is_none() {
+                assert!(Instant::now() < patience, "nothing was unpacked");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            clear(&folder).unwrap();
+            assert!(!folder.exists());
+            assert!(unpacking.join().unwrap() > 0);
+        }
+    }
 }

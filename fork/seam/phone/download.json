@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/home/GetOrcaLine.tsx",
+  "line": "const DOWNLOAD_URL = 'https://orca.dev/download'",
+  "text": "const DOWNLOAD_URL = 'https://github.com/Ellebam/ikarus'",
+  "reason": "Who has no computer with Ikarus yet finds ours.",
+  "test": "fork/phone/test/links.test.mjs"
+}

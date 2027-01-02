@@ -154,9 +154,16 @@ impl Row {
 
     pub fn check(&self, name: &str, place: Place, tools: &Tools) -> Result<(), String> {
         let home = tools.home(self.home);
-        let full = |text: &str| text.replace("<home>", home.path().to_str().unwrap());
+        let full = |text: &str| {
+            let text = text.replace("<home>", home.path().to_str().unwrap());
+            // Each app has the folder of its bots.
+            match place {
+                Place::Ikarus => text.replace(".orca/bots", ".ikarus/bots"),
+                _ => text,
+            }
+        };
         for (path, text) in &self.files {
-            home.put(path, &full(text));
+            home.put(&full(path), &full(text));
         }
         for (call, text) in &self.answers {
             home.put(&format!("answers/{call}"), text);

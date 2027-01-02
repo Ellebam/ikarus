@@ -3,7 +3,10 @@ use super::{
     sheet::{TOOL, during, number, plain, restart, world},
     *,
 };
-use std::time::{Duration, Instant};
+use std::{
+    os::unix::fs::OpenOptionsExt,
+    time::{Duration, Instant},
+};
 
 /// The next start looks at the list of tabs this many times before the late tab takes its first step.
 const LOOKS: &str = r#"looks() { grep -c '^terminal list' "$PLOT_SESSION_STATE_DIR/calls"; }
@@ -122,9 +125,14 @@ fn a_foreign_tab_and_an_old_command_take_nothing_over() {
     let reply = t.launch(&["--confirm"]);
     assert_eq!(reply["ok"], true, "{reply}");
 
-    // With a known terminal it runs again as before, and the record stays. Without one a tab takes the start only when
-    // the sheet is the one of the start.
+    // Also with a known terminal only the tab of the start runs it, and the record stays. Without one a tab takes the
+    // start only when the sheet is the one of the start.
     let (ran, error) = rerun(&t, "term_other");
+    assert!(
+        !ran && error.contains("another tab has this start") && error.contains("--redispatch"),
+        "{error}"
+    );
+    let (ran, error) = rerun(&t, &own);
     assert!(ran, "{error}");
     assert_eq!(handle(&t), own);
     let record = t.state.join("slopmeister-foreign.orca");
@@ -578,7 +586,8 @@ fn opened(t: &World) -> Value {
 /// handle and is still the right one.
 #[test]
 fn a_tab_that_comes_after_the_next_start_starts_no_agent() {
-    let t = world("slopmeister-older");
+    let mut t = world("slopmeister-older");
+    t.env.insert("TEST_PANE", "tab:leaf".into());
     let agent = "#!/bin/sh\necho \"$*\" >>\"$HOME/agent\"\nenv >>\"$HOME/agent\"\n";
     executable(t.home.join(".local/bin/codex"), agent);
     let note = NOTE;
@@ -604,13 +613,17 @@ fn a_tab_that_comes_after_the_next_start_starts_no_agent() {
     let (ran, error) = open(tabs[0], "term_late");
     assert!(!ran && error.contains("an older start"), "{error}");
     assert_eq!((handle(&t), fs::read(&run).ok()), (own, inbox));
+    // The app lists the new handle in the pane of the old one.
+    put(t.state.join("live"), r#"{"handle":"term_again"}"#);
     let (ran, error) = open(tabs[1], "term_again");
     assert!(ran, "{error}");
-    // The agent sees neither the word nor its name.
+    // The agent sees neither the two words nor their names.
     let seen = text(t.home.join("agent"));
-    let word = tabs[1].rsplit_once(' ').unwrap().1;
     assert!(seen.contains("Check it.") && seen.contains("PATH="));
-    assert!(!seen.contains(word) && !seen.contains("PLOT_SESSION_START"));
+    let names = ["PLOT_SESSION_START", "PLOT_SESSION_TIME"];
+    for word in tabs[1].rsplitn(3, ' ').take(2).chain(names) {
+        assert!(!seen.contains(word), "{word} {seen}");
+    }
 
     // It also leaves a start alone that waits for its own tab.
     let pending = t.config(&t.ws).join("pending.json");
@@ -636,7 +649,8 @@ fn a_tab_that_comes_after_the_next_start_starts_no_agent() {
 
 /// A finished worker and the command of its tab.
 fn finished(name: &str) -> (World, String) {
-    let t = world(name);
+    let mut t = world(name);
+    t.env.insert("TEST_PANE", "tab:leaf".into());
     during(&t, "terminal create", NOTE, false);
     let reply = t.launch(&TOOL);
     assert_eq!(reply["ok"], true, "{reply}");
@@ -658,6 +672,17 @@ fn next_start(t: &World) -> String {
 /// record, so each call of Git is a step. No agent may start in any of them.
 /// The answer is how many there were, and whether the tab starts its agent when nothing comes in between.
 fn at_each_step(t: &World, tab: &str, handle: &str, script: &str) -> (usize, bool) {
+    at_each_step_then(t, tab, handle, script, |_| ())
+}
+
+/// `then` comes after each step.
+fn at_each_step_then(
+    t: &World,
+    tab: &str,
+    handle: &str,
+    script: &str,
+    then: impl Fn(usize),
+) -> (usize, bool) {
     let mut find = t.cmd(&t.ws, "/bin/sh");
     let real = find.args(["-c", "command -v git"]).output().unwrap().stdout;
     let real = String::from_utf8(real).unwrap();
@@ -686,6 +711,7 @@ fn at_each_step(t: &World, tab: &str, handle: &str, script: &str) -> (usize, boo
             return (step - 1, !agent.is_empty());
         }
         assert_eq!(agent, "", "step {step} {error}");
+        then(step);
     }
 }
 
@@ -732,4 +758,575 @@ fn a_tab_leaves_the_inbox_alone_when_the_next_start_comes() {
         assert_eq!(asked.lines().collect::<Vec<_>>(), all[..=i], "{call}");
         put(&pending, &saved);
     }
+}
+
+/// An app that keeps its inboxes as the real one does: each has one owner, and a new owner replaces the old one. The
+/// tab of the next start is `term_next`. `first` comes before each answer and `after` once an inbox changed.
+fn inboxes(t: &World, first: &str, after: &str) {
+    let name = t.ws.file_name().unwrap().to_str().unwrap();
+    let text = format!(
+        r#"#!/bin/sh
+node() {{ command node "$TEST_ORCA" "$@"; }}
+reply() {{ echo "{{\"ok\":true,\"result\":$1}}"; }}
+run() {{ reply "{{\"run\":{{\"id\":\"$1\",\"objective\":\"{name}\",\"coordinator_handle\":\"$2\",\"legacy\":0}}}}"; }}
+mkdir -p "$HOME/runs"
+{first}
+case "$1 $2" in
+"orchestration run-current") handle=$4; id=$(cd "$HOME/runs" && grep -lx "$handle" * 2>/dev/null) ;;
+"orchestration run-use") handle=$6; id=$4; echo "$handle" >"$HOME/runs/$id" ;;
+"orchestration run-create") handle=$4; id=run_of_$handle; echo "$handle" >"$HOME/runs/$id" ;;
+"terminal create") TEST_TAB=term_next node "$@"; exit ;;
+*) node "$@"; exit ;;
+esac
+{after}
+if [ -n "$id" ]; then run "$id" "$handle"; else reply '{{"run":null}}'; fi
+"#
+    );
+    executable(t.tools.join("orca"), text);
+}
+
+/// A finished worker whose agents note their tab, and the command of its tab.
+fn noted(name: &str) -> (World, String) {
+    let (t, tab) = finished(name);
+    let agent = "#!/bin/sh\necho \"$ORCA_TERMINAL_HANDLE\" >>\"$HOME/agents\"\n";
+    executable(t.home.join(".local/bin/codex"), agent);
+    (t, tab)
+}
+
+/// Exactly one agent ran, in the tab of the next start, and the inbox of the worker belongs to that tab.
+fn only_the_next_one(t: &World, case: &str) {
+    assert_eq!(text(t.home.join("agents")), "term_next\n", "{case}");
+    assert_eq!(handle(t), "term_next", "{case}");
+    let name = t.ws.file_name().unwrap().to_str().unwrap();
+    let run = text(t.state.join(format!("{name}.run")));
+    let owner = text(t.home.join("runs").join(run.trim()));
+    assert_eq!(owner, "term_next\n", "{case}");
+}
+
+/// The next start looked at the tabs already when the old one opens again. The old tab is past its last look and its
+/// agent comes a moment later. The app shows that tab only to itself by then.
+#[test]
+fn a_next_start_right_after_the_last_look_of_a_tab_gives_one_worker() {
+    let (t, tab) = noted("slopmeister-last-look");
+    put(t.home.join("tab"), &tab);
+    // Between the last look and the agent there is only this program.
+    let env = "#!/bin/sh\ncase \"$OLD $1\" in\n\"1 SLOPMEISTER_SESSION_WORKSPACE=\"*)\n\
+               echo $$ >\"$HOME/pid\"\nn=0\n\
+               while [ ! -e \"$HOME/go\" ] && [ $n -lt 600 ]; do n=$((n + 1)); sleep 0.1; done ;;\nesac\n\
+               exec /usr/bin/env \"$@\"\n";
+    executable(t.tools.join("env"), env);
+    let first = r#"case "${OLD-} $1 $2" in
+"1 terminal list")
+    reply "{\"truncated\":false,\"terminals\":[{\"handle\":\"term_fixture\",\"worktreePath\":\"$TEST_WS\"}]}"; exit ;;
+" terminal close")
+    echo "$4" >>"$HOME/closed"
+    if [ -e "$HOME/pid" ]; then
+        kill -9 "$(cat "$HOME/pid")"
+        reply "{\"close\":{\"handle\":\"$4\",\"ptyKilled\":true}}"; exit
+    fi ;;
+" terminal list")
+    if [ -e "$HOME/closed" ] && mkdir "$HOME/once" 2>/dev/null; then
+        (cd "$TEST_WS" && OLD=1 ORCA_TERMINAL_HANDLE=term_fixture /bin/sh "$HOME/tab" >"$HOME/old" 2>&1
+         echo ended >>"$HOME/old") >/dev/null 2>&1 &
+        n=0
+        while [ ! -e "$HOME/pid" ] && ! grep -qs ended "$HOME/old" && [ $n -lt 300 ]; do n=$((n + 1)); sleep 0.1; done
+    fi ;;
+esac"#;
+    inboxes(&t, first, "");
+    restart_open(&t);
+    assert!(t.home.join("pid").exists(), "{}", text(t.home.join("old")));
+    put(t.home.join("go"), "");
+    let start = Instant::now();
+    while !text(t.home.join("old")).ends_with("ended\n") {
+        assert!(start.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    only_the_next_one(&t, "last look");
+    assert_eq!(
+        text(t.home.join("closed")),
+        "term_fixture\nterm_fixture\n",
+        "the next start closes the old tab once more"
+    );
+}
+
+/// The next start comes and ends while the app still answers the old tab about its inbox. The clock was set back, so
+/// both starts have the same time. The old tab writes nothing any more, also not over the reason of a newer refusal.
+#[test]
+fn a_next_start_during_the_answer_about_the_inbox_gives_one_worker() {
+    std::thread::scope(|s| {
+        for (i, call) in ["run-current", "run-use", "run-create"].iter().enumerate() {
+            s.spawn(move || {
+                let (t, tab) = noted(&format!("slopmeister-answer-{i}"));
+                let name = t.ws.file_name().unwrap().to_str().unwrap().to_owned();
+                let pending = t.config(&t.ws).join("pending.json");
+                let refused = t.config(&t.ws).join("refused.json");
+                let run = t.state.join(format!("{name}.run"));
+                if *call == "run-create" {
+                    fs::remove_file(&run).unwrap();
+                }
+                let time = read(&pending)["time"].to_string();
+                let next = format!(
+                    r#"if [ "${{OLD-}} $2" = "1 {call}" ]; then
+    printf 'Mode: freeform\n\nCheck it.\n' | env -u OLD -u ORCA_TERMINAL_HANDLE "$TEST_SLOP" --json launch '{repo}' \
+        slopmeister {name} --tool codex --model fixture-model --redispatch >"$HOME/next" 2>&1
+    sed 's/"time":[0-9]*/"time":{time}/' '{pending}' >"$HOME/same"; cat "$HOME/same" >'{pending}'
+    echo '{{"cause":"newer"}}' >'{refused}'
+    mkdir "$HOME/then"; cp '{pending}' '{refused}' "$PLOT_SESSION_STATE_DIR/{name}.run" \
+        "$PLOT_SESSION_STATE_DIR/{name}.orca" "$HOME/then"
+fi"#,
+                    repo = path(&t.repo),
+                    pending = path(&pending),
+                    refused = path(&refused),
+                );
+                inboxes(&t, "", &next);
+                let mut cmd = t.cmd(&t.ws, "/bin/sh");
+                let cmd = cmd.args(["-c", &tab]).env("OLD", "1");
+                let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_fixture").output();
+                let error = String::from_utf8(out.unwrap().stderr).unwrap();
+                let next = text(t.home.join("next"));
+                assert!(next.contains("\"confirmed\":true"), "{call} {next}");
+                only_the_next_one(&t, call);
+                assert!(error.contains("an older start"), "{call} {error}");
+                for file in [&pending, &refused, &run, &run.with_extension("orca")] {
+                    let then = t.home.join("then").join(file.file_name().unwrap());
+                    assert_eq!(text(file), text(then), "{call} {file:?}");
+                }
+            });
+        }
+    });
+}
+
+/// A program of a test that ends with it, also when the test fails.
+struct Ends(std::process::Child);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn sleeper(input: Stdio) -> Ends {
+    let mut cmd = Command::new("sleep");
+    let cmd = cmd.arg("60").stdin(input).stdout(Stdio::null());
+    Ends(cmd.stderr(Stdio::null()).spawn().unwrap())
+}
+
+/// A process that holds the record of this start until it ends. Others can share its lock, but nobody gets it alone.
+fn holder(t: &World) -> Ends {
+    let lock = t.config(&t.ws).join("pending.lock");
+    let mut file = fs::File::options();
+    let file = file.create(true).truncate(false).write(true).mode(0o600);
+    let held = file.open(lock).unwrap();
+    held.try_lock_shared().unwrap();
+    sleeper(held.into())
+}
+
+fn record(t: &World) -> Value {
+    read(t.config(&t.ws).join("pending.json"))
+}
+
+/// Writes these keys into the record of the last start.
+fn rewrite(t: &World, keys: &[(&str, Value)]) {
+    let mut row = record(t);
+    for (key, value) in keys {
+        row[key] = value.clone();
+    }
+    put(t.config(&t.ws).join("pending.json"), row.to_string());
+}
+
+/// After a crash the app opens the tab again with a new handle in its old pane. Only that tab runs the worker again, and
+/// only once the old handle is gone or its agent has ended.
+#[test]
+fn a_tab_that_the_app_opens_again_runs_its_own_worker() {
+    let (mut t, _) = finished("slopmeister-reopened");
+    assert_eq!(record(&t)["pane"], "tab:leaf");
+    let live = t.state.join("live");
+    let refused = |t: &World, cause: &str| {
+        let (ran, error) = rerun(t, "term_new");
+        assert!(!ran && error.contains(cause), "{cause} {error}");
+        let way = format!(
+            "run ikarus launch {} slopmeister slopmeister-reopened --redispatch --tool codex < ",
+            path(&t.repo)
+        );
+        assert!(error.contains(&way), "{cause} {error}");
+        assert_eq!(handle(t), "term_fixture", "{cause}");
+        assert_eq!(record(t)["terminal"], "term_fixture", "{cause}");
+    };
+    // The app lists this tab elsewhere, or not at all.
+    put(&live, r#"{"handle":"term_new","leafId":"other"}"#);
+    refused(&t, "another tab has this start");
+    put(&live, "");
+    refused(&t, "another tab has this start");
+    // The app is off.
+    let orca = text(t.tools.join("orca"));
+    executable(t.tools.join("orca"), "#!/bin/sh\nexit 1\n");
+    refused(&t, "nobody knows whether another tab has this start");
+    // The old handle is still there, and nothing says that its agent has ended.
+    let rows = ["term_new", "term_fixture"]
+        .map(|h| json!({"handle":h,"worktreePath":t.ws,"tabId":"tab","leafId":"leaf"}));
+    let list = json!({"ok":true,"result":{"truncated":false,"terminals":rows}});
+    executable(
+        t.tools.join("orca"),
+        orca.replacen(
+            "\n",
+            &format!("\nif [ \"$1 $2\" = \"terminal list\" ]; then echo '{list}'; exit; fi\n"),
+            1,
+        ),
+    );
+    let begun = record(&t)["begun"].clone();
+    rewrite(&t, &[("begun", Value::Null)]);
+    refused(&t, "another tab has this start");
+    // The app shows only a part of its tabs, so the old one can be among the rest.
+    // Without a clear word that the list is complete it counts as a part too.
+    let full = text(t.tools.join("orca"));
+    for part in [
+        json!({"truncated":true,"terminals":[rows[0]]}),
+        json!({"terminals":[rows[0]]}),
+    ] {
+        let part = json!({"ok":true,"result":part});
+        let cut = full.replace(&list.to_string(), &part.to_string());
+        executable(t.tools.join("orca"), cut);
+        refused(&t, "nobody knows whether another tab has this start");
+    }
+    executable(t.tools.join("orca"), full);
+    rewrite(&t, &[("begun", begun)]);
+    let (ran, error) = rerun(&t, "term_new");
+    assert!(ran, "{error}");
+    rewrite(&t, &[("terminal", json!("term_fixture"))]);
+    put(t.state.join("slopmeister-reopened.orca"), "term_fixture");
+
+    // The old handle is gone. Right after a crash the app does not answer, and then its list lacks the new one for a moment.
+    executable(
+        t.tools.join("orca"),
+        orca.replacen(
+            "\n",
+            "\nif [ \"$1 $2\" = \"terminal list\" ]; then echo >>\"$HOME/looks\"; \
+             n=$(grep -c '' \"$HOME/looks\"); [ $n -gt 1 ] || exit 1; if [ $n -lt 4 ]; then echo \
+             '{\"ok\":true,\"result\":{\"truncated\":false,\"terminals\":[{\"handle\":\"term_other\"}]}}'; \
+             exit; fi; fi\n",
+            1,
+        ),
+    );
+    put(&live, r#"{"handle":"term_new"}"#);
+    rewrite(&t, &[("begun", Value::Null)]);
+    let (ran, error) = rerun(&t, "term_new");
+    assert!(ran, "{error}");
+    assert_eq!(handle(&t), "term_new");
+    assert_eq!(record(&t)["terminal"], "term_new");
+
+    // A restart finds the tab with its next handle too, and the worker keeps its inbox.
+    let run = t.state.join("slopmeister-reopened.run");
+    put(&run, "run_kept\n");
+    put(&live, r#"{"handle":"term_third"}"#);
+    t.env.insert("TEST_SILENT", "1".into());
+    let reply = t.launch(&[&TOOL[..], &["--redispatch"]].concat());
+    assert!(!reply.to_string().contains("unowned"), "{reply}");
+    assert_eq!(calls(&t, "terminal close"), 1);
+    assert_eq!(text(&run), "run_kept\n");
+}
+
+/// The app loses a tab that still waits for its inbox, and a new tab in the same pane takes the start over. The old tab
+/// then reaches its last step first. Only the new one may begin, because the record names it by now.
+#[test]
+fn a_tab_that_lost_its_start_while_it_waited_starts_no_agent() {
+    std::thread::scope(|s| {
+        for known in [true, false] {
+            s.spawn(move || {
+                let (t, tab) = noted(&format!("slopmeister-lost-{known}"));
+                put(t.home.join("tab"), tab);
+                if !known {
+                    rewrite(&t, &[("terminal", Value::Null)]);
+                }
+                let first = r#"wait_for() { n=0; while [ ! -e "$1" ] && [ $n -lt 300 ]; do n=$((n + 1)); sleep 0.1; done; }
+case "${TAB-} $1 $2" in
+"old orchestration run-current")
+    echo '{"handle":"term_new"}' >"$PLOT_SESSION_STATE_DIR/live"
+    (TAB=new ORCA_TERMINAL_HANDLE=term_new /bin/sh "$HOME/tab" >"$HOME/new" 2>&1; : >"$HOME/end") >/dev/null 2>&1 &
+    wait_for "$HOME/took" ;;
+"new orchestration run-current") : >"$HOME/took"; wait_for "$HOME/go" ;;
+esac"#;
+                inboxes(&t, first, "");
+                let mut cmd = t.cmd(&t.ws, "/bin/sh");
+                cmd.args([path(&t.home.join("tab"))]).env("TAB", "old");
+                let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_fixture").output();
+                put(t.home.join("go"), "");
+                let start = Instant::now();
+                while !t.home.join("end").exists() {
+                    assert!(start.elapsed() < Duration::from_secs(40));
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                let error = String::from_utf8(out.unwrap().stderr).unwrap();
+                let agents = text(t.home.join("agents"));
+                let new = text(t.home.join("new"));
+                assert_eq!(agents, "term_new\n", "{known} {error} {new}");
+                assert!(error.contains("another tab has this start"), "{error}");
+                assert_eq!(handle(&t), "term_new", "{known}");
+                assert_eq!(record(&t)["begun"]["terminal"], "term_new", "{known}");
+            });
+        }
+    });
+}
+
+/// The launcher ended before it knew the tab, and then the whole app crashed.
+#[test]
+fn a_cut_start_goes_on_in_the_tab_that_the_app_opens_again() {
+    let mut t = world("slopmeister-crashed");
+    t.env.insert("TEST_PANE", "tab:leaf".into());
+    cut(&t, "0");
+    tab(&t);
+    assert_eq!(record(&t)["terminal"], Value::Null);
+    put(t.state.join("live"), r#"{"handle":"term_new"}"#);
+    let refused = t.launch(&["--confirm"]);
+    assert!(refused.to_string().contains("mismatch"), "{refused}");
+    let (ran, error) = rerun(&t, "term_new");
+    assert!(ran, "{error}");
+    assert_eq!(handle(&t), "term_new");
+    let reply = t.launch(&["--confirm"]);
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(record(&t)["terminal"], "term_new");
+}
+
+/// A computer gives the number of an ended process to another one. Nobody touches that one.
+#[test]
+fn a_foreign_process_with_the_number_of_a_worker_lives_on() {
+    let (t, tab) = finished("slopmeister-number");
+    let mut foreign = sleeper(Stdio::null());
+    let born = record(&t)["begun"]["born"].clone();
+    assert!(born.is_string());
+    let begun = json!({"pid":foreign.0.id(),"born":born,"terminal":"term_foreign"});
+    rewrite(&t, &[("begun", begun.clone())]);
+    let mut cmd = t.cmd(&t.ws, "/bin/sh");
+    let cmd = cmd.args(["-c", &tab]);
+    let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_fixture").output();
+    assert!(out.unwrap().status.success());
+    assert!(t.home.join("agent").exists());
+    rewrite(&t, &[("begun", begun)]);
+    let close = "echo \"$4\" >>\"$HOME/closed\"";
+    during(&t, "terminal close", close, false);
+    restart_open(&t);
+    assert!(foreign.0.try_wait().unwrap().is_none());
+    assert_eq!(text(t.home.join("closed")), "term_fixture\n");
+}
+
+/// The tab of a start runs its command a second time beside its living agent, for example inside that agent.
+#[test]
+fn a_start_with_a_living_agent_starts_no_second_one() {
+    let (t, tab) = finished("slopmeister-beside");
+    let agent = "#!/bin/sh\necho $$ >>\"$HOME/agents\"\nexec sleep 60 >/dev/null 2>&1\n";
+    executable(t.home.join(".local/bin/codex"), agent);
+    let run = |terminal: &str| {
+        let mut cmd = t.cmd(&t.ws, "/bin/sh");
+        cmd.args(["-c", &format!("exec {tab}")]);
+        cmd.env("ORCA_TERMINAL_HANDLE", terminal);
+        cmd.stderr(Stdio::piped());
+        cmd
+    };
+    let first = Ends(run("term_fixture").spawn().unwrap());
+    let start = Instant::now();
+    while fs::read_to_string(t.home.join("agents")).is_err() {
+        assert!(start.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let second = run("term_fixture").output().unwrap();
+    let saved = record(&t);
+    // The app has lost the tab of the living agent and shows a new one in its pane. That one writes nothing.
+    put(t.state.join("live"), r#"{"handle":"term_new"}"#);
+    let third = run("term_new").output().unwrap();
+    assert_eq!(
+        (record(&t), handle(&t)),
+        (saved.clone(), "term_fixture".into())
+    );
+    let pid = saved["begun"]["pid"].to_string();
+    drop(first);
+    for (out, cause) in [
+        (second, "runs already"),
+        (third, "another tab has this start"),
+    ] {
+        let error = String::from_utf8(out.stderr).unwrap();
+        assert!(error.contains(cause), "{error}");
+    }
+    assert_eq!(text(t.home.join("agents")), format!("{pid}\n"));
+}
+
+/// Whoever holds the record can be killed at any moment. The next start never waits for a dead one.
+#[test]
+fn a_killed_holder_of_the_record_blocks_no_start() {
+    let (t, tab) = finished("slopmeister-holder");
+    let (steps, runs) = at_each_step(&t, &tab, "term_fixture", "kill -9 $PPID; exit 1");
+    assert!(steps > 10 && runs, "{steps} {runs}");
+    let holder = holder(&t);
+    let refused = patient(&t, &[&TOOL[..], &["--redispatch"]].concat());
+    drop(holder);
+    assert!(refused.to_string().contains("is busy"), "{refused}");
+    assert_eq!(calls(&t, "terminal create"), 1);
+    restart_open(&t);
+}
+
+/// The release before gave a tab only the time, and its record has no number. Such a start goes on as it did.
+#[test]
+fn a_start_of_the_release_before_goes_on_with_its_time_alone() {
+    let (t, tab) = finished("slopmeister-before");
+    let (command, time) = tab.rsplit_once(' ').unwrap();
+    let command = command.rsplit_once(' ').unwrap().0;
+    let pending = t.config(&t.ws).join("pending.json");
+    let mut row = record(&t);
+    for key in ["number", "pane", "begun"] {
+        row.as_object_mut().unwrap().remove(key).unwrap();
+    }
+    put(&pending, row.to_string());
+    for (word, runs) in [(time, true), ("1", false)] {
+        let _ = fs::remove_file(t.home.join("agent"));
+        let mut cmd = t.cmd(&t.ws, "/bin/sh");
+        let cmd = cmd.args(["-c", &format!("{command} {word}")]);
+        let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_other").output();
+        let error = String::from_utf8(out.unwrap().stderr).unwrap();
+        assert_eq!(t.home.join("agent").exists(), runs, "{error}");
+        assert_eq!(error.contains("an older start"), !runs, "{error}");
+        assert_eq!(read(&pending), row);
+    }
+    assert_eq!(handle(&t), "term_fixture");
+    restart_open(&t);
+    assert!(record(&t)["number"].is_string());
+}
+
+/// Somebody gives the start up at any step of its tab, also between the last look and the note that the worker begins.
+#[test]
+fn a_tab_starts_no_agent_when_its_start_is_given_up_at_any_step() {
+    let (t, tab) = finished("slopmeister-given-up");
+    let pending = t.config(&t.ws).join("pending.json");
+    let end = format!(
+        "sed 's/\"sheet\":\"[0-9a-f]*\"/\"sheet\":null/' '{0}' >\"$HOME/next\"; cat \"$HOME/next\" >'{0}'",
+        path(&pending)
+    );
+    let (steps, runs) = at_each_step(&t, &tab, "term_fixture", &end);
+    assert!(steps > 10 && runs, "{steps} {runs}");
+}
+
+/// An old tab finds a changed rule while the next start comes and is refused. The reason of the next start stays.
+#[test]
+fn an_old_tab_leaves_the_reason_of_the_next_start_alone() {
+    let (t, tab) = finished("slopmeister-reason");
+    let refused = t.config(&t.ws).join("refused.json");
+    let mut rules = text(t.ws.join("AGENTS.md"));
+    rules.push_str("more\n");
+    put(t.ws.join("AGENTS.md"), rules);
+    let next = format!(
+        "umask 077\n{}\necho newer >'{}'",
+        next_start(&t),
+        path(&refused)
+    );
+    let (steps, runs) = at_each_step_then(&t, &tab, "term_fixture", &next, |step| {
+        assert_eq!(text(&refused), "newer\n", "step {step}");
+    });
+    assert!(steps > 10 && !runs, "{steps} {runs}");
+    assert!(text(&refused).contains("a rule changed"));
+}
+
+/// Somebody runs the saved command by hand, so the tab has no word. The next start comes at the same time of a clock that
+/// was set back, and only its number differs.
+#[test]
+fn a_tab_without_a_word_notices_the_next_start_too() {
+    let (t, _) = finished("slopmeister-by-hand");
+    let pending = t.config(&t.ws).join("pending.json");
+    let next = format!(
+        "sed 's/\"number\":\"[0-9a-f-]*\"/\"number\":\"next\"/' '{0}' >\"$HOME/next\"; cat \"$HOME/next\" >'{0}'",
+        path(&pending)
+    );
+    during(&t, "terminal list", &next, false);
+    let (ran, error) = rerun(&t, "term_fixture");
+    assert!(!ran && error.contains("an older start"), "{error}");
+    assert_eq!(record(&t)["number"], "next");
+    plain(&t);
+    let (ran, error) = rerun(&t, "term_fixture");
+    assert!(ran, "{error}");
+}
+
+/// Nobody writes about a start while another one holds its record.
+#[test]
+fn each_writer_waits_for_the_holder_of_the_record() {
+    let inbox = || {
+        let (t, _) = finished("slopmeister-hold-run");
+        let run = t.state.join("slopmeister-hold-run.run");
+        fs::remove_file(&run).unwrap();
+        let _holder = holder(&t);
+        let before = record(&t);
+        let (ran, error) = rerun(&t, "term_fixture");
+        assert!(!ran && error.contains("is busy"), "{error}");
+        assert!(!run.exists());
+        assert_eq!(record(&t), before);
+    };
+    let reopened = || {
+        let (t, _) = finished("slopmeister-hold-new");
+        put(t.state.join("live"), r#"{"handle":"term_new"}"#);
+        let _holder = holder(&t);
+        let (ran, error) = rerun(&t, "term_new");
+        assert!(!ran && error.contains("is busy"), "{error}");
+        assert_eq!(handle(&t), "term_fixture");
+    };
+    let reason = || {
+        let (t, _) = finished("slopmeister-hold-why");
+        put(t.ws.join("AGENTS.md"), "more");
+        let _holder = holder(&t);
+        let (ran, error) = rerun(&t, "term_fixture");
+        assert!(!ran && error.contains("a rule changed"), "{error}");
+        assert!(!t.config(&t.ws).join("refused.json").exists());
+    };
+    let first = || {
+        let t = on_its_way("slopmeister-hold-cut");
+        let _holder = holder(&t);
+        let (ran, error) = rerun(&t, "term_late");
+        assert!(!ran && error.contains("is busy"), "{error}");
+        assert!(!t.state.join("slopmeister-hold-cut.orca").exists());
+        let before = record(&t);
+        let reply = abandon(&t);
+        assert!(reply.to_string().contains("is busy"), "{reply}");
+        assert_eq!(record(&t), before);
+    };
+    let confirm = || {
+        let t = world("slopmeister-hold-tab");
+        cut(&t, "0");
+        tab(&t);
+        let _holder = holder(&t);
+        let reply = t.launch(&["--confirm"]);
+        assert!(reply.to_string().contains("is busy"), "{reply}");
+        assert_eq!(record(&t)["terminal"], Value::Null);
+    };
+    let all: [&(dyn Fn() + Sync); 5] = [&inbox, &reopened, &reason, &first, &confirm];
+    std::thread::scope(|s| {
+        for one in all {
+            s.spawn(one);
+        }
+    });
+}
+
+/// After a crash nothing runs in the tab that the app opens again. The app closes it and says that it ended no process.
+#[test]
+fn a_restart_after_a_crash_closes_the_empty_tab() {
+    let (t, _) = finished("slopmeister-empty");
+    put(t.state.join("live"), r#"{"handle":"term_new"}"#);
+    let close = |gone: &str| {
+        format!(
+            "{gone}; echo \"{{\\\"ok\\\":true,\\\"result\\\":{{\\\"close\\\":{{\\\"handle\\\":\\\"$4\\\",\\\"ptyKilled\\\":false}}}}}}\"; exit"
+        )
+    };
+    let gone = close("rm \"$PLOT_SESSION_STATE_DIR/live\"");
+    let refused = |cause: &str| {
+        let reply = patient(&t, &[&TOOL[..], &["--redispatch"]].concat());
+        assert!(
+            reply.to_string().contains("unconfirmed terminal stop"),
+            "{cause} {reply}"
+        );
+    };
+    // The tab stays, or nobody knows whether its agent ended.
+    during(&t, "terminal close", &close(":"), false);
+    refused("the tab stays");
+    let begun = record(&t)["begun"].clone();
+    rewrite(&t, &[("begun", Value::Null)]);
+    during(&t, "terminal close", &gone, false);
+    refused("no note");
+    rewrite(&t, &[("begun", begun)]);
+    put(t.state.join("live"), r#"{"handle":"term_new"}"#);
+    restart_open(&t);
+    assert_eq!(calls(&t, "terminal create"), 2);
 }

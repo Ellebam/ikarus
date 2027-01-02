@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/diagnostics/crash/MobileCrashReportPrompt.tsx",
+  "line": "import { useMobileColors } from '../../theme/use-mobile-color-scheme'",
+  "text": [
+    "import { useMobileColors } from '../../theme/use-mobile-color-scheme'",
+    "import { reportsOn } from '../../../ikarus/closed'"
+  ],
+  "reason": "Used by reports-crash.json.",
+  "test": "fork/phone/test/closed.test.mjs"
+}
