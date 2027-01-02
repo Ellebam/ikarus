@@ -8,7 +8,7 @@ const HELPER = 'orcad/daemon-entry.js'
 const COMMAND = 'orcad/out/cli/index.js'
 const BELOW = 'every process of Ikarus lies below its group'
 const both = (from, to) => [[SERVER, from, to], [HELPER, from, to]]
-const noMove = [[SERVER, String.raw`/^\.ho-([0-9a-f]{8})\.pid$/`, String.raw`/^\.no-([0-9a-f]{8})\.pid$/`]]
+const noMove = [[SERVER, String.raw`/^\.ho-([0-9a-f]{8})\.(?:pid|tok|sock)$/`, String.raw`/^\.no-([0-9a-f]{8})\.(?:pid|tok|sock)$/`]]
 const worth = (number) => both(/Math\.max\([\w$]+,Number\(\(0,[\w$]+\.readFileSync\)\(e,"utf8"\)\)\)/, String(number))
 /** `ikarus` and `orca` are places in a package with their faults, `plant` is a wrong step, `red` are the checks that must see it. */
 const faults = {
