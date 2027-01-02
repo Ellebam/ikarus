@@ -1,0 +1,12 @@
+{
+  "file": "mobile/src/settings/mobile-settings-menu-items.ts",
+  "line": "onPress: () => push('/host-settings')",
+  "text": [
+    "onPress: () => push('/host-settings')",
+    "},",
+    "{",
+    "...boardRow(push)"
+  ],
+  "reason": "The way to our own screen for the board, which no page of a computer gives or draws.",
+  "test": "fork/phone/test/board.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "mobile/app/pair-scan.tsx",
+  "line": "import { getPairingScanErrorMessage } from '../src/pairing/pairing-scan-error-message'",
+  "text": "import { getPairingScanErrorMessage } from '../ikarus/scan-error'",
+  "reason": "The release knows the download codes of the makers, and ours are others.",
+  "test": "fork/phone/test/pairing.test.mjs"
+}

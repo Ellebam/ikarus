@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/notifications/dismissal/push-background-dismissal.ts",
+  "line": "import { dismissPresentedPushNotification } from './push-tray-dismissal'",
+  "text": [
+    "import { dismissPresentedPushNotification } from './push-tray-dismissal'",
+    "import { noticesOn } from '../../../ikarus/closed'"
+  ],
+  "reason": "Used by notices-task.json.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

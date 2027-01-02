@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/settings/settings-menu-screen.tsx",
+  "line": "import { useMobileAppearancePreference } from '../theme/mobile-appearance'",
+  "text": [
+    "import { useMobileAppearancePreference } from '../theme/mobile-appearance'",
+    "import { noticesOn } from '../../ikarus/closed'"
+  ],
+  "reason": "Used by notices-row.json.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

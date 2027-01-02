@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/app-move/new-app-download.ts",
+  "line": "const RELEASES_PAGE_URL = 'https://github.com/stablyai/orca/releases'",
+  "text": "const RELEASES_PAGE_URL = 'https://github.com/Ellebam/ikarus/blob/main/docs/phone-app.md'",
+  "reason": "The same for the second address.",
+  "test": "fork/phone/test/links.test.mjs"
+}
