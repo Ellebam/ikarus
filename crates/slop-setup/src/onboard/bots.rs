@@ -38,6 +38,7 @@ fn prompt(interactive: bool, label: &str, default: &str) -> io::Result<String> {
 }
 
 const QUESTION: &str = "Do you want bots? A bot is an agent that stays, hands out work and reports to you. Everything works without one too. [y/N]";
+const AGAIN: &str = "Please answer yes or no. Do you want bots? [y/N]";
 pub(super) const LATER: &str = "none. To add one later, run ikarus onboard --bot NAME PLANETS";
 
 /// What the set-up does about bots.
@@ -85,19 +86,30 @@ pub(super) fn choice(home: &Path, wanted: bool, interactive: bool) -> io::Result
         return Ok(Choice::Without(LATER.into()));
     }
     if interactive {
-        let answer = ask(QUESTION)?.to_lowercase();
-        return match answer.as_str() {
-            "y" | "yes" => Ok(Choice::Name),
-            _ => without(&paths).map(Choice::Without),
-        };
+        for question in [QUESTION, AGAIN] {
+            let Some(text) = answer(question)? else {
+                break;
+            };
+            match text.to_lowercase().as_str() {
+                "y" | "yes" => return Ok(Choice::Name),
+                "" | "n" | "no" => return without(&paths).map(Choice::Without),
+                _ => {}
+            }
+        }
+        return Ok(Choice::Without(open()));
     }
     // Nobody agreed to a new line in the settings of a person.
     if computer::ours(&paths) {
         set(&paths, false)?;
     }
     Ok(Choice::Without(format!(
-        "{LATER}\n  No bot was chosen without a question, nobody was asked"
+        "{LATER}\n  Nobody was at the keyboard, so no bot was set up"
     )))
+}
+
+/// The line for a person who gave no answer. The question stays open.
+pub(super) fn open() -> String {
+    format!("{LATER}\n  There was no clear answer, so nothing was saved. The next run asks again")
 }
 
 pub(super) fn without(paths: &Paths) -> io::Result<String> {
@@ -110,22 +122,26 @@ pub(super) fn set(paths: &Paths, on: bool) -> io::Result<()> {
     slop_core::config::set(paths, "features", "bots", on.into())
 }
 
-pub(super) fn host(home: &Path, interactive: bool) -> io::Result<String> {
+/// The name of this computer, and whether it still has to be written.
+fn alias(home: &Path, interactive: bool) -> io::Result<(String, bool)> {
     match bots::local(home) {
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
             let alias = prompt(interactive, "Local host alias?", "local")?;
             if !bots::valid_host(&alias) {
                 return Err(io::Error::other("invalid local host alias"));
             }
-            install::atomic(
-                &Paths::new(home)?.config().join("host"),
-                alias.as_bytes(),
-                None,
-            )?;
-            Ok(alias)
+            Ok((alias, true))
         }
-        result => result,
+        result => result.map(|alias| (alias, false)),
     }
+}
+
+fn name(home: &Path, alias: &str) -> io::Result<()> {
+    install::atomic(
+        &Paths::new(home)?.config().join("host"),
+        alias.as_bytes(),
+        None,
+    )
 }
 
 pub(super) fn job(
@@ -163,7 +179,14 @@ pub(super) fn job(
             ));
         }
     }
-    let local = host(home, interactive)?;
+    for plot in &plots {
+        if !bots::planet(&overlay, root, plot) {
+            return Err(io::Error::other(format!(
+                "There is no planet {plot}. A planet is a project that Ikarus knows. `ikarus plots declare` makes one, then run this command again."
+            )));
+        }
+    }
+    let (local, new) = alias(home, interactive)?;
     let host = prompt(interactive, "Bot host?", &local)?;
     let role = prompt(
         interactive,
@@ -250,6 +273,10 @@ pub(super) fn job(
     } else {
         install::atomic(&job, text.as_bytes(), None)?;
     }
+    // Last but one, so that a step that fails leaves the computer without a new name.
+    if new {
+        self::name(home, &local)?;
+    }
     install::atomic(&path, updated.as_bytes(), prior.as_deref())
 }
 
@@ -258,7 +285,10 @@ pub(super) fn instructions(home: &Path, root: &Path, interactive: bool) -> io::R
         return Ok(vec![]);
     };
     if interactive {
-        host(home, true)?;
+        let (local, new) = alias(home, true)?;
+        if new {
+            name(home, &local)?;
+        }
     }
     let mut rows = vec![];
     let local = bots::local(home)?;

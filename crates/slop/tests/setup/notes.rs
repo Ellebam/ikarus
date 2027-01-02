@@ -36,6 +36,8 @@ pub(super) fn talk(t: &Setup, answers: &[&str], bots: &str) -> String {
     });
     let (mut output, mut seen) = (String::new(), 0);
     let mut answers = answers.iter();
+    // Several answers to the question about bots stand between bars.
+    let mut bots = bots.split('|');
     loop {
         match chunks.recv_timeout(Duration::from_secs(60)) {
             Ok(chunk) => output.push_str(&String::from_utf8_lossy(&chunk)),
@@ -59,7 +61,7 @@ pub(super) fn talk(t: &Setup, answers: &[&str], bots: &str) -> String {
             let asked = &output[output[..end].rfind('\n').unwrap_or(0)..end];
             let answer = match text {
                 QUESTION => answers.next().expect("one question too many"),
-                _ if asked.contains(BOTS) => bots,
+                _ if asked.contains(BOTS) => bots.next().expect("bots were asked too often"),
                 _ => "",
             };
             stdin.write_all(format!("{answer}\n").as_bytes()).unwrap();

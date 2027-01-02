@@ -25,6 +25,28 @@ fn invalid() -> io::Error {
     io::Error::new(ErrorKind::InvalidData, "invalid ikarus configuration")
 }
 
+/// Names the file and what to repair there, and never a value.
+fn invalid_in(path: &Path, why: &str) -> io::Error {
+    let text = format!("invalid ikarus configuration in {}{why}", path.display());
+    io::Error::new(ErrorKind::InvalidData, text)
+}
+
+/// The place of a switch that is no switch.
+fn no_switch(text: &str, values: &Table) -> Option<String> {
+    let features = values.get("features")?.as_table()?;
+    let (key, _) = features.iter().find(|(_, value)| !value.is_bool())?;
+    let mut table = "";
+    let line = text.lines().position(|line| {
+        let line = line.trim();
+        if line.starts_with('[') {
+            table = line.split('#').next().unwrap_or_default().trim();
+        }
+        table == "[features]" && line.split('=').next().unwrap_or_default().trim() == key
+    });
+    let line = line.map_or(String::new(), |at| format!(" line {}", at + 1));
+    Some(format!("{line}: `{key}` has to be true or false"))
+}
+
 fn merge(
     into: &mut Table,
     from: Table,
@@ -121,10 +143,15 @@ impl Config {
         let Some(bytes) = paths::optional(path, MAX_CONFIG)? else {
             return Ok(());
         };
-        let values: Table = std::str::from_utf8(&bytes)
-            .map_err(|_| invalid())?
-            .parse()
-            .map_err(|_| invalid())?;
+        let text = std::str::from_utf8(&bytes).map_err(|_| invalid_in(path, ": no plain text"))?;
+        let values: Table = text.parse().map_err(|e: toml::de::Error| {
+            let end = e.span().map_or(0, |span| span.start.min(bytes.len()));
+            let line = 1 + bytes[..end].iter().filter(|b| **b == b'\n').count();
+            invalid_in(path, &format!(" line {line}: this is no TOML"))
+        })?;
+        if let Some(why) = no_switch(text, &values) {
+            return Err(invalid_in(path, &why));
+        }
         if source == Source::Overlay
             && [
                 "secrets",
@@ -142,6 +169,7 @@ impl Config {
             ));
         }
         self.add(values, source)
+            .map_err(|_| invalid_in(path, ": a value has the wrong kind"))
     }
     pub fn get(&self, key: &str) -> Option<&Value> {
         let mut parts = key.split('.');

@@ -156,10 +156,15 @@ fn launch(i: &Identity, data: &Value, opening: &str) -> Result<(&'static str, St
     let mut cmd = process::Command::new(workspace::pinned(&digest)?);
     cmd.arg("--json").args(arguments(i, data)?);
     let kickoff = format!(
-        "{opening}Continue from your task notes at {}/{}-NOTES.md. Your previous native session ({}) reached the compaction limit.\nDispatcher: bot:Dispatcher\nSole recovery owner: host:local\n",
+        "{opening}Continue from your task notes at {}/{}-NOTES.md. Your previous native session ({}) reached the compaction limit.\n{}Sole recovery owner: host:local\n",
         i.workspace.display(),
         i.task,
-        i.session_id
+        i.session_id,
+        if crate::mail::bots() {
+            "Dispatcher: bot:Dispatcher\n"
+        } else {
+            ""
+        }
     );
     let result = crate::remote::input(
         &mut cmd,
@@ -475,6 +480,9 @@ pub(crate) fn run(dry: bool) -> Result<Value, String> {
         watches();
     }
     let result = sweep(&dir, dry);
+    if !dry && let Err(e) = worker::look(&dir) {
+        eprintln!("The workers without a manager were not checked: {e}");
+    }
     if !dry && let Err(e) = limits::record(&dir) {
         eprintln!("The weekly limits have no new cost record: {e}");
     }
