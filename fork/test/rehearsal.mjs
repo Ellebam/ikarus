@@ -1,6 +1,7 @@
-// Starts the built programs in a closed container, as root: node fork/test/rehearsal.mjs link|watch|port [the one case]
+// Starts the built programs in a closed container, as root: node fork/test/rehearsal.mjs link|watch|port|words [the one case]
 // Expects Orca in /opt/Orca and /srv/orca, Ikarus in /opt/Ikarus and /srv/ikarus. Needs strace, Xvfb and no way out,
 // and for port also the right to add a network adapter (docker exec --privileged).
+// For words also our own program in IKARUS_COMMAND and Orca's command in /usr/bin/orca-ide, as its package puts it there.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
@@ -693,14 +694,174 @@ async function port() {
   shown.close()
 }
 
+/** Both apps run at once, and each call is typed in a terminal of each and in one of neither. */
+async function words() {
+  const program = process.env.IKARUS_COMMAND
+  if (!program || !fs.existsSync(program)) broken('IKARUS_COMMAND names no program')
+  if (!fs.existsSync('/usr/bin/orca-ide')) broken('Orca has no /usr/bin/orca-ide here')
+  const shown = screen()
+  const apps = { orca: ORCA, ikarus: IKARUS }
+  /** Each call by its name, with what it has to reach in a terminal of Ikarus, of Orca and of no app. */
+  const list = 'terminal list --json'
+  const calls = (who) => ({
+    'ikarus': [`ikarus ${list}`, 'ikarus', 'refused', 'ikarus'],
+    'ikarus app': [`ikarus app ${list}`, 'ikarus', 'refused', 'ikarus'],
+    'the full path of ikarus': [`${who.home}/bin/ikarus ${list}`, 'ikarus', 'refused', 'ikarus'],
+    'the old name slop': [`${who.home}/bin/slop ${list}`, 'ikarus', 'refused', 'ikarus'],
+    'orca': [`orca ${list}`, 'ikarus', 'orca', null],
+    'orca-ide': [`orca-ide ${list}`, 'ikarus', 'orca', 'orca'],
+    'the full path of Orca': [`/usr/bin/orca-ide ${list}`, 'ikarus', 'orca', 'orca']
+  })
+  const reached = (text) => (text.includes('unrecognized subcommand') ? 'refused' : ['orca', 'ikarus'].filter((app) => text.includes(`title-of-${app}`)).join('+') || `nothing: ${text.slice(0, 200)}`)
+  const more = {
+    'a mail': ['ikarus mail check --help', 'ikarus orchestration check'],
+    'a wrong word': ['ikarus mail chek', 'Did you mean `ikarus mail check`?'],
+    'a wrong second word of the app': ['ikarus terminal lst', 'ikarus terminal list'],
+    'an option before the word': ['ikarus --json terminal list', 'The command comes first'],
+    'a word of ours': ['ikarus --version', 'ikarus '],
+    'a shared word of the app': ['ikarus account list --json', '"ok"']
+  }
+  const script = (who, app) => {
+    const all = { ...Object.fromEntries(Object.entries(calls(who)).map(([name, row]) => [name, row[0]])), ...Object.fromEntries(Object.entries(more).map(([name, row]) => [name, row[0]])) }
+    const names = Object.keys(all)
+    const text = names.map((name, n) => `timeout 20 ${all[name]} >"$HOME/seen/${app}-${n}" 2>&1 </dev/null; echo "exit $?" >>"$HOME/seen/${app}-${n}"`)
+    fs.writeFileSync(`${who.home}/bin/ask-${app}`, `#!/bin/bash\n${text.join('\n')}\ntouch "$HOME/seen/${app}-done"\n`, { mode: 0o755 })
+    return names
+  }
+  const answer = (who, app, n) => fs.readFileSync(`${who.home}/seen/${app}-${n}`, 'utf8')
+  const until = async (test, seconds = 60) => {
+    for (let i = 0; i < seconds * 2 && !test(); i++) await wait(500)
+    return test()
+  }
+  const run = async (kind) => {
+    const who = account(`words${kind}`)
+    for (const name of ['ikarus', 'slop']) {
+      fs.copyFileSync(program, `${who.home}/bin/${name}`)
+      fs.chmodSync(`${who.home}/bin/${name}`, 0o755)
+    }
+    for (const [n, [app, programs]] of Object.entries(apps).entries()) {
+      const line = kind === 'window' ? window(programs) : [command(programs), 'serve', '--port', String(7300 + RUN * 10 + n), '--bind', HERE, '--json']
+      start(who, app, line, kind === 'window' ? { DISPLAY: shown.display } : {})
+    }
+    const up = await Promise.all(Object.values(apps).map((programs) => ready(who, programs, 60)))
+    check(`words, ${kind}: both apps run`, up.every(Boolean), up.join())
+    const names = script(who, 'nobody')
+    for (const [app, programs] of Object.entries(apps)) {
+      script(who, app)
+      await cli(who, programs, 'repo', 'add', '--path', `${who.home}/work/demo`)
+      const made = await cli(who, programs, 'terminal', 'create', '--worktree', `path:${who.home}/work/demo`, '--title', `title-of-${app}`, '--command', `${who.home}/bin/ask-${app}`)
+      if (!made.ok) check(`words, ${kind}: a terminal of ${app}`, false, JSON.stringify(made).slice(0, 300))
+    }
+    await until(() => Object.keys(apps).every((app) => fs.existsSync(`${who.home}/seen/${app}-done`)))
+    as(who, [`${who.home}/bin/ask-nobody`], {}, 120000)
+    const table = calls(who)
+    for (const [column, app] of ['ikarus', 'orca', 'nobody'].entries()) {
+      if (!fs.existsSync(`${who.home}/seen/${app}-done`)) {
+        check(`words, ${kind}: the terminal of ${app} came to its end`, false)
+        continue
+      }
+      for (const [n, name] of names.entries()) {
+        const text = answer(who, app, n)
+        if (table[name]) {
+          const expected = table[name][column + 1]
+          if (expected) check(`words, ${kind}, terminal of ${app}: ${name} reaches ${expected}`, reached(text) === expected, reached(text))
+        } else if (app === 'ikarus') check(`words, ${kind}, terminal of ikarus: ${name}`, text.includes(more[name][1]), text.slice(0, 300))
+      }
+    }
+    await stop(who)
+  }
+  /** Somebody put our program in the place of the app's own, so each call would come back. */
+  const circle = async () => {
+    const who = account('wordscircle')
+    const place = '/opt/Ikarus/resources/bin/orca-ide'
+    const kept = `${place}.kept`
+    if (fs.existsSync(kept)) broken(`${kept} is left from another run`)
+    const inside = { ORCA_CLI_BIN_DIR: path.dirname(place) }
+    fs.copyFileSync(program, `${who.home}/bin/ikarus`)
+    fs.chmodSync(`${who.home}/bin/ikarus`, 0o755)
+    fs.renameSync(place, kept)
+    try {
+      const ways = {
+        'a link to the same file': () => fs.symlinkSync(`${who.home}/bin/ikarus`, place),
+        'a copy': () => fs.copyFileSync(program, place),
+        'a script that calls it again': () => fs.writeFileSync(place, `#!/bin/sh\n${who.home}/bin/ikarus "$@"\n`),
+        'a script that becomes it': () => fs.writeFileSync(place, `#!/bin/sh\nexec ${who.home}/bin/ikarus "$@"\n`)
+      }
+      for (const [name, put] of Object.entries(ways)) {
+        fs.rmSync(place, { force: true })
+        put()
+        if (!fs.lstatSync(place).isSymbolicLink()) fs.chmodSync(place, 0o755)
+        const begun = Date.now()
+        const said = as(who, [`${who.home}/bin/ikarus`, 'terminal', 'list'], inside, 10000)
+        check(`words, circle: ${name} ends with a sentence`, said.status === 2 && said.stderr.includes('leads back to `ikarus`') && Date.now() - begun < 5000, `${said.status} ${said.signal} ${said.stderr?.slice(0, 200)}`)
+      }
+    } finally {
+      fs.rmSync(place, { force: true })
+      fs.renameSync(kept, place)
+    }
+  }
+  /** Two servers of Ikarus as on two computers, the near one paired with the far one. */
+  const pair = async () => {
+    const [near, far] = ['near', 'far'].map((name) => account(`words${name}`))
+    // The marks of a terminal that a server made. Its data folder names the app.
+    const inside = (who) => ({ ORCA_CLI_BIN_DIR: path.dirname(command(IKARUS)), ORCA_USER_DATA_PATH: `${who.home}/.config/ikarus-desktop` })
+    for (const [n, who] of [near, far].entries()) {
+      fs.copyFileSync(program, `${who.home}/bin/ikarus`)
+      fs.chmodSync(`${who.home}/bin/ikarus`, 0o755)
+      // As a person types it in a terminal of the app.
+      who.server = start(who, 'ikarus', [`${who.home}/bin/ikarus`, 'serve', '--port', String(7600 + RUN * 10 + n), '--bind', HERE, '--json'], inside(who)).pid
+    }
+    const up = await Promise.all([near, far].map((who) => ready(who, IKARUS, 60)))
+    check('words, pair: both servers run', up.every(Boolean), up.join())
+    const typed = (who, ...args) => {
+      const said = as(who, [`${who.home}/bin/ikarus`, ...args], inside(who))
+      return said.stdout + said.stderr
+    }
+    for (const [who, title] of [[near, 'title-of-near'], [far, 'title-of-far']]) {
+      typed(who, 'repo', 'add', '--path', `${who.home}/work/demo`, '--json')
+      const made = typed(who, 'terminal', 'create', '--worktree', `path:${who.home}/work/demo`, '--title', title, '--json')
+      if (!made.includes('"ok": true') && !made.includes('"ok":true')) check(`words, pair: a terminal with ${title}`, false, made.slice(0, 300))
+    }
+    // The server itself began with the marks of the call. Nothing that it starts may have them, and no terminal.
+    // Only its own user may read the environment of a program here.
+    const read = `for p in $(pgrep -u ${near.name}); do [ $p = ${near.server} ] || { echo "== $p"; tr '\\0' '\\n' < /proc/$p/environ; }; done 2>/dev/null`
+    const environments = as(near, ['sh', '-c', read]).stdout.split(/^== .*$/m).slice(1).map((env) => env.split('\n'))
+    const marked = environments.flatMap((env) => env.filter((one) => /^IKARUS_(APP_HOP|TYPED)=/.test(one)))
+    check('words, pair: a terminal of the server runs', environments.some((env) => env.some((one) => one.startsWith('ORCA_TERMINAL_HANDLE='))), `${environments.length} programs`)
+    check('words, pair: no mark of the call is left in what the server started', marked.length === 0, [...new Set(marked)].join(', '))
+    const offer = typed(far, 'pair', '--address', HERE, '--json').match(/[a-z]+:\/\/pair[^"\s]+/)?.[0]
+    check('words, pair: the far one gives a code', Boolean(offer))
+    if (offer) {
+      const added = typed(near, 'environment', 'add', '--name', 'far', '--pairing-code', offer, '--json')
+      check('words, pair: the near one takes it', /"ok": ?true/.test(added), added.replaceAll(offer, '<code>').slice(0, 300))
+      const titles = (text) => ['near', 'far'].filter((name) => text.includes(`title-of-${name}`)).join('+') || `nothing: ${text.slice(0, 300)}`
+      for (const [name, args, expected] of [
+        ['a command with the name of the far one', ['terminal', 'list', '--environment', 'far', '--json'], 'far'],
+        ['the same behind app', ['app', 'terminal', 'list', '--environment', 'far', '--json'], 'far'],
+        ['a command without it', ['terminal', 'list', '--json'], 'near']
+      ]) {
+        const reached = titles(typed(near, ...args))
+        check(`words, pair: ${name} reaches ${expected}`, reached === expected, reached)
+      }
+    }
+    await Promise.all([near, far].map(stop))
+  }
+  const cases = { server: () => run('server'), window: () => run('window'), pair, circle }
+  const named = chosen(Object.keys(cases))
+  await Promise.all(named.filter((name) => name !== 'circle').map((name) => cases[name]()))
+  // It changes the installed app for a moment, so nothing else may run.
+  if (named.includes('circle')) await circle()
+  shown.close()
+}
+
 // The hour uses the same functions, and then nothing starts here.
 if (import.meta.main) {
   const only = process.argv[2]
-  if (!{ link, watch, port }[only]) broken('usage: node fork/test/rehearsal.mjs link|watch|port')
+  if (!{ link, watch, port, words }[only]) broken('usage: node fork/test/rehearsal.mjs link|watch|port|words')
   if (process.getuid() !== 0) broken('runs as root in a container')
   if (spawnSync('curl', ['-sS', '--max-time', '4', 'https://github.com']).status === 0) broken('this container has a way out')
   const begun = Date.now()
-  await { link, watch, port }[only]()
+  await { link, watch, port, words }[only]()
   console.log(`${lines.length - red} of ${lines.length} ok after ${Math.round((Date.now() - begun) / 1000)} s`)
   process.exit(red ? 1 : 0)
 }

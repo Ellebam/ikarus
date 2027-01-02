@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/components/sidebar/chrome/SidebarNav.tsx",
+  "line": "import { UnifiedNewButton } from './UnifiedNewButton'",
+  "text": [
+    "import { UnifiedNewButton } from './UnifiedNewButton'",
+    "import { NeedsYouButton } from '../../../ikarus/door/NeedsYouButton'"
+  ],
+  "reason": "A button leads to our pages.",
+  "test": "fork/pages/needs-you.test.mjs"
+}

@@ -1,4 +1,4 @@
-# Builds Ikarus from Orca's public release and our changes, and starts it on a throwaway Mac.
+# Builds Ikarus from the release in orca/ and our changes, and starts it on a throwaway Mac.
 # Nobody gets the build: no artifact. Between the jobs it goes through the cache of GitHub, in a form of our own (fork/handover.mjs),
 # and the last job deletes it again, after a fault only once the failed jobs were repeated. The log holds our own lines and no text of Orca's files.
 #
@@ -9,7 +9,7 @@
 #   mac-app   our files, the release    runs code of others, takes the common part, gives the packed app
 #   sign-trial  only fork/              runs no code of others, signs with a certificate that it makes and throws away
 #   sign-real only fork/                runs no code of others, signs with the real key and lets Apple check the app
-#   try       only fork/                takes the signed app and starts it, without any key
+#   try       our files                 builds our own program, takes the signed app, starts it and calls it through that program, without any key
 #   beside    only fork/                takes two signed builds, fetches Orca and starts them beside it
 #   release   only fork/                packs the app, lets GitHub prove it and keeps it a draft until all is there. The only one that may make a release
 #   clean-up  nothing                   no code but its own lines. The only one that may delete a cache.
@@ -18,7 +18,7 @@
 name: fork-mac
 on:
   pull_request:
-    paths: &ours ["fork/**", ".github/workflows/fork-mac.yml"]
+    paths: &ours ["fork/**", "orca/**", "orca.lock", ".github/workflows/fork-mac.yml"]
   # Two changes that are fine alone can break each other, so main is checked after each merge.
   push:
     branches: [main]
@@ -61,6 +61,10 @@ jobs:
         env:
           OURS: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SIGN: ${{ inputs.sign }}
+          RELEASE: ${{ inputs.release }}
+          PUBLIC: ${{ inputs.public }}
         run: fork/scope.sh "$EVENT" "$OURS" >>"$GITHUB_OUTPUT"
 
   # What needs no Mac runs first, and a fault here costs no Mac.
@@ -68,22 +72,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      # The folder orca of this repository is large and no job here reads it. Two tests read a page of docs and the other workflows.
+      # The release in orca comes along, and orca.lock as every file at the top does. Three tests read a page of docs, the other workflows and the list of commands in our program.
       - &checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
           sparse-checkout: |
             fork
+            orca
+            app-tests
             docs
             .github/workflows
+            crates/slop-core/src/app
       - &node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
       - &fetch
         id: fetch
-        name: Fetch the release, compare its commit and put our changes in
+        name: Copy the release out of orca and put our changes in
         run: fork/fetch.sh "$RUNNER_TEMP/orca"
       - &tests
         name: Our own tests, and no name of Orca is left
@@ -260,9 +267,16 @@ jobs:
     needs: [sign-trial, sign-real]
     if: ${{ !cancelled() && (needs.sign-trial.outputs.list != '' || needs.sign-real.result == 'success') }}
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - *ours
+      # Our own program is built from the whole repository, only the large folder orca stays away.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/orca/
       - *node
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -275,9 +289,14 @@ jobs:
         run: node fork/handover.mjs take app box/signed/first "$RUNNER_TEMP/app" "$FILES" "$LIST"
       - name: The signature survived the way here
         run: codesign --verify --deep --strict "$RUNNER_TEMP/app/Ikarus.app"
+      - name: Our own program, for a call from the terminal
+        run: CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p slop --bin ikarus
       - name: Open a terminal with the outside blocked
         timeout-minutes: 11
-        run: fork/mac/terminal.sh "$RUNNER_TEMP/app/Ikarus.app"
+        # Our program knows the app by the place where a person puts it. No later step looks for it in the old one.
+        run: |
+          mv "$RUNNER_TEMP/app/Ikarus.app" /Applications/Ikarus.app
+          IKARUS_COMMAND="$PWD/target/debug/ikarus" fork/mac/terminal.sh /Applications/Ikarus.app
 
   # Two builds beside the untouched Orca, as on the computer of a person. No key is here.
   beside:
@@ -363,12 +382,18 @@ jobs:
           set -euo pipefail
           keep=false
           if [ "$ATTEMPT" = 1 ] && [ "$SIGN" != real ] && grep -qvxE 'success|skipped' <<<"${RESULTS// /$'\n'}"; then keep=true; fi
+          # A run that is not over keeps its builds, also one that waits for the yes of a person. Without an answer a run counts as not over.
+          over() {
+            local state
+            if state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" --jq .status 2>&1); then [ "$state" = completed ]; else grep -q 'HTTP 404' <<<"$state"; fi
+          }
           old() {
             gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&key=fork-" |
               jq -r --argjson keep "$keep" --argjson run "$GITHUB_RUN_ID" --arg ref "$GITHUB_REF" '
                 (now - 86400 | todate) as $day | .actions_caches[]
                 | (.key | capture("^fork-(common|app|signed)-(?<run>[0-9]+)-[0-9]+$").run | tonumber) as $of
-                | select(if $of == $run then ($keep | not) else (.ref == $ref and $of < $run) or .created_at < $day end) | .id'
+                | select(if $of == $run then ($keep | not) else (.ref == $ref and $of < $run) or .created_at < $day end) | "\(.id) \($of)"' |
+              while read -r id of; do if [ "$of" = "$GITHUB_RUN_ID" ] || over "$of"; then echo "$id"; fi; done
           }
           for try in 1 2 3; do
             ids=$(old)

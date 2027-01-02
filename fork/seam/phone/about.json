@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/settings/screens/about.tsx",
+  "line": "import AboutScreen from '../about-screen'",
+  "text": "import AboutScreen from '../../../ikarus/about-screen'",
+  "reason": "Our own page with the licences and the thanks to the makers of Orca.",
+  "test": "fork/phone/test/links.test.mjs"
+}

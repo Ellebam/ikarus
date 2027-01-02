@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/diagnostics/troubleshoot-view.tsx",
+  "line": "{troubleshootCommonIssues(t, hostEndpoints).map((issue) => (",
+  "text": "{troubleshootCommonIssues(t, hostEndpoints).filter(({ id }) => noticesOn || id !== 'notifications').map((issue) => (",
+  "reason": "Help for notices that do not arrive makes no sense while the app sends none.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

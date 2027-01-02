@@ -53,24 +53,39 @@ test('every picture is ours and has the size that the release expects', needs, (
   const icon = PNG.sync.read(w.read('resources/build/icon.png'))
   const at = (x, y) => [...icon.data.subarray((y * 1024 + x) * 4, (y * 1024 + x) * 4 + 4)]
   assert.deepEqual(at(20, 20), [0, 0, 0, 0], 'the Mac shape has a clear margin')
-  assert.deepEqual(at(512, 512), [255, 209, 102, 255], 'the sun is in the middle')
+  assert.deepEqual(at(200, 300), [255, 207, 70, 255], 'a wing is at its place')
+  const light = PNG.sync.read(w.read('resources/app-icons/orca-watercolor.png'))
+  assert.deepEqual([...light.data.subarray((140 * 1024 + 512) * 4, (140 * 1024 + 512) * 4 + 4)], [240, 238, 231, 255], 'the light place has the light drawing')
   const tray = PNG.sync.read(w.read('resources/tray/orca-menu-barTemplate.png'))
   assert.ok(tray.data.some((value, i) => i % 4 === 3 && value > 0), 'the menu bar shows something')
   assert.ok(tray.data.every((value, i) => i % 4 === 3 || value === 0), 'and only in black, the system colours it')
+  const columns = Array.from({ length: 22 }, (_, x) => Array.from({ length: 14 }, (_, y) => tray.data[(y * 22 + x) * 4 + 3]).some((value) => value > 0))
+  assert.ok(columns.filter(Boolean).length >= 20, 'and it fills the width that the menu bar gives')
   const icns = w.read('resources/build/icon.icns')
   assert.equal(icns.toString('latin1', 0, 4), 'icns')
   assert.equal(icns.readUInt32BE(4), icns.length)
   const ico = w.read('resources/build/icon.ico')
   assert.equal(ico.readUInt16LE(4), 6)
+  // The small drawing has no body, so it ends higher than the icon.
+  const sizes = Array.from({ length: 6 }, (_, i) => [ico[6 + 16 * i] || 256, ico.subarray(ico.readUInt32LE(18 + 16 * i), ico.readUInt32LE(18 + 16 * i) + ico.readUInt32LE(14 + 16 * i))])
+  const end = ([side, bytes]) => {
+    const { data } = PNG.sync.read(bytes)
+    let lowest = 0
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) if (data[(y * side + x) * 4] > 200) lowest = y
+    return lowest / side
+  }
+  for (const one of sizes) assert.ok(one[0] <= 32 ? end(one) < 0.75 : end(one) > 0.78, `${one[0]}: the wrong drawing`)
 })
 
 test('a drawing in the code is ours too, and the layered icon is gone', () => {
   const w = world()
   assert.equal(w.run().status, 0)
-  const mark = /\bd="([^"]+)"/.exec(readFileSync(join(fork, 'icon/mark.svg'), 'utf8'))[1]
+  const source = readFileSync(join(fork, 'icon/mark.svg'), 'utf8')
+  const mark = /\bd="([^"]+)"/.exec(source)[1]
+  const view = /viewBox="[^"]+"/.exec(source)[0]
   for (const path of ['resources/logo.svg', 'src/a/Logo.tsx', 'mobile/src/Logo.tsx']) {
     const text = w.read(path).toString()
-    assert.ok(text.includes(`d="${mark}"`) && text.includes('viewBox="0 0 400 400"') && !/318\.6|177\.81|translate/.test(text), text)
+    assert.ok(text.includes(`d="${mark}"`) && text.includes(view) && !/318\.6|177\.81|translate/.test(text), text)
   }
   assert.ok(!existsSync(join(w.tree, 'resources/build/Assets.car')))
   for (const name of ['blue', 'watercolor']) assert.ok(!existsSync(join(w.tree, `src/renderer/src/assets/app-icons/orca-${name}-preview.webp`)), name)
@@ -134,7 +149,7 @@ test('the old drawing with shorter numbers or in another kind of file stops', ()
 
 test('a source that was changed without drawing it again stops', () => {
   const w = world()
-  writeFileSync(join(w.root, 'fork/icon/icon.svg'), readFileSync(join(w.root, 'fork/icon/icon.svg'), 'utf8').replace('#0d1229', '#ffffff'))
+  writeFileSync(join(w.root, 'fork/icon/icon.svg'), readFileSync(join(w.root, 'fork/icon/icon.svg'), 'utf8').replace('#03060c', '#ffffff'))
   assert.match(w.run().stderr, /render\.sh/)
 })
 

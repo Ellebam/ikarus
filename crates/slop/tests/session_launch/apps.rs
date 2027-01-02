@@ -8,12 +8,15 @@ use std::{env, process::exit};
 
 const GUEST: &str = "TEST_TWO_APPS";
 
-/// The apps Orca and Second with their own tabs. A file `off` beside the program switches the app off.
+/// What Orca 1.4.329 answers when it is off.
+const OFF: &str = r#"{"id":"local","ok":false,"error":{"code":"runtime_unavailable","message":"Orca is not running: the process that last served this profile has exited.","data":{"requestSent":false}},"_meta":{"runtimeId":null}}"#;
+
+/// The apps Orca and Second with their own tabs. A file `off` beside the program switches the app off and is its answer.
 /// Each refuses the data folder of the other one, which the calling terminal names.
 const APP: &str = r#"#!/bin/sh
 app=${0##*/}
 echo "$1 $2" >>"$HOME/apps/$app/calls"
-[ ! -e "$HOME/apps/$app/off" ] || exit 1
+[ ! -e "$HOME/apps/$app/off" ] || { cat "$HOME/apps/$app/off"; exit 1; }
 [ "${ORCA_USER_DATA_PATH-$HOME/$app}" = "$HOME/$app" ] || { echo "$app got the data of another app" >&2; exit 1; }
 export TEST_TAB="term_$app" PLOT_SESSION_ORCA="$0"
 export ORCA_CLI_BIN_DIR="$HOME/apps/$app/bin"
@@ -158,13 +161,16 @@ fn a_worker_of_one_app_is_seen_restarted_and_stopped_from_the_other() {
     put(t.ws.join("handoff.md"), "Done.");
     let handoff = path(&t.ws.join("handoff.md")).to_owned();
     let stop = ["--abandon", "--handoff", &handoff];
-    for refused in [
-        launch(&t, "second", &["--confirm"]),
-        launch(&t, "second", &restart),
-        launch(&t, "second", &stop),
+    for (answer, words) in [
+        ("", "invalid Orca response"),
+        (OFF, "Orca is not running. Start it"),
     ] {
-        let error = refused["error"].as_str().unwrap_or_default();
-        assert!(error.contains("invalid Orca response"), "{refused}");
+        put(&off, answer);
+        for args in [&["--confirm"][..], &restart, &stop] {
+            let refused = launch(&t, "second", args);
+            let error = refused["error"].as_str().unwrap_or_default();
+            assert!(error.contains(words), "{refused}");
+        }
     }
     assert_eq!(count(&t, "second", "terminal create"), 0);
     assert!(t.state.join("live").exists() && t.ws.exists());
@@ -182,6 +188,13 @@ fn a_worker_of_one_app_is_seen_restarted_and_stopped_from_the_other() {
     let refused = launch(&t, "orca", &restart);
     let error = refused["error"].as_str().unwrap_or_default();
     assert!(error.contains("invalid Second response"), "{refused}");
+    put(&off, OFF);
+    let refused = launch(&t, "orca", &restart);
+    let error = refused["error"].as_str().unwrap_or_default();
+    assert!(
+        error.contains("Second is not running. Start it"),
+        "{refused}"
+    );
     fs::remove_file(off).unwrap();
     let stopped = launch(&t, "orca", &stop);
     assert_eq!(stopped["ok"], true, "{stopped}");
@@ -262,4 +275,32 @@ fn a_late_tab_of_the_other_app_gets_nothing() {
     assert!(!out.status.success(), "{out:?}");
     assert!(text(t.home.join("late")).contains("belongs to another app"));
     assert_eq!(text(t.home.join("agent")), "term_second\n");
+}
+
+/// Nobody can read which app opened the tab, so a restart and a stop that find an agent there name the other app too.
+#[test]
+fn without_a_readable_record_the_other_app_is_named_as_well() {
+    let t = apps("slopmeister-where");
+    let reply = launch(&t, "orca", &TOOL);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let pending = t.config(&t.ws).join("pending.json");
+    put(t.ws.join("handoff.md"), "Done.");
+    let handoff = path(&t.ws.join("handoff.md")).to_owned();
+    let restart = [&TOOL[..], &["--redispatch"]].concat();
+    let stop = ["--abandon", "--handoff", &handoff];
+    for record in [Some("{"), Some(""), None] {
+        match record {
+            Some(text) => put(&pending, text),
+            None => fs::remove_file(&pending).unwrap(),
+        }
+        for args in [&restart[..], &stop] {
+            let refused = launch(&t, "second", args);
+            let error = refused["error"].as_str().unwrap_or_default();
+            assert!(
+                error.contains("its tab can also be in Orca"),
+                "{record:?} {refused}"
+            );
+        }
+    }
+    assert_eq!(count(&t, "second", "terminal create"), 0);
 }

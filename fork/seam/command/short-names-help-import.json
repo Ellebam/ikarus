@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/discovery/help.ts",
+  "line": "import { formatRootHelp } from './root-help'",
+  "text": [
+    "import { formatRootHelp } from './root-help'",
+    "import { groupOfShortNames } from '#shared/ikarus/one-command'"
+  ],
+  "reason": "The short names behind `ikarus` are the command itself, with the same words and the same help.",
+  "test": "fork/test/one-command.test.mjs"
+}

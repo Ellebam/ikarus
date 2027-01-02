@@ -80,6 +80,7 @@ Four words come up everywhere. A **bot** is the manager you talk to, and it star
 |---|---|
 | Chat with my bot from my phone | [Phone access](phone-access.md) |
 | Answer all open questions on one page | [Decision board](board.md) |
+| See in the desktop app what waits for me | [Needs you](needs-you.md) |
 | Know what my answer allows | [What a board answer means](board-answers.md) |
 | Approve one exact action with a button | [Board action buttons](board-actions.md) |
 | Control who can use the board, or read its data | [Board access](board-access.md) and [data routes](board-data.md) |
@@ -109,8 +110,10 @@ Start with [Contributing](../CONTRIBUTING.md).
 | Keep instructions short enough | [Size budgets](budgets.md) |
 | Publish a version | [Releases](releases.md) |
 | Bring a release of Orca in and check it | [Orca import](orca-import.md) |
+| Run Orca's own tests against our changes | [Orca's own tests](app-tests.md) |
 | Know how the app for the Mac is built and signed | [The app for the Mac](mac-app.md) |
 | Build our own phone app and try it in the simulator | [Phone app](phone-app.md) |
 | Read how computers will sign in at our own relay | [Account service](account-service.md) |
 | Look up a command, an option or a hook | [All commands](commands.md) |
+| See whose command it is, where it runs and who must agree | [One table](command-table.md) |
 | List all tasks | [Taskfile](../Taskfile.yml), or run `task --list-all` |

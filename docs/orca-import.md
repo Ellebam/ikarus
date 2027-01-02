@@ -20,7 +20,7 @@ Three commands look at a release of Orca, copy it untouched into this repository
 
 The tag and the history of Orca stay outside, so a tag of Orca never starts a release of Ikarus.
 
-Our Mac app does not start from `orca/` yet. GitHub builds it from a release it fetches itself, and there is no guide for your own Mac. Never build inside `orca/`, because that changes its files.
+Every build of ours starts from a copy of `orca/`, as [the page for the Mac](mac-app.md) and [the page for the phone](phone-app.md) show. Never build inside `orca/`, because that changes its files.
 
 ## Check before it goes public
 
@@ -31,7 +31,7 @@ ikarus fork check <folder with the release>
 ikarus fork check
 ```
 
-The first command reads the whole folder. The second one reads what your branch brings into `orca/`, in the index, in each commit since `main` and on the disk. `task quality` runs it in every pull request. Each finding is one line with the path, the rule and the reason. What was found there is never printed.
+The first command reads the whole folder. The second one reads what your branch brings into `orca/`, in the index, in each commit since `main` and on the disk. It compares with `main` and needs the whole history, so after a clone with `--depth 1` run `git fetch --unshallow origin` first. `task quality` runs it in every pull request. Each finding is one line with the path, the rule and the reason. What was found there is never printed.
 
 | Rule | What it looks for |
 |---|---|
@@ -55,7 +55,7 @@ Entries for the rule `private` never go into that file. It is public, and entrie
 
 The path starts inside `orca/`. An entry counts for these bytes at this path and for the rules it names, never for a folder or a kind of file. When the file changes, it is open again. `ikarus quality` reads the same entries for its private words and keys, and only for files in `orca/`. When a branch changes the list, the check reads every file in `orca/` again.
 
-The check has limits. It knows the shapes of common keys and the usual fields for a name, so a new shape passes. The bare word Orca in code is no finding, because about 10,000 files use it. Pictures count as covered by the licence of the whole release, also logos of other companies. The list of private words exists only on our computers, and the public build has an invented one, so run the check on your computer before the first push. Without that list it says so and fails.
+The check has limits. It knows the shapes of common keys and the usual fields for a name, so a new shape passes. The bare word Orca in code is no finding, because about 10,000 files use it. Pictures count as covered by the licence of the whole release, also logos of other companies. Our list of private words exists only on our computers, and the checks at GitHub use an invented one, so run the check on your computer before the first push. Without a list it says so and fails. [Run the tests](../CONTRIBUTING.md#run-the-tests) has the lines that create one with a made-up word.
 
 ## Import
 
@@ -137,16 +137,34 @@ fi
 
 ## Verify
 
-`verify` needs the branch `orca-releases`. A normal clone has it. After a clone with `--depth 1`, fetch it first, with its name on both sides.
+`verify` needs the branch `orca-releases`. A full clone of this repository has it. A clone with `--depth 1` and a clone of your own fork can lack it, so fetch it first, with its name on both sides.
 
 ```sh
-git fetch origin orca-releases:orca-releases
+git fetch https://github.com/Ellebam/ikarus.git orca-releases:orca-releases
 ikarus fork verify
 ```
 
 `ikarus fork verify` asks the source again and compares the tag, the branch, the folder in the last commit and each file on the disk. It reads bytes, rights and links itself, because Git hides a changed line end when a rule of the release allows it. It names up to 20 differences. Files in `orca/` that Git does not track, such as a build result, are not looked at.
 
 A worker's checkout lacks the instruction files of other tools, such as `.claude`, because the launcher delivers its own. `verify` counts them and compares them in Git only. Any other missing file is an error.
+
+## What a build was made of
+
+`node fork/source.mjs out <new folder>` copies the release as the last commit holds it, never as the files lie on the disk, and fetches nothing. It stops when `orca/`, `orca.lock` and `fork/brand.json` do not name the same release. `node fork/source.mjs values` prints what goes into the build.
+
+| Value | What it is |
+|---|---|
+| `release`, `releaseCommit` | The release and its commit at the makers |
+| `tree` | The Git tree of `orca/`, one number for all its files |
+| `commit` | Our commit |
+| `changes` | The Git tree of `fork/`, one number for all our changes |
+| `open` | Files in `fork/` that were changed or are new and not committed, also those that Git ignores. An official build has none |
+
+| Build | Where it says so |
+|---|---|
+| Mac app | The window "About Ikarus", and `Contents/Resources/ikarus-source.json` without a start |
+| Server | Its log, each time it is ready |
+| Phone app | `IkarusSource` in its `Info.plist` |
 
 ## See whether our changes fit another release
 
@@ -216,6 +234,42 @@ These files of Orca lose the most in that estimate. The first ten hold about hal
 | `src/main/provider-process/provider-process-spawn.ts` | 3 | 0.9 |
 | `src/main/daemon/process-scopes/terminal-scopes-runtime.ts` | 2 | 0.7 |
 
+## Put our changes in and make files again
+
+Orca makes some of its files with programs, for example lists of texts and types. When a change of ours touches what such a program reads, the made file is old. This command puts our changes into a release and then runs these programs again.
+
+```sh
+node fork/made.mjs <folder of an untouched release with its dependencies>
+```
+
+This runs code of the release. Use it only in a closed container without network and keys, and only after the release was read. The folder must be a Git checkout of its own, no subfolder and no linked worktree, without any change. Install the dependencies fresh in the folder itself, and run nothing there before. It can never be the folder `orca/` of this repository.
+
+The program takes every script in `package.json` whose name starts with `generate:` or `sync:`, so a new one of Orca is found by itself. It copies the folder into the temporary folder, runs the scripts there without our changes and throws the copy away. So it needs room for a second copy with all dependencies. Each of the two runs gets an empty home folder and an empty temporary folder, so that no store of one run reaches the other. Then it puts our changes into the folder itself and runs the scripts at least twice and until nothing changes any more. It reads the list again before, because our changes can add a script. The exit code is 0 for `fits`, 1 for `stops` and 2 for a wrong call.
+
+| What happens | What the program does |
+|---|---|
+| A made file changes only with our changes | It keeps the new file and names it as made again |
+| A made file changes in the same way without our changes | Orca forgot to make it again. It leaves the file as Orca ships it and names it |
+| A script fails with and without our changes, for example because it needs the network or more than five minutes | It asks the check of Orca for the same file, `verify:` instead of `generate:` or `sync:`. Without such a check, when the check fails, or when the script leaves a file half made, it stops |
+| A script fails only with our changes | It stops and gives the reason that the script printed |
+| A script changes a file that we change too, or brings back one that we delete | It stops and names the file. Put the finished text into our change, or change what the script reads |
+| The files still change after one round more than there are scripts | It stops and names the files |
+| A script in the copy writes into the folder itself, or the release holds another repository | It stops and names it |
+| A file that Orca forgot to make again does not come back as Orca ships it, for example because a change of ours sets a rule for line ends | It stops and names it |
+| Our changes do not fit the release | It stops. `fork/fit.mjs` says where |
+
+After a stop the folder holds a part of the work. Throw it away and begin with a fresh one. When you end the program yourself, a script can go on and the copy stays in the temporary folder, so throw the whole container away.
+
+`fits` has limits, so know them before you trust it.
+
+- Nothing in `node_modules` is looked at. When scripts hand something on through such a place in more than one step and in the wrong order, a file can stay old. Files that Git leaves out stay as the scripts leave them, and the program does not name them.
+- Only the home folder and the temporary folder are kept apart. A script that keeps something at another fixed place, also through an absolute link in `node_modules`, or that starts a service that goes on, can still carry something from one run to the other.
+- A script that writes the path of its folder or the state of Git into a file gives another text in the copy, so that file counts as made again. Work that a script leaves in the background is ended with the script.
+- A script that prints an error but ends with 0 counts as good, and Orca's own check is not asked then. Steps of `package.json` that start with `pre` or `post` do not run, and the variables that npm sets are missing.
+- When our change removes a script, the file that it made stays as it is.
+- When a made file was old in Orca already, Orca's own check for it can fail afterwards as it does in the untouched release, and a file that is made from it was made from the fresh one.
+- Of the rights only the one to run a file counts. What a script changes in Git itself, such as a tag, stays. Empty folders are not named.
+
 ## What Orca switches on and Ikarus leaves off
 
 The changes for it stand in `fork/seam/off/`, and `fork/test/off.test.mjs` tries each of them in the changed release.
@@ -231,6 +285,7 @@ The changes for it stand in `fork/seam/off/`, and `fork/test/off.test.mjs` tries
 | Claude deletes files without a question | Since v1.4.326 the app looks whether the user set `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`, it never sets it | The same, a test turns red when the app sets it by itself | The user sets it, Ikarus offers nothing |
 | An agent allows what a worker asks for | Since v1.4.302 also an agent on a paired computer whose user agreed there | The same, a test turns red when more callers may | "Let coordinators approve worker permissions", off at first. Only a person can allow something for a whole session |
 | Agents start with full access | On since before December | On, as in Orca | It is on. Switched off in the set-up with "Yolo mode", or in the settings for agents under "Permissions" |
+| The app looks for an update of itself and offers a release of Orca | On since before December | Off. The card says that updates do not come through the app yet, and no button or link about an update leads to Orca | Not possible yet |
 
 English and the ten other languages that come with the app work without plugins. Translations from the community are plugins, so a new profile offers none of them until a person switches the plugin system on, and the page for languages says so.
 

@@ -189,7 +189,7 @@ fn housekeeping_and_deny_shipping_match_rust_guards() {
         let state = json!({
             "plot": "slopmeister", "worktree": ws, "task": "slopmeister-unit", "directory": false,
             "commit": "allow", "shipping": "deny", "grants": [], "service_actions": [],
-            "mainframe": false
+            "mainframe": false, "bots": false
         });
         build(&dist, &binary, &ws, &state, &plot, &ws).unwrap()
     };
@@ -201,11 +201,27 @@ fn housekeeping_and_deny_shipping_match_rust_guards() {
             !text.contains(vault_commit) && text.contains("This session has no vault."),
             "{doc}"
         );
+        let own = text
+            .split_once("Never type into another agent's terminal")
+            .unwrap()
+            .1;
+        assert!(own.contains("This computer has no bots."), "{doc}: {own}");
+        let owner = "`host:local` where the host meter runs, else the operator.";
+        assert!(own.contains(owner), "{doc}: {own}");
+        assert!(
+            !own.contains("bot:") && !own.contains("mail blocks"),
+            "{doc}: {own}"
+        );
     }
     let allow_deny = render("allow", "deny", true);
     for doc in ["AGENTS.md", "CLAUDE.md"] {
         let text = std::str::from_utf8(&allow_deny[doc].0).unwrap();
         assert!(text.contains(vault_commit), "{doc} missing {vault_commit}");
+        assert!(
+            text.contains("the done report once to `bot:Dispatcher`."),
+            "{doc}"
+        );
+        assert!(!text.contains("This computer has no bots."), "{doc}");
         let (_, section) = text
             .split_once("This session is a weekly update session for housekeeping.")
             .unwrap();
@@ -349,6 +365,26 @@ fn disappearing_pid_is_skipped_without_failing_occupants() {
     let live_sig = super::signature_if_present(live_pid).unwrap().unwrap();
     assert!(!live_sig.is_empty());
     assert_eq!(super::signature(live_pid).unwrap(), live_sig);
+
+    // The start alone also stays when the process turns into another program.
+    assert_eq!(super::born(dead_pid).unwrap(), None);
+    assert_eq!(super::born(zombie_pid).unwrap(), None);
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", "read x; exec /bin/sleep 30"]);
+    let mut turns = Reap(shell.stdin(std::process::Stdio::piped()).spawn().unwrap());
+    let (pid, before) = (turns.0.id(), super::born(turns.0.id()).unwrap());
+    let name = super::signature(pid).unwrap();
+    assert!(before.is_some());
+    std::io::Write::write_all(&mut turns.0.stdin.take().unwrap(), b"\n").unwrap();
+    while super::signature(pid).unwrap() == name {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(super::born(pid).unwrap(), before);
+    // Nobody can set the clock for this note, because it counts from the start of the computer.
+    if cfg!(target_os = "linux") {
+        let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap();
+        assert!(before.unwrap().starts_with(boot.trim()));
+    }
 
     let rows = format!(
         "p{dead_pid}\ncclaude\nn{ws}\np{zombie_pid}\ncclaude\nn{ws}\np{live_pid}\ncclaude\nn{ws}\n",
@@ -595,4 +631,12 @@ fn delivered_rules_carry_the_merge_permission_under_both_names() {
     ] {
         assert!(rules(&tables).is_err(), "{tables:?}");
     }
+}
+
+#[test]
+fn only_these_errors_say_that_a_process_is_gone() {
+    use rustix::io::Errno;
+    let away = |e: Errno| super::away(&std::io::Error::from_raw_os_error(e.raw_os_error()));
+    assert!([Errno::NOENT, Errno::ACCESS, Errno::SRCH].map(away) == [true; 3]);
+    assert!([Errno::IO, Errno::MFILE, Errno::NOMEM].map(away) == [false; 3]);
 }

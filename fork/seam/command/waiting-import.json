@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/cli/orca-cli-invocations.ts",
+  "line": "import { orcaCliDisplayToolInput } from './orca-cli-display-command'",
+  "text": "import { orcaCliDisplayToolInput } from './orca-cli-display-command'\nimport { asOrca } from '../ikarus/one-command'",
+  "reason": "A reading command behind `ikarus` is judged as the command of Orca that it is.",
+  "test": "fork/test/one-command.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/mobile/mobile-platform-copy.ts",
+  "line": "url: 'https://apps.apple.com/app/orca-ide/id6766130217'",
+  "text": "url: 'https://github.com/Ellebam/ikarus/releases'",
+  "reason": "The button and the picture to scan lead to our releases.",
+  "test": "fork/test/links.test.mjs"
+}

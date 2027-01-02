@@ -2,9 +2,10 @@
 // Orca's app.json stays as it is, so a new release cannot bring a name of the makers back unseen.
 const { readFileSync } = require('node:fs')
 const path = require('node:path')
-const { version, builds } = require('./builds.json')
+const { version, expo, builds } = require('./builds.json')
 
 const mobile = path.dirname(__dirname)
+const { open, ...source } = require('../../src/shared/ikarus/source.json')
 const picture = './ikarus/icons/splash.png'
 // The ending of a name follows its last vowel in Turkish, so ours needs another one.
 const ours = (value) => JSON.parse(JSON.stringify(value).replace(/\bOrca(['’])nın\b/g, 'Ikarus$1un').replace(/\bOrca\b/g, 'Ikarus'))
@@ -53,6 +54,8 @@ module.exports = (theirSettings) => (context) => {
     ...theirs,
     name: build.name,
     slug: 'ikarus',
+    owner: expo.owner,
+    extra: { eas: { projectId: expo.project } },
     version,
     platforms: ['ios'],
     icon: picture,
@@ -63,10 +66,12 @@ module.exports = (theirSettings) => (context) => {
       ...theirs.ios,
       icon: `./ikarus/icons/${kind}.icon`,
       bundleIdentifier: build.id,
-      infoPlist,
+      // What this build was made of, to be read in the finished app.
+      infoPlist: { ...infoPlist, IkarusSource: { ...source, openFiles: open.length } },
       entitlements: { 'aps-environment': build.notices }
     },
-    // Without this Expo gives all three builds one more word for links, the same one.
-    plugins: [...plugins(theirs.plugins, build), ['expo-dev-client', { addGeneratedScheme: false }]]
+    // The plugin that stands first has the last word on the list of facts.
+    // Without the option at the end Expo gives all three builds one more word for links, the same one.
+    plugins: ['./ikarus/no-developer.cjs', ...plugins(theirs.plugins, build), ['expo-dev-client', { addGeneratedScheme: false }]]
   }
 }

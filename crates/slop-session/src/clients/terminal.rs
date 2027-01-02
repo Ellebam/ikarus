@@ -127,7 +127,7 @@ fn bound(home: &Path, name: &str) -> Result<Option<String>, String> {
     owner(&records(home).join(format!("{name}.orca")))
 }
 
-fn owner(file: &Path) -> Result<Option<String>, String> {
+pub(super) fn owner(file: &Path) -> Result<Option<String>, String> {
     if !file
         .symlink_metadata()
         .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
@@ -162,10 +162,28 @@ fn last(ws: &Path) -> Result<(Value, &'static App), String> {
     let named = ws.as_os_str().is_empty();
     let dir = (!named).then(|| workspace::location(ws).ok()).flatten();
     let start = dir.and_then(|dir| state::load::<Value>(&dir.join("pending.json")).ok());
-    match start {
+    // Anything else than an object is a damaged record.
+    match start.filter(Value::is_object) {
         Some(start) => opener(&start).map(|app| (start, app)),
         None => Ok((Value::Null, app::current())),
     }
+}
+
+/// The other apps where the tab of a worker can be when nobody can read which one opened it.
+fn elsewhere(ws: &Path) -> String {
+    if last(ws).is_ok_and(|(start, _)| !start.is_null()) {
+        return String::new();
+    }
+    let here = app::current();
+    let others = app::all().iter().filter(|app| app.name != here.name);
+    let others: Vec<_> = others.map(|app| app.name.as_str()).collect();
+    if others.is_empty() {
+        return String::new();
+    }
+    format!(
+        ". The record of its start cannot be read, so its tab can also be in {}",
+        others.join(" or ")
+    )
 }
 
 /// Whether the launcher ended before it knew the tab of this start. Then the tab names itself. Older releases wrote no
@@ -182,6 +200,49 @@ fn arriving(start: &Value) -> bool {
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
     young
+}
+
+/// The command that starts the worker of this state again.
+pub(crate) fn restart(ws: &Path, state: &Value) -> String {
+    let tool = safe_arg(state["tool"].as_str().unwrap_or_default());
+    let way = format!("--redispatch --tool {tool} < <kickoff-file>");
+    launch(ws, state, &way)
+}
+
+/// Why a workspace has no identity. A start can only be confirmed while its tab begins a worker, runs it or can still
+/// come. A stop takes the identity away too, and then the worker has ended.
+pub(crate) fn nameless(ws: &Path) -> String {
+    let load = |file: &str| state::load::<Value>(&workspace::location(ws).ok()?.join(file)).ok();
+    let lives = |start: &Value| match sheet::runs(start) {
+        Ok(Some(lives)) => lives,
+        // An older release does not write whether the tab began.
+        Ok(None) => start["number"].is_string(),
+        Err(_) => false,
+    };
+    let open = load("pending.json")
+        .filter(|s| s["workspace"] == json!(ws) && !sheet::ended(s) && lives(s));
+    match open.and_then(|_| load("state.json")) {
+        Some(state) => format!(
+            "the start of this worker is not confirmed yet. Run {}",
+            launch(ws, &state, "--confirm")
+        ),
+        None => "unknown launch identity".into(),
+    }
+}
+
+fn launch(ws: &Path, state: &Value, way: &str) -> String {
+    let word = |key: &str| safe_arg(state[key].as_str().unwrap_or_default());
+    let repo = ws
+        .ancestors()
+        .nth(2)
+        .filter(|_| state["directory"] == false);
+    let repo = repo.map_or(String::new(), |r| safe_arg(&r.to_string_lossy()) + " ");
+    let folder = ["--directory ", ""][usize::from(!repo.is_empty())];
+    format!(
+        "ikarus launch {repo}{} {} {folder}{way}",
+        word("plot"),
+        word("task")
+    )
 }
 
 /// Gives a start to the first tab that asks and returns the tab that has it.
@@ -224,7 +285,7 @@ pub(crate) fn taken(ws: &Path, home: &Path, name: &str) -> Result<bool, String> 
 pub(crate) fn known(ws: &Path, home: &Path, name: &str) -> Result<Option<String>, String> {
     let (start, app) = last(ws)?;
     loop {
-        let found = listed(app, ws, home, name);
+        let found = listed(app, ws, home, name, &start["pane"]);
         let unowned = |e: &String| e.starts_with(UNOWNED);
         if !found.as_ref().is_err_and(unowned) || !arriving(&start) {
             return found;
@@ -234,7 +295,14 @@ pub(crate) fn known(ws: &Path, home: &Path, name: &str) -> Result<Option<String>
 
 const UNOWNED: &str = "unowned terminal";
 
-fn listed(app: &App, ws: &Path, home: &Path, name: &str) -> Result<Option<String>, String> {
+/// `pane` is the one that the tab of the start saved. After a crash the app shows a new handle there.
+fn listed(
+    app: &App,
+    ws: &Path,
+    home: &Path,
+    name: &str,
+    pane: &Value,
+) -> Result<Option<String>, String> {
     let handle = bound(home, name)?;
     let list = ask(app, &["terminal", "list", "--limit", "1000"])?;
     if list["truncated"] != false {
@@ -246,7 +314,8 @@ fn listed(app: &App, ws: &Path, home: &Path, name: &str) -> Result<Option<String
         let path = row["worktreePath"]
             .as_str()
             .ok_or("missing terminal workspace")?;
-        let left = || Path::new(path) == ws && crate::account::left(ws, row);
+        let same = || pane.is_string() && *pane == json!(sheet::place(row));
+        let left = || Path::new(path) == ws && (same() || crate::account::left(ws, row));
         if Some(id) == handle.as_deref() || matched.is_none() && left() {
             if (!ws.as_os_str().is_empty() && Path::new(path) != ws)
                 || matched.replace(id.to_owned()).is_some()
@@ -578,16 +647,54 @@ pub(crate) fn preflight_start(
     Ok(())
 }
 
-/// Ends a start that can still get its tab. The last look of that tab finds no sheet then.
+/// Ends the last start, so that no tab of it can begin a worker any more. Nothing when it has ended already.
 pub(crate) fn retract(ws: &Path) -> Result<bool, String> {
+    let _held = sheet::hold(ws)?;
     let (mut start, _) = last(ws)?;
-    let cut = open(&start);
-    if cut {
-        start["sheet"] = Value::Null;
-        let file = workspace::location(ws)?.join("pending.json");
-        state::save(&file, &start).map_err(|_| "cannot end the pending launch")?;
+    if start.is_null() || sheet::ended(&start) {
+        return Ok(false);
     }
-    Ok(cut)
+    start["sheet"] = Value::Null;
+    let file = workspace::location(ws)?.join("pending.json");
+    state::save(&file, &start).map_err(|_| "cannot end the pending launch")?;
+    Ok(true)
+}
+
+/// Puts the record of the next start in the place of the last one and removes these files of it. A tab that begins its
+/// worker at this moment is closed first, and then nothing of the last start can write or begin any more.
+fn replace(ws: &Path, start: &Value, gone: &[(PathBuf, &str)]) -> Result<(), String> {
+    use std::time::{Duration, Instant};
+    let file = workspace::location(ws)?.join("pending.json");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut asked = false;
+    loop {
+        let held = sheet::hold(ws)?;
+        let last: Value = state::load(&file).unwrap_or_default();
+        if sheet::runs(&last)? != Some(true) {
+            for (file, what) in gone {
+                match fs::remove_file(file) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(format!("cannot retire previous {what}"));
+                    }
+                    _ => (),
+                }
+            }
+            return state::save(&file, start).map_err(|_| "cannot save pending launch".into());
+        }
+        drop(held);
+        if Instant::now() >= deadline {
+            return Err(
+                "the tab of the last start does not end. Close it, then repeat this".into(),
+            );
+        }
+        if !asked {
+            let tab = last["begun"]["terminal"].as_str().unwrap_or_default();
+            // Only the end of the process counts, whatever the app says.
+            let _ = ask(opener(&last)?, &["terminal", "close", "--terminal", tab]);
+            asked = true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 pub(crate) fn stop(ws: &Path, home: &Path, name: &str, caller: Option<&str>) -> Result<(), String> {
@@ -625,7 +732,10 @@ pub(crate) fn close(
         return Err("live or current terminal".into());
     }
     let closed = ask(app, &["terminal", "close", "--terminal", &handle])?;
-    if closed["close"]["handle"] != handle || closed["close"]["ptyKilled"] != true {
+    // A tab that the app opened again after a crash has no process that the app could end.
+    let empty =
+        || Ok::<_, String>(sheet::runs(&start)? == Some(false) && known(ws, home, name)?.is_none());
+    if closed["close"]["handle"] != handle || closed["close"]["ptyKilled"] != true && !empty()? {
         return Err("unconfirmed terminal stop".into());
     }
     Ok(true)
@@ -637,15 +747,16 @@ pub(crate) fn settle(ws: &Path, home: &Path, name: &str, closed: bool) -> Result
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while known(ws, home, name)?.is_some() || !workspace::occupants(ws)?.is_empty() {
             if std::time::Instant::now() >= deadline {
-                return Err("terminal closure not confirmed".into());
+                return Err(format!("terminal closure not confirmed{}", elsewhere(ws)));
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
     if !workspace::occupants(ws)?.is_empty() {
         return Err(format!(
-            "workspace still occupied by an agent. Find it with ikarus workspace occupants {}, end it, then repeat this command",
-            safe_arg(&ws.to_string_lossy())
+            "workspace still occupied by an agent. Find it with ikarus workspace occupants {}, end it, then repeat this command{}",
+            safe_arg(&ws.to_string_lossy()),
+            elsewhere(ws)
         ));
     }
     let id = identity(ws)?;
@@ -890,7 +1001,8 @@ pub(crate) fn start(
             return Err(refuse("the launch has no open terminal"));
         };
         let cut = open(&start);
-        if cut {
+        // After a crash the tab of a cut start can have a new handle. Then it runs its command again first.
+        if cut && bound(&home, &o.name)?.is_none_or(|saved| saved == tab) {
             start["terminal"] = json!(tab);
         }
         if start["workspace"] != json!(ws)
@@ -900,7 +1012,7 @@ pub(crate) fn start(
             return Err(refuse("pending launch mismatch"));
         }
         if cut {
-            state::save(&pending, &start).map_err(|_| refuse("cannot bind terminal"))?;
+            start = sheet::bind(ws, &start, &tab).map_err(|e| refuse(&e))?;
         }
     } else {
         register(ws, s["directory"] == true)
@@ -945,16 +1057,11 @@ pub(crate) fn start(
             || workspace::absent(&pending) && s["helper_sha256"].is_null()
             || taken(ws, &home, &o.name)
                 .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
+        let mut gone = vec![(file("orca"), "terminal")];
         if retire && file("run").symlink_metadata().is_ok() {
             super::inbox::saved(&file("run"))
                 .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
-            fs::remove_file(file("run")).map_err(|_| {
-                wrap(
-                    "cannot retire previous inbox".into(),
-                    "no terminal started",
-                    RetryPhase::Redispatch,
-                )
-            })?;
+            gone.push((file("run"), "inbox"));
         }
         write(&file("md"), &format!("{kickoff}\n"), 0o600)
             .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
@@ -967,7 +1074,7 @@ pub(crate) fn start(
                 .pending(ws, &o.plot, &file("md"))
                 .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
         }
-        start = json!({"workspace":ws,"task":o.name,"session":session,"tool":o.tool(),"kickoff_sha256":s["sheet"]["kickoff_sha256"],"sheet":sheet::digest(s),"checked":sheet::checked(s),"notes":notes,"app":app::current().name,"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
+        start = json!({"workspace":ws,"task":o.name,"number":super::confirm::uuid(),"session":session,"tool":o.tool(),"kickoff_sha256":s["sheet"]["kickoff_sha256"],"sheet":sheet::digest(s),"checked":sheet::checked(s),"notes":notes,"app":app::current().name,"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
         if let Some(branches) = branches {
             if o.has("redispatch") {
                 start["worker"] = json!(chosen);
@@ -975,21 +1082,14 @@ pub(crate) fn start(
             start["tier"] = crate::launch::tier::entry(o, chosen, branches, &file("tier"));
         }
         // No tab is open now. The first tab of this start writes the record again, and it has the start.
-        match fs::remove_file(file("orca")) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                let cause = "cannot retire previous terminal".into();
-                return Err(wrap(cause, "no terminal started", RetryPhase::Redispatch));
-            }
-            _ => (),
-        }
-        state::save(&pending, &start).map_err(|_| {
-            wrap(
-                "cannot save pending launch".into(),
-                "no terminal started",
-                RetryPhase::Redispatch,
-            )
-        })?;
-        let tab = quote(&file("command").to_string_lossy()) + " " + &start["time"].to_string();
+        replace(ws, &start, &gone)
+            .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
+        let word = start["number"].as_str().unwrap_or_default();
+        let tab = format!(
+            "{} {word} {}",
+            quote(&file("command").to_string_lossy()),
+            start["time"]
+        );
         let (handle, retries) =
             match create_terminal(ws, s["directory"] == true, &o.name, tab.as_str()) {
                 Ok(created) => created,
@@ -1027,10 +1127,9 @@ pub(crate) fn start(
             // The tab of an earlier start came late and took this one. The new tab starts no agent.
             let _ = orca(&["terminal", "close", "--terminal", &handle]);
         }
-        start["terminal"] = json!(owner);
-        state::save(&pending, &start).map_err(|_| {
+        start = sheet::bind(ws, &start, &owner).map_err(|e| {
             wrap(
-                "cannot bind terminal".into(),
+                e,
                 &format!("terminal {handle} created in Orca"),
                 RetryPhase::Inspect,
             )
@@ -1121,6 +1220,12 @@ pub(crate) fn start(
     let mut output = json!({"workspace":ws,"task":o.name,"tool":o.tool(),"session":proof["session"],"orca_session":proof["orca_session"],"terminal":start["terminal"],"release":s["release"],"pid":proof["pid"],"evidence":proof["evidence"],"confirmed":true});
     if create_retries > 0 {
         output["terminal_create_retries"] = json!(create_retries);
+    }
+    if let Err(e) = super::inbox::found(ws, &file("run"), &start) {
+        output["inbox"] = json!(format!(
+            "The inbox of this worker is not saved: {e}. Nothing restarts it by itself until you run {}",
+            restart(ws, s)
+        ));
     }
     Ok((output, proof))
 }

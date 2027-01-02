@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/i18n/locales/ko.json",
+  "line": "\"sameNetworkOnly\": \"같은 Wi-Fi 또는 Tailscale에서만 연결됩니다. 어디서나 연결하려면 컴퓨터의 Orca에서 로그인한 후 다시 페어링하세요.\"",
+  "text": "\"sameNetworkOnly\": \"같은 Wi-Fi 또는 Tailscale에서만 연결됩니다.\"",
+  "reason": "We have no relay, so an account of the makers does not help.",
+  "test": "fork/phone/test/links.test.mjs"
+}

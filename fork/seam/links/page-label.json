@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/mobile/MobileHero.tsx",
+  "line": "{installCopy.ctaLabel}",
+  "text": "{t('auto.components.UpdateCard.c9ff9b9ec2', 'Check official releases')}",
+  "reason": "The button says where it leads, with words that the app has in each language. The old words stay in use, or the short English list does not fit.",
+  "test": "fork/test/links.test.mjs"
+}

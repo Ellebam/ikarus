@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/app-update/app-store-update-source.ts",
+  "line": "const LOOKUP_URL = 'https://itunes.apple.com/lookup?bundleId=com.stably.orca.mobile'",
+  "text": "const LOOKUP_URL = 'https://itunes.apple.com/lookup?bundleId=ae.ikarus.mobile'",
+  "reason": "When the look for updates is switched on, it asks for our app.",
+  "test": "fork/phone/test/links.test.mjs"
+}

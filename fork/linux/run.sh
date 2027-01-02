@@ -15,7 +15,14 @@ finish() {
 }
 trap finish EXIT
 
-docker build --progress plain -t "$name:run" -f "$fork/linux/Dockerfile" "$fork" >"$work/build" 2>&1 && built=0 || built=$?
+node "$fork/source.mjs" out "$work/release"
+mkdir "$work/made"
+node "$fork/source.mjs" values >"$work/made/source.json"
+tree=$(git -C "$work/release" rev-parse 'HEAD^{tree}')
+# This Git folder points into the repository, which the build cannot see, so the build makes its own.
+rm -r -- "${work:?}/release/.git"
+docker build --progress plain --build-context release="$work/release" --build-context made="$work/made" --build-arg TREE="$tree" \
+    -t "$name:run" -f "$fork/linux/Dockerfile" "$fork" >"$work/build" 2>&1 && built=0 || built=$?
 grep -oE '[a-z-]+: exit [0-9]+ after .*' "$work/build" || true
 if [ "$built" != 0 ]; then
     grep -E '^#[0-9]+ (ERROR|[0-9.]+ +[0-9]+ )' "$work/build" | cut -c1-200 || true
@@ -40,7 +47,7 @@ try() {
 }
 export -f try
 export name work
-printf '%s\n' memory plain twice changed signout restart killed-{start,restart}-{all,main} killed-update commands notes port groups reboot |
+printf '%s\n' memory plain twice changed signout restart killed-{start,restart}-{all,main} killed-update commands notes programs port groups reboot |
     xargs -P "${IKARUS_CASES:-4}" -I{} bash -c 'try {}'
 docker restart -t 20 "$name" >/dev/null
 started

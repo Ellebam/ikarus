@@ -18,13 +18,13 @@ On a computer with [`bots = false`](home-install.md) nobody would read a mail ab
 | The Claude sign-in has ended. | The last answer of the worker is the sign-in error of the tool. |
 | Its automatic restart is refused or failed. | As described below, on the card instead of in a mail. |
 
-Each of them comes once. The card does not turn unread again after you opened it while nothing changed. Once the worker goes on, the line goes away and the next stall counts anew. A finished turn is no alarm, because the app shows it itself. Your own line on a card stays, then only the unread mark tells you. An alarm is no order to the worker, and nothing is restarted because of it. You see it only in the app that runs this worker, not on a second computer.
+Each of them comes once. The card does not turn unread again after you opened it while nothing changed. Once the worker goes on, the line goes away and the next stall counts anew. The line about a restart stays until the worker has a new chat. What you wrote behind a line stays too. A finished turn is no alarm, because the app shows it itself. A worker that waits for your permission gets no mark either, so look into its chat when nothing moves. Your own line on a card stays, then only the unread mark tells you. An alarm is no order to the worker, and nothing is restarted because of it. You see it only in the app that runs this worker, not on a second computer.
 
 ## Check recovery with ikarus
 
 Run `ikarus --json meter run --dry-run` to see which workers qualify without reserving or starting a session. The `checked` field counts workspaces with agents. A workspace can pass through this list without a count if it has no current recovery request. Check the task, workspace and native session in the action list. A worker needs at least three compactions, one live agent, an ended turn and an explicit empty wait. Proof workers and workers with another recovery owner stay out.
 
-An `owner-held` result leaves the request available for a later run. Check the host drain and planet owner. For `unconfirmed-run`, check that the saved terminal and Run still match the live workspace.
+An `owner-held` result leaves the request available for a later run. Check the host drain and planet owner. For `unconfirmed-run`, check that the saved terminal and Run still match the live workspace. If the file with the Run is gone, [`--confirm`](launcher-recovery.md#late-confirmation) brings it back.
 
 For `question-not-clear`, check the [decision board](board.md), including outstanding answers. `board-unreadable` means that the board could not be read, which also blocks recovery. For `unknown-mode`, check that the saved kickoff is readable. If it has a `Mode:` line, one of its first five lines must be exactly `Mode: spine` or `Mode: freeform`.
 

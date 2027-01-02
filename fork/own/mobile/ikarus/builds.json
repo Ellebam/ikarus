@@ -1,5 +1,6 @@
 {
   "version": "0.1.0",
+  "expo": { "owner": "ellebam-dev", "project": "af955e97-5baf-4630-a05d-fc3a1988ebd0" },
   "builds": {
     "prod": { "name": "Ikarus", "id": "ae.ikarus.mobile", "link": "ikarus", "notices": "production" },
     "staging": { "name": "Ikarus Staging", "id": "ae.ikarus.mobile.staging", "link": "ikarus-staging", "notices": "production" },

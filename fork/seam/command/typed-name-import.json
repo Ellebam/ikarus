@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/orchestration/recovery/runtime-compatibility.ts",
+  "line": "import { isOrcaDevProfile } from '#shared/cli/orca-dev-profile'",
+  "text": [
+    "import { isOrcaDevProfile } from '#shared/cli/orca-dev-profile'",
+    "import { typedAsIkarus } from '#shared/ikarus/typed'"
+  ],
+  "reason": "Help and next steps name the command that the person typed.",
+  "test": "fork/test/one-command.test.mjs"
+}

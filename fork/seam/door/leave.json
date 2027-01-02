@@ -1,0 +1,11 @@
+{
+  "file": "src/renderer/src/components/app-rail/app-rail-navigation.ts",
+  "line": "plugins: 'closePluginsPage'",
+  "text": [
+    "plugins: 'closePluginsPage',",
+    "// The way back to the terminal is the same as from Activity.",
+    "ikarus: 'closeActivityPage'"
+  ],
+  "reason": "The way back to the terminal also leads out of our pages.",
+  "test": "fork/pages/needs-you.test.mjs"
+}

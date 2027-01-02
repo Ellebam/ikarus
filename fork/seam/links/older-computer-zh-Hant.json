@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/i18n/locales/zh-Hant.json",
+  "line": "\"serverTooOld\": \"此應用程式需要 {{host}} 上有 Orca {{version}} 或更新版本。請在該電腦上開啟 orca.dev/download，直接安裝 Orca 覆蓋舊版本，然後重新啟動 Orca。在此之前，該電腦上正在執行的項目會繼續執行。\",",
+  "text": "\"serverTooOld\": \"此應用程式需要 {{host}} 上有更新版本的 Orca。請在該電腦上更新 Orca，然後重新啟動 Orca。在此之前，該電腦上正在執行的項目會繼續執行。\",",
+  "reason": "The sentence sent a person to the download of the makers.",
+  "test": "fork/test/links.test.mjs"
+}

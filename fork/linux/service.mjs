@@ -186,19 +186,23 @@ const alive = (pid) => fs.existsSync(`/proc/${pid}`)
 /** Files of the account outside of both apps, with their content. */
 const others = (who) => as(who, ['sh', '-c', `find . \\( -path ./${OURS} -o -path ./.config/${brand.innerName} -o -path ./.ikarus -o -path ./ikarus -o -path ./.config/orca -o -path ./.orca -o -path ./orca -o -path './.cache' \\) -prune -o -type f ! -name 'pid-*' -print0 | sort -z | xargs -0 sha256sum`]).stdout
 /** Kills at several moments of one step. Each time the next start must be clean. */
-async function killed(step, moments) {
+async function killed(step, moments, seconds) {
   const who = await commanded()
   await setUp(who)
   const term = await terminal(who, 'ikarus', 'pid-ikarus')
   const wanted = shape(who)
   if (wanted.split('\n').length < 3) broken(`only this runs: ${wanted}`)
   for (const moment of moments) {
+    const when = typeof moment === 'number' ? `killed after ${moment} ms` : `killed when ${moment}`
     // Each moment is a fault of its own. The case restart shows what happens after too many in a short time.
     systemctl(who, 'reset-failed', UNIT.ikarus)
-    await step(who, moment)
-    const fault = await same(who, wanted)
-    check(`killed after ${moment} ms, the next start is clean`, fault === '', fault)
-    check(`killed after ${moment} ms, the terminal goes on`, alive(term.pid))
+    await step(who, moment, when)
+    const fault = await same(who, wanted, seconds)
+    check(`${when}, the next start is clean`, fault === '', fault)
+    check(`${when}, the terminal goes on`, alive(term.pid))
+    const file = `${who.home}/still-${moments.indexOf(moment)}`
+    term.type(`echo $$ > ${file}`)
+    check(`${when}, the terminal still takes text`, Boolean(await until(() => fs.existsSync(file) && Number(fs.readFileSync(file, 'utf8')) === term.pid, 20)))
   }
   return who
 }
@@ -467,19 +471,48 @@ const cases = {
   async 'killed-update'() {
     const builds = {}
     let turn = 0
-    await killed(async (who, moment) => {
-      builds.next ??= changed('ikarus', `next-${who.name}`, [[SERVER, ' does not listen for other computers, because ', ' does not listen for other computers now, because ']])
-      const file = [builds.next, PACKAGES.ikarus][turn++ % 2]
-      const child = spawn('ikarus', ['onboard', '--step', ...from(file)], { ...own(who), detached: true, stdio: 'ignore' })
-      const ended = new Promise((done) => child.on('exit', (code, signal) => done(signal)))
-      await wait(moment)
-      try { process.kill(-child.pid, 'SIGKILL') } catch {}
-      check(`killed after ${moment} ms, the command was in the middle`, (await ended) === 'SIGKILL')
-      shoot(who)
+    const helper = 'the new helper of the terminals is there'
+    const moved = 'the terminals have moved to the new helper'
+    // A new helper without a terminal ends by itself after two minutes.
+    await killed(async (who, moment, when) => {
+      builds.next ??= changed('ikarus', `next-${who.name}`, [[SERVER, ' does not listen for other computers, because ', ' does not listen for other computers now, because '], ...(plant.next ?? [])])
+      const place = `${who.home}/.config/${brand.innerName}/daemon`
+      const lies = (word) => fs.readdirSync(place).some((name) => name.startsWith('.ho-') && name.includes(word))
+      const group = `/sys/fs/cgroup${show(who, UNIT.ikarus, 'ControlGroup')}/cgroup.procs`
+      const helpers = () => groups(who).filter((one) => one.line.includes('/daemon-entry.js --')).length
+      const healthy = shape(who)
+      let file
+      // The second moment is short, so a busy computer may need more than one update to meet it.
+      for (let go = 0, met = false; !met; go++) {
+        if (go === 8) broken(`no kill came when ${moment}`)
+        file = [builds.next, PACKAGES.ikarus][turn++ % 2]
+        for (const name of fs.readdirSync(place).filter((name) => name.startsWith('.ho-'))) fs.rmSync(`${place}/${name}`)
+        const child = spawn('ikarus', ['onboard', '--step', ...from(file)], { ...own(who), detached: true, stdio: 'ignore' })
+        const ended = new Promise((done) => child.on('exit', (code, signal) => done(signal)))
+        const stop = () => { try { process.kill(-child.pid, 'SIGKILL') } catch {} }
+        if (typeof moment === 'number') {
+          await wait(moment)
+          stop()
+          check(`${when}, the command was in the middle`, (await ended) === 'SIGKILL')
+          shoot(who)
+          break
+        }
+        const seen = (what) => { for (const end = Date.now() + 200; Date.now() < end;) if (what()) return true }
+        if (!(await until(() => seen(() => lies(moment === moved ? '.ho-bundle-' : '.pid')), 90, 0))) broken(`no update moved a terminal, there is ${fs.readdirSync(place)}`)
+        if (moment === moved) for (const end = Date.now() + 1000; lies('.ho-bundle-') && Date.now() < end;);
+        for (const pid of fs.readFileSync(group, 'utf8').split('\n').filter(Boolean)) try { process.kill(Number(pid), 'SIGKILL') } catch {}
+        stop()
+        await ended
+        await wait(500)
+        // Its file stays only when the last step did not come.
+        met = lies('.pid') && (moment !== moved || helpers() === 1)
+        const fault = met ? '' : await same(who, healthy, 150)
+        if (fault) broken(`the server did not come back: ${fault}`)
+      }
       const next = onboard(who, ...from(file))
       const versions = fs.readdirSync(`${who.home}/${OURS}/versions`)
-      check(`killed after ${moment} ms, the same command ends well and leaves one version or the one of the helper`, next.ok && versions.includes(sha(file)) && versions.every((name) => !name.startsWith('.')), `${next.text} ${versions}`)
-    }, [100, 700, 1500, 2500, 4000])
+      check(`${when}, the same command ends well and leaves one version or the one of the helper`, next.ok && versions.includes(sha(file)) && versions.every((name) => !name.startsWith('.')), `${next.text} ${versions}`)
+    }, [100, 700, 1500, 2500, 4000, helper, moved], 150)
   },
 
   /** Each command that agents used on Linux, asked by the agent of a made-up bot. Prints the table for the docs. */
@@ -537,6 +570,30 @@ const cases = {
     }
   },
 
+  /** The server says of each program on its computer whether it is ready. A server of Orca says nothing about them. */
+  async programs() {
+    const who = await world()
+    const { cases: made } = JSON.parse(fs.readFileSync(new URL('../test/ready-cases.json', import.meta.url), 'utf8'))
+    const states = ['signed-out', 'expired', 'ready']
+    await Promise.all(['orca', 'ikarus'].map((app) => install(who, app)))
+    const ask = async (app, params) => JSON.parse(await call(who, app, 'preflight.check', params)).result ?? {}
+    const ids = [...new Set(made.map((one) => one.program))]
+    for (const wanted of ['missing', ...states]) {
+      const now = ids.map((id) => made.find((one) => one.program === id && one.state === wanted) ?? { program: id, script: null, state: 'missing' })
+      for (const { program: id, script } of now) {
+        fs.rmSync(`${who.home}/bin/${id}`, { force: true })
+        if (script !== null) fs.writeFileSync(`${who.home}/bin/${id}`, `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+      }
+      const { programs = [] } = await ask('ikarus', { programs: !plant.unasked })
+      const told = (list) => list.map((one) => `${one.id ?? one.program} ${one.state}`).sort().join(', ')
+      check(`each program that can be ${wanted} says so`, told(programs) === told(now), told(programs))
+    }
+    const quiet = await ask('ikarus', {})
+    check('a caller that does not ask for the programs gets the old answer', quiet.git && !quiet.programs, JSON.stringify(quiet))
+    const orca = await ask('orca', { programs: true })
+    check('a server of Orca answers and names no state, so it is not known', orca.git && !orca.programs, JSON.stringify(orca))
+  },
+
   /** An agent in a terminal of Ikarus works with the notes through the command, and the app reads them as files. */
   async notes() {
     const who = await commanded()
@@ -580,6 +637,10 @@ const cases = {
     check('a list of services tells both servers apart', titles[1] === `${brand.name} server` && titles[0] !== titles[1], titles.join(' and '))
     const [owner] = fs.readFileSync(`${who.home}/.config/systemd/user/${UNIT.ikarus}`, 'utf8').split('\n')
     check('the file of the service names its owner', owner.startsWith(`# Managed by ${brand.name} (${UNIT.ikarus}) `), owner)
+    const made = JSON.parse(fs.readFileSync('/srv/source.json', 'utf8'))
+    const log = as(who, ['journalctl', '--user', '-q', '-o', 'cat', '-u', UNIT.ikarus]).stdout
+    const said = [`Made from Orca ${made.release}, tree ${made.tree.slice(0, 12)}`, `Commit ${made.commit.slice(0, 12)}, changes ${made.changes.slice(0, 12)}`]
+    check('the log of the server says what it was made of', said.every((line) => log.includes(line)))
     const shell = all.find((one) => one.pid === ours.pid)
     check('the terminal has a group of its own, not the one of the service', /^ikarus\.slice\/ikarus-ptys_\w+\.slice\/orca_pty_\w+\.scope$/.test(shell.group), shell.group)
     check('a terminal is stopped before the server', shell.worth >= 900 && all.filter((one) => one.line.includes('/programs/ikarus/')).every((one) => one.worth < 900 || family(all, ours.pid).includes(one)), String(shell.worth))

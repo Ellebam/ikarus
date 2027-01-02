@@ -916,6 +916,7 @@ pub(crate) fn remains(ws: &Path, name: &str) -> Result<Vec<PathBuf>, String> {
             } else {
                 // A stopped write leaves a temporary file.
                 shown == ".slopmeister-config/state.json"
+                    || shown == ".slopmeister-config/pending.lock"
                     || shown.starts_with(".slopmeister-config/.tmp")
                     || shown.starts_with(".slopmeister-tmp/.tmp")
             };
@@ -1184,6 +1185,8 @@ pub(super) fn execute(
         let home = PathBuf::from(std::env::var_os("HOME").ok_or("missing home")?);
         clients::stop(ws, &home, name, Some(handle))?;
         if stop {
+            // The workspace stays, and only a restart may start a worker there again.
+            clients::retract(ws)?;
             return Ok(json!({"stopped":true}));
         }
     }

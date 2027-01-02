@@ -48,8 +48,11 @@ step() {
 
 cd "$tree/mobile"
 [ -d node_modules ] || step dependencies corepack pnpm install --frozen-lockfile
+step names node "$here/../names.mjs" "$tree"
+step pictures node "$here/../pictures.mjs" "$tree"
 step project npx expo prebuild --platform ios --clean --no-install
 step libraries pod install --project-directory=ios
+step licences node "$here/licences.mjs" "$tree"
 workspace=$(echo ios/*.xcworkspace)
 scheme=$(basename "$workspace" .xcworkspace)
 # Half of the processors and a low rank, so the computer stays usable for others.
