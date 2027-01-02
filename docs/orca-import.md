@@ -270,6 +270,27 @@ After a stop the folder holds a part of the work. Throw it away and begin with a
 - When a made file was old in Orca already, Orca's own check for it can fail afterwards as it does in the untouched release, and a file that is made from it was made from the fresh one.
 - Of the rights only the one to run a file counts. What a script changes in Git itself, such as a tag, stays. Empty folders are not named.
 
+## Build without a network
+
+A release is somebody else's code, and its build runs hundreds of programs. They get no network and no secret, so a bad release can neither fetch more nor send anything away. The Linux server and the part that is the same for every computer are built this way. **The build of the Mac app still has a network.**
+
+1. `fork/load.sh <release> <folder>` downloads the packages with the network open. It runs no program of the release. pnpm and cargo see only the lists of the packages, because other files of the release, such as `config/pnpmfile.cjs`, can name a program that they would start. Each list holds the checksum of each package. With a Rust target behind the folder it also gets Rust and the crates.
+2. For the server, `fork/linux/pins.mjs` downloads the version of Node and the one package that the build would otherwise fetch itself, by the checksums in the release.
+3. The network is closed. Each build first tries one call to the outside and stops when it gets through. Then the programs of the release run.
+
+| Build | Command | Needs |
+|---|---|---|
+| The common part | `fork/closed.sh <release with our changes> <box>` | Docker |
+| The server, with its tests | `fork/linux/run.sh` | Docker and the program `ikarus` |
+
+`fork/common.sh` does the same as `fork/closed.sh` without the container, and then the release has a network.
+
+- **"the release names no ..." or "does not say ... the way it did":** the release writes its versions in another place or form. Look at it and change `fork/load.sh` or `fork/linux/pins.mjs`. Nothing was built.
+- **A step fails and its log names an address:** a program of the release wants something new from outside. Find out what it is. When the build needs it, fetch it before by a checksum. Never open the network for that step.
+- **Electron is missing in the log of `dependencies`:** this is expected. Orca says so and goes on, and neither of the two builds needs it.
+
+Three things stay as they are. The lists come from the release, so a bad package that its makers took in gets into the build, only without a way out. The finished program is not closed, so somebody has to read what changed before it is used. And the container shares the kernel of its computer.
+
 ## What Orca switches on and Ikarus leaves off
 
 The changes for it stand in `fork/seam/off/`, and `fork/test/off.test.mjs` tries each of them in the changed release.
