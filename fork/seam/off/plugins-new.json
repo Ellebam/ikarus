@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/settings/default-global-settings.ts",
+  "line": "pluginSystemEnabled: true,",
+  "text": "pluginSystemEnabled: false,",
+  "reason": "The plugin system starts when a person switches it on.",
+  "test": "fork/test/off.test.mjs"
+}
