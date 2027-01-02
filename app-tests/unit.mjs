@@ -4,7 +4,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { rename } from './names.mjs'
-import { changedInRelease, imports, near, triedToo, untested, warning } from './reach.mjs'
+import { ALONE, alone, changedInRelease, imports, near, triedToo, untested, warning } from './reach.mjs'
 import { belongs, entries, faults, proven, red, read, verdict } from './verdict.mjs'
 
 const TREE = '/work/orca'
@@ -31,6 +31,10 @@ function say(text) {
   console.log(text)
   appendFileSync(`${OUT}/summary.md`, `${text}\n`)
 }
+let users
+/** Who imports whom, read once. Our own files are not in the list of the release, but tests can import what imports them. */
+const graph = () => users ??= imports(TREE, git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((file) => /^(src|config|tests)\//.test(file)))
+let guarded
 const git = (...rest) => execFileSync('git', ['-C', TREE, ...rest], { encoding: 'utf8', maxBuffer: 1 << 26 })
 function ours(without = []) {
   const names = list('names.json')
@@ -46,6 +50,9 @@ function ours(without = []) {
   const changed = rename(names, Object.fromEntries(tests.map((file) => [file, readFileSync(`${TREE}/${file}`, 'utf8')])))
   for (const [file, text] of Object.entries(changed)) writeFileSync(`${TREE}/${file}`, text)
   for (const { from, to, places, files } of names) console.log(`${from} is ${to} now in ${places} places of ${files} test files`)
+  guarded ??= alone(graph())
+  for (const file of guarded) appendFileSync(`${TREE}/${file}`, ALONE)
+  console.log(`a process of its own, because it switches our guard on: ${guarded.join(', ')}`)
 }
 function untouched() {
   git('reset', '-q', '--hard')
@@ -100,9 +107,7 @@ function main() {
   const paths = process.env.CHANGED?.split('\n').filter(Boolean)
   const changed = paths ? changedInRelease('/app', paths) : null
   if (changed) {
-    // Our own files are not in the list of the release, but tests can import what imports them.
-    const users = imports(TREE, git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((file) => /^(src|config|tests)\//.test(file)))
-    const reached = (files) => near(users, files, STEPS).filter((file) => !/^(src\/packages\/xterm|tests\/e2e\/cross-version-wire)\//.test(file))
+    const reached = (files) => near(graph(), files, STEPS).filter((file) => !/^(src\/packages\/xterm|tests\/e2e\/cross-version-wire)\//.test(file))
     const found = reached(changed)
     picked = [...new Set([...found, ...triedToo(entry, changed)])]
     say(`${changed.length} changed files reach ${found.length} test files over at most ${STEPS} imports, and ${picked.length - found.length} more of wanted.json run too.\n\n${warning(untested('/app', paths, reached))}`)

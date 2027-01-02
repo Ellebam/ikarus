@@ -57,6 +57,8 @@ Some tests write a folder of Orca by hand, such as `.orca-remote`. `app-tests/na
 
 Only the name of a folder may be mapped this way. Never map a value, a number, a time limit or an expected refusal. The list holds the number of places and files. When a new release has more or fewer, the run stops with `BROKEN`. Read the new places then, and save the new numbers only when the word still means our folder there.
 
+Orca runs many test files in one process. A test that loads our command also switches on our guard for the files of Orca, and then the next test could not write there. So these test files get a process of their own, by Orca's own word `@orca-isolated-worker` in the copies inside the container. The run finds them by their imports and names them in its log.
+
 Inside the container Ikarus gets the address 127.0.0.1 for other computers. Without one it listens nowhere, and no test of pairing could run.
 
 ## At GitHub
