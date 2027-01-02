@@ -20,7 +20,7 @@ Three commands look at a release of Orca, copy it untouched into this repository
 
 The tag and the history of Orca stay outside, so a tag of Orca never starts a release of Ikarus.
 
-Our Mac app does not start from `orca/` yet. GitHub builds it from a release it fetches itself, and there is no guide for your own Mac. Never build inside `orca/`, because that changes its files.
+Every build of ours starts from a copy of `orca/`, as [the page for the Mac](mac-app.md) and [the page for the phone](phone-app.md) show. Never build inside `orca/`, because that changes its files.
 
 ## Check before it goes public
 
@@ -87,6 +87,24 @@ ikarus fork verify
 `ikarus fork verify` asks the source again and compares the tag, the branch, the folder in the last commit and each file on the disk. It reads bytes, rights and links itself, because Git hides a changed line end when a rule of the release allows it. It names up to 20 differences. Files in `orca/` that Git does not track, such as a build result, are not looked at.
 
 A worker's checkout lacks the instruction files of other tools, such as `.claude`, because the launcher delivers its own. `verify` counts them and compares them in Git only. Any other missing file is an error.
+
+## What a build was made of
+
+`node fork/source.mjs out <new folder>` copies the release as the last commit holds it, never as the files lie on the disk, and fetches nothing. It stops when `orca/`, `orca.lock` and `fork/brand.json` do not name the same release. `node fork/source.mjs values` prints what goes into the build.
+
+| Value | What it is |
+|---|---|
+| `release`, `releaseCommit` | The release and its commit at the makers |
+| `tree` | The Git tree of `orca/`, one number for all its files |
+| `commit` | Our commit |
+| `changes` | The Git tree of `fork/`, one number for all our changes |
+| `open` | Files in `fork/` that were changed and not committed. An official build has none |
+
+| Build | Where it says so |
+|---|---|
+| Mac app | The window "About Ikarus", and `Contents/Resources/ikarus-source.json` without a start |
+| Server | Its log, each time it is ready |
+| Phone app | `IkarusSource` in its `Info.plist` |
 
 ## See whether our changes fit another release
 

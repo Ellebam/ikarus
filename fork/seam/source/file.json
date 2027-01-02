@@ -1,0 +1,10 @@
+{
+  "file": "config/electron-builder.config.cjs",
+  "line": "stampPackagedCliVersion(resourcesDir, context.packager.appInfo.version)",
+  "text": [
+    "stampPackagedCliVersion(resourcesDir, context.packager.appInfo.version)",
+    "require('node:fs').copyFileSync(require.resolve('../src/shared/ikarus/source.json'), require('node:path').join(resourcesDir, 'ikarus-source.json'))"
+  ],
+  "reason": "The packed app says what it was made of, also without a start.",
+  "test": "fork/test/made-of.test.mjs"
+}

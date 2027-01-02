@@ -1,0 +1,10 @@
+{
+  "file": "src/main/server/serve-readiness.ts",
+  "line": "this.state = 'publishing'",
+  "text": [
+    "this.state = 'publishing'",
+    "console.error(madeOf())"
+  ],
+  "reason": "The log of a server names the release, its tree, our commit and our changes. The answer for programs stays as it is.",
+  "test": "fork/test/made-of.test.mjs"
+}

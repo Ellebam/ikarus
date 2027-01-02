@@ -1,0 +1,7 @@
+{
+  "file": "config/electron-builder.config.cjs",
+  "line": "let commit = process.env.ORCA_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'",
+  "text": "let commit = require('../src/shared/ikarus/source.json').commit",
+  "reason": "This value tells two builds of ours apart, so it is our commit, at GitHub and on a computer.",
+  "test": "fork/test/made-of.test.mjs"
+}

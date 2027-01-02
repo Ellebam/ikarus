@@ -1,6 +1,6 @@
 # The app for the Mac
 
-Ikarus for the Mac is built from a public release of Orca and our own changes in `fork/`. One workflow at GitHub does it, `.github/workflows/fork-mac.yml`. Nobody gets the built app yet.
+Ikarus for the Mac is built from the release of Orca in the folder `orca/` and our own changes in `fork/`. Nothing of Orca's source is downloaded for it. One workflow at GitHub does it, `.github/workflows/fork-mac.yml`. Nobody gets the built app yet.
 
 [Overview](../README.md) · [All documentation](README.md) · [Bring a release of Orca into this repository](orca-import.md)
 
@@ -15,6 +15,40 @@ Ikarus for the Mac is built from a public release of Orca and our own changes in
 | Start by hand | Everything |
 
 A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with the trial certificate. With `-f sign=real` on `main` it takes the real key, and with `-f release=1.2.3` it also tries a release. No release gets public without `-f public=true`. One thing does also in a try of a release: the proof of GitHub that names the file, its checksum and the commit goes into a public record.
+
+## Build it on your own Mac
+
+You need a Mac with an Apple chip, Xcode with its command line tools, [Node](https://nodejs.org) 24, Rust from [rustup](https://rustup.rs), 30 GB of free space and a clone with the folder `orca/`. No key and no account.
+
+> [!WARNING]
+> The packages of Orca run programs of other makers while they install. GitHub does this on throwaway machines. On your own Mac they run with your rights.
+
+Run this at the top of the repository, in one terminal. The folder in `work` must be new.
+
+```sh
+corepack enable
+work=$HOME/ikarus-build
+mkdir "$work"
+fork/fetch.sh "$work/common"
+fork/fetch.sh "$work/mac"
+GITHUB_OUTPUT="$work/common.sums" fork/common.sh "$work/common" "$work/box-common"
+. "$work/common.sums"
+GITHUB_OUTPUT="$work/app.sums" fork/mac/build.sh "$work/mac" "$work/box-common" "$files" "$list" "$work/box-app"
+. "$work/app.sums"
+node fork/handover.mjs take app "$work/box-app" "$work/app" "$files" "$list"
+```
+
+The app is `$work/app/Ikarus.app`. There are two copies of the release because the second half refuses a folder in which the first half was built. Each step prints its name, its exit code and its time. Never build inside `orca/`.
+
+To see what the app was made of without a start:
+
+```sh
+cat "$work/app/Ikarus.app/Contents/Resources/ikarus-source.json"
+```
+
+[What a build was made of](orca-import.md#what-a-build-was-made-of) explains the values. `open` is empty when all changes in `fork/` are committed.
+
+The app has a plain signature without a certificate, so it is for a try on this Mac and not for others.
 
 ## The jobs
 
