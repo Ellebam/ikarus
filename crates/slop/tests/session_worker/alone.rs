@@ -328,7 +328,8 @@ fn a_worker_that_goes_on_after_a_late_wait_is_watched_again() {
 #[test]
 fn what_the_person_writes_behind_the_line_stays() {
     let a = Alone::new(false, Value::Null);
-    let (own, line) = ("Call Bob on Monday", "Ikarus: Automatic restart failed");
+    // The app takes a word that begins with two dashes for a switch.
+    let (own, line) = ("--Call Bob on Monday", "Ikarus: Automatic restart failed");
     a.restart(line);
     fs::write(a.card(), format!("{line} {own}")).unwrap();
     // An alarm takes the place of the line before it only.

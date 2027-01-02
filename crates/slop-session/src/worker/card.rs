@@ -42,13 +42,13 @@ pub(crate) fn mark(ws: &Path, text: &str) -> Result<(), String> {
     let parts = split(&card, &own);
     let mut args = vec!["worktree", "set", "--worktree", place, "--unread"];
     let line = format!("{OWN}{text}");
-    let all = format!("{line}{}", parts.map_or("", |(_, rest)| rest));
+    let all = format!("--comment={line}{}", parts.map_or("", |(_, rest)| rest));
     if parts.is_some() || card.is_empty() {
         // Saved first, and with the line that stands there now, so a break in between leaves no line that nobody knows.
         let mut lines = vec![line.as_str()];
         lines.extend(parts.map(|(line, _)| line));
         state::save(&memory(ws)?, &lines).map_err(|_| "cannot save the line of a card")?;
-        args.extend(["--comment", &all]);
+        args.push(&all);
     }
     orca(&args).map(drop)
 }
@@ -60,8 +60,9 @@ pub(super) fn clear(ws: &Path, only: &[&str]) -> Result<(), String> {
     let own = written(ws);
     match split(&card, &own) {
         Some((line, rest)) if only.is_empty() || only.contains(&&line[OWN.len()..]) => {
-            let rest = rest.trim_start();
-            orca(&["worktree", "set", "--worktree", place, "--comment", rest]).map(drop)
+            // In one word, because the rest can begin with two dashes.
+            let rest = &format!("--comment={}", rest.trim_start());
+            orca(&["worktree", "set", "--worktree", place, rest]).map(drop)
         }
         _ => Ok(()),
     }
