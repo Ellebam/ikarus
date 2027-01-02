@@ -31,7 +31,7 @@ ikarus fork check <folder with the release>
 ikarus fork check
 ```
 
-The first command reads the whole folder. The second one reads what your branch brings into `orca/`, in the index, in each commit since `main` and on the disk. `task quality` runs it in every pull request. Each finding is one line with the path, the rule and the reason. What was found there is never printed.
+The first command reads the whole folder. The second one reads what your branch brings into `orca/`, in the index, in each commit since `main` and on the disk. It compares with `main` and needs the whole history, so after a clone with `--depth 1` run `git fetch --unshallow origin` first. `task quality` runs it in every pull request. Each finding is one line with the path, the rule and the reason. What was found there is never printed.
 
 | Rule | What it looks for |
 |---|---|
@@ -55,7 +55,7 @@ Entries for the rule `private` never go into that file. It is public, and entrie
 
 The path starts inside `orca/`. An entry counts for these bytes at this path and for the rules it names, never for a folder or a kind of file. When the file changes, it is open again. `ikarus quality` reads the same entries for its private words and keys, and only for files in `orca/`. When a branch changes the list, the check reads every file in `orca/` again.
 
-The check has limits. It knows the shapes of common keys and the usual fields for a name, so a new shape passes. The bare word Orca in code is no finding, because about 10,000 files use it. Pictures count as covered by the licence of the whole release, also logos of other companies. The list of private words exists only on our computers, and the public build has an invented one, so run the check on your computer before the first push. Without that list it says so and fails.
+The check has limits. It knows the shapes of common keys and the usual fields for a name, so a new shape passes. The bare word Orca in code is no finding, because about 10,000 files use it. Pictures count as covered by the licence of the whole release, also logos of other companies. Our list of private words exists only on our computers, and the checks at GitHub use an invented one, so run the check on your computer before the first push. Without a list it says so and fails. [Run the tests](../CONTRIBUTING.md#run-the-tests) has the lines that create one with a made-up word.
 
 ## Import
 
@@ -77,10 +77,10 @@ The import stops before it changes anything when the release holds a part of ano
 
 ## Verify
 
-`verify` needs the branch `orca-releases`. A normal clone has it. After a clone with `--depth 1`, fetch it first, with its name on both sides.
+`verify` needs the branch `orca-releases`. A full clone of this repository has it. A clone with `--depth 1` and a clone of your own fork can lack it, so fetch it first, with its name on both sides.
 
 ```sh
-git fetch origin orca-releases:orca-releases
+git fetch https://github.com/Ellebam/ikarus.git orca-releases:orca-releases
 ikarus fork verify
 ```
 

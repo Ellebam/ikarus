@@ -33,10 +33,11 @@ Replace `fork/icon/icon.svg` and run `fork/phone/icon.sh`. Keep the background o
 
 ## Tests
 
-```
-pnpm -C <new folder>/mobile install --frozen-lockfile
+```sh
+corepack enable
+(cd <new folder>/mobile && pnpm install --frozen-lockfile --ignore-scripts)
 IKARUS_TREE=<new folder> node --test "fork/phone/test/*.test.mjs"
 node fork/phone/test/faults.mjs <new folder>
 ```
 
-The last command plants one fault after the other and fails when a test does not see it. On a pull request the job `fork-phone` runs all three on Linux. They need Node and Python 3, but no Mac. A finished app is only looked into where it is built.
+The last command plants one fault after the other and fails when a test does not see it. On a pull request that changes the phone app or what it is built from, the job `fork-phone` runs these tests on Linux. They need Node 24 and Python 3, but no Mac. `corepack` comes with Node 24 and takes the version of pnpm that the release names, but only inside its folder. A finished app is only looked into where it is built.
