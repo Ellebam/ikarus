@@ -332,6 +332,9 @@ fn main() -> ExitCode {
         slop_session::api::submit_proof,
         slop_session::api::replace_review_question,
     ) {
+        if path == ["spine", "gate"] {
+            slop_session::api::flow_event();
+        }
         return code;
     }
     if let Some(code) = slop_policy::api::run(&path, matches) {

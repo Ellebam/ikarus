@@ -2,6 +2,16 @@ use slop_core::{Command, On};
 
 pub const COMMANDS: &[Command] = &[
     Command {
+        path: &["flow"],
+        help: "Show waiting work and repeated test failures.",
+        on: On::Any,
+        flags: &[(
+            "event",
+            0,
+            "Report new or worse findings after a work event",
+        )],
+    },
+    Command {
         path: &["worker", "live-starts"],
         help: "Start real sessions of each tool to test the launcher. It costs money.",
         on: On::Any,
@@ -58,6 +68,7 @@ mod alone;
 pub(crate) mod card;
 mod ci;
 mod command;
+pub(crate) mod flow;
 mod merged;
 mod progress;
 mod reminder;

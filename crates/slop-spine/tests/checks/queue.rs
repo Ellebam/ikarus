@@ -543,3 +543,23 @@ echo "end $NAME" >> "$HOME/log""#;
     passes(&a, "nested", gate(&nested, "nested"));
     assert!(!running(left));
 }
+
+#[test]
+fn failed_full_gate_records_test_names_without_the_output() {
+    let w = repository("test", ONE, 601, None);
+    fs::write(
+        w.home.join("gate"),
+        r#"echo 'test example::check ... FAILED'
+echo 'test private-canary! ... FAILED'
+echo 'test example::check ... FAILED' >&2
+echo 'test example::other ... ok'
+exit 1
+"#,
+    )
+    .unwrap();
+    assert!(!gate(&w, "failed").wait().unwrap().success());
+    let text = fs::read_to_string(w.home.join(".local/state/slop/cost.jsonl")).unwrap();
+    assert!(!text.contains("private-canary"));
+    let row: serde_json::Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+    assert_eq!(row["failed_tests"], serde_json::json!(["example::check"]));
+}
