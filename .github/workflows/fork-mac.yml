@@ -61,6 +61,10 @@ jobs:
         env:
           OURS: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SIGN: ${{ inputs.sign }}
+          RELEASE: ${{ inputs.release }}
+          PUBLIC: ${{ inputs.public }}
         run: fork/scope.sh "$EVENT" "$OURS" >>"$GITHUB_OUTPUT"
 
   # What needs no Mac runs first, and a fault here costs no Mac.
@@ -363,12 +367,18 @@ jobs:
           set -euo pipefail
           keep=false
           if [ "$ATTEMPT" = 1 ] && [ "$SIGN" != real ] && grep -qvxE 'success|skipped' <<<"${RESULTS// /$'\n'}"; then keep=true; fi
+          # A run that is not over keeps its builds, also one that waits for the yes of a person. Without an answer a run counts as not over.
+          over() {
+            local state
+            if state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" --jq .status 2>&1); then [ "$state" = completed ]; else grep -q 'HTTP 404' <<<"$state"; fi
+          }
           old() {
             gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&key=fork-" |
               jq -r --argjson keep "$keep" --argjson run "$GITHUB_RUN_ID" --arg ref "$GITHUB_REF" '
                 (now - 86400 | todate) as $day | .actions_caches[]
                 | (.key | capture("^fork-(common|app|signed)-(?<run>[0-9]+)-[0-9]+$").run | tonumber) as $of
-                | select(if $of == $run then ($keep | not) else (.ref == $ref and $of < $run) or .created_at < $day end) | .id'
+                | select(if $of == $run then ($keep | not) else (.ref == $ref and $of < $run) or .created_at < $day end) | "\(.id) \($of)"' |
+              while read -r id of; do if [ "$of" = "$GITHUB_RUN_ID" ] || over "$of"; then echo "$id"; fi; done
           }
           for try in 1 2 3; do
             ids=$(old)

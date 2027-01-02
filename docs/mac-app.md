@@ -20,7 +20,7 @@ A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with 
 
 | Job | What it does |
 |---|---|
-| `scope` | Says whether the change needs a Mac |
+| `scope` | Says whether the change needs a Mac, and stops a start by hand that would do nothing |
 | `names` | Puts our name and our pictures in and runs the checks of the release |
 | `common` | Builds the part that is the same on every computer, on Linux |
 | `mac-app` | Builds the helpers for the Mac and packs the app, without a signature |
@@ -35,12 +35,13 @@ A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with 
 
 | The log says | What to do |
 |---|---|
+| `Stopped:` in the job `scope` | The start by hand did not fit together, and the line says why. Start again with other values |
 | A word of the makers is undecided | Put it into `fork/words.json`, either as a change or as a word that stays, with a reason |
 | A picture is new or has moved | Say in `fork/pictures.mjs` what it shows |
 | A file is not in `fork/handover.json` | Look at what made the file. Add it to the list only when the app needs it |
 | A program is not in `fork/mac/sign.json` | Look at what made it. Add it with the rights it needs, before the program that holds it |
 | A job was dropped because GitHub had no Mac, or failed by chance | Start the failed jobs again, once. They take the builds of the first try |
-| A build is gone or changed on its way | Start the whole run again. The builds are deleted after that one repeat, by the next run of the same branch, after a day, and always when the real key was used |
+| A build is gone or changed on its way | Start the whole run again. The builds are deleted after that one repeat, and always when the real key was used. A later run deletes what older runs of its branch left, and everything of more than a day. A run that is not over keeps its builds |
 
 ## When a new release of Orca comes in
 
@@ -54,4 +55,4 @@ After that choice, change `icon.svg` or `mark.svg` in `fork/icon`, run `fork/ico
 
 ## What goes from job to job
 
-The builds go through the cache of GitHub and not through a download that anybody can take. Each job names the checksum of what it gives, and the next one compares it before it opens anything. `fork/handover.json` lists every file by its place and its kind, and each program by its full name.
+The builds go through the cache of GitHub and not through a download that anybody can take. Each job names the checksum of what it gives. The next one gets the box out of the cache, compares the checksums, and only then takes the files of the app out of the box and uses them. `fork/handover.json` lists every file by its place and its kind, and each program by its full name.
