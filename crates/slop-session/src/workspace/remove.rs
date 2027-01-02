@@ -628,6 +628,7 @@ fn launch_files(ws: &Path, name: &str) {
 
 /// Deletes what a removed workspace has outside its folder. The workspace is gone by then, so a gate
 /// folder that cannot go is only named.
+/// The launch reference goes after them, because without it a repeat does not know the workspace.
 fn leftovers(ws: &Path, name: &str) {
     launch_files(ws, name);
     let roots = || {
@@ -973,8 +974,8 @@ fn finish(
         slots::settled(repo, ws)?;
     }
     if !held && id.is_none() && record.is_none() {
-        pin::retire(ws)?;
         leftovers(ws, name);
+        pin::retire(ws)?;
         return Ok(json!({"workspace":ws,"removed":slot.is_none(),"branches_kept":true}));
     }
     if let Some(dir) = &record {
@@ -1047,8 +1048,8 @@ fn finish(
     if let Some(slot) = owned {
         slot.release()?;
     }
-    pin::retire(ws)?;
     leftovers(ws, name);
+    pin::retire(ws)?;
     Ok(json!({"workspace":ws,"removed":true,"branches_kept":true,"scratch_repositories":goes}))
 }
 
@@ -1099,8 +1100,8 @@ pub(super) fn execute(
     if slot.is_none() && absent(ws) && pin::launched(ws, None)? {
         let Some(repo) = repo else {
             vacant(ws)?;
-            pin::retire(ws)?;
             leftovers(ws, name);
+            pin::retire(ws)?;
             return Ok(json!({"workspace":ws,"removed":true,"branches_kept":true}));
         };
         return finish(repo, ws, None, force);
@@ -1242,9 +1243,11 @@ pub(super) fn execute(
         {
             slot.release().map_err(&finishing)?;
         }
+        if path == ws {
+            leftovers(ws, name);
+        }
         pin::retire(path).map_err(|e| format!("{e}. The folder is gone. Repeat the command"))?;
     }
-    leftovers(ws, name);
     Ok(json!({"workspace":ws,"removed":true,"branches_kept":true,"scratch_repositories":goes}))
 }
 

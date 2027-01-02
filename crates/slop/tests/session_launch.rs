@@ -42,6 +42,8 @@ fn installed(home: &Path, line: &str) {
     release(home, program.as_bytes(), true);
 }
 
+#[path = "session_launch/job.rs"]
+mod job;
 #[path = "session_launch/live.rs"]
 mod live;
 #[path = "session_launch/names.rs"]
