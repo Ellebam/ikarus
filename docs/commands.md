@@ -373,6 +373,12 @@ List the questions of a Run.
 - `--config VALUE` Settings file of the board
 - `--board VALUE` Board to use, `remote` or `local`
 
+### `ikarus flow`
+
+Show waiting work and repeated test failures.
+
+- `--event` Report new or worse findings after a work event
+
 ### `ikarus worker live-starts`
 
 Start real sessions of each tool to test the launcher. It costs money.

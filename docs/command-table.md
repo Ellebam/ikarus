@@ -289,6 +289,7 @@ The program prints this page with `ikarus commands --table`. Do not edit it by h
 | `ikarus file diff` | app | `orca file diff` | Mac, Linux | as your agent program is set | stays |
 | `ikarus file open` | app | `orca file open` | Mac, Linux | as your agent program is set | stays |
 | `ikarus file open-changed` | app | `orca file open-changed` | Mac, Linux | as your agent program is set | stays |
+| `ikarus flow` | ikarus | the same | Mac, Linux | as your agent program is set | stays |
 | `ikarus fork check` | ikarus | the same | Mac, Linux | as your agent program is set | stays |
 | `ikarus fork import` | ikarus | the same | Mac, Linux | as your agent program is set | stays |
 | `ikarus fork verify` | ikarus | the same | Mac, Linux | as your agent program is set | stays |

@@ -202,7 +202,15 @@ fn worker(event: &Value) -> Option<Identity> {
 
 pub(crate) fn run() -> ExitCode {
     let event = event();
-    let text = worker(&event).as_ref().and_then(text);
+    let active = worker(&event);
+    if active
+        .as_ref()
+        .and_then(|i| crate::worker::activity::head(&i.workspace))
+        .is_some_and(|notes| !crate::worker::activity::values(&notes, "Waiting on:").is_empty())
+    {
+        crate::api::flow_event();
+    }
+    let text = active.as_ref().and_then(text);
     let agy = event["conversationId"].is_string();
     match text {
         Some(text) if event.is_null() => println!("{text}"),
