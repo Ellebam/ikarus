@@ -42,6 +42,22 @@ test('a rule that is too wide is found', onMac, () => {
   // This one also fits a call to outside, because that has no address of its own yet.
   assert.notEqual(inside(`${fence}\n(allow network* (local ip "localhost:*"))\n`).address, 'EPERM')
 })
+test('no service of the Mac calls out for a program in the fence', onMac, () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ik-'))
+  after(() => rmSync(folder, { recursive: true }))
+  // Says for each name whether the Mac hands out a way to the service.
+  writeFileSync(join(folder, 'ask.c'), `#include <servers/bootstrap.h>
+#include <mach/mach.h>
+#include <stdio.h>
+int main(int n, char **names) { for (int i = 1; i < n; i++) { mach_port_t to; puts(bootstrap_look_up(bootstrap_port, names[i], &to) ? "closed" : "open"); } }`)
+  const made = spawnSync('/usr/bin/clang', ['-Wno-deprecated-declarations', '-o', join(folder, 'ask'), join(folder, 'ask.c')], { encoding: 'utf8' })
+  assert.equal(made.status, 0, made.stderr)
+  // The first loads files for others, the second starts programs, the third asks the makers of a certificate. The last one only knows the names of the users.
+  const services = ['com.apple.nsurlsessiond', 'com.apple.coreservices.launchservicesd', 'com.apple.trustd.agent', 'com.apple.system.opendirectoryd.libinfo']
+  const ask = (...front) => spawnSync(front[0] ?? join(folder, 'ask'), [...front.slice(1), ...(front.length ? [join(folder, 'ask')] : []), ...services], { encoding: 'utf8' }).stdout.trim().split('\n')
+  assert.deepEqual(ask(), ['open', 'open', 'open', 'open'], 'without the fence all four answer')
+  assert.deepEqual(ask('/usr/bin/sandbox-exec', '-f', join(mac, 'shut.sb')), ['closed', 'closed', 'closed', 'open'])
+})
 test('no program gets another one started outside the fence', onMac, async () => {
   const folder = mkdtempSync(join(tmpdir(), 'ik-'))
   after(() => rmSync(folder, { recursive: true }))
@@ -58,5 +74,6 @@ test('no program gets another one started outside the fence', onMac, async () =>
     return { refused: status !== 0, started: existsSync(join(folder, 'started')) }
   }
   assert.deepEqual(await open(fence), { refused: true, started: false })
-  assert.deepEqual(await open(fence.replace('(deny lsopen)\n', '')), { refused: false, started: true }, 'without the rule it starts, so the rule is what holds it')
+  // Two rules hold it, the one for a start and the one for all services.
+  assert.deepEqual(await open(fence.replace('(deny lsopen)\n', '').replace('(deny mach-lookup)\n', '')), { refused: false, started: true }, 'without the rules it starts, so they are what holds it')
 })

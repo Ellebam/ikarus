@@ -21,8 +21,8 @@ unset CSC_LINK CSC_NAME GH_TOKEN GITHUB_TOKEN
 # A home of its own, so nothing that an older build left on this Mac gets in.
 export RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup} HOME=$load/home
 export ELECTRON_CACHE=$load/electron ELECTRON_BUILDER_CACHE=$load/packer
-# Electron and Swift close themselves in too, and the Mac refuses a fence inside a fence. Ours is the one that stays.
-export ELECTRON_DISABLE_SANDBOX=1 PATH=$fork/mac/tools:$PATH
+# Swift closes itself in too, and the Mac refuses a fence inside a fence. Ours is the one that stays.
+export PATH=$fork/mac/tools:$PATH
 electron=$(node -p 'require(process.argv[1]).electron' "$fork/mac/load.json")
 zip=$load/electron.zip
 

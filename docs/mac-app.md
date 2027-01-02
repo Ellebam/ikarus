@@ -58,9 +58,11 @@ Orca's release is code of others, and its build starts hundreds of programs. Non
 
 1. `fork/load.sh` and `fork/mac/load.mjs` load everything while the network is open: the packages, Rust, Electron with its headers and one tool of the packer. They start no program of the release, and a file counts only with its checksum.
 2. `fork/mac/build.sh` starts itself again inside a fence, `fork/mac/shut.sh`. That one first looks that a call goes through outside of the fence and not inside. Programs on the same Mac still reach each other.
-3. The fence also stops a program from asking the Mac to start another one outside of it.
+3. A program in the fence cannot ask the Mac to start another one outside of it. It also reaches no service of the Mac except the four that `fork/mac/shut.sb` names, because others load files or show web pages for whoever asks. The service for signing keys is closed too.
 
-Electron and Swift normally put a fence around themselves, and the Mac refuses a second one inside ours. So `build.sh` switches theirs off for the build. The finished app has its own as always.
+Swift normally puts a fence around itself, and the Mac refuses a second one inside ours. So `build.sh` switches that one off for the build.
+
+When a later release needs one more service, a step fails with a text such as "connection invalid". The Mac wrote down which one: `log show --last 10m --predicate 'eventMessage CONTAINS "deny(1) mach-lookup"'`. Open it in `shut.sb` only if it calls nobody outside for others.
 
 The fence ends with the build. It keeps nobody from reading files of this Mac, and what a program of the release leaves on the disk is still there for the steps after it. In the separate jobs the next step is a fresh Mac.
 

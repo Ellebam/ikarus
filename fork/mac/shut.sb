@@ -6,6 +6,14 @@
 (deny job-creation)
 (deny lsopen)
 (deny appleevent-send)
+; Services of the Mac call out for a program that asks them, such as the one for downloads and the web view. So all are closed but these four:
+; the name of the user, his folder for temporary files, short notes between programs, and changes of files.
+(deny mach-lookup)
+(allow mach-lookup
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.bsd.dirhelper")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.FSEvents"))
 ; Only to wait for calls. With more, a call to outside goes through too, because it has no address of its own yet.
 (allow network-bind network-inbound (local ip "localhost:*"))
 (allow network-outbound (remote ip "localhost:*"))
