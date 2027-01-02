@@ -68,6 +68,12 @@ fn names(kind: &str) -> BTreeSet<String> {
 
 /// Runs the cases side by side and shows every wrong answer at once.
 fn side_by_side<T: Sync>(cases: &[T], check: impl Fn(&T) -> Result<(), String> + Sync) {
+    // Each group already uses every processor. Six concurrent groups can starve
+    // the short login probes before their stand-ins get a chance to answer.
+    #[cfg(target_os = "macos")]
+    static POOL: Mutex<()> = Mutex::new(());
+    #[cfg(target_os = "macos")]
+    let pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
     let next = AtomicUsize::new(0);
     let wrong = Mutex::new(Vec::new());
     let threads = std::thread::available_parallelism().map_or(4, usize::from);
@@ -82,6 +88,8 @@ fn side_by_side<T: Sync>(cases: &[T], check: impl Fn(&T) -> Result<(), String> +
             });
         }
     });
+    #[cfg(target_os = "macos")]
+    drop(pool);
     let mut wrong = wrong.into_inner().unwrap();
     wrong.sort();
     assert!(
@@ -90,6 +98,34 @@ fn side_by_side<T: Sync>(cases: &[T], check: impl Fn(&T) -> Result<(), String> +
         wrong.len(),
         cases.len(),
         wrong.join("\n\n")
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn simultaneous_groups_share_the_computer() {
+    let budget = std::thread::available_parallelism().map_or(4, usize::from);
+    let active = AtomicUsize::new(0);
+    let peak = AtomicUsize::new(0);
+    let start = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        for _ in 0..2 {
+            scope.spawn(|| {
+                start.wait();
+                side_by_side(&vec![(); budget], |_| {
+                    let n = active.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(n, Ordering::SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                    active.fetch_sub(1, Ordering::SeqCst);
+                    Ok(())
+                });
+            });
+        }
+    });
+    let peak = peak.into_inner();
+    assert!(
+        (1..=budget).contains(&peak),
+        "{peak} checks on {budget} processors"
     );
 }
 
