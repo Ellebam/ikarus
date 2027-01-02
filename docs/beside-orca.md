@@ -72,7 +72,7 @@ Ikarus calls no server of the makers of Orca. What needs one does not work.
 - Sharing of bots, skills and pages.
 - Sign-in to Orca, its relay, and notices to the phone while the app is not open.
 - The setup of a Telegram bot with one tap.
-- Updates of the app, lists of plugins from the makers and news about versions. A look for updates fails and then offers "Download Manually". Leave that, because it opens the releases of Orca.
+- Updates of the app, lists of plugins from the makers and news about versions. A look for updates says "No update yet". The settings then show "Check failed" with "Retry", and the bar at the bottom "1 update needs attention". That is expected, and there is nothing to repair.
 - Updates of agent programs. Update them in Orca or by hand.
 
 The full list of calls is in [`fork/calls.json`](../fork/calls.json).
@@ -93,7 +93,8 @@ Some things that Orca starts by itself wait in Ikarus until you switch them on.
 - **Settings behind a link.** Nothing holds you back when you rename or remove a whole project folder that holds such linked settings. The same goes for linked settings in a folder of Ikarus, and for a home whose path has a folder named `skills`.
 - **The button that removes the app.** While Orca is on the computer, use the steps under [Go back](#go-back) instead of "Uninstall Ikarus" under Settings → General → Advanced. The button wants to take the status hooks out of the settings of your agents. Those belong to Orca, so Ikarus refuses it and the button ends with errors. It changes nothing of Orca. It does end the terminals of Ikarus on that computer, and no new one opens there until you start Ikarus again. It also switches "Agent status hooks" off in Ikarus, so switch it on again when you stay.
 - **Terminals.** Ikarus counts the terminals of Orca when it looks how busy the computer is. Orca does not count those of Ikarus.
-- **Links.** `ikarus://` opens Ikarus, but the app does not read the link yet.
+- **The list "Needs you".** A question that a task asks through `orca-ide` does not stand in [this list](needs-you.md). On the computer where the task runs, its row at the side says "Needs you", and a click opens the agent. On the other computer only `orca-ide orchestration check` shows the question. Without a [board](board.md) the list says "The board is not reachable", which is right.
+- **Links.** The app reads one kind of link, `ikarus://question/<number>` for a question on your [board](needs-you.md#open-a-question-by-its-number). No link from the system itself has opened the installed app yet.
 - **Commands for skills.** Ikarus can show a command that installs the skills of Orca from its makers.
 - **Pairing by command.** Connect computers in the window of the app. With the command `environment add` while that app is open, the new key can get lost in rare cases, in Orca as well. Then the app says that the other computer no longer accepts this one. Make a new code and connect again.
 - **A very busy computer.** Both apps look for the agent before they hand it a task, and they give up when the system needs more than 3 seconds to list its programs. The agent then stands there without a task, and the app names the command that closes it. Close it and start the task again.
@@ -106,7 +107,7 @@ Some things that Orca starts by itself wait in Ikarus until you switch them on.
 
 | What restarts | What happens |
 |---|---|
-| One of the two apps | The other app and the other computer go on. Terminals and agents stay alive, and an open question waits. Answer it when the app is back. Before that the command ends with an error, and afterwards you give the same answer once more. In the container an app answered again after 3 to 26 seconds, depending on how busy the computer was. |
+| One of the two apps | The other app and the other computer go on. Terminals and agents stay alive, and an open question waits. Answer it when the app is back. Before that the command ends with an error such as `remote_runtime_unavailable` and warns that a new command could apply the answer twice. An app that is off took nothing, so give the same answer once more when it is back. In the container an app answered again after 3 to 26 seconds, depending on how busy the computer was. |
 | The computer | All terminals and agents end, in both apps. A task that ran there does not go on by itself, so start it again. In the container both apps reached the other computer again after 10 to 52 seconds. |
 
 ## Go back
@@ -121,7 +122,7 @@ First save your work, because the way back removes all of these.
 Do this on each computer that has Ikarus. The steps show the places on Linux. What is different on a Mac stands [below them](#go-back-on-a-mac).
 
 1. Switch off "Agent status hooks" under Settings → Agents in Ikarus. Leave it on in Orca. Ikarus shows "Couldn't remove CLI hooks" in red, because they belong to Orca. That is expected.
-2. Quit Ikarus with "Exit" in its menu or close its window. When it says that work is still running, choose "Close". Then stop its server if you started one by hand. If you set the server up as a service with `ikarus onboard`, close its terminals and run `ikarus onboard --step service-off` in a terminal outside of Orca and Ikarus. It refuses while a terminal of Ikarus is open, and it takes the program of the server away too. If you made the service with the command of the app, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` instead.
+2. Quit Ikarus with File → "Exit" in the "…" menu at the top left, or close its window. Nobody has tried "Quit Completely…" in the same menu here. When it says that work is still running, choose "Close". Then stop its server if you started one by hand. If you set the server up as a service with `ikarus onboard`, close its terminals and run `ikarus onboard --step service-off` in a terminal outside of Orca and Ikarus. It refuses while a terminal of Ikarus is open, and it takes the program of the server away too. If you made the service with the command of the app, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` instead.
 3. Look at what still runs. The terminals of Ikarus live on after the app.
 
    ```bash
@@ -138,7 +139,8 @@ Do this on each computer that has Ikarus. The steps show the places on Linux. Wh
 6. Look first what lies in the folders of Ikarus. "No such file or directory" is fine here.
 
    ```bash
-   ls -la ~/ikarus ~/ikarus/projects ~/ikarus/workspaces ~/.ikarus ~/.ikarus/bots ~/.config/ikarus-desktop
+   ls -la ~/ikarus ~/ikarus/projects ~/ikarus/workspaces ~/.ikarus ~/.ikarus/bots ~/.config/ikarus-desktop ~/.cache/ikarus-desktop ~/.local/share/ikarus-desktop
+   find ~/.ikarus/threads -maxdepth 3
    ls -ld "/tmp/.ikarus-daemon-$(id -u)" "/tmp/ikarus-clipboard-files-$(id -u)" /tmp/ikarus-jcode
    ```
 
@@ -187,6 +189,7 @@ For steps 5 and 6 look first what lies in the folders. Remove only what you know
 
 ```bash
 ls -la ~/ikarus ~/ikarus/projects ~/ikarus/workspaces ~/.ikarus ~/.ikarus/bots ~/Library/"Application Support"/ikarus-desktop
+find ~/.ikarus/threads -maxdepth 3
 ```
 
 Capitals usually do not count in names on a Mac, so a folder `~/Ikarus` of your own is the same folder as `~/ikarus`. When you have one, leave `~/ikarus` out of the last line and remove only `~/ikarus/workspaces` and `~/ikarus/projects`.
