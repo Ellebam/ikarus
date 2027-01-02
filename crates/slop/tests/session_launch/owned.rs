@@ -1091,6 +1091,8 @@ fn a_cut_start_goes_on_in_the_tab_that_the_app_opens_again() {
 #[test]
 fn a_foreign_process_with_the_number_of_a_worker_lives_on() {
     let (t, tab) = finished("slopmeister-number");
+    // A Mac knows only the second in which a process started, so the foreign one starts in a later one.
+    std::thread::sleep(Duration::from_millis(1100));
     let mut foreign = sleeper(Stdio::null());
     let born = record(&t)["begun"]["born"].clone();
     assert!(born.is_string());
@@ -1264,6 +1266,18 @@ fn a_tab_without_its_record_names_the_way_out_once() {
     assert!(!ran && error.contains("record of this start"), "{error}");
 }
 
+/// A record that holds something else than a start counts as a damaged one, and the worker can still be ended.
+#[test]
+fn a_record_that_is_no_start_lets_the_worker_be_given_up() {
+    let (t, _) = finished("slopmeister-odd");
+    for record in ["[]", "\"x\"", "5", "null"] {
+        put(t.config(&t.ws).join("pending.json"), record);
+        let reply = abandon(&t);
+        assert_eq!(reply["ok"], true, "{record} {reply}");
+    }
+    restart_open(&t);
+}
+
 /// The launcher ended too early, so only the record of the start is there. The refusal names the command that reads the
 /// receipt, and after it the worker restarts the normal way.
 #[test]
@@ -1403,8 +1417,24 @@ fn confirm_brings_a_lost_inbox_back_or_says_so() {
     assert!(reply["result"]["inbox"].is_null(), "{reply}");
     assert_eq!(
         (text(&file), calls(&t, "orchestration run-list")),
-        (good, asked)
+        (good.clone(), asked)
     );
+    // A restart keeps a damaged file, so the answer says what to do first.
+    put(&file, "");
+    let reply = t.launch(&["--confirm"]);
+    let said = reply["result"]["inbox"].to_string();
+    let first = format!("Remove {} first", path(&file));
+    assert!(said.contains(&first), "{reply}");
+    fs::remove_file(&file).unwrap();
+    restart_open(&t);
+    assert_eq!(text(&file), good);
+    // The pages of the app never end.
+    fs::remove_file(&file).unwrap();
+    t.env.insert("TEST_RUN_LOOP", "1".into());
+    let reply = t.launch(&["--confirm"]);
+    assert_eq!(reply["result"]["confirmed"], true, "{reply}");
+    let said = reply["result"]["inbox"].to_string();
+    assert!(said.contains("does not end") && !file.exists(), "{reply}");
 }
 
 /// The worker stopped itself and its workspace stays. Its old command starts nothing, and only a restart goes on.

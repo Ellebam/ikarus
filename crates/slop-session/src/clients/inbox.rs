@@ -292,15 +292,21 @@ fn inbox(
     write(&path, &format!("{id}\n"), 0o600)
 }
 
+/// So many pages of 100 inboxes are read at most.
+const PAGES: u8 = 50;
+
 /// A confirmed worker whose inbox file is gone gets it back from the list of its app. The app lets nobody ask in the name
 /// of another tab, so the list is the only way.
 pub(super) fn found(ws: &Path, file: &Path, start: &Value) -> Result<(), String> {
-    if saved(file)?.is_some() {
+    // A restart keeps a damaged file as it is.
+    let damaged = |e| format!("{e}. Remove {} first", file.display());
+    if saved(file).map_err(damaged)?.is_some() {
         return Ok(());
     }
     let app = super::terminal::opener(start)?;
     let mut own = Vec::new();
     let mut next: Option<String> = None;
+    let mut pages = 0;
     loop {
         let mut args = vec!["orchestration", "run-list", "--limit", "100", "--full"];
         if let Some(cursor) = &next {
@@ -314,11 +320,14 @@ pub(super) fn found(ws: &Path, file: &Path, start: &Value) -> Result<(), String>
                 && run["legacy"] == 0;
             own.then(|| run["id"].as_str().unwrap_or_default().to_owned())
         }));
-        let cursor = list["nextCursor"].as_str().map(str::to_owned);
-        if cursor.is_none() || cursor == next {
+        next = list["nextCursor"].as_str().map(str::to_owned);
+        if next.is_none() {
             break;
         }
-        next = cursor;
+        pages += 1;
+        if pages == PAGES {
+            return Err("the list of inboxes does not end".into());
+        }
     }
     let [id] = &own[..] else {
         return Err(format!("{} has {} inboxes of its tab", app.name, own.len()));

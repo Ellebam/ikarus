@@ -162,7 +162,8 @@ fn last(ws: &Path) -> Result<(Value, &'static App), String> {
     let named = ws.as_os_str().is_empty();
     let dir = (!named).then(|| workspace::location(ws).ok()).flatten();
     let start = dir.and_then(|dir| state::load::<Value>(&dir.join("pending.json")).ok());
-    match start {
+    // Anything else than an object is a damaged record.
+    match start.filter(Value::is_object) {
         Some(start) => opener(&start).map(|app| (start, app)),
         None => Ok((Value::Null, app::current())),
     }
