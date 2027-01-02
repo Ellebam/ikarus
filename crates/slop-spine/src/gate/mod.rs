@@ -13,7 +13,7 @@ pub const COMMANDS: &[Command] = &[Command {
     flags: &[crate::CWD],
 }];
 
-fn selected(settings: &Resolved) -> Result<(&Hook, &'static str)> {
+pub(crate) fn selected(settings: &Resolved) -> Result<(&Hook, &'static str)> {
     let (hook, key, depth) = if settings.profile.stability == "high" {
         (&settings.mutation, "mutation", "mutation")
     } else {

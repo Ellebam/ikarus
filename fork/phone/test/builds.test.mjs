@@ -50,6 +50,13 @@ test('the three stand beside each other and beside Orca', needsTree, () => {
   }
 })
 
+test('the phone draws the whole icon', () => {
+  const picture = readFileSync(new URL('../../icon/icon.svg', import.meta.url), 'utf8')
+  const cut = [...picture.matchAll(/<g [^>]*clip-path[^>]*>.*?<\/g>/gs)].map(([group]) => group)
+  assert.ok(cut.length > 0, 'the drawing has parts that are cut to a shape')
+  // The bands on the arms were missing on the home screen that way. Chrome and the program that packs the icon drew them.
+  for (const group of cut) assert.doesNotMatch(group, /<use\b/, 'write the path itself into the part that is cut')
+})
 test('all three icons show the one picture of Ikarus on a colour of their own', needsTree, () => {
   const icons = Object.keys(WANTED).map((build) => path.join(mobile, `ikarus/icons/${build}.icon`))
   const source = readFileSync(new URL('../../icon/icon.svg', import.meta.url), 'utf8')
