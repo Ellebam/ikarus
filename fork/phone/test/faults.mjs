@@ -91,6 +91,10 @@ const FAULTS = [
   ['an agent asks Google for its sign', 'mobile/src/components/icons/MobileAgentIcon.tsx', "<AgentLetterIcon letter={(explicitLabel ?? agent.label).charAt(0).toUpperCase()} size={size} />", '<FaviconIcon domain={agent.faviconDomain} size={size} />', 'links', 'no agent asks Google'],
   ['the account page of the makers', 'mobile/app/account.tsx', "import { NoAccount as AccountScreen } from '../ikarus/no-account'", "import { AccountScreen } from '../src/account/screens/AccountScreen'", 'links', 'the account page'],
   ['an old computer is sent to the makers', 'src/shared/remote-runtime/protocol/protocol-compat.ts', 'Update Ikarus on that computer', 'Open orca.dev/download', 'links', 'a computer that is too old'],
+  ['the help offers the relay', 'mobile/src/diagnostics/troubleshoot-common-issues.tsx', "'home.screen.sameNetworkOnly'", "'diagnostics.troubleshootCommonIssues.relayAnywhere'", 'links', 'no language offers the relay'],
+  ['one language offers an account', 'mobile/src/i18n/locales/pt.json', 'ou pelo Tailscale."', 'ou pelo Tailscale. Entre na sua conta."', 'links', 'no language offers the relay'],
+  ['the field shows a link of the makers', 'mobile/src/pairing/PastePairingCodeSheet.tsx', "'Paste pairing code')}\n      submitLabel", "'orca://pair')}\n      submitLabel", 'pairing', 'the field for a code'],
+  ['the keyboard covers a note that grows', 'mobile/app/ikarus/board.tsx', 'onContentSizeChange={follow}', '', 'board', 'the note and its button'],
   ['another project at Expo', BUILDS, 'af955e97', 'bf955e97', 'cloud', 'every build belongs'],
   ['the owner is not said', SETTINGS, 'owner: expo.owner,', '', 'cloud', 'every build belongs']
 ]
