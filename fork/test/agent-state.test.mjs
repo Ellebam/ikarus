@@ -218,10 +218,8 @@ test('Codex gets no hook of ours while the one of Orca tells the same, when hook
   for (const shell of all) {
     put('.codex/hooks.json', '{"command":"/bin/sh \\"${HOME-}/.orca/agent-hooks/codex-hook.sh\\""}')
     assert.deepEqual(args(shell, 'exec'), withStart(start, ['exec']), `${shell[0]}: Orca was removed`)
-    const script = put('.orca/agent-hooks/codex-hook.sh', '#!/bin/sh\n')
-    assert.deepEqual(args(shell, 'exec'), withStart(start, ['exec']), `${shell[0]}: the hook of Orca cannot run its script`)
-    fs.chmodSync(script, 0o755)
-    assert.deepEqual(args(shell, 'exec'), ['exec'], `${shell[0]}: Orca tells`)
+    put('.orca/agent-hooks/codex-hook.sh', '#!/bin/sh\n')
+    assert.deepEqual(args(shell, 'exec'), ['exec'], `${shell[0]}: Orca tells, also by a script that only can be read`)
     assert.deepEqual(args(shell, 'exec', { CODEX_HOME: path.join(home, 'other') }), withStart(start, ['exec']), `${shell[0]}: another folder of Codex without the hook of Orca`)
     fs.rmSync(path.join(home, '.codex'), { recursive: true })
     fs.rmSync(path.join(home, '.orca'), { recursive: true })
