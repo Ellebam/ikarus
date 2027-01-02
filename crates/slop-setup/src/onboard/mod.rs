@@ -111,11 +111,16 @@ mod service;
 use bots::job;
 
 pub(crate) fn ask(text: &str) -> io::Result<String> {
+    Ok(answer(text)?.unwrap_or_default())
+}
+
+/// What the person wrote, or none when the input ended without a word.
+fn answer(text: &str) -> io::Result<Option<String>> {
     eprint!("{text} ");
     io::stderr().flush()?;
     let mut line = String::new();
-    io::stdin().read_line(&mut line)?;
-    Ok(line.trim().into())
+    let read = io::stdin().read_line(&mut line)?;
+    Ok((read > 0).then(|| line.trim().into()))
 }
 
 /// Where the files for the home and the templates of the bots come from.
@@ -232,17 +237,23 @@ fn declare(
     if matches!(choice, bots::Choice::Name) {
         let mut some = false;
         loop {
-            let name = ask(
+            let name = answer(
                 "Which bot should manage planets? Use Dispatcher for the main bot. Enter to finish.",
             )?;
-            if name.is_empty() {
-                break;
-            }
-            add(
-                &name,
-                &ask("Which planets? Separate names with commas.")?,
-                true,
-            )?;
+            let plots = match name.as_deref() {
+                Some("") => break,
+                Some(_) => answer(
+                    "Which planets? A planet is a project that Ikarus knows. Separate names with commas.",
+                )?,
+                None => None,
+            };
+            let (Some(name), Some(plots)) = (name, plots) else {
+                if some {
+                    break;
+                }
+                return Ok(Err(bots::open()));
+            };
+            add(&name, &plots, true)?;
             some = true;
         }
         if !some {
