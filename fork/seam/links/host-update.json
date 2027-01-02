@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/start-page/StartPageHostUpdateLine.tsx",
+  "line": "const DOWNLOAD_LABEL = 'orca.dev/download'",
+  "text": "const DOWNLOAD_LABEL = 'github.com/Ellebam/ikarus/releases'",
+  "reason": "The steps for a computer with a server that is too old led to the download of Orca.",
+  "test": "fork/test/off.test.mjs"
+}

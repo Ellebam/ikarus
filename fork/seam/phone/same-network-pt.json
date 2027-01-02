@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/i18n/locales/pt.json",
+  "line": "\"sameNetworkOnly\": \"Só conecta na mesma rede Wi-Fi ou pelo Tailscale. Para se conectar de qualquer lugar, entre na sua conta no desktop e pareie novamente\"",
+  "text": "\"sameNetworkOnly\": \"Só conecta na mesma rede Wi-Fi ou pelo Tailscale.\"",
+  "reason": "We have no relay, so an account of the makers does not help.",
+  "test": "fork/phone/test/links.test.mjs"
+}

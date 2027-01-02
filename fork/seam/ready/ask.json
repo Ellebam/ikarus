@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/rpc-contract/preflight/preflight-params.ts",
+  "line": "force: z.boolean().optional()",
+  "text": [
+    "force: z.boolean().optional(),",
+    "programs: z.boolean().optional()"
+  ],
+  "reason": "A caller that wants to know which programs are ready says so, every other caller starts none.",
+  "test": "fork/test/ready.test.mjs"
+}

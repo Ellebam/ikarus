@@ -306,6 +306,7 @@ The changes for it stand in `fork/seam/off/`, and `fork/test/off.test.mjs` tries
 | Claude deletes files without a question | Since v1.4.326 the app looks whether the user set `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`, it never sets it | The same, a test turns red when the app sets it by itself | The user sets it, Ikarus offers nothing |
 | An agent allows what a worker asks for | Since v1.4.302 also an agent on a paired computer whose user agreed there | The same, a test turns red when more callers may | "Let coordinators approve worker permissions", off at first. Only a person can allow something for a whole session |
 | Agents start with full access | On since before December | On, as in Orca | It is on. Switched off in the set-up with "Yolo mode", or in the settings for agents under "Permissions" |
+| The app looks for an update of itself and offers a release of Orca | On since before December | Off. The card says that updates do not come through the app yet, and no button or link about an update leads to Orca | Not possible yet |
 
 English and the ten other languages that come with the app work without plugins. Translations from the community are plugins, so a new profile offers none of them until a person switches the plugin system on, and the page for languages says so.
 

@@ -46,9 +46,9 @@ orca:hooks: unknown, check Orca
 [...]'''
 calls = [
     'agy login --status',
-    'claude auth status',
+    'claude --settings {[...]} auth status --json',
     'gh auth status',
-    'glab auth status',
+    'glab auth status --all',
     'node --version',
     'orca-ide status --json',
     'rclone listremotes',

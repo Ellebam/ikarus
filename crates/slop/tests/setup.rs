@@ -211,6 +211,8 @@ mod onboard;
 mod overlay;
 #[path = "setup/quality.rs"]
 mod quality;
+#[path = "setup/ready.rs"]
+mod ready;
 #[path = "setup/stored.rs"]
 mod stored;
 
