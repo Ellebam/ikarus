@@ -182,7 +182,7 @@ pub(super) fn job(
     for plot in &plots {
         if !bots::planet(&overlay, root, plot) {
             return Err(io::Error::other(format!(
-                "There is no planet {plot}. A planet is a project that Ikarus knows. `ikarus plots declare` makes one, then run this command again."
+                "There is no planet {plot}. A planet is a project that Ikarus knows. `ikarus plots declare NAME` makes one, then run this command again."
             )));
         }
     }

@@ -195,7 +195,7 @@ fn a_bot_step_that_fails_changes_nothing() {
     let run = |planet, error| t.check(&[&step[..], &[planet]].concat(), error);
     run(
         "my-project",
-        "There is no planet my-project. A planet is a project that Ikarus knows. `ikarus plots declare` makes one",
+        "There is no planet my-project. A planet is a project that Ikarus knows. `ikarus plots declare NAME` makes one",
     );
     assert!(!host.exists());
     let job = t
