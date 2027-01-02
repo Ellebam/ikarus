@@ -999,11 +999,16 @@ fn an_unowned_terminal_is_named_with_the_way_out() {
         row[key] = value;
         put(&pending, row.to_string());
     };
-    // A stopped change of the tool left the record of the old one, or the launch stopped between
-    // the saved handle and this record. Only a restart goes on.
-    for (key, value) in [("tool", json!("claude")), ("terminal", Value::Null)] {
+    // A stopped change of the tool left the record of the old one, or an older release opened the tab and stopped
+    // before it saved the handle here. Only a restart goes on.
+    for (keys, value) in [
+        (&["tool"][..], json!("claude")),
+        (&["terminal", "app"], Value::Null),
+    ] {
         let saved = text(&pending);
-        change(key, value);
+        for key in keys {
+            change(key, value.clone());
+        }
         let refused = t.launch(&["--confirm"]);
         let error = refused["error"].as_str().unwrap();
         assert!(error.contains("pending launch mismatch"), "{error}");

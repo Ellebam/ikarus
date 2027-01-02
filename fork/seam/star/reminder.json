@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/star-nag/StarNagCard.tsx",
+  "line": "const ORCA_REPO_URL = 'https://github.com/stablyai/orca'",
+  "text": "const ORCA_REPO_URL = 'https://github.com/Ellebam/ikarus'",
+  "reason": "The star button of the reminder opens our repository.",
+  "test": "fork/test/star.test.mjs"
+}

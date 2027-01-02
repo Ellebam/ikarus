@@ -7,6 +7,9 @@ Three commands look at a release of Orca, copy it untouched into this repository
 > [!NOTE]
 > Orca v1.4.329 is in this repository. Its makers are Lovecast Inc. and its licence is [MIT](../orca/LICENSE). [NOTICE](../NOTICE) names what else belongs to others.
 
+> [!IMPORTANT]
+> Release 2.0.0 has no `ikarus fork`. Until the next release, [build Ikarus from `main`](../README.md#build-from-source) and run the commands on this page in the same terminal. That build also calls itself 2.0.0, and the commit behind the number tells them apart.
+
 ## Where the files are
 
 | Place | What it holds |
@@ -16,6 +19,8 @@ Three commands look at a release of Orca, copy it untouched into this repository
 | `orca.lock` | The release, its tag, commit, tree and date, and our commit on the branch |
 
 The tag and the history of Orca stay outside, so a tag of Orca never starts a release of Ikarus.
+
+Our Mac app does not start from `orca/` yet. GitHub builds it from a release it fetches itself, and there is no guide for your own Mac. Never build inside `orca/`, because that changes its files.
 
 ## Check before it goes public
 
@@ -54,7 +59,7 @@ The check has limits. It knows the shapes of common keys and the usual fields fo
 
 ## Import
 
-Start on a task branch without open changes.
+Only the maintainers of this repository bring a release in. Start on a task branch without open changes.
 
 ```sh
 ikarus fork import v1.4.329
@@ -131,6 +136,13 @@ fi
 ```
 
 ## Verify
+
+`verify` needs the branch `orca-releases`. A normal clone has it. After a clone with `--depth 1`, fetch it first, with its name on both sides.
+
+```sh
+git fetch origin orca-releases:orca-releases
+ikarus fork verify
+```
 
 `ikarus fork verify` asks the source again and compares the tag, the branch, the folder in the last commit and each file on the disk. It reads bytes, rights and links itself, because Git hides a changed line end when a rule of the release allows it. It names up to 20 differences. Files in `orca/` that Git does not track, such as a build result, are not looked at.
 

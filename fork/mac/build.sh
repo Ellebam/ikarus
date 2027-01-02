@@ -21,6 +21,7 @@ step dependencies bash .github/scripts/install-desktop-dependencies.sh
 step phone-dependencies pnpm -C mobile install --frozen-lockfile
 # Our name in every text that a person reads. It needs the parser of the release, and everything below builds from the result.
 step names node "$fork/names.mjs" "$tree"
+step pictures node "$fork/pictures.mjs" "$tree"
 step packages pnpm run build:packages
 # The programs below build side by side and all need this one, so it is there before they start.
 step rust bash -c 'cd native && rustup toolchain install'

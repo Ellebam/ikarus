@@ -4,7 +4,7 @@ Build our own iPhone app from a release of Orca and try it in the simulator. Not
 
 [Overview](../README.md) · [All documentation](README.md) · [Orca import](orca-import.md)
 
-Our phone app is the one of Orca with our changes. This repository holds no file of Orca. `node fork/apply.mjs <release>` puts our changes into a fresh copy of the release, and the phone part of them lies in `fork/own/mobile/ikarus/`, `fork/seam/phone/` and `fork/phone/`.
+Our phone app is the one of Orca with our changes. The release lies unchanged in the folder `orca/`. `node fork/apply.mjs <release>` puts our changes into a fresh copy of the release outside this repository, never into `orca/` itself, and the phone part of them lies in `fork/own/mobile/ikarus/`, `fork/seam/phone/` and `fork/phone/`.
 
 ## Three builds
 
