@@ -1,6 +1,6 @@
 // The three builds of the phone app, read the way the build reads them: IKARUS_TREE=<changed release> node --test fork/phone/test/builds.test.mjs
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -99,4 +99,18 @@ test('only the iPhone is built, without the files of the makers for Android', ne
   assert.deepEqual(app.platforms, ['ios'])
   assert.equal(app.android, undefined)
   assert.ok(!JSON.stringify(app.plugins).includes('plugins/android-'))
+})
+
+// Expo takes this entry out again in a step of the build that may run too early, and then it stays in the finished app.
+test('no build looks for a computer of a developer', needsTree, async () => {
+  const facts = await Promise.all(Object.keys(WANTED).map((build) => new Promise((done) => {
+    const env = { ...process.env, IKARUS_PHONE_BUILD: build, EXPO_NO_TELEMETRY: '1', EXPO_OFFLINE: '1' }
+    execFile(process.execPath, ['node_modules/expo/bin/cli', 'config', '--type', 'introspect', '--json'], { cwd: mobile, env, maxBuffer: 1 << 26 }, (error, out, text) => done({ build, error, out, text }))
+  })))
+  for (const { build, error, out, text } of facts) {
+    assert.equal(error, null, text)
+    const { infoPlist } = JSON.parse(out).ios
+    assert.equal(infoPlist.CFBundleDisplayName, WANTED[build][0], 'the list of the finished app')
+    assert.equal(infoPlist.NSBonjourServices, undefined, build)
+  }
 })

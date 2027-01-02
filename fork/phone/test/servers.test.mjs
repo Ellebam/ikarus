@@ -1,14 +1,10 @@
 // Only the dev build pairs with a server on its own computer or with a test server. Runs the pairing code of the release.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { registerHooks, stripTypeScriptTypes } from 'node:module'
-import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { builds, release, tree } from './release.mjs'
 
-const tree = process.env.IKARUS_TREE && path.resolve(process.env.IKARUS_TREE)
-const { builds } = JSON.parse(readFileSync(new URL('../../own/mobile/ikarus/builds.json', import.meta.url), 'utf8'))
 const kind = process.env.IKARUS_TEST_BUILD
 
 if (!kind) {
@@ -23,24 +19,8 @@ if (!kind) {
     })
   }
 } else {
-  const constants = `data:text/javascript,${encodeURIComponent(`export default { expoConfig: { ios: { bundleIdentifier: '${builds[kind].id}' } } }`)}`
-  const file = (name) => (/\.(ts|json)$/.test(name) ? name : `${name}.ts`)
-  registerHooks({
-    resolve: (name, context, next) => {
-      if (name === 'expo-constants') return { url: constants, shortCircuit: true }
-      if (name.startsWith('#shared/')) return { url: pathToFileURL(path.join(tree, 'src/shared', file(name.slice(8)))).href, shortCircuit: true }
-      if (name.startsWith('.') && context.parentURL?.endsWith('.ts')) return { url: new URL(file(name), context.parentURL).href, shortCircuit: true }
-      // The packages of the app lie in its own folder, and the shared files of the release use them too.
-      if (/^[a-z@]/.test(name) && !/^(node|file|data):/.test(name)) return next(name, { ...context, parentURL: pathToFileURL(path.join(tree, 'mobile/package.json')).href })
-      return next(name, context)
-    },
-    load: (url, context, next) => {
-      if (url.endsWith('.json')) return { format: 'module', shortCircuit: true, source: `export const builds = ${JSON.stringify(builds)}` }
-      if (!url.endsWith('.ts')) return next(url, context)
-      return { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) }
-    }
-  })
-  const load = (name) => import(pathToFileURL(path.join(tree, 'mobile/src/pairing', name)).href)
+  const open = release(kind)
+  const load = (name) => open(`src/pairing/${name}`)
   const { parsePairingCode, extractPairingCodeFromUrl } = await load('pairing.ts')
   const { planDirectPairingCandidate } = await load('pairing-direct-candidate.ts')
   const dev = kind === 'dev'

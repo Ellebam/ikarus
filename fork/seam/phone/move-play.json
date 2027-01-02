@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/app-move/new-app-download.ts",
+  "line": "export const NEW_APP_PLAY_URL = 'https://play.google.com/store/apps/details?id=dev.orca.app'",
+  "text": "export const NEW_APP_PLAY_URL = 'https://github.com/Ellebam/ikarus/blob/main/docs/phone-app.md'",
+  "reason": "Only the old Android app of the makers leads there. Their address does not stay in our app.",
+  "test": "fork/phone/test/links.test.mjs"
+}

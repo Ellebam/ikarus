@@ -1,0 +1,11 @@
+{
+  "file": "mobile/src/settings/mobile-settings-menu-items.ts",
+  "line": "external: true,",
+  "text": "external: false,",
+  "reason": "The page opens inside the app, so the row needs no arrow to the browser.",
+  "test": "fork/phone/test/links.test.mjs",
+  "hit": [
+    1,
+    2
+  ]
+}

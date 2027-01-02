@@ -1,0 +1,87 @@
+# Builds the phone app for testers in the cloud of Expo and looks into it. A person starts it, on main.
+# Only with the tick at "upload" the finished app also goes to TestFlight, to our own team.
+# The log is public, so the full output of the programs stays on the machine of this job.
+name: phone-upload
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Put the finished app into TestFlight
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: phone-upload
+  cancel-in-progress: false
+
+jobs:
+  testers:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    environment: mobile-staging
+    timeout-minutes: 120
+    env:
+      IKARUS_PHONE_BUILD: staging
+      EAS_NO_VCS: "1"
+      EAS_PROJECT_ROOT: ${{ github.workspace }}/../orca
+      EXPO_NO_CAPABILITY_SYNC: "1"
+      EXPO_NO_TELEMETRY: "1"
+      DO_NOT_TRACK: "1"
+      npm_config_ignore_scripts: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Fetch the release and compare its commit
+        run: |
+          read -r url tag commit < <(node -p 'const b=require("./fork/brand.json").base; [b.repository,b.tag,b.commit].join(" ")')
+          git init -q "$EAS_PROJECT_ROOT"
+          git -C "$EAS_PROJECT_ROOT" fetch -q --depth 1 "$url" "refs/tags/$tag"
+          test "$(git -C "$EAS_PROJECT_ROOT" rev-parse 'FETCH_HEAD^{commit}')" = "$commit"
+          git -C "$EAS_PROJECT_ROOT" checkout -q --detach FETCH_HEAD
+          echo "$tag is $commit"
+      - name: Put our changes and our name in
+        run: |
+          node fork/apply.mjs "$EAS_PROJECT_ROOT"
+          corepack enable
+          (cd "$EAS_PROJECT_ROOT/mobile" && pnpm install --frozen-lockfile --ignore-scripts > "$RUNNER_TEMP/install.log" 2>&1) || { grep -oE 'ERR_[A-Z_]+' "$RUNNER_TEMP/install.log" | sort | uniq -c; exit 1; }
+          node fork/names.mjs "$EAS_PROJECT_ROOT"
+          node fork/pictures.mjs "$EAS_PROJECT_ROOT"
+      - name: Our tests
+        run: IKARUS_TREE="$EAS_PROJECT_ROOT" node --disable-warning=ExperimentalWarning --test fork/phone/test/builds.test.mjs fork/phone/test/cloud.test.mjs
+      - name: Get the folder ready
+        run: node fork/phone/cloud.mjs "$EAS_PROJECT_ROOT"
+      - name: Build in the cloud, without a key of Apple
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          cd "$EAS_PROJECT_ROOT/mobile"
+          npx --yes eas-cli@28.5.0 build --platform ios --profile staging --non-interactive --freeze-credentials --json > "$RUNNER_TEMP/build.json" 2> "$RUNNER_TEMP/build.log" || { echo "the build failed, its output is in the project at Expo"; exit 1; }
+          node -e 'const [b] = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (b.status !== "FINISHED") process.exit(1); require("fs").appendFileSync(process.env.GITHUB_ENV, `BUILD_ID=${b.id}\n`); require("fs").writeFileSync(process.argv[2], b.artifacts.applicationArchiveUrl)' "$RUNNER_TEMP/build.json" "$RUNNER_TEMP/address"
+      - name: Look into the finished app
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/app.ipa" "$(cat "$RUNNER_TEMP/address")"
+          unzip -q "$RUNNER_TEMP/app.ipa" -d "$RUNNER_TEMP/app"
+          node fork/phone/look.mjs "$RUNNER_TEMP"/app/Payload/*.app staging
+      - name: Put it into TestFlight
+        if: inputs.upload
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          ASC_UPLOAD_KEY: ${{ secrets.ASC_UPLOAD_KEY }}
+          ASC_UPLOAD_KEY_ID: ${{ secrets.ASC_UPLOAD_KEY_ID }}
+          ASC_UPLOAD_ISSUER_ID: ${{ secrets.ASC_UPLOAD_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          ASC_APP_ID_STAGING: ${{ vars.ASC_APP_ID_STAGING }}
+        run: |
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/upload.p8"' EXIT
+          printf '%s\n' "$ASC_UPLOAD_KEY" > "$RUNNER_TEMP/upload.p8"
+          cd "$EAS_PROJECT_ROOT/mobile"
+          node -e 'const fs = require("fs"); const e = process.env; const eas = JSON.parse(fs.readFileSync("eas.json", "utf8")); eas.submit.staging.ios = { ascAppId: e.ASC_APP_ID_STAGING, appleTeamId: e.APPLE_TEAM_ID, ascApiKeyPath: `${e.RUNNER_TEMP}/upload.p8`, ascApiKeyId: e.ASC_UPLOAD_KEY_ID, ascApiKeyIssuerId: e.ASC_UPLOAD_ISSUER_ID }; fs.writeFileSync("eas.json", JSON.stringify(eas))'
+          unset ASC_UPLOAD_KEY
+          npx --yes eas-cli@28.5.0 submit --platform ios --profile staging --id "$BUILD_ID" --non-interactive --no-auto-testflight-setup > "$RUNNER_TEMP/submit.log" 2>&1 || { echo "the upload failed, its output is in the project at Expo"; exit 1; }
+          echo "the app is on its way to TestFlight"
