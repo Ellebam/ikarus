@@ -2,6 +2,7 @@
 //! The app writes and starts its own unit. This part brings the program and the memory limit, and looks whether both hold.
 
 use crate::{install, units};
+use serde_json::{Value, json};
 use slop_core::{hex, process};
 use std::{
     fs,
@@ -224,7 +225,7 @@ impl<'a> Service<'a> {
             &command,
         ];
         let out = self.call(program, &args, home, 60)?;
-        let answer: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
+        let answer: Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
         let field = |name: &str| answer["result"][name].as_str().map(str::to_owned);
         match (field("name"), field("content")) {
             (Some(name), Some(content)) => Ok(Unit { name, content }),
@@ -255,7 +256,7 @@ impl<'a> Service<'a> {
     fn answers(&self) -> bool {
         let out = self.call(&self.launcher(), &["status", "--json"], self.home, 20);
         out.ok()
-            .and_then(|out| serde_json::from_slice::<serde_json::Value>(&out.stdout).ok())
+            .and_then(|out| serde_json::from_slice::<Value>(&out.stdout).ok())
             .is_some_and(|v| v["result"]["runtime"]["reachable"] == true)
     }
 
@@ -420,10 +421,10 @@ impl<'a> Service<'a> {
     }
 
     /// Asks the server over its own socket, because its program on the disk can be gone.
-    fn answer(&self, method: &str) -> io::Result<serde_json::Value> {
+    fn answer(&self, method: &str, params: Value) -> io::Result<Value> {
         let end = Instant::now() + Duration::from_secs(10);
         let known = fs::read(self.home.join(".config/ikarus-desktop/orca-runtime.json"))?;
-        let known: serde_json::Value = serde_json::from_slice(&known)?;
+        let known: Value = serde_json::from_slice(&known)?;
         let place = known["transports"].as_array().into_iter().flatten();
         let place = place
             .filter(|one| one["kind"] == "unix")
@@ -433,13 +434,13 @@ impl<'a> Service<'a> {
         socket.set_read_timeout(Some(Duration::from_secs(10)))?;
         socket.set_write_timeout(Some(Duration::from_secs(10)))?;
         let mut question =
-            serde_json::json!({"id": "ikarus", "authToken": known["authToken"], "method": method});
-        if method == "agent.list" {
-            question["params"] = serde_json::json!({});
+            json!({"id": "ikarus", "authToken": known["authToken"], "method": method});
+        if !params.is_null() {
+            question["params"] = params;
         }
         socket.write_all(format!("{question}\n").as_bytes())?;
         for line in io::BufReader::new(socket).lines() {
-            let mut line: serde_json::Value = serde_json::from_str(&line?)?;
+            let mut line: Value = serde_json::from_str(&line?)?;
             if line["id"] == "ikarus" && line["ok"] == true {
                 return Ok(line["result"].take());
             }
@@ -450,13 +451,13 @@ impl<'a> Service<'a> {
         Err(fault("no answer"))
     }
 
-    /// The chats whose agents have open work, or only those that a new start of the server would end. Without a server there are none.
+    /// The chats whose agents have open work, or only those that a new start of the server would end. `None` without a server.
     /// A server that just starts gets some time, and so does a chat that just starts, because a new start keeps it a moment later.
-    fn chats(&self, restart: bool) -> io::Result<String> {
+    fn chats(&self, restart: bool) -> io::Result<Option<String>> {
         let end = Instant::now() + Duration::from_secs(15);
         loop {
             if self.property(UNIT, "MainPID")? == "0" {
-                return Ok(String::new());
+                return Ok(None);
             }
             let found = self.open(restart).ok();
             if found
@@ -464,7 +465,7 @@ impl<'a> Service<'a> {
                 .is_some_and(|names| names.is_empty() || !restart)
                 || (found.is_some() && Instant::now() > end)
             {
-                return Ok(found.unwrap_or_default().join(", "));
+                return Ok(found.map(|names| names.join(", ")));
             }
             if Instant::now() > end {
                 let stop = if restart { UNIT } else { GROUP };
@@ -477,17 +478,30 @@ impl<'a> Service<'a> {
     }
 
     fn open(&self, restart: bool) -> io::Result<Vec<String>> {
-        let list = |answer: serde_json::Value, name: &str| match answer[name].as_array() {
+        let list = |answer: Value, name: &str| match answer[name].as_array() {
             Some(rows) if answer["truncated"] != true => Ok(rows.clone()),
             _ => Err(fault("no whole list")),
         };
-        let mut chats = list(self.answer("agent.list")?, "agents")?;
+        // For a moment after its start the server lists the agents that went on beside it not at all or as done.
+        // The list is true when the server holds as many chats as agents run and connects to no other.
+        let whole = restart || {
+            let run = self.scopes("orca_provider_*")? as u64;
+            let question = json!({"activatedAt": 0, "assessChatRestart": true});
+            let known = self.answer("orcad.terminalCensus", question)?;
+            known["updateBlockingChats"] == 0 && known["chatSessions"].as_u64() >= Some(run)
+        };
+        let mut chats = list(self.answer("agent.list", json!({}))?, "agents")?;
         chats.retain(|one| one["kind"] == "chat");
         let (done, mut open): (Vec<_>, Vec<_>) =
             chats.into_iter().partition(|one| one["state"] == "done");
         if restart {
-            open = list(self.answer("updater.restartImpact")?, "chats")?;
-            open.retain(|one| !done.iter().any(|d| d["orcaSessionId"] == one["sessionId"]));
+            let done =
+                |id: &Value| id.is_string() && done.iter().any(|d| d["orcaSessionId"] == *id);
+            open = list(self.answer("updater.restartImpact", Value::Null)?, "chats")?;
+            open.retain(|one| !done(&one["sessionId"]));
+        }
+        if open.is_empty() && !whole {
+            return Err(fault("the server does not know all agents yet"));
         }
         Ok(open.iter().map(name).collect())
     }
@@ -518,14 +532,13 @@ impl<'a> Service<'a> {
                 "Terminals of Ikarus that still run: {open}. Close them first. Nothing was changed."
             )));
         }
-        let chats = self.chats(false)?;
-        let left = self.scopes("orca_provider_*")?;
-        let who = if !chats.is_empty() {
-            format!("Agents of Ikarus at work: {chats}. Wait until they are done.")
-        } else if left > 0 && self.property(UNIT, "MainPID")? == "0" {
-            format!("Agents of Ikarus that still run without the server: {left}.")
-        } else {
-            String::new()
+        let who = match self.chats(false)? {
+            Some(names) if names.is_empty() => String::new(),
+            Some(names) => format!("Agents of Ikarus at work: {names}. Wait until they are done."),
+            None => match self.scopes("orca_provider_*")? {
+                0 => String::new(),
+                left => format!("Agents of Ikarus that still run without the server: {left}."),
+            },
         };
         if !who.is_empty() {
             return Err(fault(format!(
@@ -647,7 +660,7 @@ impl<'a> Service<'a> {
         };
         let sum = package.map(|(_, sum)| sum.to_ascii_lowercase());
         if !self.stays(sum.as_deref()) {
-            let chats = self.chats(true)?;
+            let chats = self.chats(true)?.unwrap_or_default();
             if !chats.is_empty() {
                 return Err(fault(format!(
                     "The server has to start again, and that ends agents in chats: {chats}. Wait until they are done. To go on without them, run systemctl --user stop {UNIT} and then this command again. What they do at that moment is lost. Nothing was changed."
@@ -744,7 +757,7 @@ impl<'a> Service<'a> {
 }
 
 /// A chat as its person knows it. The name is a text of anyone, so signs that steer a terminal are written out.
-fn name(chat: &serde_json::Value) -> String {
+fn name(chat: &Value) -> String {
     let title = chat["title"].as_str().or(chat["agent"].as_str());
     let folder = chat["worktreeId"].as_str().unwrap_or_default();
     let folder = folder.rsplit('/').next().unwrap_or_default();
@@ -757,7 +770,7 @@ fn name(chat: &serde_json::Value) -> String {
 
 /// The sentence in an answer of the app, or the whole answer when it has none.
 fn reason(answer: &[u8]) -> String {
-    serde_json::from_slice::<serde_json::Value>(answer)
+    serde_json::from_slice::<Value>(answer)
         .ok()
         .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
         .unwrap_or_else(|| String::from_utf8_lossy(answer).trim().into())

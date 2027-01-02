@@ -327,6 +327,13 @@ const cases = {
 
     await chat(who, 'short')
     await until(() => chats(who).every((one) => one.state === 'done'), 20)
+    // Right after its start the server knows none of the agents that go on beside it.
+    const unknown = spawn('systemd-run', ['--user', '--scope', '--quiet', '--unit=orca_provider_unknown', '--slice=ikarus-ptys_unknown.slice', 'sleep', '600'], { ...own(who), stdio: 'ignore' })
+    if (!(await until(() => show(who, 'orca_provider_unknown.scope', 'ActiveState') === 'active', 20))) broken('the unknown agent does not run')
+    refuses('it is not taken away while an agent runs that the server does not know', ['service-off'], ['does not say whether', END])
+    unknown.kill('SIGKILL')
+    await until(() => show(who, 'orca_provider_unknown.scope', 'ActiveState') !== 'active', 20)
+
     const slow = await chat(who, 'slow work')
     refuses('it is not taken away while an agent works in a chat', ['service-off'], ['"slow work" in demo', END, 'is lost'])
     check('an agent that is done does not count', !onboard(who, 'service-off').text.includes('"short"'))
@@ -356,7 +363,9 @@ const cases = {
     refuses('it is not taken away while agents run on without the server', ['service-off'], ['still run', END])
     const again = onboard(who, ...from(PACKAGES.ikarus))
     check('after the advice the update works', again.ok && again.text.startsWith('program updated'), again.text)
-    refuses('with the server back the chats have their names again', ['service-off'], [`"${HANG}" in demo`, END])
+    // For a moment the server lists its agents not at all or as done.
+    systemctl(who, 'restart', UNIT.ikarus)
+    refuses('right after a start the chats have their names again', ['service-off'], [`"${HANG}" in demo`, END])
     systemctl(who, 'stop', SLICE)
     const off = onboard(who, 'service-off')
     check('after the advice it is taken away and no agent is left', off.ok && off.text.startsWith('service and program taken away') && agents() === 0, `${off.text} ${agents()}`)
@@ -375,7 +384,10 @@ const cases = {
     systemctl(who, 'stop', UNIT.ikarus)
     const again = onboard(who, ...from(PACKAGES.ikarus))
     check('after the advice the update works', again.ok && again.text.startsWith('program updated'), again.text)
-    systemctl(who, 'stop', SLICE)
+    await chat(who, 'short')
+    await until(() => chats(who).every((one) => one.state === 'done'), 20)
+    const off = onboard(who, 'service-off')
+    check('with only an agent that is done it is taken away', off.ok && off.text.startsWith('service and program taken away'), off.text)
   },
 
   /** A computer with 2 GB. */
