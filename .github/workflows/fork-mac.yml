@@ -1,4 +1,4 @@
-# Builds Ikarus from Orca's public release and our changes, and starts it on a throwaway Mac.
+# Builds Ikarus from the release in orca/ and our changes, and starts it on a throwaway Mac.
 # Nobody gets the build: no artifact. Between the jobs it goes through the cache of GitHub, in a form of our own (fork/handover.mjs),
 # and the last job deletes it again, after a fault only once the failed jobs were repeated. The log holds our own lines and no text of Orca's files.
 #
@@ -18,7 +18,7 @@
 name: fork-mac
 on:
   pull_request:
-    paths: &ours ["fork/**", ".github/workflows/fork-mac.yml"]
+    paths: &ours ["fork/**", "orca/**", "orca.lock", ".github/workflows/fork-mac.yml"]
   # Two changes that are fine alone can break each other, so main is checked after each merge.
   push:
     branches: [main]
@@ -68,13 +68,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      # The folder orca of this repository is large and no job here reads it. Two tests read a page of docs and the other workflows.
+      # The release in orca comes along, and orca.lock as every file at the top does. Two tests read a page of docs and the other workflows.
       - &checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
           sparse-checkout: |
             fork
+            orca
             docs
             .github/workflows
       - &node
@@ -83,7 +84,7 @@ jobs:
           node-version: "24"
       - &fetch
         id: fetch
-        name: Fetch the release, compare its commit and put our changes in
+        name: Copy the release out of orca and put our changes in
         run: fork/fetch.sh "$RUNNER_TEMP/orca"
       - &tests
         name: Our own tests, and no name of Orca is left

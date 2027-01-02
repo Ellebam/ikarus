@@ -1,0 +1,7 @@
+{
+  "file": "config/scripts/build-identity/build-source-commit.mjs",
+  "line": "import { execFileSync } from 'node:child_process'",
+  "text": "import { readFileSync } from 'node:fs'",
+  "reason": "The next change reads a file and asks Git nothing.",
+  "test": "fork/test/made-of.test.mjs"
+}
