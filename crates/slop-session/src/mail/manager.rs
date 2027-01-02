@@ -25,7 +25,13 @@ pub(crate) fn notify(
     let address = match data["manager_run"].as_str() {
         Some(s) if !s.is_empty() => s.to_owned(),
         None if !data["manager_run"].is_null() => return Err("invalid manager".into()),
-        _ if !super::bots() => return Err("no manager and no bots on this computer".into()),
+        _ if !super::bots() => {
+            // A card has room for one line, so only the reason comes along.
+            let reason = text.lines().find(|line| line.starts_with("Reason: "));
+            let line = reason.map_or(subject.into(), |reason| format!("{subject}. {reason}"));
+            crate::worker::card::mark(&i.workspace, &line)?;
+            return Ok(json!({"sent":true,"to":"card"}));
+        }
         _ => {
             let bots = hosts::read(&config.join("hosts.json"), hosts::Part::Bots)
                 .map_err(|_| "unknown bots host")?;
