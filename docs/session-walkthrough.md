@@ -33,7 +33,7 @@ The worker opens in its own Orca terminal and dedicated Git worktree. The launch
 > [!NOTE]
 > A running process does not prove kickoff delivery. The launcher reports success only when it finds the exact kickoff inside the tool's own session record. If a launch fails, inspect the worker's terminal (a trust prompt is often waiting) before retrying.
 
-Prefer to work without Orca bots? You can still open a standalone dispatcher terminal with `task dispatch -- claude slopmeister-dispatcher` (or `codex`), or run `task plot-session` directly.
+Prefer to work without Orca bots? You can still open a standalone dispatcher terminal with `task dispatch -- claude slopmeister-dispatcher` (or `codex`), or run `task plot-session` directly. When bots are switched off on the computer, a worker without a manager asks in its own chat, waits there for your yes and puts its result in its last message.
 
 ## What the worker receives
 

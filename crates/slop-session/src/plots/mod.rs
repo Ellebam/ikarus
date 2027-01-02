@@ -453,10 +453,20 @@ pub(crate) fn run(
             let display = Some(*called).filter(|called| *called != key);
             let root = selected_root("plots");
             declare(&root, &key, display, m.get_flag("json")).map_err(|e| {
-                if root.symlink_metadata().is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
-                    let dir = crate::workspace::home().map_or_else(|_| "~/.config/ikarus".into(), |p| p.config_shown());
-                    let words: Vec<_> = args.iter().map(|word| crate::clients::safe_arg(word)).collect();
-                    format!("{e}\nFor your own project run: (umask 077; mkdir -p {dir}/overlay/plots) && cd {dir}/overlay && ikarus plots declare {}", safe(&words.join(" ")))
+                if root
+                    .symlink_metadata()
+                    .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+                {
+                    let dir = crate::workspace::home()
+                        .map_or_else(|_| "~/.config/ikarus".into(), |p| p.config_shown());
+                    let words: Vec<_> = args
+                        .iter()
+                        .map(|word| crate::clients::safe_arg(word))
+                        .collect();
+                    format!(
+                        "{e}\nFor your own project run: {}",
+                        slop_core::api::paths::Paths::declare_shown(&dir, &safe(&words.join(" ")))
+                    )
                 } else {
                     e
                 }

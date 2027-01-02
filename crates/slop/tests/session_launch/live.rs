@@ -613,7 +613,7 @@ fn run(tool: &str) {
         let login = [&out.stdout, &out.stderr].iter().any(|bytes| {
             matches(
                 &String::from_utf8_lossy(bytes),
-                "not logged in|sign.in|log.in|unauthorized|authentication",
+                "not logged in|(sign|log) in (again|to)|please (sign|log) in|401 unauthorized|authentication (failed|required|error)",
             )
         });
         panic!(

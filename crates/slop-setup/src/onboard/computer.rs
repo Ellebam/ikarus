@@ -329,6 +329,9 @@ pub(super) fn all(
                 "Rules, hooks and skills",
                 files.map(|text| {
                     results.extend(kept(home, &text, &mut steps));
+                    if results.is_empty() {
+                        return "no changes".into();
+                    }
                     results.join("\n  ")
                 }),
             );
