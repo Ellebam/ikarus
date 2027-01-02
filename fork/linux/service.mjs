@@ -480,6 +480,7 @@ const cases = {
       const lies = (word) => fs.readdirSync(place).some((name) => name.startsWith('.ho-') && name.includes(word))
       const group = `/sys/fs/cgroup${show(who, UNIT.ikarus, 'ControlGroup')}/cgroup.procs`
       const helpers = () => groups(who).filter((one) => one.line.includes('/daemon-entry.js --')).length
+      const healthy = shape(who)
       let file
       // The second moment is short, so a busy computer may need more than one update to meet it.
       for (let go = 0, met = false; !met; go++) {
@@ -505,7 +506,8 @@ const cases = {
         await wait(500)
         // Its file stays only when the last step did not come.
         met = lies('.pid') && (moment !== moved || helpers() === 1)
-        if (!met && (await same(who, shape(who), 60))) broken('the server did not come back')
+        const fault = met ? '' : await same(who, healthy, 150)
+        if (fault) broken(`the server did not come back: ${fault}`)
       }
       const next = onboard(who, ...from(file))
       const versions = fs.readdirSync(`${who.home}/${OURS}/versions`)
