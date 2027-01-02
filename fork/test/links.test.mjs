@@ -42,6 +42,10 @@ test('the button, the picture to scan and the guide of the phone page lead to ou
   assert.match(read('src/renderer/src/components/mobile/MobileAndroidInstallHelp.tsx'), /<Button\s+type="button"\s+hidden\s/)
 })
 
+test('the phone page says that our app is not out yet', () => {
+  assert.match(read('src/renderer/src/components/mobile/MobileHero.tsx'), /'Download the app\.'\)\}\s+<span [^>]+>\s+\{t\('settings\.bots\.skills\.notYet', 'Not available yet'\)\}/)
+})
+
 test('the settings do not offer an app in a store', () => {
   assert.match(read('src/renderer/src/components/settings/mobile/MobileSettingsPane.tsx'), /<p hidden>\s+\{t\(\s+'auto\.components\.settings\.MobileSettingsPane\.installIntro'/)
 })
