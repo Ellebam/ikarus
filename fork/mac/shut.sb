@@ -1,0 +1,11 @@
+; The build for the Mac runs in here: no way out of this computer, also not for a name.
+(version 1)
+(allow default)
+(deny network*)
+; Only to wait for calls. With more, a call to outside goes through too, because it has no address of its own yet.
+(allow network-bind network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:*"))
+(allow network-bind network-inbound (local unix-socket))
+(allow network-outbound (remote unix-socket))
+; The system looks up names for a program through this socket, and a name can carry data.
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))

@@ -1,0 +1,44 @@
+// The fence around the build for the Mac: node --test fork/test/shut.test.mjs
+// A closed call ends with EPERM on this computer, so the test needs no way out itself.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { after, test } from 'node:test'
+
+const mac = join(dirname(dirname(fileURLToPath(import.meta.url))), 'mac')
+const fence = readFileSync(join(mac, 'shut.sb'), 'utf8')
+const calls = `
+const net = require('net'), dns = require('dns').promises, dgram = require('dgram')
+const tcp = (to) => new Promise((done) => { const s = net.connect(to); s.setTimeout(3000, () => { s.destroy(); done('no answer') }); s.on('connect', () => { s.destroy(); done('open') }); s.on('error', (e) => done(e.code)) })
+const wait = (at) => new Promise((done, bad) => { const s = net.createServer(); s.on('error', bad); s.listen(at, () => done(s)) })
+const main = async () => {
+  const near = await wait({ host: '127.0.0.1', port: 0 }), socket = await wait(process.argv[1])
+  const said = {
+    address: await tcp({ host: '192.0.2.1', port: 443 }), six: await tcp({ host: '2001:db8::1', port: 443 }),
+    udp: await new Promise((done) => { const u = dgram.createSocket('udp4'); u.send('x', 53, '192.0.2.1', (e) => { done(e ? e.code : 'open'); u.close() }) }),
+    name: await dns.lookup('example.com').then(() => 'open', (e) => e.code),
+    near: await tcp({ host: '127.0.0.1', port: near.address().port }), socket: await tcp({ path: process.argv[1] })
+  }
+  console.log(JSON.stringify(said)); process.exit(0)
+}
+main()`
+function inside(rules) {
+  const folder = mkdtempSync(join(tmpdir(), 'ik-'))
+  after(() => rmSync(folder, { recursive: true }))
+  writeFileSync(join(folder, 'rules'), rules)
+  const { stdout, stderr } = spawnSync('/usr/bin/sandbox-exec', ['-f', join(folder, 'rules'), process.execPath, '-e', calls, join(folder, 's')], { encoding: 'utf8' })
+  assert.ok(stdout, stderr)
+  return JSON.parse(stdout)
+}
+const onMac = { skip: process.platform !== 'darwin' && 'only a Mac has this fence' }
+
+test('no call leaves the computer, and its own programs still talk to each other', onMac, () => {
+  assert.deepEqual(inside(fence), { address: 'EPERM', six: 'EPERM', udp: 'EPERM', name: 'ENOTFOUND', near: 'open', socket: 'open' })
+})
+test('a rule that is too wide is found', onMac, () => {
+  // This one also fits a call to outside, because that has no address of its own yet.
+  assert.notEqual(inside(`${fence}\n(allow network* (local ip "localhost:*"))\n`).address, 'EPERM')
+})
