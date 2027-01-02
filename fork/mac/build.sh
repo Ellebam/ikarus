@@ -28,6 +28,8 @@ zip=$load/electron.zip
 
 # The box is looked at before anything is built, so a gone or changed one costs no time of a Mac.
 node "$fork/handover.mjs" take common "$common" "$tree" "$files" "$list"
+# The temporary folder goes with the fence, and a person wants to read the logs after a fault.
+export RUNNER_TEMP=${RUNNER_TEMP:-$load}
 . "$fork/steps.sh"
 cd "$tree"
 

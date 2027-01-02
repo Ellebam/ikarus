@@ -2,7 +2,7 @@
 // It needs a Mac with a network, because the build first looks that its fence makes the difference.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,7 +43,7 @@ function build(change = (text) => text) {
   spawnSync('zip', ['-qr', join(root, 'load/electron/x/electron-v1-darwin-arm64.zip'), 'Electron.app'], { cwd: join(root, 'zip') })
   put('headers/node_headers/include/node/common.gypi', 'electron')
   spawnSync('tar', ['-czf', join(root, 'load/headers.tar.gz'), '-C', join(root, 'headers'), 'node_headers'])
-  const { IKARUS_SHUT, ...env } = process.env
+  const { IKARUS_SHUT, RUNNER_TEMP, ...env } = process.env
   const result = spawnSync(join(root, 'fork/mac/build.sh'), ['tree', 'common', 'files', 'list', 'box/app', 'load'], { cwd: root, encoding: 'utf8', env: { ...env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, SPY: join(root, 'spy'), GITHUB_OUTPUT: join(root, 'output') } })
   const calls = existsSync(join(root, 'spy')) ? readFileSync(join(root, 'spy'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []
   return { root, calls, ...result }
@@ -54,6 +54,8 @@ test('no program that the build starts reaches anything outside', onMac, () => {
   assert.equal(status, 0, stdout + stderr)
   for (const part of ['handover.mjs take', 'install', 'names.mjs', 'pictures.mjs', 'build:native', 'terminal-host', 'sidecar', 'ensure:electron-runtime', 'electron-builder', 'handover.mjs give']) assert.ok(calls.some(({ words }) => words.includes(part)), `${part} did not run`)
   for (const { words, address, name } of calls) assert.deepEqual({ words, address, name }, { words, address: 'EPERM', name: 'ENOTFOUND' })
+  // After a fault a person reads these, so they do not go with the temporary folder of the fence.
+  assert.ok(readdirSync(join(root, 'load')).some((name) => name.startsWith('build-logs.') && existsSync(join(root, 'load', name, 'dependencies.log'))))
   // What the packer gets is the loaded Electron without the app that stands in it as an example.
   assert.match(calls.find(({ words }) => words.includes('electron-builder')).words, /-c\.electronDist=\S*\/load\/electron\.zip/)
   const inside = spawnSync('unzip', ['-Z1', join(root, 'load/electron.zip')], { encoding: 'utf8' }).stdout
