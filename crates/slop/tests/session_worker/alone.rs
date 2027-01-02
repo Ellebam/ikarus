@@ -56,11 +56,18 @@ impl Alone {
             "lastAssistantMessage":"text","stateStartedAt":1,"updatedAt":10})
         };
         let agents: Vec<_> = state.map(agent).into_iter().collect();
-        let trees = json!({"truncated":false,"worktrees":[{"path":self.ws,"hostId":"local","agents":agents}]});
+        self.run(json!([{"path":self.ws,"hostId":"local","agents":agents}]));
+    }
+    /// One run with this list of the app. What it says to the person comes back.
+    fn run(&self, trees: Value) -> String {
+        let trees = json!({"truncated":false,"worktrees":trees});
         let mut cmd = self.w.slop(&["meter", "run"]);
         cmd.env_remove("XDG_STATE_HOME")
             .env("TEST_WORKERS", trees.to_string());
-        result(&mut cmd, 0);
+        let out = cmd.output().unwrap();
+        let said = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(out.status.code(), Some(0), "{said}");
+        said
     }
     /// Lets this much time go by for the saved clocks and the notes.
     fn later(&self, minutes: u64) {
@@ -78,7 +85,22 @@ impl Alone {
                 *v = (at - minutes * 60_000).into();
             }
         }
+        for v in data["workers"][0]["wait"].as_object_mut().into_iter() {
+            for v in v.values_mut() {
+                if let Some(at) = v.as_u64().filter(|at| *at > 1_000_000_000_000) {
+                    *v = (at - minutes * 60_000).into();
+                }
+            }
+        }
         save(&self.file(), &data).unwrap();
+    }
+    fn went_on(&self) {
+        fs::write(self.ws.join("demo-NOTES.md"), "went on\n").unwrap();
+    }
+    fn stalled(&self) {
+        self.look(Some("working"));
+        self.later(16);
+        self.look(Some("working"));
     }
     fn marks(&self) -> usize {
         let calls = fs::read_to_string(self.w.home.join("calls")).unwrap_or_default();
@@ -86,6 +108,11 @@ impl Alone {
     }
     fn card(&self) -> PathBuf {
         self.w.home.join("calls.card")
+    }
+    /// What the check of restarts leaves, the line on the card and its memory of it.
+    fn restart(&self, line: &str) {
+        fs::write(self.card(), line).unwrap();
+        save(&self.ws.join(".slopmeister-config/card.json"), &[line]).unwrap();
     }
     fn line(&self) -> String {
         fs::read_to_string(self.card()).unwrap_or_default()
@@ -215,7 +242,7 @@ fn the_line_about_a_restart_goes_with_the_new_chat() {
     let mut a = Alone::new(false, Value::Null);
     a.look(Some("done"));
     let line = "Ikarus: Restart check refuses a worker";
-    fs::write(a.card(), line).unwrap();
+    a.restart(line);
     a.look(Some("done"));
     assert_eq!(a.line(), line);
     a.session = "00000000-0000-0000-0000-000000000002";
@@ -232,7 +259,7 @@ fn the_end_of_a_stall_leaves_the_line_about_a_restart() {
     a.look(Some("working"));
     assert!(a.line().starts_with(LINE), "{}", a.line());
     let line = "Ikarus: Automatic restart failed";
-    fs::write(a.card(), line).unwrap();
+    a.restart(line);
     fs::write(a.ws.join("demo-NOTES.md"), "went on\n").unwrap();
     a.look(Some("working"));
     a.look(Some("working"));
@@ -275,4 +302,25 @@ fn with_bots_or_a_manager_nothing_changes() {
                 .contains("worktree set")
         );
     }
+}
+
+/// Agents often leave the line of an old wait in their notes.
+#[test]
+fn a_worker_that_goes_on_after_a_late_wait_is_watched_again() {
+    let a = Alone::new(false, Value::Null);
+    let wait = "Waiting on: the other change, look again 00:01 UTC\n";
+    a.notes(wait);
+    a.look(Some("working"));
+    let mut data: Value = load(&a.file()).unwrap();
+    data["workers"][0]["wait"]["due"] = 1.into();
+    save(&a.file(), &data).unwrap();
+    a.look(Some("working"));
+    assert!(a.line().contains("still waits"), "{}", a.line());
+    fs::write(a.ws.join("demo-NOTES.md"), format!("{wait}went on\n")).unwrap();
+    a.look(Some("working"));
+    assert_eq!((a.marks(), a.line().as_str()), (1, ""));
+    a.stalled();
+    a.look(Some("working"));
+    assert_eq!(a.marks(), 2);
+    assert!(a.line().starts_with(LINE), "{}", a.line());
 }

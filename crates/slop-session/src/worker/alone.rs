@@ -50,7 +50,12 @@ fn trouble(
         return Some(LATE);
     }
     let told = p.has_stall_notice();
-    let stalled = p.stall(w, row, t).is_some();
+    // Many workers leave the line of an old wait in their notes. It hides no later stall.
+    let mut row = row.clone();
+    if row["waiting"] == true && p.left_wait() {
+        row["waiting"] = false.into();
+    }
+    let stalled = p.stall(w, &row, t).is_some();
     if p.moved_on() {
         p.clear_stall(t);
         return None;
