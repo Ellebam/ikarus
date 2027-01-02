@@ -23,7 +23,7 @@ fn ago(minutes: i64) -> OffsetDateTime {
 fn ms(minutes: i64) -> String {
     (ago(minutes).unix_timestamp_nanos() / 1_000_000).to_string()
 }
-fn iso(minutes: i64) -> String {
+pub(super) fn iso(minutes: i64) -> String {
     ago(minutes)
         .replace_nanosecond(0)
         .unwrap()

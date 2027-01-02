@@ -304,7 +304,7 @@ pub(crate) fn ensure() -> Result<Value, String> {
     }
     Err("timer did not acquire its lease".into())
 }
-fn member_row<'a>(w: &Member, rows: &'a [Value]) -> Option<&'a Value> {
+pub(super) fn member_row<'a>(w: &Member, rows: &'a [Value]) -> Option<&'a Value> {
     let mut candidates = rows
         .iter()
         .filter(|r| r["workspace"] == w.workspace && (r["live"] == true || r["state"] == ORPHAN));

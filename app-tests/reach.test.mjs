@@ -29,7 +29,7 @@ test('a change brings the tests that wanted.json names for it, also when they on
   assert.deepEqual(changedInRelease(root, ['fork/seam/port/started.json']), ['config/start.sh', 'src/w.test.ts'])
 })
 test('what the tests never see reaches nothing', () => {
-  assert.deepEqual(changedInRelease(root, ['fork/mac/build.sh', 'fork/test/a.test.mjs', 'docs/x.md', 'app-tests/reach.test.mjs']), [])
+  assert.deepEqual(changedInRelease(root, ['fork/mac/build.sh', 'fork/pages/open-page.mjs', 'fork/handover.json', 'fork/fetch.sh', 'fork/test/a.test.mjs', 'docs/x.md', 'app-tests/reach.test.mjs']), [])
 })
 test('when it is not clear, all tests run', () => {
   for (const path of ['fork/brand.json', 'fork/apply.mjs', 'fork/new.mjs', 'app-tests/unit.mjs', 'fork/seam/port/taken-away.json', 'fork/own/src/main/ikarus/taken-away.ts', 'orca/src/a.ts', 'orca.lock']) {
