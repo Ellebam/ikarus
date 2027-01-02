@@ -26,6 +26,11 @@ const SAID: Record<BoardOutcome, string> = {
 }
 const CLOSED: readonly BoardOutcome[] = ['stored', 'taken', 'removed', 'gone']
 
+type Pressed = BoardDraft['action']
+// An answer on its way belongs to its question, not to the screen. Whoever leaves and comes back sees it again.
+const underway = new Map<string, { reply: Promise<BoardOutcome>; pressed: Pressed }>()
+const nameOf = ({ number, title }: BoardQuestion): string => `${number} ${title}`
+
 type Action = { kind: string; target: Record<string, unknown>; text?: string; command: string }
 
 /** A document needs the reader of the board. Nobody should answer a question without seeing all of it. */
@@ -61,18 +66,35 @@ export type AnswerScreenProps = {
 
 /** One question of the board with its answer. Another question starts afresh, so no draft and no reply moves over to it. */
 export function AnswerScreen(props: AnswerScreenProps) {
-  return <OneQuestion key={`${props.question.number} ${props.question.title}`} {...props} />
+  return <OneQuestion key={nameOf(props.question)} {...props} />
 }
 
 /** "Saved" stands here only after the board said so. */
 function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenProps) {
   const [draft, setDraft] = useState(() => readDraft(question))
   const [outcome, setOutcome] = useState<BoardOutcome | null>(null)
-  const [busy, setBusy] = useState(false)
+  const name = nameOf(question)
+  const [busy, setBusy] = useState(() => underway.has(name))
+  const [pressed, setPressed] = useState<Pressed>(() => underway.get(name)?.pressed)
   const [settled, setSettled] = useState(false)
   const [seen, setSeen] = useState<readonly number[]>([])
   const onShown = useCallback((position: number) => setSeen((all) => (all.includes(position) ? all : [...all, position])), [])
-  const sending = useRef(false)
+  const result = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    let here = true
+    void underway.get(name)?.reply.then((said) => {
+      if (!here) return
+      setBusy(false)
+      setOutcome(said)
+    })
+    return () => {
+      here = false
+    }
+  }, [name])
+  // The buttons of an approval can stand far above the line with the result.
+  useEffect(() => {
+    if (outcome) result.current?.scrollIntoView({ block: 'nearest' })
+  }, [outcome])
   useEffect(() => {
     const timer = setTimeout(() => setSettled(true), SETTLE_MS)
     return () => clearTimeout(timer)
@@ -90,19 +112,24 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
     setOutcome(null)
   }
   const submit = async (whole: BoardDraft): Promise<void> => {
-    if (sending.current) return
-    sending.current = true
+    if (underway.has(name)) return
+    const reply = send(question.number, whole)
+      .catch((): BoardOutcome => 'unclear')
+      .then((said) => {
+        underway.delete(name)
+        if (said === 'stored') dropDraft(question)
+        return said
+      })
+    underway.set(name, { reply, pressed: whole.action })
+    setPressed(whole.action)
     setBusy(true)
     setOutcome(null)
-    const said = await send(question.number, whole).catch((): BoardOutcome => 'unclear')
-    sending.current = false
+    const said = await reply
     setBusy(false)
     setOutcome(said)
-    if (said === 'stored') {
-      dropDraft(question)
-      onSaved?.()
-    }
+    if (said === 'stored') onSaved?.()
   }
+  const approve = (action: Pressed): string => (outcome === 'stored' && (pressed === action || pressed === 'all') ? 'Approved' : 'Approve')
   const { action: _pressed, ...words } = draft
   const form = answerForm(question, words, '')
   const ready = 'form' in form
@@ -150,13 +177,13 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
                   {action.text ? <pre className={CODE}>{action.text}</pre> : null}
                   <pre className={CODE}>{action.command}</pre>
                   <Button type="button" variant="outline" className="justify-self-start" disabled={waits} onClick={() => void submit({ note, action: index + 1 })}>
-                    Approve {index + 1}
+                    {approve(index + 1)} {index + 1}
                   </Button>
                 </section>
               ))}
               {question.approve_all ? (
                 <Button type="button" variant="outline" className="justify-self-start" disabled={waits} onClick={() => void submit({ note, action: 'all' })}>
-                  Approve all
+                  {approve('all')} all
                 </Button>
               ) : null}
             </div>
@@ -169,7 +196,7 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
           </label>
         </>
       )}
-      <p role="status" className="min-h-5 text-sm leading-5">{busy ? 'Sending' : said ? SAID[said] : ''}</p>
+      <p ref={result} role="status" className="min-h-5 text-sm leading-5">{busy ? 'Sending' : said ? SAID[said] : ''}</p>
       <footer className="flex flex-wrap gap-2">
         {elsewhere || closed ? null : (
           <Button type="button" disabled={waits || !ready} onClick={() => void submit(words)}>

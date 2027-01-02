@@ -137,6 +137,39 @@ test('the answer screen', { timeout: 600_000 }, async (t) => {
       assert.equal(sent.length, 1)
     }))
 
+  await t.test('an answer on its way is still shown after leaving the question', async () => {
+    for (const [said, text] of [['stored', /^Saved\.$/], ['refused', /does not know this app/]]) {
+      let arrive
+      await own(() => new Promise((done) => { arrive = () => done(said) }), async (page, sent) => {
+        await tick(page, 'Green')
+        await press(page, 'Send answer')
+        await status(page).getByText('Sending').waitFor()
+        await press(page, 'Back')
+        await page.getByText('No question').waitFor()
+        await page.evaluate(() => window.__orcaComponentFixtureHost.render(new URLSearchParams(location.search).get('id'), 'light'))
+        await page.getByRole('heading', { level: 1 }).waitFor()
+        await page.waitForTimeout(700)
+        assert.equal(await status(page).textContent(), 'Sending', said)
+        assert.ok(await page.getByRole('button', { name: 'Send answer' }).isDisabled(), said)
+        arrive()
+        await status(page).filter({ hasText: text }).waitFor()
+        assert.equal(sent.length, 1)
+      })
+    }
+  })
+
+  await t.test('an approval shows its result in sight and names what was approved', () =>
+    inLanes([390, 1440].flatMap((width) => ['stored', 'refused'].map((said) => [width, said])), ([width, said]) =>
+      own(() => said, async (page) => {
+        await press(page, 'Approve 1')
+        await status(page).filter({ hasText: said === 'stored' ? /^Saved\.$/ : /^Not saved/ }).waitFor()
+        await page.waitForTimeout(300)
+        const { y, height } = await status(page).boundingBox()
+        assert.ok(y >= 0 && y + height <= 900, `${said} at ${width} stands from ${y}`)
+        const names = await page.getByRole('button', { name: /^Approve/ }).allTextContents()
+        assert.deepEqual(names, [said === 'stored' ? 'Approved 1' : 'Approve 1', 'Approve 2', 'Approve all'])
+      }, { options: [], context: 'One line.\n\n'.repeat(12), actions: [1, 2].map((n) => ({ ...PULL(n), text: '', command: `gh pr merge ${n}` })), approve_all: true }, width)))
+
   await t.test('a setting that is switched off and on again is the same one', async () => {
     const use = (page) => page.getByRole('checkbox').click()
     await own(() => 'stored', async (page, sent) => {
