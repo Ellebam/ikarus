@@ -46,12 +46,6 @@ fn first_proposal(home: &Path, mac: bool, asked: bool) -> PathBuf {
     drive.unwrap_or_else(|| home.join("Mainframe"))
 }
 
-/// The set-up wrote the settings of this computer, so it may write the place of the notes there too.
-fn ours(paths: &Paths) -> bool {
-    std::fs::read_to_string(paths.config().join("config.toml"))
-        .is_ok_and(|text| text.starts_with(computer::OURS))
-}
-
 fn off(paths: &Paths) -> io::Result<String> {
     settings::set(paths, "features", "mainframe", false.into())?;
     Ok(format!(
@@ -131,7 +125,7 @@ pub(super) fn set_up(
         (false, true) => commands,
         (false, false) if config.source("paths.cellar") != Some(Default) => commands,
         // Nobody agreed to a new line in the settings of a person, so their place counts.
-        (false, false) if !interactive && !ours(paths) => commands,
+        (false, false) if !interactive && !computer::ours(paths) => commands,
         (false, false) => first_proposal(home, cfg!(target_os = "macos"), interactive),
     };
     if !interactive {
