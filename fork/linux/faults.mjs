@@ -32,6 +32,8 @@ const faults = {
   'the wish for the programs gets lost': { run: 'programs', plant: { unasked: true }, red: ['each program that can be signed-out says so', 'each program that can be expired says so', 'each program that can be ready says so'] },
   'the programs keep their way out': { run: 'programs', ikarus: [[SERVER, '="http://127.0.0.1:1",', '="http://127.0.0.1:2",']], red: ['each program that can be ready says so'] },
   'the next start does not finish the move of the terminals': { run: 'killed-update', ikarus: noMove, plant: { next: noMove }, red: ['killed when the terminals have moved to the new helper, the terminal still takes text'] },
+  'the server lists no agents': { run: 'chats', ikarus: [[SERVER, 'name:"agent.list"', 'name:"agent.lost"']], red: ['it is not taken away while an agent works in a chat', 'an update goes on, and so does an agent beside the server'] },
+  'the server does not say what a new start ends': { run: 'chats-inside', plant: { inside: [[SERVER, 'name:"updater.restartImpact"', 'name:"updater.restartLost"']] }, red: ['no update while it would end an agent in the group of the server'] },
   'a new limit starts everything again': { run: 'memory', plant: { also: ['restart', 'ikarus.slice'] }, red: ['a new limit holds at once and no terminal ends'] }
 }
 
