@@ -18,7 +18,7 @@ A worker that another agent started is in the list too, because at a permission 
 
 Open a question, choose an option, write your own words or do both, then press **Send answer**. `Saved.` appears only after the board stored your answer. Any other text says that it was not saved, or that no clear reply came. In that case you can send again, because the board takes only one answer.
 
-A screen that just opened takes a click, Enter or Space only after 0.6 seconds without one, and the same holds after each result. So whoever goes on clicking or holds a key down answers, opens and approves nothing else. Each press that comes too early starts this time again.
+A screen that just opened takes a click, Enter, Space or Tab only after 0.6 seconds without one, and the same holds after each result and each picture that arrives. So whoever goes on clicking or holds a key down answers, opens and approves nothing else. Each press that comes too early starts this time again.
 
 Your draft stays while you look at another question. When a question has pictures, you can send only after you have seen each of them.
 

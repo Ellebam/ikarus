@@ -269,6 +269,107 @@ test('the list', { timeout: 600_000 }, async (t) => {
       })
     }))
 
+  await t.test('what comes late, other buttons and Tab press nothing either', async () => {
+    const PICTURE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300"/>')}`
+    const action = { kind: 'review', target: { task: 'one' }, command: 'do it' }
+    const one = (more, work) => {
+      const sent = []
+      const late = {}
+      const bridge = {
+        questions: () => ({ state: 'ready', questions: [question(1, 'Do all this?', { options: [], actions: Array(7).fill(action), ...more })] }),
+        answer: (...words) => (sent.push(words), new Promise((done) => (late.answer = done))),
+        picture: () => new Promise((done) => (late.picture = done))
+      }
+      return show({ id: DOOR, bridge, alone: (page) => page.clock.install() }, async (page) => {
+        const approve = page.getByRole('button', { name: 'Approve 1', exact: true })
+        const status = page.getByRole('status')
+        await enter(page)
+        await row(page, 'Do all this?').click({ trial: true })
+        await row(page, 'Do all this?').focus()
+        await stop(page)
+        await page.keyboard.down('Enter')
+        await title(page, 'Do all this?')
+        await work({ page, sent, late, approve, status })
+      })
+    }
+    await inLanes([
+      () => one({ images: [{ position: 1 }] }, async ({ page, sent, late, approve }) => {
+        await page.clock.runFor(700)
+        late.picture(PICTURE)
+        await page.getByRole('img', { name: 'Picture 1' }).waitFor()
+        await page.waitForFunction(() => document.querySelector('img').complete)
+        await approve.scrollIntoViewIfNeeded()
+        const place = await middle(approve)
+        await goOn(page, () => page.mouse.click(...place))
+        assert.equal(sent.length, 0, 'a picture that arrives starts the time again')
+        await page.clock.resume()
+        await approve.click()
+        assert.equal(sent.length, 1)
+      }),
+      () => one({}, async ({ page, sent, late, approve, status }) => {
+        await page.clock.resume()
+        await approve.click({ trial: true })
+        const place = await middle(approve)
+        await page.mouse.click(...place)
+        await status.getByText('Sending').waitFor()
+        // The left button goes down now and comes up after the reply, while the right one is pressed.
+        await page.mouse.down()
+        late.answer('unclear')
+        await status.getByText(/No clear reply/).waitFor()
+        assert.deepEqual(await middle(approve), place, 'the button stays under the mouse')
+        await approve.click({ trial: true })
+        await page.mouse.down({ button: 'right' })
+        await page.mouse.up()
+        await page.mouse.up({ button: 'right' })
+        await page.waitForTimeout(100)
+        assert.equal(sent.length, 1, 'a press from before the reply does not count')
+      }),
+      () => one({}, async ({ page, sent, approve }) => {
+        for (let i = 0; i < 4; i++) {
+          await page.keyboard.press('Tab')
+          await page.clock.runFor(150)
+          await page.keyboard.press('Enter')
+          await page.clock.runFor(150)
+        }
+        assert.match(await has(page), /^H1 .*Do all this/, 'Tab waits too')
+        await page.keyboard.down('Enter')
+        await page.clock.runFor(700)
+        await page.keyboard.press('Tab')
+        assert.match(await has(page), /^BUTTON .*Approve 1/, 'and then it goes to the first button')
+        await page.keyboard.down('Enter')
+        await page.waitForTimeout(100)
+        assert.equal(sent.length, 0, 'a key that is still held down presses nothing')
+        await page.keyboard.up('Enter')
+        await page.keyboard.press('Enter')
+        assert.ok(await approve.isDisabled())
+        assert.equal(sent.length, 1)
+      }),
+      () => one({ actions: null, options: ['Blue', 'Green'], images: [{ position: 1 }] }, async ({ page, late }) => {
+        await page.clock.resume()
+        await page.getByText('Green', { exact: true }).click()
+        late.picture(PICTURE)
+        await page.getByRole('img', { name: 'Picture 1' }).waitFor()
+        await page.getByRole('button', { name: 'Send answer' }).click({ trial: true })
+        assert.match(await has(page), /^BUTTON radio/, 'the option has the keyboard again')
+      }),
+      () => one({ actions: null, context: '[A page](https://example.com/page)' }, async ({ page, late, status }) => {
+        await page.evaluate(() => addEventListener('auxclick', () => (window.middle = true)))
+        await page.getByRole('link', { name: 'A page' }).click({ button: 'middle' })
+        assert.equal(await page.evaluate(() => window.middle), undefined, 'the middle button waits too')
+        await page.clock.resume()
+        await page.getByLabel('Your own words').fill('yes')
+        await page.getByRole('button', { name: 'Send answer' }).click()
+        await status.getByText('Sending').waitFor()
+        await page.getByRole('button', { name: 'Back', exact: true }).click({ trial: true })
+        await page.getByRole('button', { name: 'Back', exact: true }).focus()
+        late.answer('refused')
+        await status.getByText(/^Not saved/).waitFor()
+        await page.waitForTimeout(100)
+        assert.match(await has(page), /^P status Not saved/, 'the keyboard goes to the reply')
+      })
+    ], (work) => work())
+  })
+
   await t.test('the list is where it was left', () =>
     show({ id: DOOR, bridge: { questions: () => ({ state: 'ready', questions: Array.from({ length: 40 }, (_, i) => question(i + 1, `Number ${i + 1}?`)) }) } }, async (page) => {
       await enter(page)

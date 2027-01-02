@@ -84,9 +84,10 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
   const [way] = useState(() => underway.get(name))
   const [busy, setBusy] = useState(way !== undefined)
   const [pressed, setPressed] = useState<Pressed>(way?.pressed)
-  const { root, calm } = useCalm<HTMLDivElement>(busy)
-  const heading = useRef<HTMLHeadingElement>(null)
   const [seen, setSeen] = useState<readonly number[]>([])
+  // A picture that arrives moves the buttons.
+  const { root, calm } = useCalm<HTMLDivElement>(`${busy} ${seen.length}`)
+  const heading = useRef<HTMLHeadingElement>(null)
   const onShown = useCallback((position: number) => setSeen((all) => (all.includes(position) ? all : [...all, position])), [])
   const result = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
@@ -100,11 +101,12 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
       here = false
     }
   }, [way])
-  // The buttons of an approval can stand far above the line with the result.
+  // The keyboard goes on from the result and from the top of a new question. Enter does nothing at either.
   useEffect(() => {
-    if (outcome) result.current?.scrollIntoView({ block: 'nearest' })
-  }, [outcome])
-  // The keyboard goes on from the top of a new question and from the result. Enter does nothing at either.
+    if (!busy && !outcome) return
+    result.current?.focus({ preventScroll: true })
+    result.current?.scrollIntoView({ block: 'nearest' })
+  }, [busy, outcome])
   useEffect(() => heading.current?.focus({ preventScroll: true }), [])
 
   const closed = outcome !== null && CLOSED.includes(outcome)
@@ -132,7 +134,6 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
     setPressed(whole.action)
     setBusy(true)
     setOutcome(null)
-    result.current?.focus({ preventScroll: true })
     const said = await reply
     setBusy(false)
     setOutcome(said)
@@ -147,6 +148,11 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
   const actions = question.actions as Action[] | null
   const table = question.table as { headers: string[]; rows: string[][] } | null | undefined
   const note = draft.note ?? ''
+  // The result of an approval stands at its button, so nothing has to scroll and no other button comes under the mouse.
+  const at = busy || outcome ? pressed : undefined
+  const line = (
+    <p ref={result} tabIndex={-1} role="status" className="min-h-5 text-sm leading-5">{busy ? 'Sending' : said ? (unsure.has(name) ? SAID_AFTER_UNCLEAR : SAID)[said] : ''}</p>
+  )
 
   return (
     <div ref={root} className="h-full min-h-0 overflow-y-auto">
@@ -163,7 +169,7 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
       ) : (
         <>
           {question.context ? <QuestionText>{question.context}</QuestionText> : null}
-          {pictures.length > 0 ? <QuestionPictures number={question.number} positions={pictures} load={links?.picture} onShown={onShown} /> : null}
+          <fieldset disabled={!calm} className="contents">{pictures.length > 0 ? <QuestionPictures number={question.number} positions={pictures} load={links?.picture} onShown={onShown} /> : null}</fieldset>
           {table ? <Table {...table} /> : null}
           {question.recommendation ? (
             <div className="border-l-2 border-border pl-3 text-sm leading-6 wrap-anywhere">
@@ -189,6 +195,7 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
                   <Button type="button" variant="outline" className="justify-self-start" disabled={waits || long} onClick={() => void submit({ note, action: index + 1 })}>
                     {approve(index + 1)} {index + 1}
                   </Button>
+                  {at === index + 1 ? line : null}
                 </section>
               ))}
               {question.approve_all ? (
@@ -196,6 +203,7 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
                   {approve('all')} all
                 </Button>
               ) : null}
+              {at === 'all' ? line : null}
             </div>
           ) : (
             <AnswerChoices question={question} draft={draft} change={change} disabled={locked || !calm} locked={locked} />
@@ -206,7 +214,7 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
           </label>
         </>
       )}
-      <p ref={result} tabIndex={-1} role="status" className="min-h-5 text-sm leading-5">{busy ? 'Sending' : said ? (unsure.has(name) ? SAID_AFTER_UNCLEAR : SAID)[said] : ''}</p>
+      {at === undefined ? line : null}
       <footer className="flex flex-wrap gap-2">
         {/* It keeps its place after the answer, so that Back does not come under the mouse. */}
         {elsewhere ? null : (
