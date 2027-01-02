@@ -89,6 +89,7 @@ pub(super) fn status(host: &str) -> Result<Value, String> {
         json!({"host":host,"hostScope":scope,"workers":rows,"launchConfigurationMissing":missing});
     if target == "local"
         && let Ok(home) = crate::workspace::home()
+        && super::flow::enabled(&home.config().join("flow.json"))
         && let Ok(Some(report)) = super::watch::load(&home.state().join("flow.json"))
         && report["attention"]
             .as_array()

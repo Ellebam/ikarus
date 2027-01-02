@@ -39,6 +39,10 @@ fn settings(file: &Path) -> Result<Config, String> {
     }
 }
 
+pub(super) fn enabled(file: &Path) -> bool {
+    settings(file).is_ok_and(|config| !config.off)
+}
+
 fn due(now: u64, last: u64) -> bool {
     last > now || now - last >= 3600
 }
@@ -59,7 +63,10 @@ fn startable(issue: &Value, selected: &[Value]) -> bool {
         .unwrap_or_default()
         .to_ascii_lowercase();
     body.lines()
-        .filter_map(|line| line.trim().strip_prefix("waits for"))
+        .filter_map(|line| {
+            line.trim_start_matches([' ', '\t', '-', '+', '*', '_'])
+                .strip_prefix("waits for")
+        })
         .all(|line| {
             let mut found = false;
             for value in line.split('#').skip(1) {
@@ -81,14 +88,15 @@ fn startable(issue: &Value, selected: &[Value]) -> bool {
         })
 }
 
-fn unclaimed(
-    repo: &Repo,
-    config: &Config,
-    plans: &mut Value,
-    now: u64,
-) -> Result<Vec<u64>, String> {
+#[derive(Default, serde::Deserialize)]
+struct Plan {
+    free: Vec<u64>,
+    unknown: Vec<u64>,
+}
+
+fn unclaimed(repo: &Repo, config: &Config, plans: &mut Value, now: u64) -> Result<Plan, String> {
     let Some(list) = config.plans.get(&repo.name) else {
-        return Ok(vec![]);
+        return Ok(Plan::default());
     };
     if list.len() > 50 {
         return Err("select at most 50 plan issues".into());
@@ -98,13 +106,17 @@ fn unclaimed(
         && cached["at"]
             .as_u64()
             .is_some_and(|t| t <= now && now - t < 180)
-        && let Ok(free) = serde_json::from_value(cached["free"].clone())
+        && let Ok(answer) = serde_json::from_value(cached.clone())
     {
-        return Ok(free);
+        return Ok(answer);
     }
     let mut tasks = vec![];
+    let mut unknown = vec![];
     for id in list {
-        tasks.push(repo.issue(id.get())?);
+        match repo.issue(id.get()) {
+            Ok(issue) => tasks.push(issue),
+            Err(_) => unknown.push(id.get()),
+        }
     }
     let mut free = vec![];
     for issue in tasks.iter().filter(|v| startable(v, &tasks)) {
@@ -113,16 +125,18 @@ fn unclaimed(
             "GET",
             &format!("issues/{id}/dependencies/blocked_by?per_page=100"),
             &[],
-        )?;
-        if blockers
-            .as_array()
-            .is_some_and(|a| a.len() < 100 && a.iter().all(|v| v["state"] == "closed"))
-        {
-            free.push(id);
+        );
+        match blockers {
+            Ok(Value::Array(rows)) if rows.len() < 100 => {
+                if rows.iter().all(|v| v["state"] == "closed") {
+                    free.push(id);
+                }
+            }
+            _ => unknown.push(id),
         }
     }
-    plans[&repo.name] = json!({"selected":list,"at":now,"free":free});
-    Ok(free)
+    plans[&repo.name] = json!({"selected":list,"at":now,"free":free,"unknown":unknown});
+    Ok(Plan { free, unknown })
 }
 
 fn pulls(repo: &Repo) -> Result<Vec<Value>, String> {
@@ -176,6 +190,7 @@ fn worker(ws: &Path) -> Option<(String, String, Work)> {
     }
     let manager = match &saved["manager_run"] {
         Value::Null => String::new(),
+        Value::String(name) if name.is_empty() => String::new(),
         Value::String(name) if crate::mail::route(name).is_ok_and(|(_, _, bot)| bot) => {
             name.clone()
         }
@@ -203,6 +218,7 @@ fn collect(
     plan: &Config,
     now: u64,
     plans: &mut Value,
+    unknown: &mut BTreeSet<String>,
 ) -> Result<Vec<(String, Identity, Value)>, String> {
     let mut groups = BTreeMap::<_, Vec<Work>>::new();
     for ws in state::workspaces(dir).map_err(|e| e.to_string())? {
@@ -230,10 +246,13 @@ fn collect(
             })
         });
         let Some(first) = group.first() else { continue };
-        let repo = Repo::open(&first.id.workspace)?;
-        if repo.name != project {
+        let Some(repo) = Repo::open(&first.id.workspace)
+            .ok()
+            .filter(|r| r.name == project)
+        else {
+            unknown.insert(project);
             continue;
-        }
+        };
         let hash = sha256(repo.remote.as_bytes());
         let history: Vec<_> = rows
             .iter()
@@ -247,7 +266,10 @@ fn collect(
             })
             .cloned()
             .collect();
-        let prs = pulls(&repo)?;
+        let prs = pulls(&repo).unwrap_or_else(|_| {
+            unknown.insert(format!("{project} pull requests"));
+            vec![]
+        });
         let mut facts = Group::default();
         for w in &group {
             facts.observe(&w.id.task, &w.wait, &project, &history, &prs);
@@ -265,7 +287,15 @@ fn collect(
                 );
             }
         }
-        facts.plan = unclaimed(&repo, plan, plans, now)?;
+        match unclaimed(&repo, plan, plans, now) {
+            Ok(answer) => {
+                facts.plan = answer.free;
+                unknown.extend(answer.unknown.iter().map(|n| format!("{project} #{n}")));
+            }
+            Err(reason) => {
+                unknown.insert(format!("{project} {reason}"));
+            }
+        }
         let (room, place) = if facts.waiting.is_empty() && facts.plan.is_empty() {
             (false, false)
         } else {
@@ -334,7 +364,7 @@ pub(crate) fn run(event: bool, hourly: bool) -> Result<Value, String> {
     let dir = home.state();
     let config = settings(&home.config().join("flow.json"))?;
     let path = dir.join("flow.json");
-    let empty = json!({"findings":[],"attention":[]});
+    let empty = json!({"findings":[],"attention":[],"unknown":[]});
     if config.off || !dir.is_dir() {
         return Ok(empty);
     }
@@ -370,7 +400,8 @@ pub(crate) fn run(event: bool, hourly: bool) -> Result<Value, String> {
     }
     let mut attention = vec![];
     let mut findings = vec![];
-    for (manager, id, finding) in collect(&dir, &config, now, &mut plans)? {
+    let mut unknown = BTreeSet::new();
+    for (manager, id, finding) in collect(&dir, &config, now, &mut plans, &mut unknown)? {
         if manager.is_empty() {
             attention.push(finding.clone());
         } else if event {
@@ -409,5 +440,5 @@ pub(crate) fn run(event: bool, hourly: bool) -> Result<Value, String> {
             &json!({"at":now,"began":began,"plans":plans,"seen":seen,"attention":attention}),
         )?;
     }
-    Ok(json!({"findings":findings,"attention":attention}))
+    Ok(json!({"findings":findings,"attention":attention,"unknown":unknown}))
 }

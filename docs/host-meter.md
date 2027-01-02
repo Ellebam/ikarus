@@ -94,12 +94,14 @@ Run `ikarus flow` to see current findings without sending anything. Each row giv
 | `gate` | A reviewed change waits for a full test and a place is available, or two waiting changes have the same Git tree. Use a line like `Waiting on: Mac full test place, look again 12:30 UTC`. Delivery still checks history and gate settings. |
 | `unclaimed` | A selected open issue has no assignee or claim, its blockers are done and a computer has room. |
 | `flake` | A Rust test failed in full gates of at least two distinct tasks in the same repository in seven days. The count is tasks, not retries. Check the failures before deciding the test is flaky. |
-| `resolved` | The pull request named by `Waiting on: merge of` and a link to the same project has merged. Dates and requests for answers stay quiet. |
+| `resolved` | The pull request named by `Waiting on: merge of` and a link to the same project has merged. Each worker and pull request pair gets one notice. Dates and requests for answers stay quiet. |
 | `stalled` | No merge in two hours and a worker without a wait has a green, mergeable pull request at least two hours old. |
 
 Room requires load below the number of available processors, at least 2 GiB of available memory and 10 GiB of disk space. A gate needs a free test place too. A paired agent host returns only the two answers and a timestamp. A missing reply or one over a minute old gives no room.
 
-Select issues with a private `flow.json` in the configuration folder beside `config.toml`, mode `0600`. For example, `{"plans":{"example/project":[12,15,19]}}` selects three issues. Use lower case, select up to 50 distinct issues and include the issues named by `Waits for #12` too. GitHub blocked-by links count as well. Without a list there is no unclaimed issue notice. Set `"off": true` in that file to switch off the report.
+Select issues with a private `flow.json` in the configuration folder beside `config.toml`, mode `0600`. For example, `{"plans":{"example/project":[12,15,19]}}` selects three issues. Use lower case, select up to 50 distinct issues and include the issues named by `Waits for #12` too. Bullets, bold text and GitHub blocked-by links count as well. Without a list there is no unclaimed issue notice. Set `"off": true` in that file to switch off the report and hide saved attention items.
+
+Check `unknown` for any project, pull request list or issue that could not be read. The report still shows findings from the sources it could read.
 
 After a gate, merge, worker start, wait or stop, the event runs `ikarus flow --event`. One report covers all events already waiting when it begins. Events reuse the ready issue numbers for up to three minutes unless the selection changes. Run `ikarus flow` to read the issues afresh. The host meter checks again after an hour without a report. There is no separate timer.
 

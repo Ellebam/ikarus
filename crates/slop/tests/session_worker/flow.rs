@@ -11,6 +11,11 @@ fn quiet_night_needs_no_remote_or_mail() {
 }
 
 fn prepare(w: &World) -> (PathBuf, String, impl Fn(bool) -> Value + '_) {
+    let (config, manager, run) = report(w);
+    (config, manager, move |event| run(event)["findings"].clone())
+}
+
+fn report(w: &World) -> (PathBuf, String, impl Fn(bool) -> Value + '_) {
     let ws = w.home.join("demo");
     private_dir(&ws);
     let config = recovery::prepare(w, &ws, recovery::FAKE);
@@ -63,7 +68,7 @@ esac
         if event {
             cmd.arg("--event");
         }
-        result(cmd.env("TEST_WORKERS", trees.to_string()), 0)["findings"].clone()
+        result(cmd.env("TEST_WORKERS", trees.to_string()), 0)
     };
     (config, manager, run)
 }
@@ -97,6 +102,68 @@ fn plan_reads_are_shared_across_events_but_expire_and_follow_selection() {
 }
 
 const WAIT: &str = "Waiting on: merge of https://github.com/Demo/own/pull/7, look again 18:00 UTC";
+
+#[test]
+fn launcher_empty_manager_puts_the_wait_in_attention_without_mail() {
+    let w = World::new();
+    let (file, _, run) = report(&w);
+    let mut saved: Value = load(&file).unwrap();
+    saved["manager_run"] = json!("");
+    save(&file, &saved).unwrap();
+    fs::write(w.home.join("demo/demo-NOTES.md"), WAIT).unwrap();
+    let v = run(true);
+    assert_eq!(v["attention"][0]["kind"], "resolved");
+    assert!(
+        !fs::read_to_string(w.home.join("calls"))
+            .unwrap()
+            .contains("orchestration send")
+    );
+}
+
+#[test]
+fn unreadable_issue_is_unknown_and_does_not_silence_a_merge() {
+    let w = World::new();
+    let (_, _, run) = report(&w);
+    write_file(
+        &w.home.join(".config/ikarus/flow.json"),
+        r#"{"plans":{"demo/own":[99]}}"#,
+        0o600,
+    );
+    fs::write(w.home.join("demo/demo-NOTES.md"), WAIT).unwrap();
+    for _ in 0..2 {
+        let v = run(true);
+        assert_eq!(v["unknown"], json!(["demo/own #99"]));
+        assert_eq!(v["findings"][0]["kind"], "resolved");
+    }
+    assert_eq!(
+        fs::read_to_string(w.home.join("calls"))
+            .unwrap()
+            .matches("orchestration send")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn unreadable_pulls_are_unknown_and_do_not_silence_a_flake() {
+    let w = World::new();
+    let (_, _, run) = report(&w);
+    fs::write(w.home.join("pulls"), "invalid").unwrap();
+    let origin = sha256(b"https://github.com/Demo/own.git");
+    let end = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let rows = ["a","b"].map(|task| json!({"origin":origin,"task":task,"kind":"gate","exit_code":1,"failed_tests":["check"],"end":end}).to_string());
+    write_file(
+        &w.home.join(".local/state/slop/cost.jsonl"),
+        rows.join("\n"),
+        0o600,
+    );
+    let v = run(true);
+    assert_eq!(v["unknown"], json!(["demo/own pull requests"]));
+    assert_eq!(v["findings"][0]["kind"], "flake");
+}
 
 #[test]
 fn brief_absence_does_not_repeat_mail_but_an_hour_resets_it() {
@@ -235,6 +302,27 @@ fn safety_net_is_hourly_and_does_not_consume_a_live_notice() {
     meter();
     assert!(read()["at"].as_u64().unwrap() >= t);
     assert_eq!(read()["attention"], json!([]));
+}
+
+#[test]
+fn off_hides_saved_attention_from_worker_status() {
+    let w = World::new();
+    write_file(
+        &w.home.join(".config/ikarus/flow.json"),
+        r#"{"off":true}"#,
+        0o600,
+    );
+    write_file(
+        &w.home.join(".local/state/slop/flow.json"),
+        r#"{"attention":[{"kind":"gate"}]}"#,
+        0o600,
+    );
+    let status = result(
+        w.slop(&["worker", "status"])
+            .env("TEST_WORKERS", r#"{"truncated":false,"worktrees":[]}"#),
+        0,
+    );
+    assert!(status.get("attention").is_none());
 }
 
 #[test]

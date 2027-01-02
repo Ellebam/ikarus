@@ -116,3 +116,41 @@ fn only_a_report_started_after_the_event_covers_it() {
     assert!(covered(100, 101, 110));
     assert!(!covered(100, 120, 110));
 }
+
+#[test]
+fn resuming_one_wait_does_not_change_the_other_notice() {
+    let pulls = [json!({"state":"MERGED","number":7})];
+    let mut group = Group::default();
+    let mut previous = Value::Null;
+    for task in ["one", "two"] {
+        group.observe(
+            task,
+            "merge of https://github.com/demo/own/pull/7",
+            "demo/own",
+            &[],
+            &pulls,
+        );
+        let notices = group.findings(&[], &pulls, 0, false, false);
+        if task == "one" {
+            previous = notices[0].clone();
+        } else {
+            assert!(notices.contains(&previous));
+            assert_eq!(notices.len(), 2);
+        }
+    }
+}
+
+#[test]
+fn markdown_blockers_still_have_to_close() {
+    for text in ["- Waits for #2", "**Waits for** #2", "* _Waits for_ #2"] {
+        let issue = json!({"state":"open","assignees":[],"labels":[],"body":text});
+        assert!(
+            !startable(&issue, &[json!({"number":2,"state":"open"})]),
+            "{text}"
+        );
+        assert!(
+            startable(&issue, &[json!({"number":2,"state":"closed"})]),
+            "{text}"
+        );
+    }
+}

@@ -144,11 +144,11 @@ impl Group {
                 );
             }
         }
-        if !self.resolved.is_empty() {
+        for work in &self.resolved {
             add(
                 "resolved",
-                self.resolved.len(),
-                self.resolved.join(", "),
+                1,
+                work.clone(),
                 "Check the merge and resume the waiting work.",
             );
         }
