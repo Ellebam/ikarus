@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/push/desktop-push-service.ts",
+  "line": "deliveryMode: this.deliveryMode,",
+  "text": "deliveryMode: 'disabled',",
+  "reason": "What an agent or a terminal writes never leaves the computer. Only waiting questions go out, by number.",
+  "test": "fork/notices/computer.test.mjs"
+}
