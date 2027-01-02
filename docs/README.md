@@ -79,6 +79,7 @@ Four words come up everywhere. A **bot** is the manager you talk to, and it star
 |---|---|
 | Chat with my bot from my phone | [Phone access](phone-access.md) |
 | Answer all open questions on one page | [Decision board](board.md) |
+| See in the desktop app what waits for me | [Needs you](needs-you.md) |
 | Know what my answer allows | [What a board answer means](board-answers.md) |
 | Approve one exact action with a button | [Board action buttons](board-actions.md) |
 | Control who can use the board, or read its data | [Board access](board-access.md) and [data routes](board-data.md) |
