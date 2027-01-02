@@ -17,7 +17,7 @@ const PARTS = `data:text/javascript,${encodeURIComponent(`
   export const parseDaemonPidOwner = (text) => JSON.parse(text)
   export const inspectDaemonProcessIdentity = async (pid) => world.process?.(pid) ?? 'match'
   export const endpointIsProvenDead = (outcome) => outcome === 'refused' || outcome === 'missing'
-  export const probeSocketConnect = async () => (world.probes++, world.probe)
+  export const probeSocketConnect = async (path) => (world.probes++, path === world.address.socketPath ? world.probe : world.helpers.has(path) ? 'connected' : 'refused')
   export const resolveDaemonUnixSocketPath = (folder, name) => folder + '/' + name
   export const classifyDaemonGeneration = async () => world.generation()
   export const PROTOCOL_VERSION = 77
@@ -103,14 +103,13 @@ test('a helper without a terminal stays and hinders nobody', linux, async (conte
 
 test('a helper at the normal address keeps it, also a slow one', linux, async (context) => {
   for (const probe of ['connected', 'unknown']) {
-    const world = await start(context, ONE, { probe })
-    untouched(world)
-    assert.deepEqual(world.asked, [])
+    untouched(await start(context, ONE, { probe }), /another terminal helper has the address or has not ended yet, so nothing was changed.* 11 \(\.ho-aaaaaaaa\): it has open terminals \(2\)$/)
+    untouched(await start(context, { aaaaaaaa: { pid: 11, terminals: [] } }, { probe }))
   }
 })
 
 test('a helper that does not listen but still runs is not gone', linux, async (context) => {
-  for (const state of ['live', 'unverifiable']) untouched(await start(context, ONE, { generation: () => state }))
+  for (const state of ['live', 'unverifiable']) untouched(await start(context, ONE, { generation: () => state }), /nothing was changed/)
 })
 
 test('a helper that is just ending gets the time for it', linux, async (context) => {
@@ -125,7 +124,7 @@ test('without a left helper the start does not even ask', linux, async (context)
 
 test('files of another account are not taken', linux, async (context) => {
   for (const end of ['pid', 'tok', 'sock']) {
-    untouched(await start(context, ONE, { owner: (path) => path.endsWith(end) && { uid: 1 } }), /\.ho-aaaaaaaa.* is unclear/)
+    untouched(await start(context, ONE, { owner: (path) => path.endsWith(end) && { uid: 1 } }), /\.ho-aaaaaaaa.*: (it runs, but its file does not name its process|its process or its files are not surely ours)$/)
   }
 })
 
@@ -139,36 +138,47 @@ test('a link in the place of a file is not taken', linux, async (context) => {
       symlinkSync('other', file)
       return {}
     })
-    untouched(world, /is unclear/)
+    untouched(world, /\.ho-aaaaaaaa.*: (it runs, but its file|its process or its files)/)
   }
 })
 
 test('the process must be the one of its file', linux, async (context) => {
-  untouched(await start(context, ONE, { process: () => 'unknown' }), /11 \(\.ho-aaaaaaaa\) is unclear/)
+  untouched(await start(context, ONE, { process: () => 'unknown' }), /11 \(\.ho-aaaaaaaa\): its process or its files are not surely ours/)
   const other = (world) => ({ helpers: new Map([[join(world.folder, '.ho-aaaaaaaa.sock'), { pid: 99, terminals: ['a'] }]]) })
   untouched(await start(context, ONE, other), /another process answers/)
 })
 
+const silent = (id) => (world) => (world.helpers.delete(join(world.folder, `.ho-${id}.sock`)), {})
 test('files of a helper that is gone are no doubt', linux, async (context) => {
-  untouched(await start(context, ONE, { process: () => 'mismatch' }))
-  const world = await start(context, { ...ONE, bbbbbbbb: { pid: 12, terminals: ['c'] } }, { process: (pid) => (pid === 12 ? 'mismatch' : 'match') })
+  const dead = (pid) => (pid === 12 ? 'mismatch' : 'match')
+  const two = { ...ONE, bbbbbbbb: { pid: 12, terminals: ['c'] } }
+  untouched(await start(context, { bbbbbbbb: two.bbbbbbbb }, (world) => ({ ...silent('bbbbbbbb')(world), process: dead })))
+  const world = await start(context, two, (world) => ({ ...silent('bbbbbbbb')(world), process: dead }))
   assert.equal(world.helpers.get(world.address.socketPath).pid, 11)
+  // An empty file of a dead helper does not block the good one.
+  const empty = await start(context, two, (world) => (writeFileSync(join(world.folder, '.ho-bbbbbbbb.pid'), 'null'), silent('bbbbbbbb')(world)))
+  assert.equal(empty.helpers.get(empty.address.socketPath).pid, 11)
+})
+
+test('a helper that listens is named also when its file is wrong or missing', linux, async (context) => {
+  const words = /\.ho-aaaaaaaa: it runs, but its file does not name its process$/
+  untouched(await start(context, ONE, { process: () => 'mismatch' }), words)
+  untouched(await start(context, ONE, (world) => (rmSync(join(world.folder, '.ho-aaaaaaaa.pid')), {})), words)
 })
 
 test('a helper that does not answer or refuses the key stays', linux, async (context) => {
-  untouched(await start(context, ONE, { helpers: new Map() }), /is unclear, no answer/)
+  untouched(await start(context, ONE, { helpers: new Map() }), /11 \(\.ho-aaaaaaaa\): it gave no clear answer: no answer/)
 })
 
 test('of two helpers with terminals none is taken and both are named', linux, async (context) => {
-  untouched(await start(context, { ...ONE, bbbbbbbb: { pid: 12, terminals: ['c'] } }), /11 \(\.ho-aaaaaaaa\) serves open terminals \(2\)/, /12 \(\.ho-bbbbbbbb\) serves open terminals \(1\)/)
-  const silent = (world) => (world.helpers.delete(join(world.folder, '.ho-bbbbbbbb.sock')), {})
-  untouched(await start(context, { ...ONE, bbbbbbbb: { pid: 12, terminals: ['c'] } }, silent), /11 .* serves open terminals \(2\)/, /12 .* is unclear/)
+  untouched(await start(context, { ...ONE, bbbbbbbb: { pid: 12, terminals: ['c'] } }), /not sure which/, /11 \(\.ho-aaaaaaaa\): it has open terminals \(2\)/, /12 \(\.ho-bbbbbbbb\): it has open terminals \(1\)/)
+  untouched(await start(context, { ...ONE, bbbbbbbb: { pid: 12, terminals: ['c'] } }, silent('bbbbbbbb')), /11 \S+: it has open terminals \(2\)/, /12 \S+: it gave no clear answer/)
 })
 
 test('when the address then lists other terminals nothing more is touched', linux, async (context) => {
   for (const found of [{ pid: 11, terminals: ['a'] }, { pid: 99, terminals: ['a', 'b'] }]) {
     const world = await start(context, ONE, (world) => ({ rebind: (_, to) => world.helpers.set(to.socketPath, found) }))
-    untouched(world, /failed again\. Left as they are: 11 \(\.ho-aaaaaaaa\)\. the normal address does not list the same terminals/)
+    untouched(world, /failed again\. .* out of reach: 11 \(\.ho-aaaaaaaa\)\. the normal address does not list the same terminals/)
   }
 })
 

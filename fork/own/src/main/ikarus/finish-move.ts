@@ -43,7 +43,7 @@ async function terminalsOf(client: DaemonClient): Promise<string[]> {
   return sessions.filter((one) => one.isAlive).map((one) => one.sessionId)
 }
 
-/** Undefined when its process is gone. */
+/** Undefined when it is surely gone. */
 async function ask(folder: string, id: string, uid: number): Promise<Left | undefined> {
   const at = {
     socketPath: resolveDaemonUnixSocketPath(folder, `.ho-${id}.sock`),
@@ -53,16 +53,15 @@ async function ask(folder: string, id: string, uid: number): Promise<Left | unde
   let name = `.ho-${id}`
   let client: DaemonClient | undefined
   try {
-    const file = await lstat(at.pidPath)
-    const record = file.isFile() && file.uid === uid ? parseDaemonPidOwner(await readFile(at.pidPath, 'utf8')) : null
-    if (!record) {
-      return { name, unclear: 'its file names no process of this account' }
+    const gone = endpointIsProvenDead(await probeSocketConnect(at.socketPath))
+    const file = await lstat(at.pidPath).catch(() => undefined)
+    const record = file?.isFile() && file.uid === uid ? parseDaemonPidOwner(await readFile(at.pidPath, 'utf8')) : null
+    const running = record ? await inspectDaemonProcessIdentity(record.pid, { ...at, recorded: record }) : 'mismatch'
+    if (!record || running === 'mismatch') {
+      // A wrong number does not make a helper that still listens go away.
+      return gone ? undefined : { name, unclear: 'it runs, but its file does not name its process' }
     }
     name = `${record.pid} (.ho-${id})`
-    const running = await inspectDaemonProcessIdentity(record.pid, { ...at, recorded: record })
-    if (running === 'mismatch') {
-      return undefined
-    }
     const [key, socket] = await Promise.all([lstat(at.tokenPath), lstat(at.socketPath)])
     if (running !== 'match' || !key.isFile() || key.uid !== uid || !socket.isSocket() || socket.uid !== uid) {
       return { name, unclear: 'its process or its files are not surely ours' }
@@ -81,7 +80,7 @@ async function ask(folder: string, id: string, uid: number): Promise<Left | unde
     return { name }
   } catch (error) {
     client?.disconnect()
-    return { name, unclear: errorMessage(error) }
+    return { name, unclear: `it gave no clear answer: ${errorMessage(error)}` }
   }
 }
 
@@ -111,22 +110,25 @@ export async function finishMove(folder: string, address: Address): Promise<void
   const uid = process.platform === 'linux' ? process.getuid?.() : undefined
   let left: Left[] = []
   try {
-    const ids = uid === undefined ? [] : (await readdir(folder)).flatMap((name) => /^\.ho-([0-9a-f]{8})\.pid$/.exec(name)?.[1] ?? [])
-    if (uid === undefined || ids.length === 0 || !(await nobodyAnswers(folder, address.socketPath))) {
+    const names = uid === undefined ? [] : await readdir(folder)
+    const ids = new Set(names.flatMap((name) => /^\.ho-([0-9a-f]{8})\.(?:pid|tok)$/.exec(name)?.[1] ?? []))
+    if (uid === undefined || ids.size === 0) {
       return
     }
-    left = (await Promise.all(ids.map((id) => ask(folder, id, uid)))).filter((one) => one !== undefined)
+    const free = await nobodyAnswers(folder, address.socketPath)
+    left = (await Promise.all([...ids].map((id) => ask(folder, id, uid)))).filter((one) => one !== undefined)
     const open = left.filter((one) => one.serving || one.unclear)
     const [first] = open
-    if (open.length > 1 || first?.unclear) {
-      const each = open.map((one) => `${one.name} ${one.unclear ? `is unclear, ${one.unclear}` : `serves open terminals (${one.serving?.terminals.length})`}`)
-      say(`An update was cut off and it is not sure which terminal helper goes on. Nothing was changed: ${each.join('; ')}`)
-    } else if (first?.serving) {
+    if (free && open.length === 1 && first?.serving) {
       await take(first.serving, address)
       say(`An update was cut off. Terminal helper ${first.name} goes on with its open terminals (${first.serving.terminals.length})`)
+    } else if (open.length > 0) {
+      const why = free ? 'it is not sure which terminal helper goes on' : 'another terminal helper has the address or has not ended yet'
+      const each = open.map((one) => `${one.name}: ${one.unclear ?? `it has open terminals (${one.serving?.terminals.length})`}`)
+      say(`An update was cut off and ${why}, so nothing was changed. Terminals of these helpers run on but may be out of reach, and each start of the server looks again. ${each.join('; ')}`)
     }
   } catch (error) {
-    say(`An update was cut off and its last step failed again. Left as they are: ${left.map((one) => one.name).join(', ') || 'the terminal helpers'}. ${errorMessage(error)}`)
+    say(`An update was cut off and its last step failed again. Terminals of these helpers run on but may be out of reach: ${left.map((one) => one.name).join(', ') || 'unknown'}. ${errorMessage(error)}`)
   } finally {
     left.forEach((one) => one.serving?.client.disconnect())
   }
