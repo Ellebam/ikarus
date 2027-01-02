@@ -47,7 +47,7 @@ test('a pull request from outside never gets one, and a start by hand always doe
   assert.equal(answer([], 'workflow_dispatch', 'true'), 'build=yes')
   assert.equal(answer([], 'workflow_dispatch', 'false'), 'build=no')
 })
-test('the start beside Orca takes one more Mac, so a pull request gets it only for a change of that part', () => {
+test('the start beside Orca takes several minutes more, so a pull request gets it only for a change of that part', () => {
   const beside = (...all) => both(...all)[1]
   for (const path of ['fork/mac/sign.json', 'fork/mac/beside.sh', 'fork/brand.json', '.github/workflows/fork-mac.yml']) assert.equal(beside([path]), 'beside=yes', path)
   assert.deepEqual(both(['fork/a.mjs', 'fork/mac/sign.sh']), ['build=yes', 'beside=yes'], 'the order of the files does not matter')

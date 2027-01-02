@@ -8,11 +8,11 @@ Ikarus for the Mac is built from the release of Orca in the folder `orca/` and o
 
 | Start | What runs |
 |---|---|
-| Pull request that changes the app | The checks on Linux, then the build, a trial signature and the starts on throwaway Macs |
+| Pull request that changes the app | The checks on Linux, then the build, a trial signature and the starts, all on one throwaway Mac |
 | Pull request that changes only tests, pages or the programs for the phone and for a Linux server | The checks on Linux |
 | Pull request from outside | The checks on Linux, after a yes |
 | Merge to `main` | The checks on Linux |
-| Start by hand | Everything |
+| Start by hand | Everything, each part on a throwaway Mac of its own |
 
 A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with the trial certificate. With `-f sign=real` on `main` it takes the real key, and with `-f release=1.2.3` it also tries a release. No release gets public without `-f public=true`. One thing does also in a try of a release: the proof of GitHub that names the file, its checksum and the commit goes into a public record.
 
@@ -62,8 +62,19 @@ The app has a plain signature without a certificate, so it is for a try on this 
 | `sign-real` | Signs with the real key and lets Apple check the app. Only for a start by hand from `main`, and a person says yes each time |
 | `try` | Starts the signed app with the outside closed, opens a terminal and calls the app from there with `ikarus` |
 | `beside` | Starts two builds after each other beside the untouched Orca and writes down what the Mac asks. A window for a password is a fault. A pull request gets it only when it changes `fork/mac`, `fork/brand.json` or the workflow |
+| `one-mac` | Only for a pull request: the steps of `mac-app`, `sign-trial`, `try` and `beside` after each other on one Mac |
 | `release` | Packs the app, lets GitHub prove where it comes from and keeps the release a draft until all files are there |
-| `clean-up` | Deletes what the jobs handed to each other. After a fault the builds stay for one repeat |
+| `clean-up` | Deletes what the jobs handed to each other. After a fault the builds stay until a repeat is green |
+
+GitHub often has no Mac for a quarter of an hour and then drops the job, so a pull request needs only one. That one Mac is not fresh for each part. The workflow moves the folders of the build away before the app starts, so an app that takes a file from there fails. The tools of the build still lie there, the trial signature runs after code of others, and the app does not go through the cache of GitHub. Only the separate jobs show faults of that kind.
+
+## Before each release
+
+A merge to `main` builds nothing for the Mac, so the separate jobs of a release run only when you start them. Do this before each release of the app:
+
+1. Start them on `main` with the trial certificate: `gh workflow run fork-mac.yml --ref main`
+2. Wait until all jobs are green. `sign-real`, `one-mac` and `release` are skipped in this run.
+3. Start the release from the same commit, as [What runs when](#what-runs-when) shows.
 
 ## When a run stops
 
@@ -74,8 +85,8 @@ The app has a plain signature without a certificate, so it is for a try on this 
 | A picture is new or has moved | Say in `fork/pictures.mjs` what it shows |
 | A file is not in `fork/handover.json` | Look at what made the file. Add it to the list only when the app needs it |
 | A program is not in `fork/mac/sign.json` | Look at what made it. Add it with the rights it needs, before the program that holds it |
-| A job was dropped because GitHub had no Mac, or failed by chance | Start the failed jobs again, once. They take the builds of the first try |
-| A build is gone or changed on its way | Start the whole run again. The builds are deleted after that one repeat, and always when the real key was used. A later run deletes what older runs of its branch left, and everything of more than a day. A run that is not over keeps its builds |
+| A job was dropped because GitHub had no Mac, or failed by chance | Start the failed jobs again. They take the builds of the first try |
+| A build is gone or changed on its way | Start the whole run again. The builds are deleted after a green repeat, and always when the real key was used. A later run deletes what older runs of its branch left, and everything of more than a day. A run that is not over keeps its builds |
 
 ## When a new release of Orca comes in
 
