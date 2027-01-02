@@ -15,6 +15,9 @@ pub struct Stage {
     /// The Git trees a review saw, primary workspace first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trees: Vec<String>,
+    /// The commit of the default branch under each tree, or an empty text when it was unknown.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bases: Vec<String>,
     /// A review that could not use the product does not count.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_verdict: bool,

@@ -233,7 +233,7 @@ Follow [launcher recovery](launcher-recovery.md) for abandonment, redispatch, ru
 
 `PLOT_SESSION_STATE_DIR` sets the folder for launch records. It defaults to `~/.slopmeister/checkout/tmp/plot-session`. `DISPATCH_STATE_DIR` sets the folder for a dispatcher's kickoff and start command. It defaults to `~/.local/state/slop/dispatch`.
 
-`PLOT_SESSION_ORCA` replaces the program of the app for the launcher, mail and the doctor. Without it a command uses [the app of its terminal](orca.md#which-app-a-command-reaches), which is `/usr/bin/orca-ide` on Linux and `/Applications/Orca.app/Contents/Resources/bin/orca` on macOS.
+`PLOT_SESSION_ORCA` replaces the program of the app for the launcher, mail and the doctor. Without it a command uses [the app of its terminal](orca.md#which-app-a-command-reaches), which for Orca is `/usr/bin/orca-ide` on Linux and `/Applications/Orca.app/Contents/Resources/bin/orca` on macOS.
 
 ## The permission contract
 

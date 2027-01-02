@@ -1,0 +1,7 @@
+{
+  "file": "src/cli/specs/index.ts",
+  "line": "...ORCHESTRATION_COMMAND_SPECS.map(withFullRecordFlag),",
+  "text": "...ORCHESTRATION_COMMAND_SPECS.map(withFullRecordFlag).map(withShortNames),",
+  "reason": "The short names behind `ikarus` are the command itself, with the same words and the same help.",
+  "test": "fork/test/one-command.test.mjs"
+}

@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/runtime/app-launch/packaged-cli-interpreter.ts",
+  "line": "...process.env,",
+  "text": [
+    "...process.env,",
+    "...typedMark,"
+  ],
+  "reason": "Another program of the app that goes on with the call still names the command that the person typed.",
+  "test": "fork/test/one-command.test.mjs"
+}
