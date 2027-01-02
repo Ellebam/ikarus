@@ -4,8 +4,12 @@
 use crate::{install, units};
 use slop_core::{hex, process};
 use std::{
-    fs, io,
-    os::unix::fs::{DirBuilderExt, symlink},
+    fs,
+    io::{self, BufRead, Write},
+    os::unix::{
+        fs::{DirBuilderExt, symlink},
+        net::UnixStream,
+    },
     path::{Component, Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -14,8 +18,34 @@ const UNIT: &str = "ikarus-serve.service";
 const GROUP: &str = "ikarus.slice";
 const AGAIN: &str = "ikarus onboard --step service";
 const NO_PACKAGE: &str = "The file is no package of the server. Nothing was changed.";
-/// A quarter of the memory. Without swap the limit is a real end.
-const LIMIT: &str = "# The most memory that the server of Ikarus and all its terminals take together.\n# Change the number, then run systemctl --user daemon-reload. Open terminals stay.\n[Slice]\nMemoryMax=25%\nMemorySwapMax=0\n";
+/// The smallest limit in MiB. The server and one agent took 1.22 GB together, and without swap a limit is a real end.
+const FLOOR: u64 = 1536;
+/// The smallest memory in MiB, so the limit leaves 1 GiB for everything else.
+const NEED: u64 = FLOOR + 1024;
+
+/// The file of the limit, as this and older versions write it.
+fn limit(size: &str) -> String {
+    format!(
+        "# The most memory that the server of Ikarus and all its terminals take together.\n# Change the number, then run systemctl --user daemon-reload. Open terminals stay.\n[Slice]\nMemoryMax={size}\nMemorySwapMax=0\n"
+    )
+}
+
+/// Every size that this file ever wrote: a quarter of the memory, and the smallest limit where a quarter is less.
+fn sizes() -> [String; 2] {
+    ["25%".into(), format!("{FLOOR}M")]
+}
+
+/// The memory in bytes as systemd counts it, so a container with a limit of its own has only that.
+fn memory() -> io::Result<u64> {
+    let info = fs::read_to_string("/proc/meminfo")?;
+    let all = info
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:")?.split_whitespace().next())
+        .and_then(|kib| kib.parse::<u64>().ok())
+        .ok_or_else(|| fault("The system does not say how much memory it has."))?;
+    let held = fs::read_to_string("/sys/fs/cgroup/memory.max").unwrap_or_default();
+    Ok(held.trim().parse().unwrap_or(u64::MAX).min(all * 1024))
+}
 
 pub(crate) struct Service<'a> {
     home: &'a Path,
@@ -369,15 +399,15 @@ impl<'a> Service<'a> {
         Ok(last.filter(silent).map(str::to_owned))
     }
 
-    /// Terminals of every version, also of a helper whose server is gone.
-    fn terminals(&self) -> io::Result<usize> {
+    /// Terminals or agents in chats of every version, also of a helper whose server is gone.
+    fn scopes(&self, names: &str) -> io::Result<usize> {
         let list = self.systemctl(&[
             "list-units",
             "--plain",
             "--no-legend",
             "--state=active",
             "--type=scope",
-            "orca_pty_*",
+            names,
         ])?;
         let mut count = 0;
         for unit in list
@@ -387,6 +417,79 @@ impl<'a> Service<'a> {
             count += usize::from(self.property(unit, "Slice")?.starts_with("ikarus-ptys_"));
         }
         Ok(count)
+    }
+
+    /// Asks the server over its own socket, because its program on the disk can be gone.
+    fn answer(&self, method: &str) -> io::Result<serde_json::Value> {
+        let end = Instant::now() + Duration::from_secs(10);
+        let known = fs::read(self.home.join(".config/ikarus-desktop/orca-runtime.json"))?;
+        let known: serde_json::Value = serde_json::from_slice(&known)?;
+        let place = known["transports"].as_array().into_iter().flatten();
+        let place = place
+            .filter(|one| one["kind"] == "unix")
+            .find_map(|one| one["endpoint"].as_str())
+            .ok_or_else(|| fault("no socket"))?;
+        let mut socket = UnixStream::connect(place)?;
+        socket.set_read_timeout(Some(Duration::from_secs(10)))?;
+        socket.set_write_timeout(Some(Duration::from_secs(10)))?;
+        let mut question =
+            serde_json::json!({"id": "ikarus", "authToken": known["authToken"], "method": method});
+        if method == "agent.list" {
+            question["params"] = serde_json::json!({});
+        }
+        socket.write_all(format!("{question}\n").as_bytes())?;
+        for line in io::BufReader::new(socket).lines() {
+            let mut line: serde_json::Value = serde_json::from_str(&line?)?;
+            if line["id"] == "ikarus" && line["ok"] == true {
+                return Ok(line["result"].take());
+            }
+            if line["id"] == "ikarus" || Instant::now() > end {
+                break;
+            }
+        }
+        Err(fault("no answer"))
+    }
+
+    /// The chats whose agents have open work, or only those that a new start of the server would end. Without a server there are none.
+    /// A server that just starts gets some time, and so does a chat that just starts, because a new start keeps it a moment later.
+    fn chats(&self, restart: bool) -> io::Result<String> {
+        let end = Instant::now() + Duration::from_secs(15);
+        loop {
+            if self.property(UNIT, "MainPID")? == "0" {
+                return Ok(String::new());
+            }
+            let found = self.open(restart).ok();
+            if found
+                .as_ref()
+                .is_some_and(|names| names.is_empty() || !restart)
+                || (found.is_some() && Instant::now() > end)
+            {
+                return Ok(found.unwrap_or_default().join(", "));
+            }
+            if Instant::now() > end {
+                let stop = if restart { UNIT } else { GROUP };
+                return Err(fault(format!(
+                    "The server does not say whether an agent works in a chat. Try again in a minute. To go on without an answer, run systemctl --user stop {stop} and then this command again. What an agent does at that moment can get lost. Nothing was changed."
+                )));
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+
+    fn open(&self, restart: bool) -> io::Result<Vec<String>> {
+        let list = |answer: serde_json::Value, name: &str| match answer[name].as_array() {
+            Some(rows) if answer["truncated"] != true => Ok(rows.clone()),
+            _ => Err(fault("no whole list")),
+        };
+        let mut chats = list(self.answer("agent.list")?, "agents")?;
+        chats.retain(|one| one["kind"] == "chat");
+        let (done, mut open): (Vec<_>, Vec<_>) =
+            chats.into_iter().partition(|one| one["state"] == "done");
+        if restart {
+            open = list(self.answer("updater.restartImpact")?, "chats")?;
+            open.retain(|one| !done.iter().any(|d| d["orcaSessionId"] == one["sessionId"]));
+        }
+        Ok(open.iter().map(name).collect())
     }
 
     /// A service that fails at each start is not active, and systemd still tries again.
@@ -409,10 +512,24 @@ impl<'a> Service<'a> {
                 self.root.display()
             )));
         }
-        let open = self.terminals()?;
+        let open = self.scopes("orca_pty_*")?;
         if open > 0 {
             return Err(fault(format!(
                 "Terminals of Ikarus that still run: {open}. Close them first. Nothing was changed."
+            )));
+        }
+        let chats = self.chats(false)?;
+        let left = self.scopes("orca_provider_*")?;
+        let who = if !chats.is_empty() {
+            format!("Agents of Ikarus at work: {chats}. Wait until they are done.")
+        } else if left > 0 && self.property(UNIT, "MainPID")? == "0" {
+            format!("Agents of Ikarus that still run without the server: {left}.")
+        } else {
+            String::new()
+        };
+        if !who.is_empty() {
+            return Err(fault(format!(
+                "{who} To go on without them, run systemctl --user stop {GROUP} and then this command again. That ends them and every terminal of Ikarus, and what they do at that moment is lost. Nothing was changed."
             )));
         }
         if unit {
@@ -439,13 +556,15 @@ impl<'a> Service<'a> {
         }
         // The helpers live beside the service and have no terminal any more.
         self.systemctl(&["stop", GROUP])?;
-        let limit = self.units.join(GROUP);
+        let file = self.units.join(GROUP);
         let mut text = String::from("service and program taken away, your data stays");
-        match fs::read(&limit) {
-            Ok(bytes) if bytes == LIMIT.as_bytes() => fs::remove_file(&limit)?,
+        match fs::read(&file) {
+            Ok(bytes) if sizes().iter().any(|one| bytes == limit(one).as_bytes()) => {
+                fs::remove_file(&file)?;
+            }
             Ok(_) => text.push_str(&format!(
                 "\n  {} stays, because you changed it",
-                limit.display()
+                file.display()
             )),
             Err(_) => (),
         }
@@ -485,9 +604,56 @@ impl<'a> Service<'a> {
         self.set_up(None)
     }
 
+    /// Whether the server runs from this version, with the file that this version writes.
+    fn holds(&self, place: &Path) -> io::Result<bool> {
+        let wanted = self.wanted(&self.launcher(), &self.launcher(), self.home)?;
+        let written = fs::read_to_string(self.units.join(UNIT)).unwrap_or_default();
+        let enabled = self.property(UNIT, "UnitFileState")? == "enabled";
+        Ok(written == wanted.content && enabled && self.running()?.as_deref() == Some(place))
+    }
+
+    /// Whether the server goes on without a new start, when this package or none is set up.
+    fn stays(&self, sum: Option<&str>) -> bool {
+        self.version().is_some_and(|now| {
+            sum.is_none_or(|sum| now.ends_with(sum)) && self.holds(&now).unwrap_or(false)
+        })
+    }
+
     pub(crate) fn set_up(&self, package: Option<(&Path, &str)>) -> io::Result<String> {
         self.ready()?;
         self.untouched()?;
+        let file = self.units.join(GROUP);
+        let old = file.symlink_metadata().is_ok();
+        let old = old.then(|| fs::read(&file).unwrap_or_default());
+        let stock = |old: &Vec<u8>| sizes().iter().any(|one| *old == limit(one).as_bytes());
+        // A limit that a person changed stays, also on a small computer.
+        let size = if old.as_ref().is_none_or(stock) {
+            let (all, mib) = (memory()?, 1024 * 1024);
+            if all < NEED * mib {
+                return Err(fault(format!(
+                    "This computer has {:.1} GB of memory and the server with one agent needs at least {:.1} GB. Nothing was changed.",
+                    all as f64 / 1e9,
+                    (NEED * mib) as f64 / 1e9
+                )));
+            }
+            let [quarter, floor] = sizes().map(|one| limit(&one));
+            Some(if all / 4 < FLOOR * mib {
+                floor
+            } else {
+                quarter
+            })
+        } else {
+            None
+        };
+        let sum = package.map(|(_, sum)| sum.to_ascii_lowercase());
+        if !self.stays(sum.as_deref()) {
+            let chats = self.chats(true)?;
+            if !chats.is_empty() {
+                return Err(fault(format!(
+                    "The server has to start again, and that ends agents in chats: {chats}. Wait until they are done. To go on without them, run systemctl --user stop {UNIT} and then this command again. What they do at that moment is lost. Nothing was changed."
+                )));
+            }
+        }
         let fresh = package
             .map(|(file, sum)| self.unpack(file, sum))
             .transpose();
@@ -504,9 +670,8 @@ impl<'a> Service<'a> {
             )));
         };
         let mut changed = vec![];
-        let limit = self.units.join(GROUP);
-        if limit.symlink_metadata().is_err() {
-            install::atomic(&limit, LIMIT.as_bytes(), None)?;
+        if let Some(size) = size.filter(|size| old.as_deref() != Some(size.as_bytes())) {
+            install::atomic(&file, size.as_bytes(), old.as_deref())?;
             changed.push("memory limit written");
         }
         self.systemctl(&["daemon-reload"])?;
@@ -525,10 +690,7 @@ impl<'a> Service<'a> {
                 "program set up"
             });
         }
-        let wanted = self.wanted(&self.launcher(), &self.launcher(), self.home)?;
-        let written = fs::read_to_string(self.units.join(UNIT)).unwrap_or_default();
-        let enabled = self.property(UNIT, "UnitFileState")? == "enabled";
-        if written != wanted.content || !enabled || self.running()?.as_ref() != Some(&place) {
+        if !self.holds(&place)? {
             // After several faults systemd refuses each start until this. It fails for a service that systemd does not hold, which has no faults.
             let _ = self.systemctl(&["reset-failed", UNIT]);
             let command = self.launcher();
@@ -579,6 +741,18 @@ impl<'a> Service<'a> {
         }
         Ok(text)
     }
+}
+
+/// A chat as its person knows it. The name is a text of anyone, so signs that steer a terminal are written out.
+fn name(chat: &serde_json::Value) -> String {
+    let title = chat["title"].as_str().or(chat["agent"].as_str());
+    let folder = chat["worktreeId"].as_str().unwrap_or_default();
+    let folder = folder.rsplit('/').next().unwrap_or_default();
+    format!(
+        "{:?} in {}",
+        title.unwrap_or("without a name"),
+        folder.escape_debug()
+    )
 }
 
 /// The sentence in an answer of the app, or the whole answer when it has none.

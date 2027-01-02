@@ -123,6 +123,22 @@ async function terminal(who, app, name) {
   return { handle, pid, type }
 }
 
+/** Takes the way to the helper of the terminals away, so the server starts an agent in its own group. */
+const NO_RELAY = [SERVER, /\?\.providerRelay\?(?=[\w$]+&&![\w$]+\.providerRelayKeep)/, '?.noRelay?']
+
+/** An agent in a chat, without a terminal. `chatter.cjs` says which words make it work for long. */
+async function chat(who, text, must = true) {
+  fs.copyFileSync(new URL('chatter.cjs', import.meta.url), `${who.home}/bin/claude`)
+  fs.chmodSync(`${who.home}/bin/claude`, 0o755)
+  cli(who, 'ikarus', 'repo', 'add', '--path', `${who.home}/work/demo`)
+  const made = cli(who, 'ikarus', 'agent', 'launch', '--agent', 'claude', '--surface', 'chat', '--worktree', `path:${who.home}/work/demo`, '--prompt', text)
+  const seen = `${who.home}/chat-seen`
+  const pid = made.ok && await until(() => fs.existsSync(seen) && Number(new RegExp(`^(\\d+) began .*${text}`, 'm').exec(fs.readFileSync(seen, 'utf8'))?.[1]), 60)
+  if (!pid && must) broken(`no agent works in a chat: ${JSON.stringify(made).slice(0, 400)}`)
+  return pid
+}
+const chats = (who) => cli(who, 'ikarus', 'agent', 'list').result?.agents ?? []
+
 /** Every process of the account with its group below the manager of the account. */
 function groups(who) {
   const root = `/user.slice/user-${who.uid}.slice/user@${who.uid}.service/`
@@ -292,6 +308,115 @@ const cases = {
     check('taken away again changes nothing', onboard(who, 'service-off').text === 'no service is set up, nothing changed')
     check('files outside of both apps are as before', others(who).replace(/.*work\/demo\/after\n/, '') === before)
     check('Orca and its terminal never stopped', main(who, 'orca') === orca && alive(theirs.pid))
+  },
+
+  /** An agent that works in a chat, without a terminal, is not ended without a word. */
+  async chats() {
+    const who = await commanded()
+    await setUp(who)
+    const [HANG, END] = ['hang on', 'systemctl --user stop ikarus.slice']
+    const agents = () => groups(who).filter((one) => one.line.startsWith(`node ${who.home}/bin/claude`)).length
+    const state = () => `${main(who)} ${agents()} ${as(who, ['sh', '-c', `find ${OURS} .config/systemd -printf '%p %T@ %l\\n' | grep -v '/versions ' | sort`]).stdout}`
+    /** A refusal says which chat, what to do and what gets lost, and it changes nothing. */
+    const refuses = (name, args, words) => {
+      const before = state()
+      const answer = onboard(who, ...args)
+      check(name, !answer.ok && words.every((word) => answer.text.includes(word)) && answer.text.endsWith('Nothing was changed.') && state() === before, answer.text)
+    }
+    const next = changed('ikarus', `next-${who.name}`, [[SERVER, ' does not listen for other computers, because ', ' does not listen for other computers now, because ']])
+
+    await chat(who, 'short')
+    await until(() => chats(who).every((one) => one.state === 'done'), 20)
+    const slow = await chat(who, 'slow work')
+    refuses('it is not taken away while an agent works in a chat', ['service-off'], ['"slow work" in demo', END, 'is lost'])
+    check('an agent that is done does not count', !onboard(who, 'service-off').text.includes('"short"'))
+    check('without a package nothing is ended, so nothing is refused', onboard(who, 'service').text.startsWith('ok, nothing changed') && alive(slow))
+    const update = onboard(who, ...from(next))
+    check('an update goes on, and so does an agent beside the server', update.ok && update.text.startsWith('program updated') && alive(slow), update.text)
+    // What follows needs both versions.
+    if (!update.ok) return
+    check('its work comes to its end', Boolean(await until(() => fs.readFileSync(`${who.home}/chat-seen`, 'utf8').includes(`${slow} ended`), 30)) && Boolean(await until(() => chats(who).every((one) => one.state === 'done'), 10)), JSON.stringify(chats(who)))
+
+    await chat(who, 'may I')
+    refuses('it is not taken away while an agent waits for a permission', ['service-off'], ['"may I" in demo'])
+    await chat(who, HANG)
+    systemctl(who, 'kill', '--signal=STOP', UNIT.ikarus)
+    refuses('it is not taken away while the server does not answer', ['service-off'], ['does not say whether', END])
+    refuses('no update while the server does not answer', from(PACKAGES.ikarus), ['does not say whether', `systemctl --user stop ${UNIT.ikarus}`])
+    systemctl(who, 'kill', '--signal=CONT', UNIT.ikarus)
+    await ready(who, 'ikarus')
+
+    // The server stops an agent that has not answered yet, although it runs beside the server.
+    fs.writeFileSync(`${who.home}/chat-mute`, '')
+    const count = agents()
+    cli(who, 'ikarus', 'agent', 'launch', '--agent', 'claude', '--surface', 'chat', '--worktree', `path:${who.home}/work/demo`, '--prompt', 'just starting')
+    if (!(await until(() => agents() > count, 20))) broken(`no agent is starting: ${agents()}`)
+    refuses('no update while it would end an agent that is starting', from(PACKAGES.ikarus), ['"just starting" in demo', `systemctl --user stop ${UNIT.ikarus}`, 'is lost'])
+    systemctl(who, 'stop', UNIT.ikarus)
+    refuses('it is not taken away while agents run on without the server', ['service-off'], ['still run', END])
+    const again = onboard(who, ...from(PACKAGES.ikarus))
+    check('after the advice the update works', again.ok && again.text.startsWith('program updated'), again.text)
+    refuses('with the server back the chats have their names again', ['service-off'], [`"${HANG}" in demo`, END])
+    systemctl(who, 'stop', SLICE)
+    const off = onboard(who, 'service-off')
+    check('after the advice it is taken away and no agent is left', off.ok && off.text.startsWith('service and program taken away') && agents() === 0, `${off.text} ${agents()}`)
+  },
+
+  /** An agent that the server had to start in its own group ends with an update, so the update waits for it. */
+  async 'chats-inside'() {
+    const who = await commanded()
+    await setUp(who, changed('ikarus', `inside-${who.name}`, [NO_RELAY, ...(plant.inside ?? [])]))
+    const pid = await chat(who, 'hang on')
+    const group = groups(who).find((one) => one.pid === pid).group
+    if (!group.endsWith(`/${UNIT.ikarus}`)) broken(`the agent lies in ${group}`)
+    const before = main(who)
+    const update = onboard(who, ...from(PACKAGES.ikarus))
+    check('no update while it would end an agent in the group of the server', !update.ok && update.text.includes('"hang on" in demo') && update.text.endsWith('Nothing was changed.') && alive(pid) && main(who) === before && fs.readdirSync(`${who.home}/${OURS}/versions`).length === 1, update.text)
+    systemctl(who, 'stop', UNIT.ikarus)
+    const again = onboard(who, ...from(PACKAGES.ikarus))
+    check('after the advice the update works', again.ok && again.text.startsWith('program updated'), again.text)
+    systemctl(who, 'stop', SLICE)
+  },
+
+  /** A computer with 2 GB. */
+  async tiny() {
+    const who = await commanded()
+    const limit = `${who.home}/.config/systemd/user/${SLICE}`
+    const before = others(who)
+    const refused = onboard(who, ...from(PACKAGES.ikarus))
+    check('with 2 GB one sentence says so and nothing is written', !refused.ok && refused.text === 'This computer has 2.1 GB of memory and the server with one agent needs at least 2.7 GB. Nothing was changed.' && others(who) === before && !fs.existsSync(`${who.home}/${OURS}`) && !fs.existsSync(limit), refused.text)
+    const own = '[Slice]\nMemoryMax=1300M\n'
+    as(who, ['sh', '-c', `printf '${own}' > ${limit}`])
+    const kept = onboard(who, ...from(PACKAGES.ikarus))
+    check('with a limit that a person wrote it is set up all the same', kept.ok && kept.text.startsWith('program set up, service started, limit 1.4 GB') && fs.readFileSync(limit, 'utf8') === own, kept.text)
+  },
+
+  /** A computer with 3 GB. */
+  async small() {
+    const who = await commanded()
+    const limit = `${who.home}/.config/systemd/user/${SLICE}`
+    const made = await setUp(who)
+    const folder = `/sys/fs/cgroup/user.slice/user-${who.uid}.slice/user@${who.uid}.service/${SLICE}`
+    const stopped = () => Number(/^oom_kill (\d+)/m.exec(fs.readFileSync(`${folder}/memory.events`, 'utf8'))[1])
+    const server = main(who)
+    // The highest that real agents took here was 340 MB.
+    fs.writeFileSync(`${who.home}/chat-size`, '340')
+    const pid = await chat(who, 'hang on', false)
+    await wait(3000)
+    check('with 3 GB the server and one agent have room', Boolean(pid) && alive(pid) && main(who) === server && stopped() === 0, `${made.text}, ${stopped()} stopped`)
+    fs.writeFileSync(`${who.home}/chat-size`, '900')
+    cli(who, 'ikarus', 'agent', 'launch', '--agent', 'claude', '--surface', 'chat', '--worktree', `path:${who.home}/work/demo`, '--prompt', 'too much')
+    const hit = await until(() => stopped() > 0, 30)
+    await wait(2000)
+    check('above the limit an agent ends and the server goes on', Boolean(hit) && main(who) === server && show(who, UNIT.ikarus, 'NRestarts') === '0' && Boolean(await ready(who, 'ikarus')), `${stopped()} stopped`)
+    const stock = fs.readFileSync(limit, 'utf8')
+    fs.writeFileSync(limit, stock.replace(/^MemoryMax=.*$/m, 'MemoryMax=25%'))
+    const repaired = onboard(who, 'service')
+    check('the limit of an older version is made larger', repaired.ok && repaired.text.startsWith('memory limit written, limit 1.6 GB') && fs.readFileSync(limit, 'utf8') === stock && main(who) === server, repaired.text)
+    const own = stock.replace(/^MemoryMax=.*$/m, 'MemoryMax=1300M')
+    fs.writeFileSync(limit, own)
+    const kept = onboard(who, 'service')
+    check('a limit that a person changed stays', kept.ok && kept.text.startsWith('ok, nothing changed, limit 1.4 GB') && fs.readFileSync(limit, 'utf8') === own, kept.text)
   },
 
   /** What a person wrote into the file of the service is never lost, and a wrong file or a missing program gets a sentence. */

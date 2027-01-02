@@ -30,6 +30,8 @@ const faults = {
   'the limit is there from the start': { run: 'memory', plant: { first: '1G' }, red: ['without a limit the same program takes what it wants'] },
   'the limit is too wide': { run: 'memory', plant: { limit: 20 }, red: ['one: the system stopped some of them', 'many: the system stopped some of them'] },
   'the next start does not finish the move of the terminals': { run: 'killed-update', ikarus: noMove, plant: { next: noMove }, red: ['killed when the terminals have moved to the new helper, the terminal still takes text'] },
+  'the server lists no agents': { run: 'chats', ikarus: [[SERVER, 'name:"agent.list"', 'name:"agent.lost"']], red: ['it is not taken away while an agent works in a chat', 'an update goes on, and so does an agent beside the server'] },
+  'the server does not say what a new start ends': { run: 'chats-inside', plant: { inside: [[SERVER, 'name:"updater.restartImpact"', 'name:"updater.restartLost"']] }, red: ['no update while it would end an agent in the group of the server'] },
   'a new limit starts everything again': { run: 'memory', plant: { also: ['restart', 'ikarus.slice'] }, red: ['a new limit holds at once and no terminal ends'] }
 }
 
