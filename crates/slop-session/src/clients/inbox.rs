@@ -154,19 +154,18 @@ fn again(ws: &Path, start: &Value, file: &Path, has: &str, handle: &str) -> Resu
         let list = ask(app::current(), &["terminal", "list", "--limit", "1000"]);
         let late = Instant::now() >= deadline;
         match list {
-            Ok(list) if list["truncated"] == false => {
+            Ok(list) => {
                 let rows = list["terminals"].as_array().ok_or("missing terminals")?;
                 if late || rows.iter().any(|row| row["handle"] == handle) {
                     break rows.clone();
                 }
             }
-            Ok(_) if late => return Err("the app does not show all its tabs".into()),
             Err(e) if late => {
                 return Err(format!(
                     "nobody knows whether another tab has this start: {e}"
                 ));
             }
-            _ => (),
+            Err(_) => (),
         }
         std::thread::sleep(RETRY_PAUSE);
         sheet::newest(ws, Some(start))?;
@@ -175,12 +174,15 @@ fn again(ws: &Path, start: &Value, file: &Path, has: &str, handle: &str) -> Resu
     if start["pane"] != json!(row(handle).and_then(sheet::place)) {
         return Err(OTHER.into());
     }
-    if row(has).is_some() && sheet::runs(start)? != Some(false) {
-        return Err(OTHER.into());
-    }
     let _held = sheet::hold(ws)?;
     let pending = workspace::location(ws)?.join("pending.json");
     let mut now = sheet::newest(ws, Some(start))?;
+    // The list alone does not say that the worker ended, and its tab can have begun it since the first look.
+    match sheet::runs(&now)? {
+        Some(false) => (),
+        None if row(has).is_none() => (),
+        _ => return Err(OTHER.into()),
+    }
     let saved = owner(file)?;
     if ![Some(has), Some(handle)].contains(&saved.as_deref()) {
         return Err(OTHER.into());

@@ -977,20 +977,28 @@ fn a_tab_that_the_app_opens_again_runs_its_own_worker() {
     let begun = record(&t)["begun"].clone();
     rewrite(&t, &[("begun", Value::Null)]);
     refused(&t, "another tab has this start");
+    // The app shows only a part of its tabs, so the old one can be among the rest.
+    let part = json!({"ok":true,"result":{"truncated":true,"terminals":[rows[0]]}});
+    let full = text(t.tools.join("orca"));
+    let cut = full.replace(&list.to_string(), &part.to_string());
+    executable(t.tools.join("orca"), cut);
+    refused(&t, "nobody knows whether another tab has this start");
+    executable(t.tools.join("orca"), full);
     rewrite(&t, &[("begun", begun)]);
     let (ran, error) = rerun(&t, "term_new");
     assert!(ran, "{error}");
     rewrite(&t, &[("terminal", json!("term_fixture"))]);
     put(t.state.join("slopmeister-reopened.orca"), "term_fixture");
 
-    // The old handle is gone. Right after a crash the list lacks the new one for a moment.
+    // The old handle is gone. Right after a crash the app does not answer, and then its list lacks the new one for a moment.
     executable(
         t.tools.join("orca"),
         orca.replacen(
             "\n",
             "\nif [ \"$1 $2\" = \"terminal list\" ]; then echo >>\"$HOME/looks\"; \
-             if [ $(grep -c '' \"$HOME/looks\") -lt 4 ]; then \
-             echo '{\"ok\":true,\"result\":{\"truncated\":false,\"terminals\":[]}}'; exit; fi; fi\n",
+             n=$(grep -c '' \"$HOME/looks\"); [ $n -gt 1 ] || exit 1; if [ $n -lt 4 ]; then echo \
+             '{\"ok\":true,\"result\":{\"truncated\":false,\"terminals\":[{\"handle\":\"term_other\"}]}}'; \
+             exit; fi; fi\n",
             1,
         ),
     );
@@ -1057,26 +1065,39 @@ fn a_foreign_process_with_the_number_of_a_worker_lives_on() {
 #[test]
 fn a_start_with_a_living_agent_starts_no_second_one() {
     let (t, tab) = finished("slopmeister-beside");
-    let agent = "#!/bin/sh\necho $$ >>\"$HOME/agents\"\nexec sleep 10 >/dev/null 2>&1\n";
+    let agent = "#!/bin/sh\necho $$ >>\"$HOME/agents\"\nexec sleep 60 >/dev/null 2>&1\n";
     executable(t.home.join(".local/bin/codex"), agent);
-    let run = || {
+    let run = |terminal: &str| {
         let mut cmd = t.cmd(&t.ws, "/bin/sh");
         cmd.args(["-c", &format!("exec {tab}")]);
-        cmd.env("ORCA_TERMINAL_HANDLE", "term_fixture");
+        cmd.env("ORCA_TERMINAL_HANDLE", terminal);
         cmd.stderr(Stdio::piped());
         cmd
     };
-    let first = Ends(run().spawn().unwrap());
+    let first = Ends(run("term_fixture").spawn().unwrap());
     let start = Instant::now();
     while fs::read_to_string(t.home.join("agents")).is_err() {
         assert!(start.elapsed() < Duration::from_secs(30));
         std::thread::sleep(Duration::from_millis(20));
     }
-    let second = run().output().unwrap();
-    let pid = record(&t)["begun"]["pid"].to_string();
+    let second = run("term_fixture").output().unwrap();
+    let saved = record(&t);
+    // The app has lost the tab of the living agent and shows a new one in its pane. That one writes nothing.
+    put(t.state.join("live"), r#"{"handle":"term_new"}"#);
+    let third = run("term_new").output().unwrap();
+    assert_eq!(
+        (record(&t), handle(&t)),
+        (saved.clone(), "term_fixture".into())
+    );
+    let pid = saved["begun"]["pid"].to_string();
     drop(first);
-    let error = String::from_utf8(second.stderr).unwrap();
-    assert!(error.contains("runs already"), "{error}");
+    for (out, cause) in [
+        (second, "runs already"),
+        (third, "another tab has this start"),
+    ] {
+        let error = String::from_utf8(out.stderr).unwrap();
+        assert!(error.contains(cause), "{error}");
+    }
     assert_eq!(text(t.home.join("agents")), format!("{pid}\n"));
 }
 
