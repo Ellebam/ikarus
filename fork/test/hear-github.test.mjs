@@ -1,4 +1,4 @@
-// The silent look at GitHub with made-up news: node --test fork/test/hear-github.test.mjs
+// The look at GitHub with made-up news: node --test fork/test/hear-github.test.mjs
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { builtinModules, registerHooks, stripTypeScriptTypes } from 'node:module'
@@ -24,7 +24,7 @@ const PARTS_OF_THE_APP = `data:text/javascript,${encodeURIComponent('export cons
 const TREE = process.env.IKARUS_TREE
 /** The real lock of Orca reads its file with this package, so the tree needs it installed. */
 const REAL_LOCK = TREE && fs.existsSync(path.join(TREE, 'node_modules/zod')) && 'src/main/orcad/instance-lock/orcad-instance-lock.ts'
-const REAL = /\/shared\/|\/(ask-github|github-news|hear-github|heard-files|orcad-unexpected-exit)$|\/orcad-[\w-]*lock[\w-]*$|\/orcad-(data-root|process)-[\w-]+$|\/parse-linux-start-ticks$|\/endpoint\/identity\/|\/profile-state\/access\//
+const REAL = /\/shared\/|\/(ask-github|github-news|news-run|hear-github|heard-files|orcad-unexpected-exit)$|\/orcad-[\w-]*lock[\w-]*$|\/orcad-(data-root|process)-[\w-]+$|\/parse-linux-start-ticks$|\/endpoint\/identity\/|\/profile-state\/access\//
 registerHooks({
   resolve: (name, context, next) => {
     if (!context.parentURL?.endsWith('.ts')) return next(name, context)
@@ -32,6 +32,7 @@ registerHooks({
     if (name === '@orca/process-host' && REAL_LOCK) return next(pathToFileURL(path.join(TREE, 'src/packages/process-host/src/run-process.ts')).href, context)
     // Only Windows needs it, and it wants a built part.
     if (name.startsWith('#shared/secure-storage/')) return next(missingPackage(name, context.parentURL), context)
+    if (name === '#shared/automation-event-triggers' && !TREE) return next('data:text/javascript,export const automationEventKind = (source, event) => ({ source, event })', context)
     if (name.startsWith('#shared/')) return next(pathToFileURL(path.join(TREE, 'src/shared', `${name.slice(8)}.ts`)).href, context)
     if (context.parentURL.includes('/fork/own/') && name.startsWith('../')) return next(PARTS_OF_THE_APP, context)
     // Of the app itself only the lock is real. What lies behind it is a stand-in.
@@ -64,7 +65,7 @@ const iso = (at) => new Date(at).toISOString()
 function gitHub() {
   const all = { issues: [], 'issues/comments': [], pulls: [], 'pulls/comments': [] }
   const web = 'https://github.com/acme/tool'
-  const world = { all, calls: [], down: false, name: 'acme/tool', id: 1000 }
+  const world = { all, calls: [], down: false, name: 'acme/tool', id: 1000, seenBy: { private: true, visibility: 'private' } }
   const next = () => (world.id += 1)
   world.issue = (at, more = {}) => {
     const id = next()
@@ -94,7 +95,7 @@ function gitHub() {
   world.answer = (asked) => {
     const path = asked.replace(/^(repos\/acme\/tool|repositories\/77)(?=\/|$)/i, 'project')
     if (path === 'user') return OWNER
-    if (path === 'project') return { id: 77, full_name: world.name }
+    if (path === 'project') return { id: 77, full_name: world.name, ...world.seenBy }
     const pull = /^project\/pulls\/(\d+)$/.exec(path)
     if (pull) return all.pulls.find((one) => one.number === Number(pull[1]))
     const [, list, words] = /^project\/([\w/]+)\?(.*)$/.exec(path) ?? []
@@ -129,6 +130,9 @@ const rule = (event, { id, ...more } = {}) => {
 }
 const automation = (on, more = {}) => ({ id: `a-${on[0].event}`, name: 'One', enabled: true, bot: { botId: 'b' }, on, missedRunGraceMinutes: 720, createdAt: START - MINUTE, updatedAt: START - MINUTE, ...more })
 
+/** The only target that news may start. */
+const ALONE = { botId: 'b', runsIn: 'new', resultsTo: 'none' }
+
 function look(automations, world = gitHub()) {
   const seen = { rows: [], now: START, state: structuredClone(EMPTY_STATE), world, automations }
   const make = () => {
@@ -139,6 +143,8 @@ function look(automations, world = gitHub()) {
       readState: () => (seen.files ? seen.files.readState() : structuredClone(seen.state)),
       writeState: (state) => (seen.files ? seen.files.writeState(state) : (seen.state = structuredClone(state))),
       note: (row) => seen.rows.push(row),
+      switchedOn: () => new Set(seen.on ?? []),
+      start: (...words) => seen.start(...words),
       now: () => seen.now
     })
   }
@@ -190,7 +196,8 @@ for (const [kind, happen] of Object.entries(KINDS)) {
   })
 }
 
-test('no news of any kind starts a bot, writes into a chat or sends a mail, whatever the settings say', async (t) => {
+/** The binding in a made-up app with one automation for each kind. Whatever else it takes from the app is written down. */
+async function bound(t, switches) {
   const { hearGitHub } = await import('../own/src/main/ikarus/hear-github-runtime.ts')
   const folder = fs.mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'heard-'))
   t.after(() => fs.rmSync(folder, { recursive: true }))
@@ -198,11 +205,10 @@ test('no news of any kind starts a bot, writes into a chat or sends a mail, what
   globalThis.madeUpFolder = folder
   // Each call reads, `world.run` looks at that.
   globalThis.madeUpGh = async (words) => ({ stdout: await world.run(words), stderr: '' })
+  if (switches !== undefined) fs.writeFileSync(path.join(folder, 'ikarus-news.json'), switches)
   const all = [...Object.keys(KINDS), 'review', 'deploy_finished', 'issue_closed']
-  fs.writeFileSync(path.join(folder, 'ikarus-news.json'), JSON.stringify({ starts: all, enabled: true }))
   const now = Date.now()
-  const automations = all.map((kind) => automation([rule(kind), { id: 'call', source: 'webhook', event: 'call' }], { createdAt: now, updatedAt: now, missedRunGraceMinutes: 1e9 }))
-  // Whatever else the look takes from the app is written down and fails.
+  const automations = all.map((kind) => automation([rule(kind), { id: 'call', source: 'webhook', event: 'call' }], { bot: ALONE, createdAt: now, updatedAt: now, missedRunGraceMinutes: 1e9 }))
   const touched = []
   const only = (name, parts) =>
     new Proxy(parts, {
@@ -210,7 +216,10 @@ test('no news of any kind starts a bot, writes into a chat or sends a mail, what
       set: (one, part, value) => (part in one || touched.push(`${name}.${String(part)}=`), Reflect.set(one, part, value))
     })
   const service = only('service', { onTick: null, stop: () => {} })
-  hearGitHub(service, only('store', { listAutomations: () => automations }), only('runtime', {}))
+  const started = []
+  const runForEvent = async (id, event) => (started.push([id, event]), { id: `run-${started.length}`, status: 'dispatching' })
+  const app = { parts: only('parts', { commands: only('commands', { automations: only('automations', { runForEvent }) }) }) }
+  hearGitHub(service, only('store', { listAutomations: () => automations }), only('runtime', app))
   t.after(() => service.stop())
   const minute = async () => {
     service.onTick()
@@ -222,20 +231,155 @@ test('no news of any kind starts a bot, writes into a chat or sends a mail, what
   await minute()
   assert.deepEqual(touched, [])
   const rows = readFileSync(path.join(folder, 'ikarus-heard.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
-  assert.deepEqual(new Set(rows.filter((row) => row.outcome === 'would start').map((row) => row.kind)), new Set(Object.keys(KINDS)))
-  assert.deepEqual(rows.filter((row) => row.outcome !== 'would start').map((row) => `${row.kind} ${row.outcome}`), ['review not heard', 'deploy_finished not heard', 'issue_closed not heard'])
-  assert.deepEqual(fs.readdirSync(folder).sort(), ['ikarus-github-look.json', 'ikarus-github-projects.json', 'ikarus-heard.jsonl', 'ikarus-news.json'])
+  return { folder, rows, started }
+}
+
+for (const [what, switches] of Object.entries({ 'is missing': undefined, 'names no kind': '{"starts": []}', 'names only kinds that are not heard': '{"starts": ["review", "constructor"]}' })) {
+  test(`no news of any kind starts a bot while the switch ${what}`, async (t) => {
+    const { folder, rows, started } = await bound(t, switches)
+    assert.deepEqual(started, [])
+    assert.deepEqual(new Set(rows.filter((row) => row.outcome === 'would start').map((row) => row.kind)), new Set(Object.keys(KINDS)))
+    assert.deepEqual(rows.filter((row) => row.outcome !== 'would start').map((row) => `${row.kind} ${row.outcome}`), ['review not heard', 'deploy_finished not heard', 'issue_closed not heard'])
+    assert.deepEqual(fs.readdirSync(folder).sort(), ['ikarus-github-look.json', 'ikarus-github-projects.json', 'ikarus-heard.jsonl', ...(switches ? ['ikarus-news.json'] : [])])
+  })
+}
+
+test('only the kinds that the owner switched on start a bot, in the form in which the app takes news', async (t) => {
+  const { rows, started } = await bound(t, '{"starts": ["comment"]}')
+  assert.deepEqual(started.map(([id, event]) => `${id} ${event.source} ${event.event}`), ['a-comment github comment'])
+  const row = rows.find((one) => one.kind === 'comment')
+  assert.deepEqual([row.outcome, row.runId], ['started', 'run-1'])
+  const [, event] = started[0]
+  const { key, subject, url, occurredAt, ...rest } = event
+  assert.deepEqual([key, subject, url, occurredAt], [row.key, row.subject, row.url, row.occurredAt])
+  assert.deepEqual(rest, { source: 'github', event: 'comment', triggerId: row.ruleId, text: 'Please look', place: 'acme/tool', actor: 'guest', actorId: '2' })
+  assert.equal(rows.filter((one) => one.outcome === 'would start').length, Object.keys(KINDS).length - 1, 'the other kinds are only written down')
 })
 
-test('nothing in the look can start a rule, and it has no other part of the app in its hands', () => {
-  const files = ['hear-github.ts', 'ask-github.ts', 'github-news.ts', 'heard-files.ts', 'hear-github-runtime.ts']
+test('a switch that cannot be read starts nothing, and the list names it', async (t) => {
+  for (const switches of ['{"starts": ["comm', '{"starts": 1}', '[]', 'null']) {
+    const { rows, started } = await bound(t, switches)
+    assert.deepEqual(started, [], switches)
+    assert.ok(rows.some((row) => row.outcome === 'not read' && /ikarus-news\.json cannot be read/.test(row.reason)), switches)
+  }
+})
+
+test('news start a bot only where no strangers can write, and the list says why not', async () => {
+  const open = [{ private: false, visibility: 'public' }, { private: true, visibility: 'internal' }, { private: true, visibility: undefined }, { private: undefined, visibility: 'private' }, { private: 'true', visibility: 'private' }, {}]
+  for (const seenBy of open) {
+    const seen = look([automation([rule('comment')], { bot: ALONE })])
+    seen.on = ['comment']
+    seen.start = () => assert.fail('started')
+    await seen.look()
+    seen.world.seenBy = seenBy
+    seen.world.comment(seen.now + 1000)
+    await seen.look()
+    await seen.look()
+    assert.deepEqual(says(seen), ['comment not started: strangers can write in this project, or GitHub does not say who can'], JSON.stringify(seenBy))
+  }
+})
+
+test('a project that becomes public starts nothing from then on', async () => {
+  const seen = look([automation([rule('comment')], { bot: ALONE })])
+  const started = []
+  seen.on = ['comment']
+  seen.start = async (id, by) => (started.push(by.key), { outcome: 'started', runId: 'x' })
+  await seen.look()
+  const first = seen.world.comment(seen.now + 1000)
+  await seen.look()
+  seen.world.seenBy = { private: false, visibility: 'public' }
+  seen.world.comment(seen.now + 1000)
+  await seen.look()
+  assert.deepEqual(started, [`comment:${first.id}`])
+  assert.deepEqual(seen.rows.map((row) => row.outcome), ['started', 'not started'])
+})
+
+test('while GitHub does not say who can write nothing starts, and afterwards it starts once', async () => {
+  const seen = look([automation([rule('comment')], { bot: ALONE })])
+  const started = []
+  seen.on = ['comment']
+  seen.start = async (id, by) => (started.push(by.key), { outcome: 'started', runId: 'x' })
+  await seen.look()
+  const one = seen.world.comment(seen.now + 1000)
+  const { answer } = seen.world
+  seen.world.answer = (asked) => (asked === 'repositories/77' ? null : answer(asked))
+  await seen.look()
+  assert.deepEqual(started, [])
+  assert.deepEqual(seen.rows.map((row) => row.outcome), ['not read'])
+  seen.world.answer = answer
+  for (let i = 0; i < 4; i += 1) await seen.look()
+  assert.deepEqual(started, [`comment:${one.id}`])
+})
+
+test('a rule that runs in an existing chat or sends its result somewhere is not started, and the list says why', async () => {
+  const targets = [undefined, {}, { botId: 'b' }, { runsIn: 'chat', resultsTo: 'none' }, { runsIn: 'new' }, { runsIn: 'new', resultsTo: 'chat' }, { runsIn: 'new', resultsTo: 'owner' }, { runsIn: 'new', resultsTo: 'thread' }, { runsIn: 'new', resultsTo: { channel: 'C1' } }]
+  const bots = targets.filter(Boolean)
+  const seen = look([...bots.map((bot, at) => automation([rule('comment')], { id: `bad-${at}`, bot })), automation([rule('comment')], { id: 'good', bot: ALONE })])
+  const started = []
+  seen.on = ['comment']
+  seen.start = async (id) => (started.push(id), { outcome: 'started', runId: 'x' })
+  await seen.look()
+  seen.world.comment(seen.now + 1000)
+  await seen.look()
+  assert.deepEqual(started, ['good'])
+  const bad = seen.rows.filter((row) => row.automationId !== 'good')
+  assert.equal(bad.length, bots.length)
+  for (const row of bad) assert.match(`${row.outcome}: ${row.reason}`, /^not started: News from GitHub start a bot only when the rule opens a new chat and sends its result nowhere/)
+})
+
+test('a start that fails stands on the list with its reason and holds up no other one', async () => {
+  const seen = look([automation([rule('comment')], { id: 'bad', bot: ALONE }), automation([rule('comment')], { id: 'good', bot: ALONE })])
+  const started = []
+  seen.on = ['comment']
+  seen.start = async (id) => {
+    if (id === 'bad') throw new Error('disk full')
+    started.push(id)
+    return { outcome: 'started', runId: 'x' }
+  }
+  await seen.look()
+  seen.world.comment(seen.now + 1000)
+  await seen.look()
+  await seen.look()
+  assert.deepEqual(started, ['good'])
+  assert.deepEqual(seen.rows.map((row) => `${row.automationId} ${row.outcome} ${row.reason ?? ''}`), ['bad not started disk full', 'good started '])
+})
+
+test('switching a kind on does not bring the past back', async () => {
+  const seen = look([automation([rule('comment')], { bot: ALONE })])
+  const started = []
+  seen.start = async (id, by) => (started.push(by.key), { outcome: 'started', runId: 'x' })
+  await seen.look()
+  seen.world.comment(seen.now + 1000)
+  await seen.look()
+  seen.on = ['comment']
+  await seen.look()
+  const second = seen.world.comment(seen.now + 1000)
+  await seen.look()
+  await seen.look()
+  assert.deepEqual(started, [`comment:${second.id}`])
+})
+
+test('the list says what the app made of a start', async () => {
+  const { starter } = await import('../own/src/main/ikarus/hear-github-runtime.ts')
+  const made = (run) => starter({ parts: { commands: { automations: { runForEvent: async () => run } } } })('a', { kind: 'comment', key: 'k' })
+  assert.deepEqual(await made({ id: '1', status: 'dispatching' }), { outcome: 'started', runId: '1' })
+  assert.deepEqual(await made({ id: '2', status: 'skipped_missed', error: 'too late' }), { outcome: 'not started', reason: 'too late', runId: '2' })
+  assert.deepEqual(await made({ id: '3', status: 'dispatch_failed', error: null }), { outcome: 'not started', reason: 'dispatch_failed', runId: '3' })
+  assert.deepEqual(await made(null), { outcome: 'not started', reason: 'the automation does not take it' })
+  if (TREE) await assert.rejects(starter({})('a', { kind: 'review_requested_by_nobody', key: 'k' }), /does not know/)
+})
+
+test('the look has no other part of the app in its hands than the start of a run', () => {
+  const files = ['hear-github.ts', 'ask-github.ts', 'github-news.ts', 'heard-files.ts', 'news-run.ts', 'hear-github-runtime.ts']
   const taken = files.flatMap((file) => {
     const code = readFileSync(new URL(`../own/src/main/ikarus/${file}`, import.meta.url), 'utf8')
-    assert.doesNotMatch(code, /runForEvent|runNow|createRun/)
+    assert.doesNotMatch(code, /runNow|createRun/)
+    assert.equal(code.includes('runForEvent'), file === 'hear-github-runtime.ts')
     assert.doesNotMatch(code, /\bimport\s*\(|\brequire\b/)
     return [...code.matchAll(/^import (?!type\b).*? from '([^']+)'$/gm)].map((found) => found[1])
   })
   assert.deepEqual([...new Set(taken)].filter((name) => !name.startsWith('./')).sort(), [
+    '#shared/automation-event-triggers',
     '../git/command-runner/hosted-cli/gh-exec-file',
     '../orcad/instance-lock/orcad-instance-lock',
     '../persistence/loading-store/user-data-path',
@@ -243,7 +387,7 @@ test('nothing in the look can start a rule, and it has no other part of the app 
     'node:path'
   ])
   const { text } = JSON.parse(readFileSync(new URL('../seam/news/github.json', import.meta.url), 'utf8'))
-  assert.deepEqual(text.slice(1), ['hearGitHub(service, store)'])
+  assert.deepEqual(text.slice(1), ['hearGitHub(service, store, runtime)'])
 })
 
 test('the key of a merge is the one of Orca, and its text is title and body', async () => {
@@ -1264,7 +1408,7 @@ test('the minute of the app drives the look, and its files survive a new start',
   const start = () => {
     quit()
     const service = { onTick: () => (others += 1), stop: () => (stops += 1) }
-    hearGitHub(service, { listAutomations: () => automations })
+    hearGitHub(service, { listAutomations: () => automations }, {})
     quit = () => service.stop()
     return async () => {
       await new Promise((done) => setTimeout(done))
@@ -1327,7 +1471,7 @@ for (const [name, file, skip] of [['a made-up lock', null, false], ['the lock of
     const automations = [automation([rule('comment')], { createdAt: now, updatedAt: now })]
     const program = () => {
       const service = { onTick: null, stop: () => {} }
-      hearGitHub(service, { listAutomations: () => automations })
+      hearGitHub(service, { listAutomations: () => automations }, {})
       return service
     }
     const window = program()

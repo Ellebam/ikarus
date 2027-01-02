@@ -152,6 +152,14 @@ The check only reads, through `gh`, and marks nothing as read on GitHub. News st
 
 Each check reads the 30 pull requests and the 30 issues with the latest change. Discussions, edits of old comments and checks that wait for the approval of a maintainer wake nobody. The watch rests while Orca is closed on that computer and catches up at the next check. GitHub's notification list is not used, because it can be empty although there is news.
 
+### Let news from GitHub start a bot in Ikarus
+
+In the Ikarus app a rule of a bot can start it when an issue, a pull request, a comment, a comment on code or a merge comes in at GitHub. This is off. To switch a kind on, write it into `ikarus-news.json` in the data folder of the app, for example `{"starts": ["pr_merged"]}`. The names are `issue_opened`, `pr_opened`, `comment`, `review_comment` and `pr_merged`. Without the file nothing starts, and `ikarus-heard.jsonl` beside it lists what would have started.
+
+News start a bot only when the rule opens a new chat (`--runs-in new`), sends its result nowhere (`--results-to none`) and names a private project. A public project is open to strangers, so nothing starts there. When GitHub does not say who can write, nothing starts either. The list names the reason each time.
+
+The bot writes its answer in that new chat. You find the chat in the activity list of the bot, under the plain title of the news. There the bot can read, and the app refuses each command that sends, starts, closes, hands over or changes something. It stays that way for good, also when you write in this chat. To let the bot act, tell it in another chat. This block is no lock, because the bot has a shell.
+
 ### The bare `orca` command
 
 On macOS, a broken or unreadable `/usr/local/bin/orca` symlink can shadow the app bundle on `PATH` while `orca:runtime` stays healthy (the launcher and doctor call `/Applications/Orca.app/Contents/Resources/bin/orca` directly). Inspect the registration and its resolved target before changing it, and never remove an unrelated executable of that name. Manage the link from Orca Settings -> CLI, registering `orca` only when you need it outside Orca terminals, then confirm it resolves and runs. On Linux, Ikarus always calls `/usr/bin/orca-ide` because `/usr/bin/orca` is the GNOME screen reader.

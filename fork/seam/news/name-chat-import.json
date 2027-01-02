@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/orchestration/identity/orchestration-compatibility-envelope.ts",
+  "line": "import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'",
+  "text": [
+    "import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'",
+    "import { newsMayCall } from '#shared/ikarus/news-may-call'"
+  ],
+  "reason": "The app can only refuse a command of a chat of news when it hears which chat asks. The name is for that check alone.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

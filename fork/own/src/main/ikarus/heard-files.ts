@@ -1,5 +1,6 @@
-// Three files in the data folder of Ikarus: where the look at GitHub left off, the numbers of the projects once more for
-// the case that this file is lost, and the list of what it heard.
+// Four files in the data folder of Ikarus: where the look at GitHub left off, the numbers of the projects once more for
+// the case that this file is lost, the list of what it heard, and the switch. The owner writes the switch by hand, such
+// as {"starts": ["pr_merged"]}. Without it nothing starts.
 // The list has no text of anybody, only kind, place, link, time, rule and what came of it.
 import fs from 'node:fs'
 import { join } from 'node:path'
@@ -8,9 +9,10 @@ import { EMPTY_STATE, type HearGitHubDeps, type HeardRow, type LookState } from 
 const isTable = (one: unknown): one is object => typeof one === 'object' && one !== null && !Array.isArray(one)
 const LONGEST_LIST = 4 * 1024 * 1024
 
-export function heardFiles(folder: string): Pick<HearGitHubDeps, 'readState' | 'writeState' | 'note'> {
+export function heardFiles(folder: string): Pick<HearGitHubDeps, 'readState' | 'writeState' | 'note' | 'switchedOn'> {
   const look = join(folder, 'ikarus-github-look.json')
   const numbers = join(folder, 'ikarus-github-projects.json')
+  const switches = join(folder, 'ikarus-news.json')
   const list = join(folder, 'ikarus-heard.jsonl')
   fs.mkdirSync(folder, { recursive: true })
   const save = (file: string, text: string): void => {
@@ -56,6 +58,17 @@ export function heardFiles(folder: string): Pick<HearGitHubDeps, 'readState' | '
   }
   return {
     note,
+    switchedOn: () => {
+      if (!fs.existsSync(switches)) {
+        return new Set()
+      }
+      try {
+        const { starts }: { starts: string[] } = JSON.parse(fs.readFileSync(switches, 'utf8'))
+        return new Set(starts.map(String))
+      } catch {
+        throw new Error('ikarus-news.json cannot be read, so no kind is known to be on or off')
+      }
+    },
     readState: () => {
       let text: string
       try {

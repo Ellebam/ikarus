@@ -3,8 +3,8 @@
   "line": "bindGoogleTriggersToAutomations(service, store, runtime)",
   "text": [
     "bindGoogleTriggersToAutomations(service, store, runtime)",
-    "hearGitHub(service, store)"
+    "hearGitHub(service, store, runtime)"
   ],
-  "reason": "The makers of Orca listen to GitHub on their servers. Ikarus does not call them, so it looks itself, and for now only writes down what it hears.",
+  "reason": "The makers of Orca listen to GitHub on their servers. Ikarus does not call them, so it looks itself. It starts a bot only for the kinds that the owner switched on.",
   "test": "fork/test/hear-github.test.mjs"
 }

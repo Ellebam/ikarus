@@ -1,0 +1,10 @@
+{
+  "file": "src/main/bots/chats/bot-recent-chats.ts",
+  "line": "import { botSessionCliCommand } from './bot-session-cli-command'",
+  "text": [
+    "import { botSessionCliCommand } from './bot-session-cli-command'",
+    "import { withoutNews } from '../../ikarus/news-chat'"
+  ],
+  "reason": "What a chat of news says stays in that chat. The other chats of its bot do not hear of it by themselves, and neither does its memory.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

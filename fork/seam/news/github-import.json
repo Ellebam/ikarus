@@ -5,6 +5,6 @@
     "import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'",
     "import { hearGitHub } from '../ikarus/hear-github-runtime'"
   ],
-  "reason": "The makers of Orca listen to GitHub on their servers. Ikarus does not call them, so it looks itself, and for now only writes down what it hears.",
+  "reason": "The makers of Orca listen to GitHub on their servers. Ikarus does not call them, so it looks itself. It starts a bot only for the kinds that the owner switched on.",
   "test": "fork/test/hear-github.test.mjs"
 }

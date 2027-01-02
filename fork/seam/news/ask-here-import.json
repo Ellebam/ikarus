@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/runtime/client.ts",
+  "line": "import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'",
+  "text": [
+    "import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'",
+    "import { askHereFirst } from '../ikarus/ask-here-first'"
+  ],
+  "reason": "Only this computer knows who started a chat. So a command for another computer is first checked here.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}
