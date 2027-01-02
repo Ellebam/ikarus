@@ -1,5 +1,5 @@
 // Puts our icon and our mark in the place of each picture of Orca: node fork/pictures.mjs <folder of the release>
-// All of them are made from fork/icon. To change the icon, change icon.svg and mark.svg there and run fork/icon/render.sh.
+// All of them are made from fork/icon. To change the icon, change the drawings there and run fork/icon/render.sh.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -9,9 +9,12 @@ import { crc32, deflateSync, inflateSync } from 'node:zlib'
 const source = join(dirname(fileURLToPath(import.meta.url)), 'icon')
 const DAY = [126, 178, 221]
 const SAND = [240, 226, 200]
+const GOLD = [255, 207, 70]
+/** Up to this size the small drawing stands in for the icon. */
+const TINY = 32
 
 /** The shape of an app on the Mac: a rounded square of 824 on a clear field of 1024. */
-const onMac = (size, ground) => (art) => art.shape(size, 824 / 1024, 0.225, ground)
+const onMac = (size, drawing) => (art) => art.shape(size, 824 / 1024, 0.225, drawing)
 const square = (size) => (art) => art.scale(art.icon, size, size)
 const mark = (width, height, share, colour) => (art) => art.place(width, height, share, colour)
 
@@ -25,13 +28,13 @@ const PICTURES = {
   'resources/icon-dev.png': onMac(256, DAY),
   'resources/icon-dev-mac.png': onMac(256, DAY),
   'resources/app-icons/orca-blue.png': onMac(1024, DAY),
-  'resources/app-icons/orca-watercolor.png': onMac(1024, SAND),
-  'resources/app-icons/orca-watercolor-mac.png': onMac(1024, SAND),
+  'resources/app-icons/orca-watercolor.png': onMac(1024, 'light'),
+  'resources/app-icons/orca-watercolor-mac.png': onMac(1024, 'light'),
   'resources/tray/orca-menu-barTemplate.png': mark(22, 14, 1, [0, 0, 0]),
   'resources/tray/orca-menu-barTemplate@2x.png': mark(44, 28, 1, [0, 0, 0]),
   'mobile/assets/icon.png': square(1024),
-  'mobile/assets/adaptive-icon.png': mark(1024, 1024, 0.5, [255, 209, 102]),
-  'mobile/assets/splash-icon.png': mark(400, 255, 1, [255, 209, 102]),
+  'mobile/assets/adaptive-icon.png': mark(1024, 1024, 0.6, GOLD),
+  'mobile/assets/splash-icon.png': mark(400, 255, 0.9, GOLD),
   'mobile/assets/favicon.png': square(48),
   'mobile/assets/notification-icon.png': mark(56, 56, 1, [255, 255, 255])
 }
@@ -45,7 +48,7 @@ const LOGO = 'resources/logo.svg'
 const DRAWN = /177\.81?\d*[ ,]+248\.3|318\.6\d*[ ,/]+202\.6/
 
 const PNG = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')
-/** Reads the two pictures that render.sh draws: 8 bits for each colour, with or without the clear part. */
+/** Reads a picture that render.sh draws: 8 bits for each colour, with or without the clear part. */
 function read(name) {
   const bytes = readFileSync(join(source, name))
   const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
@@ -86,9 +89,23 @@ function write({ width, height, data }) {
   return Buffer.concat([PNG, part('IHDR', head), part('IDAT', deflateSync(lines, { level: 9 })), part('IEND', Buffer.alloc(0))])
 }
 
+/** The part of a picture that shows something, so that the mark fills the place it gets. */
+function trimmed({ width, height, data }) {
+  let [left, top, right, bottom] = [width, height, 0, 0]
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (data[(y * width + x) * 4 + 3] === 0) continue
+    ;[left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)]
+  }
+  const part = Buffer.alloc((right - left) * (bottom - top) * 4)
+  for (let y = top; y < bottom; y++) data.copy(part, (y - top) * (right - left) * 4, (y * width + left) * 4, (y * width + right) * 4)
+  return { width: right - left, height: bottom - top, data: part }
+}
+
 function artist() {
   const icon = read('icon.png')
-  const shape = read('mark.png')
+  const small = read('small.png')
+  const light = read('light.png')
+  const shape = trimmed(read('mark.png'))
   const empty = (width, height) => ({ width, height, data: Buffer.alloc(width * height * 4) })
   /** Each new point is the middle of the area that it covers in the old picture. */
   function scale(from, width, height) {
@@ -134,14 +151,16 @@ function artist() {
     return picture
   }
   function marked(width, height, share, colour, ground) {
-    const size = Math.round(Math.min(width, height) * share)
-    const small = scale(shape, size, size)
-    for (let at = 0; at < small.data.length; at += 4) if (small.data[at + 3] > 0) small.data.set(colour, at)
-    return over(ground ? filled(width, height, ground) : empty(width, height), small, Math.floor((width - size) / 2), Math.floor((height - size) / 2))
+    const fit = Math.min(width / shape.width, height / shape.height) * share
+    const [wide, high] = [shape.width, shape.height].map((side) => Math.round(side * fit))
+    const placed = scale(shape, wide, high)
+    for (let at = 0; at < placed.data.length; at += 4) if (placed.data[at + 3] > 0) placed.data.set(colour, at)
+    return over(ground ? filled(width, height, ground) : empty(width, height), placed, Math.floor((width - wide) / 2), Math.floor((height - high) / 2))
   }
-  function rounded(size, share, corner, ground) {
+  /** The icon, the one on a light ground, or the mark on a colour. */
+  function rounded(size, share, corner, drawing = size <= TINY ? small : icon) {
     const inner = Math.round(size * share)
-    const picture = ground ? marked(inner, inner, 0.7, icon.data.subarray(0, 3), ground) : scale(icon, inner, inner)
+    const picture = Array.isArray(drawing) ? marked(inner, inner, 0.7, icon.data.subarray(0, 3), drawing) : scale(drawing === 'light' ? light : drawing, inner, inner)
     const radius = inner * corner
     for (let y = 0; y < inner; y++) for (let x = 0; x < inner; x++) {
       const far = (at) => Math.max(radius - at - 0.5, at + 0.5 - (inner - radius), 0)
@@ -151,8 +170,8 @@ function artist() {
     const edge = Math.floor((size - inner) / 2)
     return over(empty(size, size), picture, edge, edge)
   }
-  const big = rounded(1024, 824 / 1024, 0.225)
-  const sized = (size) => write(size === 1024 ? big : scale(big, size, size))
+  const [big, tiny] = [icon, small].map((drawing) => rounded(1024, 824 / 1024, 0.225, drawing))
+  const sized = (size) => write(size === 1024 ? big : scale(size <= TINY ? tiny : big, size, size))
   return {
     icon,
     scale: (...all) => write(scale(...all)),
@@ -210,7 +229,9 @@ function main() {
   for (const path of ONLY_MARKS.flatMap((place) => files(root, place, true))) {
     if (!path.endsWith('.plist') && !GONE.includes(path) && !(path in PICTURES)) problems.push(`${path}: a new picture, say in fork/pictures.mjs what it shows`)
   }
-  const drawing = /\bd="([^"]+)"/.exec(readFileSync(join(source, 'mark.svg'), 'utf8'))[1]
+  const ours = readFileSync(join(source, 'mark.svg'), 'utf8')
+  const drawing = /\bd="([^"]+)"/.exec(ours)[1]
+  const [view, wide, high] = /\bviewBox="0 0 (\d+) (\d+)"/.exec(ours)
   const drawn = new Map()
   for (const path of ['src', 'mobile/src', 'mobile/app', 'resources'].flatMap((place) => files(root, place))) {
     if (!/\.([cm]?[jt]sx?|svg|html|css)$/.test(path) || path.startsWith('resources/icon-source/') || path === LOGO) continue
@@ -218,9 +239,9 @@ function main() {
     if (!DRAWN.test(text) && !text.includes('177.81311') && !text.includes('318.60232 202.66667')) continue
     const fresh = text
       .replace(/\bd="m 177\.81311,[^"]*"/g, `d="${drawing}"`)
-      .replace(/viewBox="0 0 318\.60232 202\.66667"/g, 'viewBox="0 0 400 400"')
+      .replace(/viewBox="0 0 318\.60232 202\.66667"/g, view)
       .replace(/ transform="translate\(-6\.6666669,-70\.666669\)"/g, '')
-      .replace('318.6 / 202.67', '1')
+      .replace('318.6 / 202.67', `${wide} / ${high}`)
     if (DRAWN.test(fresh) || /177\.81311|318\.6/.test(fresh)) problems.push(`${path}: a drawing of the makers in a new shape`)
     drawn.set(path, fresh)
   }
@@ -229,7 +250,7 @@ function main() {
   for (const [path, make] of Object.entries(PICTURES)) writeFileSync(join(root, path), make(art))
   for (const [path, text] of drawn) writeFileSync(join(root, path), text)
   // White on dark, as the one before. The app turns it around in the light colours.
-  writeFileSync(join(root, LOGO), readFileSync(join(source, 'mark.svg'), 'utf8').replace('<path ', '<path fill="#ffffff" '))
+  writeFileSync(join(root, LOGO), ours.replace('<path ', '<path fill="#ffffff" '))
   for (const path of GONE) rmSync(join(root, path), { force: true })
   console.log(`${Object.keys(PICTURES).length} pictures and ${drawn.size} drawings are ours`)
 }

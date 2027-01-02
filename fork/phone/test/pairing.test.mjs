@@ -47,3 +47,8 @@ test('the camera names a wrong code and knows no download code of the makers', s
   for (const code of ['https://orca.dev/download/android', 'hello']) assert.equal(getPairingScanErrorMessage(code, (_, text) => text), 'Not a valid Ikarus QR code')
   assert.ok(readFileSync(path.join(tree, 'mobile/app/pair-scan.tsx'), 'utf8').includes("from '../ikarus/scan-error'"))
 })
+test('the field for a code shows no link of the makers', skip, () => {
+  const sheet = readFileSync(path.join(tree, 'mobile/src/pairing/PastePairingCodeSheet.tsx'), 'utf8')
+  assert.match(sheet, /placeholder=\{t\('app\.pairScan\.pasteCodeTitle', 'Paste pairing code'\)\}/)
+  assert.doesNotMatch(sheet, /orca:/)
+})

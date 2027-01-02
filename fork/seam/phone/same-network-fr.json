@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/i18n/locales/fr.json",
+  "line": "\"sameNetworkOnly\": \"Se connecte sur le même Wi-Fi ou via Tailscale. Pour vous connecter de partout, connectez-vous à Orca sur votre ordinateur, puis refaites l’appairage.\"",
+  "text": "\"sameNetworkOnly\": \"Se connecte sur le même Wi-Fi ou via Tailscale.\"",
+  "reason": "We have no relay, so an account of the makers does not help.",
+  "test": "fork/phone/test/links.test.mjs"
+}

@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-hooks/installation/agent-hook-enable-result.ts",
+  "line": "import { saveAgentHookEdit } from './agent-hook-settings-transition'",
+  "text": [
+    "import { saveAgentHookEdit } from './agent-hook-settings-transition'",
+    "import { switchRow } from '../../ikarus/agent-state'"
+  ],
+  "reason": "For the next change.",
+  "test": "fork/test/agent-state.test.mjs"
+}
