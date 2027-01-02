@@ -36,8 +36,9 @@ test('no file of the Mac app holds the address of a download of the makers', () 
 
 test('the button, the picture to scan and the guide of the phone page lead to our releases', async () => {
   const { ANDROID_INSTALL_GUIDE_URL, getInstallCopy } = await import(at('src/renderer/src/components/mobile/mobile-platform-copy.ts'))
-  for (const platform of ['ios', 'android']) assert.deepEqual(getInstallCopy(platform), { ctaLabel: 'Check official releases', url: OURS })
+  for (const platform of ['ios', 'android']) assert.equal(getInstallCopy(platform).url, OURS)
   assert.equal(ANDROID_INSTALL_GUIDE_URL, OURS)
+  assert.match(read('src/renderer/src/components/mobile/MobileHero.tsx'), /onClick=\{onOpenInstallUrl\}>\s+\{t\('auto\.components\.UpdateCard\.c9ff9b9ec2', 'Check official releases'\)\}/)
   assert.match(read('src/renderer/src/components/mobile/MobileAndroidInstallHelp.tsx'), /<Button\s+type="button"\s+hidden\s/)
 })
 
