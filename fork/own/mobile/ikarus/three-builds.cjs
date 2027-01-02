@@ -5,6 +5,7 @@ const path = require('node:path')
 const { version, builds } = require('./builds.json')
 
 const mobile = path.dirname(__dirname)
+const { open, ...source } = require('../../src/shared/ikarus/source.json')
 const picture = './ikarus/icons/splash.png'
 // The ending of a name follows its last vowel in Turkish, so ours needs another one.
 const ours = (value) => JSON.parse(JSON.stringify(value).replace(/\bOrca(['’])nın\b/g, 'Ikarus$1un').replace(/\bOrca\b/g, 'Ikarus'))
@@ -63,7 +64,8 @@ module.exports = (theirSettings) => (context) => {
       ...theirs.ios,
       icon: `./ikarus/icons/${kind}.icon`,
       bundleIdentifier: build.id,
-      infoPlist,
+      // What this build was made of, to be read in the finished app.
+      infoPlist: { ...infoPlist, IkarusSource: { ...source, openFiles: open.length } },
       entitlements: { 'aps-environment': build.notices }
     },
     // Without this Expo gives all three builds one more word for links, the same one.

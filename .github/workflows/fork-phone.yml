@@ -1,9 +1,9 @@
-# Puts our changes into Orca's public release and runs the tests of our phone app. It builds no app and needs no key.
+# Puts our changes into the release in orca/ and runs the tests of our phone app. It builds no app and needs no key.
 # The log holds our own lines and no text of Orca's files.
 name: fork-phone
 on:
   pull_request:
-    paths: ["fork/apply.mjs", "fork/brand.json", "fork/icon/**", "fork/phone/**", "fork/own/mobile/**", "fork/seam/phone/**", ".github/workflows/fork-phone.yml"]
+    paths: ["fork/apply.mjs", "fork/brand.json", "fork/icon/**", "fork/phone/**", "fork/own/mobile/**", "fork/seam/phone/**", "fork/source.mjs", "fork/fetch.sh", "orca/**", "orca.lock", ".github/workflows/fork-phone.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,16 +22,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
-      - name: Fetch the release and compare its commit
-        run: |
-          read -r url tag commit < <(node -p 'const b=require("./fork/brand.json").base; [b.repository,b.tag,b.commit].join(" ")')
-          git init -q "$RUNNER_TEMP/orca"
-          git -C "$RUNNER_TEMP/orca" fetch -q --depth 1 "$url" "refs/tags/$tag"
-          test "$(git -C "$RUNNER_TEMP/orca" rev-parse 'FETCH_HEAD^{commit}')" = "$commit"
-          git -C "$RUNNER_TEMP/orca" checkout -q --detach FETCH_HEAD
-          echo "$tag is $commit"
-      - name: Put our changes in
-        run: node fork/apply.mjs "$RUNNER_TEMP/orca"
+      - name: Take the release out of this repository and put our changes in
+        run: fork/fetch.sh "$RUNNER_TEMP/orca"
       - name: Packages of the phone app, without their own programs
         run: |
           # Started in this folder, corepack takes the version of pnpm that the release names.
