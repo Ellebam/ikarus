@@ -14,7 +14,7 @@ const TEST_NAME =
 const UNSET = /^(0(\.\d+){3}|::)$/
 
 /** An address that nobody can read counts as one too, because the phone may read it in another way. */
-function isTestServer(address: string): boolean {
+export function isTestServer(address: string): boolean {
   let hostname: string
   try {
     hostname = new URL(address).hostname.replace(/^\[|\]$/g, '')

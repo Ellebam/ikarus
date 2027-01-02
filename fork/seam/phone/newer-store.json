@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/components/host-connection/ProtocolBlockScreen.tsx",
+  "line": "const IOS_APP_STORE_URL = 'itms-apps://apps.apple.com/app/orca-ide/id6766130217'",
+  "text": "const IOS_APP_STORE_URL = 'https://github.com/Ellebam/ikarus/blob/main/docs/phone-app.md'",
+  "reason": "A phone that is too old for a computer is led to our guide and not to the app of the makers.",
+  "test": "fork/phone/test/links.test.mjs"
+}

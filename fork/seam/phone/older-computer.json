@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/remote-runtime/protocol/protocol-compat.ts",
+  "line": "  return `This app needs Orca ${OLDEST_ACCEPTED_SERVER} or newer on ${server}. On that computer, open orca.dev/download, install Orca over the old version and restart it. Until then, anything running there keeps running.`",
+  "text": "  return `This app needs a newer Ikarus on ${server}. Update Ikarus on that computer and restart it. Until then, anything running there keeps running.`",
+  "reason": "The sentence sent a person to the download of the makers.",
+  "test": "fork/phone/test/links.test.mjs"
+}

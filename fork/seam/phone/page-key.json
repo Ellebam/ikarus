@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/mobile-web-shell/app-page/page-signature.ts",
+  "line": "{ id: 'orca-2026', publicKey: 'hslIizOuJ08jcgJpbJ1txz89gn52aLY6fDqC5oe6FZI=' }",
+  "text": "// Empty, so no page that the makers signed replaces a screen of our app.",
+  "reason": "A computer could otherwise bring a newer Home that the makers signed.",
+  "test": "fork/phone/test/closed.test.mjs"
+}
