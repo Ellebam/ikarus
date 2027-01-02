@@ -445,6 +445,13 @@ fn launch_validates_before_allocation_including_slot_forwarding() {
 #[test]
 fn merge_step_guards() {
     let skill = include_str!("../../../assets/skills/merge/SKILL.md");
+    assert!(
+        skill
+            .split_once("Require MERGED")
+            .unwrap()
+            .1
+            .contains("ikarus flow --event")
+    );
     let base = include_str!("../../../assets/skills/merge/base.md");
     let red_gate = include_str!("../../../assets/skills/merge/red-gate.md");
     let plot = include_str!("../../../assets/plots/slopmeister/project.md");

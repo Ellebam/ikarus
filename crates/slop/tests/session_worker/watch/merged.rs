@@ -17,7 +17,7 @@ esac
 "#;
 
 /// Makes the folder a checkout of its own repository on GitHub and returns the new place of its state.
-fn own_repository(w: &World, ws: &Path, state: &Path) -> PathBuf {
+pub(crate) fn own_repository(w: &World, ws: &Path, state: &Path) -> PathBuf {
     let git = |args: &[&str]| {
         let mut cmd = w.command("git");
         cmd.current_dir(ws)

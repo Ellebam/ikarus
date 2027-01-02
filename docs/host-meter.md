@@ -85,6 +85,28 @@ Check `ikarus node units --check` for the managed `ikarus-meter` job. On macOS, 
 4. Immediately before launching, it reads the launch identity and the local Orca status again and rejects a stale or changed session. It records the session in `~/.local/state/slop/host-meter-handled.json` (mode `0600`) and calls the worker's pinned release with `launch ... --redispatch` on that host. A recorded session is not started again, except for the one more try below. When the saved kickoff has no `Mode:` line, the restart text says so and the worker’s rules for a kickoff without the line decide, as at the start. Another value after `Mode:`, another spelling or a line further down gives `unknown-mode`. Restart that worker by hand with a kickoff that has the right line.
 5. The host meter skips workers assigned to a bot or dispatcher. The manager’s stall watch reads each host’s own counts and only informs the manager of a worker that `host:local` owns.
 
+## Waiting work and repeated test failures
+
+Run `ikarus flow` to see current findings without sending anything. Each row gives the project, affected work, count and a next step. It reads active local GitHub workers whose project allows commits and delivery, their waiting lines, recent gate and review records, and up to 100 pull requests against main with their checks. It reads no conversations.
+
+| Finding | What it means |
+|---|---|
+| `gate` | A reviewed change waits for a full test and a place is available, or two waiting changes have the same Git tree. Use a line like `Waiting on: Mac full test place, look again 12:30 UTC`. Delivery still checks history and gate settings. |
+| `unclaimed` | A selected open issue has no assignee or claim, its blockers are done and a computer has room. |
+| `flake` | A Rust test failed in full gates of at least two distinct tasks in the same repository in seven days. The count is tasks, not retries. Check the failures before deciding the test is flaky. |
+| `resolved` | The pull request named by `Waiting on: merge of` and a link to the same project has merged. Each worker and pull request pair gets one notice. Dates and requests for answers stay quiet. |
+| `stalled` | No merge in two hours and a worker without a wait has a green, mergeable pull request at least two hours old. |
+
+Room requires load below the number of available processors, at least 2 GiB of available memory and 10 GiB of disk space. A gate needs a free test place too. A paired agent host returns only the two answers and a timestamp. A missing reply or one over a minute old gives no room.
+
+Select issues with a private `flow.json` in the configuration folder beside `config.toml`, mode `0600`. For example, `{"plans":{"example/project":[12,15,19]}}` selects three issues. Use lower case, select up to 50 distinct issues and include the issues named by `Waits for #12` too. Bullets, bold text and GitHub blocked-by links count as well. Without a list there is no unclaimed issue notice. Set `"off": true` in that file to switch off the report and hide saved attention items.
+
+Check `unknown` for any project, pull request list or issue that could not be read. The report still shows findings from the sources it could read.
+
+After a gate, merge, worker start, wait or stop, the event runs `ikarus flow --event`. One report covers all events already waiting when it begins. Events reuse the ready issue numbers for up to three minutes unless the selection changes. Run `ikarus flow` to read the issues afresh. The host meter checks again after an hour without a report. There is no separate timer.
+
+A handoff wakes the saved manager once and again only when the count exceeds its earlier high. The count resets after the finding has been absent for an hour. Without a manager the finding appears under `attention` in `ikarus flow` and in local `ikarus worker status`. Each computer keeps its own counts, plan issue numbers and active attention list in `~/.local/state/slop/flow.json`. These notices never start workers or change decisions.
+
 ## Cost record
 
 `~/.local/state/slop/cost.jsonl` keeps what a task cost after its workspace is gone. Each host has its own file (mode `0600`) with one JSON object on each line. Times are Unix seconds. A field is `null` when its value is unknown, never `0`.
@@ -92,7 +114,7 @@ Check `ikarus node units --check` for the managed `ikarus-meter` job. On macOS, 
 | `kind` | Written by | Fields |
 |---|---|---|
 | `review` | `ikarus review run`, for each reviewer that started | `task`, `repository`, `mode`, `tool`, `model`, `start`, `end`, `verdict` or `failure`, `tokens` |
-| `gate` | `ikarus spine gate`, also at its time limit (`exit_code` 124). `start` comes after the wait for a place | `task`, `repository`, `depth`, `start`, `end`, `exit_code` |
+| `gate` | `ikarus spine gate`, also at its time limit (`exit_code` 124). `start` comes after the wait for a place | `task`, `repository`, `depth`, `start`, `end`, `exit_code`. Full gates add the remote digest `origin` and on test failure up to 32 names in `failed_tests` |
 | `limit` | `ikarus meter run`, one line for each limit and limit week | `tool`, `limit`, `plan`, `percent`, `reset`, `at` |
 
 `tokens` holds `input` (new input), `cache_write`, `cache_read`, `output` and `total`, each only as the tool names it. Codex names one total. The total of agy is `input` plus `output`, without `cache_read`.

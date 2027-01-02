@@ -242,6 +242,7 @@ fn exchange(
     );
     Request::read(bytes.as_bytes()).map_err(|_| "invalid remote request")?;
     let timeout = match (op, payload["op"].as_str()) {
+        (Operation::WorkerStatus, _) if payload["room"] == true => 5,
         (Operation::Preflight, _) => PREFLIGHT_SECONDS,
         // A stalled look at an approval page must not hold back the end of its request.
         (Operation::Board, Some(name)) if name.starts_with("approval_") => 20,

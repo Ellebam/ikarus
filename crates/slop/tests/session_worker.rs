@@ -924,3 +924,6 @@ fn slow_reader_ten_workers_and_incomplete_reads() {
         assert_eq!(row["compactions"], "incomplete", "db-fail row {i}: {row}");
     }
 }
+
+#[path = "session_worker/flow.rs"]
+mod flow;

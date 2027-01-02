@@ -433,6 +433,38 @@ fn run_gate(
     Ok(("gate", run("gate", &hook.command)?))
 }
 
+// Keep only Rust test identifiers, never the failure text that follows them.
+fn failed_tests(out: &process::Output) -> std::collections::BTreeSet<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for data in [&out.stdout, &out.stderr] {
+        for line in String::from_utf8_lossy(data).lines() {
+            let line = line.trim();
+            let name = line
+                .strip_prefix("test ")
+                .and_then(|s| s.strip_suffix(" ... FAILED"))
+                .or_else(|| {
+                    line.strip_prefix("FAIL [")?
+                        .split_once(']')?
+                        .1
+                        .split_whitespace()
+                        .last()
+                });
+            if let Some(name) = name.filter(|s| {
+                !s.is_empty()
+                    && s.len() <= 180
+                    && s.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_:".contains(&b))
+            }) {
+                names.insert(name.to_owned());
+                if names.len() == 32 {
+                    return names;
+                }
+            }
+        }
+    }
+    names
+}
+
 pub fn hook(s: &Session, kind: &str, hook: &Hook, depth: &str) -> Result<serde_json::Value> {
     let c = candidate::current(s)?;
     let mut record = Record {
@@ -457,7 +489,16 @@ pub fn hook(s: &Session, kind: &str, hook: &Hook, depth: &str) -> Result<serde_j
             out
         });
         let code = ran.as_ref().ok().map(|(_, out)| out.code);
-        let row = serde_json::json!({"kind": kind, "depth": depth, "exit_code": code});
+        let mut row = serde_json::json!({"kind": kind, "depth": depth, "exit_code": code});
+        if hook.timeout_s > crate::gate::place::SHORT {
+            if let Ok(("gate", out)) = &ran
+                && out.code != 0
+            {
+                row["failed_tests"] = serde_json::json!(failed_tests(out));
+            }
+            row["origin"] =
+                serde_json::json!(s.launch.ship_target.as_ref().map(|t| digest(&t.remote)));
+        }
         crate::cost(s, start.elapsed(), row);
         ran.map_err(|e| crate::gate::failure(s, &c, &e, None))
     } else {

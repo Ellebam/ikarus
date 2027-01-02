@@ -249,14 +249,14 @@ impl Activity {
         Ok(())
     }
 }
-fn git_text(ws: &Path, args: &[&str]) -> Option<String> {
+pub(super) fn git_text(ws: &Path, args: &[&str]) -> Option<String> {
     let bytes = git(ws, args).ok()?;
     let text = String::from_utf8(bytes).ok()?;
     let trimmed = text.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-fn session(ws: &Path) -> Option<Value> {
+pub(super) fn session(ws: &Path) -> Option<Value> {
     let dir = if ws.join(".git").is_symlink() {
         return None;
     } else if ws.join(".git").try_exists().ok()? {
@@ -270,7 +270,7 @@ fn session(ws: &Path) -> Option<Value> {
     (saved["version"] == 3 && saved["worktree"] == json!(ws)).then_some(saved)
 }
 
-fn ci_target(ws: &Path, saved: &Value) -> Option<Value> {
+pub(super) fn ci_target(ws: &Path, saved: &Value) -> Option<Value> {
     if saved["directory"] != false || !saved["proof_owner"].is_null() {
         return None;
     }
