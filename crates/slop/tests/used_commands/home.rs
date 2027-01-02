@@ -98,6 +98,8 @@ pub enum Place {
     /// A terminal that Orca opened.
     Terminal,
     Plain,
+    /// A terminal that Ikarus opened. The stand-in takes the place of its command.
+    Ikarus,
 }
 
 /// What a call did.
@@ -259,9 +261,14 @@ impl Home<'_> {
             .env("XDG_RUNTIME_DIR", home.join("run"))
             .env("XDG_STATE_HOME", home.join("state"))
             .env("PLOT_SESSION_ORCA", &stand_in);
-        if place == Place::Terminal {
+        if place != Place::Plain {
+            let app = if place == Place::Ikarus {
+                "Ikarus"
+            } else {
+                "Orca"
+            };
             command
-                .env("ORCA_CLI_BIN_DIR", orca())
+                .env("ORCA_CLI_BIN_DIR", folder(app))
                 .env("ORCA_CLI_COMMAND", &stand_in)
                 .env("ORCA_TERMINAL_HANDLE", "term_x");
         }
@@ -364,16 +371,16 @@ impl Home<'_> {
     }
 }
 
-/// The folder that Orca puts into `ORCA_CLI_BIN_DIR`, which tells its terminals apart. Nothing starts from there.
-fn orca() -> PathBuf {
+/// The folder that an app puts into `ORCA_CLI_BIN_DIR`, which tells its terminals apart. Nothing starts from there.
+fn folder(name: &str) -> PathBuf {
     let apps: Value = serde_json::from_str(APPS).unwrap();
     let apps = apps.as_array().unwrap();
-    let orca = apps.iter().find(|app| app["name"] == "Orca").unwrap();
+    let app = apps.iter().find(|app| app["name"] == name).unwrap();
     let system = if cfg!(target_os = "macos") {
         "darwin"
     } else {
         "linux"
     };
-    let program = Path::new(orca["program"][system].as_str().unwrap());
+    let program = Path::new(app["program"][system].as_str().unwrap());
     program.parent().unwrap().into()
 }

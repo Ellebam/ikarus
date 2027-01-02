@@ -855,6 +855,55 @@ print(json.dumps({"disc": disc, "init": init, "listed": listed, "call": call, "r
         "read action should pass identity and config checks to reach provider execution, got: {read_err}"
     );
 
+    // The program takes each form that the guide names. Only then does it look for 1Password.
+    let guide = include_str!("../../../docs/service-actions.md");
+    let (_, guide) = guide.split_once("## Read and discover Jira work").unwrap();
+    let guide = guide.split("```").nth(1).unwrap();
+    let forms = [
+        "--backlog",
+        "--backlog --start 25 --limit 100",
+        "--issue TEST-7",
+        "--issue TEST-7 --related",
+        "--issue TEST-7 --related links,children,parent",
+        "--issues TEST-7,TEST-8",
+        "--transitions TEST-7",
+        "--find --text T --summary T --project KEY --component NAME --label NAME --order updated",
+        "--find --status-category in-progress --assignee me --sprint open --order rank --start 1",
+        "--find --epic KEY-1 --parent KEY-1 --board 1 --filter 1 --keys KEY-1,KEY-2 --limit 5",
+        "--find --linked-to KEY-1 --order priority",
+        "--projects",
+        "--boards --project KEY --name T",
+        "--sprints 1 --state active",
+    ];
+    let read = |form: &str| {
+        let out = Command::new(&slop)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("SLOPMEISTER_SESSION_WORKSPACE", &ws)
+            .args(["action", "jira-read"])
+            .args(form.split(' '))
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    for option in guide.split(|c: char| !c.is_ascii_lowercase() && c != '-') {
+        let named = |form: &str| form.split(' ').any(|word| word == option);
+        assert!(
+            !option.starts_with("--") || forms.iter().any(|f| named(f)),
+            "{option}"
+        );
+    }
+    for form in forms {
+        let err = read(form);
+        assert!(
+            !err.is_empty() && !err.contains("ARGUMENTS_NOT_SUPPORTED"),
+            "{form}: {err}"
+        );
+    }
+    let err = read("--issue TEST-7 --related cousins");
+    assert!(err.contains("ARGUMENTS_NOT_SUPPORTED"), "{err}");
+
     // 7. The check of an exact change prints the phone text from a shell, a write stays refused there.
     let changes = r#"[{"old":"on Monday","new":"on Tuesday"}]"#;
     let updated = "2026-01-01T00:00:00.000+0000";

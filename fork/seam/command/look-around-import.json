@@ -1,0 +1,10 @@
+{
+  "file": "src/main/bots/bot-look-around-policy.ts",
+  "line": "import { withBareOrcaName } from './turns/bot-orca-cli-command'",
+  "text": [
+    "import { withBareOrcaName } from './turns/bot-orca-cli-command'",
+    "import { asOrca } from '#shared/ikarus/one-command'"
+  ],
+  "reason": "A reading command behind `ikarus` is judged as the command of Orca that it is.",
+  "test": "fork/test/one-command.test.mjs"
+}
