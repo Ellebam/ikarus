@@ -259,7 +259,7 @@ bots() {
     local config=.config/ikarus/config.toml question='Do you want bots?' way='run ikarus onboard --bot NAME PLANETS'
     fresh
     ikarus onboard >"$out.run"
-    grep -q 'No bot was chosen without a question, nobody was asked' "$out.run" || fail 'the set-up does not say that it chose no bot'
+    grep -q 'Nobody was at the keyboard, so no bot was set up' "$out.run" || fail 'the set-up does not say that it chose no bot'
     grep -qx 'bots = false' "$config" || fail 'the answer is not in the settings'
     everything >"$out.first"
     ikarus onboard >"$out.again"

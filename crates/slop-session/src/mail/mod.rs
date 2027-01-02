@@ -135,7 +135,7 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 /// The setting of this computer. One that cannot be read changes nothing.
-fn bots() -> bool {
+pub(crate) fn bots() -> bool {
     let config = crate::workspace::home()
         .ok()
         .and_then(|paths| slop_core::api::config::Config::load(&paths, []).ok());
@@ -506,6 +506,10 @@ fn send(m: &ArgMatches) -> Result<Value> {
         None => manager.as_deref().map_err(|e| *e)?,
     };
     let (host, to, bot) = route(target)?;
+    // A worker with a manager keeps its way, and a bot of another computer is named with that computer.
+    if bot && host.is_none() && !bots() {
+        manager.as_deref().map_err(|e| *e)?;
+    }
     let args = |host, report| {
         let mut args = vec!["orchestration", "send"];
         if let Some(alias) = host {
