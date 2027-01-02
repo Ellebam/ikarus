@@ -1,5 +1,5 @@
 // Puts our changes into a clean release of Orca: node fork/apply.mjs <folder of the release>
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -74,6 +74,11 @@ function namesOfOrca(tree) {
 function main() {
   const tree = resolve(process.argv[2] ?? '')
   if (!process.argv[2] || !existsSync(tree)) throw new Error('usage: node fork/apply.mjs <folder of the release>')
+  // orca.lock stands beside the release in this repository. The build of the server has a copy beside fork/ without it.
+  const untouched = join(fork, '../orca')
+  if (existsSync(join(fork, '../orca.lock')) && existsSync(untouched) && realpathSync(tree) === realpathSync(untouched)) {
+    throw new Error('orca/ holds the release as its makers ship it, give a copy outside this repository')
+  }
   const changed = new Map()
   const problems = []
   const seams = files(join(fork, 'seam')).filter((path) => path.endsWith('.json')).sort()
