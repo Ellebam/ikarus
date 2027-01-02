@@ -32,7 +32,7 @@ pub struct Profile {
     #[serde(default, rename = "review", skip_serializing)]
     pub legacy_review: Option<serde::de::IgnoredAny>,
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Hook {
     pub command: Vec<String>,

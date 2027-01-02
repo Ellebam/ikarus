@@ -1,0 +1,7 @@
+{
+  "file": "src/main/agent-hooks/installation/commands/managed-hook-command-ownership.ts",
+  "line": "isManagedPosixIfWrapper(posix, deps.scriptNames, exactPosixOperand)",
+  "text": "isManagedPosixIfWrapper(posix.replaceAll('/%user%/agent-hooks/', '/.orca/agent-hooks/'), deps.scriptNames, exactPosixOperand)",
+  "reason": "Our hook in the settings of an account is known again and not added twice.",
+  "test": "fork/test/agent-state.test.mjs"
+}

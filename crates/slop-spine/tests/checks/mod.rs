@@ -1,7 +1,7 @@
 mod carry;
 mod cost;
 mod objects;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod queue;
 mod release;
 mod remote;

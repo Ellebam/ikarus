@@ -52,11 +52,20 @@ export function imports(tree, files) {
 export function near(users, changed, steps) {
   const seen = new Set(changed)
   let edge = [...changed]
-  for (let step = 0; step < steps; step++) {
+  for (let step = 0; step < steps && edge.length; step++) {
     edge = [...new Set(edge.flatMap((file) => users.get(file) ?? []))].filter((file) => !seen.has(file))
     for (const file of edge) seen.add(file)
   }
   return [...seen].filter((file) => users.has(file) && /\.test\.[mc]?[jt]sx?$/.test(file)).sort()
+}
+
+const GUARD = 'src/shared/ikarus/stop-at-foreign-folders.ts'
+/** The word of Orca for a test file that gets a process of its own. */
+export const ALONE = '\n// @orca-isolated-worker\n'
+/** The test files that switch our guard on. Orca runs many files in one process, and there the next one could not write into the folders of Orca. */
+export function alone(users) {
+  if (!users.has(GUARD)) throw new Error(`${GUARD} is gone, so nobody knows which tests switch our guard on`)
+  return near(users, [GUARD], Infinity)
 }
 
 /** The tests of the whole list when a file of our own changed. A file of the release that the list knows may use it. */
