@@ -620,15 +620,19 @@ mod tests {
             let folder = home.path().join(".new-left");
             fs::create_dir(&folder).unwrap();
             let inside = folder.clone();
-            let end = Instant::now() + Duration::from_millis(60);
             let unpacking = std::thread::spawn(move || {
+                let end = Instant::now() + Duration::from_millis(60);
                 (0..)
                     .take_while(|n| {
                         Instant::now() < end && fs::write(inside.join(n.to_string()), "x").is_ok()
                     })
                     .count()
             });
-            std::thread::sleep(Duration::from_millis(5));
+            let patience = Instant::now() + Duration::from_secs(10);
+            while fs::read_dir(&folder).unwrap().next().is_none() {
+                assert!(Instant::now() < patience, "nothing was unpacked");
+                std::thread::sleep(Duration::from_millis(1));
+            }
             clear(&folder).unwrap();
             assert!(!folder.exists());
             assert!(unpacking.join().unwrap() > 0);
