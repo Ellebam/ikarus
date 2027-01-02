@@ -79,7 +79,9 @@ pub fn set(paths: &Paths, table: &str, key: &str, value: Value) -> io::Result<()
         .recursive(true)
         .mode(0o700)
         .create(&dir)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(&dir)?;
+    let mut tmp = paths::temporary()
+        .prefix(&paths::temporary_name())
+        .tempfile_in(&dir)?;
     tmp.write_all(new.as_bytes())?;
     let mode = file
         .metadata()

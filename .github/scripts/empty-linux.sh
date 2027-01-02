@@ -25,7 +25,7 @@ as() {
         -e "PATH=/home/$user/.local/bin:/usr/bin:/bin" "$name" bash /opt/play.sh "$@"
 }
 for _ in $(seq 100); do
-    docker exec "$name" sh -c 'for n in 1 2 3 4 5 6 7 8 9 10 11 12; do test -S "/run/user/$(id -u demo$n)/bus" || exit 1; done' && break
+    docker exec "$name" sh -c 'for n in 1 2 3 4 5 6 7 8 9 10 11 12 13; do test -S "/run/user/$(id -u demo$n)/bus" || exit 1; done' && break
     sleep 0.1
 done
 
@@ -43,6 +43,7 @@ part 1-tidy demo1 tidy
 part 2-untidy demo2 untidy
 part 4-off demo9 off
 part 5-notes demo10 notes
+part 7-bots demo13 bots
 part 6-moved1 demo11 moved agents
 part 6-moved2 demo12 moved commands
 for n in 1 2 3 4 5 6; do part "3-stopped$n" "demo$((n + 2))" stopped "$n" 6; done
