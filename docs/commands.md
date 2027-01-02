@@ -670,7 +670,7 @@ Check a command of agy before it runs.
 
 ### `ikarus hook notice`
 
-Tell the manager that a worker waits for an approval.
+Tell the manager, if there is one, that a worker waits for an approval.
 
 ### `ikarus hook state`
 
@@ -958,7 +958,9 @@ Set up this computer and list what only you can do. Repeat it at any time.
 
 - `--headless` Ask nothing
 - `--adopt-existing` Take over the settings of an older setup
-- `--step VALUE` Do only this step, `bots`, `browser` or `install`
+- `--step VALUE` Do only this step, `bots`, `browser`, `install`, `service` or `service-off`
+- `--from VALUE` Server package on this computer, with --step service
+- `--checksum VALUE` SHA-256 that the package must have, with --from
 - `--bot VALUE VALUE` Name of a bot and its planet, repeatable
 
 ### `ikarus config show`

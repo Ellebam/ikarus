@@ -87,6 +87,22 @@ files = '^(crates/slop/tests/serve/grove\.rs|host/dil/bloom\.test\.mjs)$'
 texts = ['\bgrove\.example\.ts\.net\b', '"bin/grove"', '\["holodeck", "grove"\]', "'serve','grove'"]
 
 [[keep]]
+name = "Recorded answers of the old command words"
+reason = "These tests hold that the old words still answer as today, so they have to call them."
+files = '^crates/slop/tests/used_commands/(names|old|services|shared)\.toml$'
+texts = [
+    '^    "(serve )?grove",$',
+    '^\["(serve )?grove( with a wrong word)?"\]$',
+    "^program = 'grove'$",
+]
+
+[[keep]]
+name = "The old word in the table of owners"
+reason = "The old word still starts the page server, so the table has to say that it is ours and not a word of the app."
+files = '^crates/slop-core/src/app/words\.rs$'
+texts = ['^            "grove",$']
+
+[[keep]]
 name = "The test of this list"
 reason = "It has to name the old word to look for it."
 files = '^crates/slop/tests/assets\.rs$'

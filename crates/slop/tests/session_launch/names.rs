@@ -170,3 +170,146 @@ fn a_new_name_cannot_be_the_key_of_a_shipped_planet() {
     }
     t.ok(&t.home, &["plots", "list"]);
 }
+
+/// Only a terminal of Ikarus gets the names that the commands of the app have there.
+#[test]
+fn a_worker_knows_the_commands_of_the_app_that_it_starts_in() {
+    let orca = "Bash(/usr/bin/orca-ide orchestration check *)";
+    let [_, ikarus] = slop_core::api::app::all() else {
+        panic!("two apps")
+    };
+    let bin = Path::new(ikarus.program()).parent().unwrap();
+    // A server has its program anywhere, so its data folder names it. Each test home has its own one.
+    let data = ikarus.data(Path::new("/"));
+    let folder = Path::new(if cfg!(target_os = "macos") {
+        "Library/Application Support"
+    } else {
+        ".config"
+    })
+    .join(data.file_name().unwrap());
+    let cases = [
+        ("slopmeister-plain", "ORCA_CLI_BIN_DIR", None, false),
+        (
+            "slopmeister-orca",
+            "ORCA_CLI_BIN_DIR",
+            Some(Path::new("/usr/bin")),
+            false,
+        ),
+        ("slopmeister-ikarus", "ORCA_CLI_BIN_DIR", Some(bin), true),
+        (
+            "slopmeister-server",
+            "ORCA_USER_DATA_PATH",
+            Some(&*folder),
+            true,
+        ),
+    ];
+    let check = |(name, variable, dir, new): (&str, &'static str, Option<&Path>, bool)| {
+        let mut t = World::new(name);
+        if let Some(dir) = dir {
+            // A whole path stays as it is.
+            let dir = t.home.join(dir);
+            t.env.insert(variable, path(&dir).into());
+        }
+        if variable == "ORCA_USER_DATA_PATH" {
+            t.env.insert("ORCA_CLI_BIN_DIR", "/srv/server/bin".into());
+        }
+        let reply = start(&mut t, name, &[]);
+        assert_eq!(reply["ok"], true, "{name} {reply}");
+        let access = read(t.ws.join(".claude/access-settings.json"));
+        let allowed = access["permissions"]["allow"].as_array().unwrap();
+        assert!(allowed.contains(&json!(orca)), "{name}");
+        let codex = text(t.ws.join(".codex/rules/permissions.rules"));
+        let judge = access["autoMode"]["soft_deny"].to_string();
+        for command in [
+            "ikarus orchestration check",
+            "ikarus app orchestration check",
+            "ikarus mail check",
+        ] {
+            let rule = json!(format!("Bash({command} *)"));
+            assert_eq!(allowed.contains(&rule), new, "{name} {command}");
+            let words = json!(command.split(' ').collect::<Vec<_>>());
+            let rule = format!("pattern={words}, decision=\"allow\"")
+                .replace(',', ", ")
+                .replace(",  ", ", ");
+            assert_eq!(codex.contains(&rule), new, "{name} {rule}");
+        }
+        assert_eq!(judge.contains("ikarus terminal send"), new, "{name}");
+        assert_eq!(codex.contains("ikarus\", \"app\""), new, "{name}");
+        // A guarded command is known by the path of the pinned program too.
+        let names = judge.split(", ");
+        let pinned =
+            names.filter(|n| n.contains("/releases/") && n.ends_with("slop terminal send"));
+        assert_eq!(pinned.count() == 1, new, "{name}");
+        fs::remove_file(t.state.join("live")).unwrap();
+    };
+    std::thread::scope(|scope| {
+        let check = &check;
+        for case in cases {
+            scope.spawn(move || check(case));
+        }
+    });
+}
+
+/// On a Mac the program sees the link that started it, here the file itself has that place.
+#[test]
+fn the_guards_work_under_each_name_of_the_installed_program() {
+    let t = World::new("slopmeister-guard-names");
+    let home = t.root.join("installed");
+    let [orca, ikarus] = slop_core::api::app::all() else {
+        panic!("two apps")
+    };
+    let rules =
+        slop_policy::api::render(slop_policy::api::Tool::Agy, slop_policy::rules::SOURCE).unwrap();
+    let settings = home.join(slop_policy::hooks::AGY_SETTINGS);
+    put(&settings, rules);
+    fs::set_permissions(&settings, fs::Permissions::from_mode(0o600)).unwrap();
+    let release = home.join(".local/share/slop/releases/x/slop");
+    let folder = home.join(".local/bin");
+    for file in [&release, &folder.join("slop"), &folder.join("ikarus")] {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_slop"), file).unwrap();
+    }
+    let ask = |program: &Path, app: &slop_core::api::app::App, command: &str| {
+        let event =
+            json!({"cwd":home,"toolCall":{"name":"run_command","args":{"CommandLine":command}}});
+        let mut child = Command::new(program)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env(
+                "ORCA_CLI_BIN_DIR",
+                Path::new(app.program()).parent().unwrap(),
+            )
+            .args(["hook", "agy-guard"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(event.to_string().as_bytes()).unwrap();
+        drop(input);
+        let out = child.wait_with_output().unwrap();
+        let answer: Value = serde_json::from_slice(&out.stdout).unwrap();
+        answer["decision"] == "allow"
+    };
+    for program in [&release, &folder.join("slop"), &folder.join("ikarus")] {
+        for app in [orca, ikarus] {
+            assert!(
+                ask(program, app, "echo hello"),
+                "{} {}",
+                program.display(),
+                app.name
+            );
+        }
+        for name in ["slop", "ikarus"] {
+            for file in [folder.join(name), program.with_file_name(name)] {
+                let command = format!("{} terminal send --text x", file.display());
+                assert!(
+                    !ask(program, ikarus, &command),
+                    "{} {command}",
+                    program.display()
+                );
+            }
+        }
+    }
+}

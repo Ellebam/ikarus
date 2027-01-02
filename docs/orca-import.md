@@ -5,7 +5,7 @@ Three commands look at a release of Orca, copy it untouched into this repository
 [Overview](../README.md) · [All documentation](README.md) · [Orca and bots](orca.md)
 
 > [!NOTE]
-> No release is in this repository yet. The commands were tried with a real release in a throwaway copy.
+> Orca v1.4.329 is in this repository. Its makers are Lovecast Inc. and its licence is [MIT](../orca/LICENSE). [NOTICE](../NOTICE) names what else belongs to others.
 
 ## Where the files are
 
@@ -75,6 +75,98 @@ The import stops before it changes anything when the release holds a part of ano
 `ikarus fork verify` asks the source again and compares the tag, the branch, the folder in the last commit and each file on the disk. It reads bytes, rights and links itself, because Git hides a changed line end when a rule of the release allows it. It names up to 20 differences. Files in `orca/` that Git does not track, such as a build result, are not looked at.
 
 A worker's checkout lacks the instruction files of other tools, such as `.claude`, because the launcher delivers its own. `verify` counts them and compares them in Git only. Any other missing file is an error.
+
+## See whether our changes fit another release
+
+Our changes to Orca are small files in `fork/seam`, each with one line of Orca and our text for it. They were written for one release. This command says for other releases whether each change still finds its line.
+
+```sh
+node fork/fit.mjs <repository with the releases> <release that the list fits> <release...>
+```
+
+Nothing of a release runs. The program copies the files that our list names out of Git, tries `fork/apply.mjs` on them, and counts the lines again in the clean release. The first line for each release is one of these three.
+
+| Answer | What it means | What you do |
+|---|---|---|
+| `fits` | Each change has exactly one place | Nothing |
+| `repaired` | A file of Orca has moved with all changes of ours in it | Run it again for this release with `--write`, which puts the new path into `fork/seam`, and read the difference |
+| `stops` | A change has no place or more than one, our text stands there already, Orca has a file in a folder named `ikarus` in any spelling, or a path of the release leads out of its folder | Look at each change below the line and give it a new place by hand |
+
+A file counts as moved only when the old one is gone and exactly one new file holds all changes and at least half of the lines of the old one. Tests and files that a program makes are never taken. When one change stops, `--write` writes none of them. The exit code is 1 when a release stops and 2 when the input is wrong, also when the list does not fit the release that you named as its own.
+
+`fits` says that the lines are there. It does not say that the app builds or works, because a line can stay while the code around it changes.
+
+### The releases of December 2026
+
+On 1 January 2027 the 192 changes in 116 files, written for v1.4.329, were tried on all 39 releases from v1.4.288 to v1.4.329. One fits, 38 stop, and the fixed rule repaired none of them. No line of ours stood twice in its own file.
+
+| Release | Answer | Changes without a place | Folders of `fork/seam` with more of them than in the release above |
+|---|---|---|---|
+| v1.4.329 | fits | 0 | |
+| v1.4.328 | stops | 9 | identity, phone, places, port, service, terminal |
+| v1.4.327, 326, 324 | stops | 15 | programs, service |
+| v1.4.323 | stops | 30 | guard, identity, places, port, shared |
+| v1.4.322 | stops | 36 | identity, places, programs, temporary |
+| v1.4.321, 320 | stops | 40 | places, port |
+| v1.4.319, 318 | stops | 41 | temporary |
+| v1.4.317 | stops | 42 | programs |
+| v1.4.316 to 313 | stops | 43 | places |
+| v1.4.312, 311 | stops | 45 | calls, programs |
+| v1.4.310 | stops | 49 | places |
+| v1.4.309 | stops | 54 | identity, programs |
+| v1.4.308, 307 | stops | 60 | calls, places, port, shared |
+| v1.4.306, 305 | stops | 73 | identity, places, service |
+| v1.4.304 | stops | 76 | identity, phone |
+| v1.4.302 to 297 | stops | 78 | identity |
+| v1.4.296, 295 | stops | 79 | temporary |
+| v1.4.294, 293 | stops | 80 | guard |
+| v1.4.292 | stops | 81 | service |
+| v1.4.291, 290, 288 | stops | 85 | port, programs |
+
+An earlier trial with 63 other files found that fixed rules repaired every clash. That holds for the trial only and not for this list.
+
+This table looks back from the newest release, so it also counts places that Orca added during the month. It does not say how often a new release will stop.
+
+For that, lines were drawn by chance from the same files as they stood in each release, as many for each file as we have changes there, and looked up in the next release. With 38 updates and 300 draws for each, about 15 of 38 updates lose at least one place, and about 35 changes lose theirs in the month. This is an estimate and no forecast, and the program for it is not kept here. It leaves out files that moved or went away during the month, because our list only names files of today, and a line drawn by chance may be steadier or less steady than one that we chose.
+
+These files of Orca lose the most in that estimate. The first ten hold about half of all losses. Without our changes in them about 11 of 38 updates would still stop.
+
+| File of Orca | Changes of ours | Expected losses in the month |
+|---|---|---|
+| `src/main/runtime/rpc/server/runtime-rpc-lifecycle.ts` | 7 | 7.7 |
+| `src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json` | 1 | 1.5 |
+| `src/shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.ts` | 1 | 1.3 |
+| `src/main/window/clipboard/clipboard-remote-file-staging.ts` | 2 | 1.2 |
+| `src/main/sqlite/sync-database.ts` | 2 | 1.2 |
+| `src/main/daemon/process-scopes/app-provider-owner-scope.ts` | 2 | 1.1 |
+| `src/cli/index.ts` | 1 | 0.9 |
+| `src/main/agent-cli-update/agent-cli-updater-process.ts` | 2 | 0.9 |
+| `src/main/provider-process/provider-process-spawn.ts` | 3 | 0.9 |
+| `src/main/daemon/process-scopes/terminal-scopes-runtime.ts` | 2 | 0.7 |
+
+## What Orca switches on and Ikarus leaves off
+
+The changes for it stand in `fork/seam/off/`, and `fork/test/off.test.mjs` tries each of them in the changed release.
+
+| Thing | In Orca | In Ikarus | How a person switches it on |
+|---|---|---|---|
+| A chat gets the secrets of its project | Since v1.4.322, without a switch | Off, plain variables still arrive | Settings of the project, below its secrets, "Give project secrets to chats", for all projects of this computer |
+| Claude renews its plugins at each start | Since v1.4.322 | Ikarus does not ask for it | Set `FORCE_AUTOUPDATE_PLUGINS` to `1` in the launch settings of Claude |
+| The plugin system | On since before December, a saved no was turned into a yes once | Off for a new profile, and a saved choice counts | The switch for plugins in the settings |
+| A timer renews the agent programs that the app keeps for itself | On since before December | Off for all of them, `fork/seam/calls/agent-copies.json` | A click on Update |
+| The editor asks schemastore.org, and each address that a JSON file names for it, which entries such a file may have | Since v1.4.309 | Off | "Download JSON schemas" in the settings of the editor |
+| Suggestions for the next message come from another maker's model | Since v1.4.322, off | Stays off, a test holds it | "Suggest next prompt for other agents" in the settings of the chat |
+| Claude deletes files without a question | Since v1.4.326 the app looks whether the user set `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS`, it never sets it | The same, a test turns red when the app sets it by itself | The user sets it, Ikarus offers nothing |
+| An agent allows what a worker asks for | Since v1.4.302 also an agent on a paired computer whose user agreed there | The same, a test turns red when more callers may | "Let coordinators approve worker permissions", off at first. Only a person can allow something for a whole session |
+| Agents start with full access | On since before December | On, as in Orca | It is on. Switched off in the set-up with "Yolo mode", or in the settings for agents under "Permissions" |
+
+English and the ten other languages that come with the app work without plugins. Translations from the community are plugins, so a new profile offers none of them until a person switches the plugin system on, and the page for languages says so.
+
+A profile that was taken over from Orca keeps what it has saved for plugins and forms, because nobody can see in it whether a person or the app said yes. Once the plugin system is on, plugins from a catalog renew themselves, as in Orca, unless a person switches that off on the page for plugins. An update that asks for more rights waits for a person.
+
+The switch for secrets counts for chats only. Terminals of a project, and agents started in them, still get its secrets, as in Orca. This counts for a terminal whoever opens it, a person or an agent. So do not use this switch alone to keep a secret from an agent, and give the project only secrets that its agents may know. With the switch on, a chat gets the secrets from the project settings and never those that only `orca.yaml` names. A chat gets its variables when its agent starts, so a running chat keeps what it has until its agent starts again, also after a person has switched it off.
+
+A server without a window has no switch for the secrets in chats yet, and the app in a browser shows none. Its chats get plain variables only.
 
 ## What our own checks do with the folder
 

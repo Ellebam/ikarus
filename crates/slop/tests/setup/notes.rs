@@ -4,9 +4,14 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
 const QUESTION: &str = "Where should your notes live?";
+pub(super) const BOTS: &str = "Do you want bots?";
+
+fn answered(t: &Setup, answers: &[&str]) -> String {
+    talk(t, answers, "")
+}
 
 /// Runs the set-up in a terminal. Each answer waits for its question, every other one gets Enter.
-fn answered(t: &Setup, answers: &[&str]) -> String {
+pub(super) fn talk(t: &Setup, answers: &[&str], bots: &str) -> String {
     let mut cmd = t.cmd("script");
     if cfg!(target_os = "macos") {
         cmd.args(["-q", "/dev/null"]).arg(&t.slop).arg("onboard");
@@ -51,8 +56,10 @@ fn answered(t: &Setup, answers: &[&str]) -> String {
                 continue;
             }
             seen = output.len();
+            let asked = &output[output[..end].rfind('\n').unwrap_or(0)..end];
             let answer = match text {
                 QUESTION => answers.next().expect("one question too many"),
+                _ if asked.contains(BOTS) => bots,
                 _ => "",
             };
             stdin.write_all(format!("{answer}\n").as_bytes()).unwrap();
