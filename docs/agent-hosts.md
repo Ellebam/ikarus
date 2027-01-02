@@ -20,7 +20,7 @@ Ikarus uses this alias to match the machine against [the hosts file](#the-hosts-
 
 ## The contract
 
-Run `ikarus doctor` anytime to verify local prerequisites without modifying files. Account logins, phone pairing, and live approval delivery still require your own checks during onboarding.
+Run `ikarus doctor` anytime to verify local prerequisites without modifying files. Phone pairing and live approval delivery still require your own checks during onboarding.
 
 | Requirement | Why |
 |---|---|
@@ -36,6 +36,25 @@ Run `ikarus doctor` anytime to verify local prerequisites without modifying file
 | **Linux Drive sync bounds deletions** | Prevents a mistaken bulk deletion from propagating unchecked (optional). |
 
 Google Drive for desktop has no deletion guard, and the Linux sync guard cannot undo deletions already accepted elsewhere. Checking 1Password unlock state can trigger the desktop prompt you are testing.
+
+### Which programs are ready
+
+The lines of `ikarus doctor` that start with `state:` say one thing about each program that needs a sign-in. The Ikarus app reads the same list, so both say the same. The phone app does not show it yet. The command can take 15 seconds when a program does not answer.
+
+| Line | What it means | What you do |
+|---|---|---|
+| `missing` | The program is not on this computer. | Install it, if you want to use it. |
+| `signed out` | The program is there and has no sign-in. | Sign in with the program itself. |
+| `expired` | The service refuses the saved sign-in. | Sign in again. |
+| `ready` | The service has just taken the sign-in. | Nothing. |
+| `ready, not checked` | A sign-in is saved, and the program cannot say whether the service still takes it. OpenCode works without one. | Nothing. If the program asks for a sign-in later, sign in again. |
+| `no answer` | The program did not say it, for example without a network, or Ikarus did not ask it, see below. | Look again when the network is back. If the line stays, start the program itself and see what it says. |
+
+Claude Code and Codex never say that a sign-in has expired. Claude Code renews a sign-in that has run out as soon as it is asked and the network is there. When two programs do that at the same time, the sign-in can be lost. So Ikarus keeps Claude Code away from the network while it asks, and does the same with GitLab's `glab` when you signed in through the browser. That is why these read `ready, not checked`.
+
+Settings that a company puts on a computer can bring Claude Code back to the network. Ikarus does not ask it on such a computer, and it reads `no answer`. Ikarus looks for the files of a company in the folders of the system, not for settings that a company gives only to one user of a Mac.
+
+When `glab` or `gh` knows several servers, one that takes the sign-in is enough for `ready`, as long as all of them answer in time.
 
 ## Who provides what
 

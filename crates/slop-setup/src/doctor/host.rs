@@ -23,10 +23,6 @@ pub(super) fn drive_mirror(home: &Path) -> bool {
     })
 }
 
-fn login_timeout(id: &str) -> Duration {
-    Duration::from_secs(if id == "glab" { 15 } else { 5 })
-}
-
 fn claude_config(dir: Option<&std::ffi::OsStr>) -> &'static str {
     if dir.is_some_and(|s| !s.is_empty()) {
         "CLAUDE_CONFIG_DIR"
@@ -35,7 +31,13 @@ fn claude_config(dir: Option<&std::ffi::OsStr>) -> &'static str {
     }
 }
 
-pub(super) fn login(home: &Path, id: &str, required: bool, installed: bool) -> String {
+pub(super) fn login(
+    home: &Path,
+    id: &str,
+    required: bool,
+    installed: bool,
+    program: Option<&super::ready::Ready>,
+) -> String {
     let optional = "optional, sign in to enable this feature";
     let failure = if required {
         "problem, check login"
@@ -56,18 +58,27 @@ pub(super) fn login(home: &Path, id: &str, required: bool, installed: bool) -> S
         }
     } else if id == "google-drive" {
         if drive_mirror(home) { "ok" } else { failure }
+    } else if let Some(program) = program {
+        match program.state.as_str() {
+            "ready" => "ok",
+            "signed-out" if id == "claude" => {
+                let source = claude_config(std::env::var_os("CLAUDE_CONFIG_DIR").as_deref());
+                return format!("login:claude: {failure} (checked {source})");
+            }
+            "signed-out" | "expired" => failure,
+            _ if program.late => "unknown, client timed out",
+            _ if id == "claude" => "unknown, check Claude account",
+            _ if required => "unknown, check tool",
+            _ => optional,
+        }
     } else {
-        let binary = home.join(".local/bin/codex");
-        let (program, args): (&str, &[&str]) = match id {
-            "codex" => (binary.to_str().unwrap_or(""), &["login", "status"]),
-            "agy" => (id, &["login", "--status"]),
-            "tailscale" => (id, &["status", "--json"]),
-            "rclone" => (id, &["listremotes"]),
-            _ => (id, &["auth", "status"]),
+        let args: &[&str] = match id {
+            "tailscale" => &["status", "--json"],
+            _ => &["listremotes"],
         };
         let result = slop_core::process::run(
-            std::process::Command::new(program).args(args),
-            login_timeout(id),
+            std::process::Command::new(id).args(args),
+            Duration::from_secs(5),
             1024 * 1024,
         );
         match result {
@@ -76,15 +87,6 @@ pub(super) fn login(home: &Path, id: &str, required: bool, installed: bool) -> S
             Ok(output) => {
                 let data = serde_json::from_slice::<Value>(&output.stdout).unwrap_or_default();
                 match id {
-                    "gh" | "glab" if slop_spine::gate::service_login(id, &output) => "ok",
-                    "claude" if data["loggedIn"] == false => {
-                        let source =
-                            claude_config(std::env::var_os("CLAUDE_CONFIG_DIR").as_deref());
-                        return format!("login:claude: {failure} (checked {source})");
-                    }
-                    "claude" if data["loggedIn"] != true || output.code != 0 => {
-                        "unknown, check Claude account"
-                    }
                     _ if output.code != 0 => failure,
                     "tailscale" if data["BackendState"] != "Running" => failure,
                     "rclone"
@@ -448,10 +450,4 @@ fn claude_config_diagnostic() {
     assert_eq!(claude_config(None), "~/.claude");
     assert_eq!(claude_config(Some("".as_ref())), "~/.claude");
     assert_eq!(claude_config(Some("/other".as_ref())), "CLAUDE_CONFIG_DIR");
-}
-
-#[test]
-fn glab_login_timeout() {
-    assert_eq!(login_timeout("glab"), Duration::from_secs(15));
-    assert_eq!(login_timeout("gh"), Duration::from_secs(5));
 }
