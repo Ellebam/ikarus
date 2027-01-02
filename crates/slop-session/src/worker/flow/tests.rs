@@ -108,3 +108,11 @@ fn one_issue_number_is_looked_up_only_once() {
     let numbers: Vec<_> = c.plans["demo/own"].iter().map(|n| n.get()).collect();
     assert_eq!(numbers, [1, 5]);
 }
+
+#[test]
+fn only_a_report_started_after_the_event_covers_it() {
+    assert!(!covered(100, 99, 110));
+    assert!(!covered(100, 100, 110));
+    assert!(covered(100, 101, 110));
+    assert!(!covered(100, 120, 110));
+}

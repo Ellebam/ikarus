@@ -10,13 +10,11 @@ fn quiet_night_needs_no_remote_or_mail() {
     assert!(!w.slop(&["flow", "wrong"]).status().unwrap().success());
 }
 
-#[test]
-fn events_report_only_new_or_worse_findings_to_the_saved_manager() {
-    let w = World::new();
+fn prepare(w: &World) -> (PathBuf, String, impl Fn(bool) -> Value + '_) {
     let ws = w.home.join("demo");
     private_dir(&ws);
-    let config = recovery::prepare(&w, &ws, recovery::FAKE);
-    let config = watch::merged::own_repository(&w, &ws, &config);
+    let config = recovery::prepare(w, &ws, recovery::FAKE);
+    let config = watch::merged::own_repository(w, &ws, &config);
     let mut saved: Value = load(&config).unwrap();
     let manager = format!("bot:{}", "1".repeat(32));
     saved["manager_run"] = json!(manager);
@@ -28,9 +26,6 @@ fn events_report_only_new_or_worse_findings_to_the_saved_manager() {
     worker["manager_run"] = "run_demo".into();
     worker["terminal"] = "term_demo".into();
     save(&id, &worker).unwrap();
-    let state = w.home.join(".local/state/slop");
-    let notes = ws.join("demo-NOTES.md");
-    let wait = "Waiting on: merge of https://github.com/Demo/own/pull/7, look again 18:00 UTC";
     let trees = json!({"truncated":false,"worktrees":[{"path":ws,"agents":[{"hasLivePty":true,"agentType":"codex","state":"done"}]}]});
     write_file(
         &w.home.join("fake-bin/gh"),
@@ -38,6 +33,9 @@ fn events_report_only_new_or_worse_findings_to_the_saved_manager() {
 echo "$*" >>"$HOME/reads"
 case "$*" in
     *"pr list"*) cat "$HOME/pulls" ;;
+    */issues/1) echo '{"number":1,"state":"open","assignees":[],"labels":[]}' ;;
+    */dependencies/*) echo '[]' ;;
+    */issues/2) echo '{"number":2,"state":"closed","labels":[]}' ;;
     *) exit 2 ;;
 esac
 "#,
@@ -50,7 +48,7 @@ esac
         &json!([ready,{"number":7,"state":"MERGED","mergedAt":watch::iso(130)}]),
     )
     .unwrap();
-    let run = |event: bool| {
+    let run = move |event: bool| {
         let mut cmd = w.slop(&["flow"]);
         // The shipping reader requires a clean Git environment even for a local read.
         cmd.env_remove("GIT_CEILING_DIRECTORIES");
@@ -67,6 +65,78 @@ esac
         }
         result(cmd.env("TEST_WORKERS", trees.to_string()), 0)["findings"].clone()
     };
+    (config, manager, run)
+}
+
+#[test]
+fn plan_reads_are_shared_across_events_but_expire_and_follow_selection() {
+    let w = World::new();
+    let (_, _, run) = prepare(&w);
+    let config = w.home.join(".config/ikarus/flow.json");
+    private_dir(config.parent().unwrap());
+    let state = w.home.join(".local/state/slop/flow.json");
+    let reads = || {
+        fs::read_to_string(w.home.join("reads"))
+            .unwrap()
+            .matches("/issues/")
+            .count()
+    };
+    save(&config, &json!({"plans":{"demo/own":[1]}})).unwrap();
+    run(true);
+    assert_eq!(reads(), 2);
+    run(true);
+    assert_eq!(reads(), 2);
+    let mut stored: Value = load(&state).unwrap();
+    stored["plans"]["demo/own"]["at"] = json!(1);
+    save(&state, &stored).unwrap();
+    run(true);
+    assert_eq!(reads(), 4);
+    save(&config, &json!({"plans":{"demo/own":[2]}})).unwrap();
+    run(true);
+    assert_eq!(reads(), 5);
+}
+
+const WAIT: &str = "Waiting on: merge of https://github.com/Demo/own/pull/7, look again 18:00 UTC";
+
+#[test]
+fn brief_absence_does_not_repeat_mail_but_an_hour_resets_it() {
+    let w = World::new();
+    let (_, _, run) = prepare(&w);
+    let notes = w.home.join("demo/demo-NOTES.md");
+    let state = w.home.join(".local/state/slop/flow.json");
+    let mails = || {
+        fs::read_to_string(w.home.join("calls"))
+            .unwrap()
+            .matches("orchestration send")
+            .count()
+    };
+    for (round, expected) in [1, 1, 2].into_iter().enumerate() {
+        fs::write(&notes, WAIT).unwrap();
+        run(true);
+        assert_eq!(mails(), expected);
+        if expected == 2 {
+            break;
+        }
+        fs::write(&notes, "Waiting on: a date").unwrap();
+        run(true);
+        if round == 1 {
+            let mut stored: Value = load(&state).unwrap();
+            for record in stored["seen"].as_object_mut().unwrap().values_mut() {
+                record["away"] = json!(1);
+            }
+            save(&state, &stored).unwrap();
+        }
+    }
+}
+
+#[test]
+fn events_report_only_new_or_worse_findings_to_the_saved_manager() {
+    let w = World::new();
+    let (config, manager, run) = prepare(&w);
+    let mut saved: Value = load(&config).unwrap();
+    let state = w.home.join(".local/state/slop");
+    let notes = w.home.join("demo/demo-NOTES.md");
+    let wait = WAIT;
     let mails = || {
         let calls = fs::read_to_string(w.home.join("calls")).unwrap_or_default();
         assert!(!calls.contains("launch ") && !calls.contains("timer "));
@@ -75,6 +145,7 @@ esac
             .filter(|l| l.starts_with("orchestration send"))
             .map(|l| {
                 assert!(l.contains(&format!("--to {manager} ")), "{l}");
+                assert!(l.contains("--type handoff "), "{l}");
                 l.to_owned()
             })
             .collect::<Vec<_>>()

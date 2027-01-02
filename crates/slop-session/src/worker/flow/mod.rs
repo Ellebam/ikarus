@@ -43,6 +43,10 @@ fn due(now: u64, last: u64) -> bool {
     last > now || now - last >= 3600
 }
 
+fn covered(event: u64, report: u64, now: u64) -> bool {
+    event < report && report <= now
+}
+
 fn startable(issue: &Value, selected: &[Value]) -> bool {
     if issue["state"] != "open"
         || !issue["assignees"].as_array().is_some_and(Vec::is_empty)
@@ -77,12 +81,26 @@ fn startable(issue: &Value, selected: &[Value]) -> bool {
         })
 }
 
-fn unclaimed(repo: &Repo, config: &Config) -> Result<Vec<u64>, String> {
+fn unclaimed(
+    repo: &Repo,
+    config: &Config,
+    plans: &mut Value,
+    now: u64,
+) -> Result<Vec<u64>, String> {
     let Some(list) = config.plans.get(&repo.name) else {
         return Ok(vec![]);
     };
     if list.len() > 50 {
         return Err("select at most 50 plan issues".into());
+    }
+    let cached = &plans[&repo.name];
+    if cached["selected"] == json!(list)
+        && cached["at"]
+            .as_u64()
+            .is_some_and(|t| t <= now && now - t < 180)
+        && let Ok(free) = serde_json::from_value(cached["free"].clone())
+    {
+        return Ok(free);
     }
     let mut tasks = vec![];
     for id in list {
@@ -103,6 +121,7 @@ fn unclaimed(repo: &Repo, config: &Config) -> Result<Vec<u64>, String> {
             free.push(id);
         }
     }
+    plans[&repo.name] = json!({"selected":list,"at":now,"free":free});
     Ok(free)
 }
 
@@ -179,7 +198,12 @@ fn worker(ws: &Path) -> Option<(String, String, Work)> {
     ))
 }
 
-fn collect(dir: &Path, plan: &Config, now: u64) -> Result<Vec<(String, Identity, Value)>, String> {
+fn collect(
+    dir: &Path,
+    plan: &Config,
+    now: u64,
+    plans: &mut Value,
+) -> Result<Vec<(String, Identity, Value)>, String> {
     let mut groups = BTreeMap::<_, Vec<Work>>::new();
     for ws in state::workspaces(dir).map_err(|e| e.to_string())? {
         if let Some((project, manager, w)) = worker(&ws) {
@@ -241,7 +265,7 @@ fn collect(dir: &Path, plan: &Config, now: u64) -> Result<Vec<(String, Identity,
                 );
             }
         }
-        facts.plan = unclaimed(&repo, plan)?;
+        facts.plan = unclaimed(&repo, plan, plans, now)?;
         let (room, place) = if facts.waiting.is_empty() && facts.plan.is_empty() {
             (false, false)
         } else {
@@ -284,7 +308,7 @@ fn tell(id: &Identity, manager: &str, finding: &Value, number: &str) -> bool {
         "--to",
         to,
         "--type",
-        "status",
+        "handoff",
         "--subject",
         &subject,
         "--body-file",
@@ -305,6 +329,7 @@ fn tell(id: &Identity, manager: &str, finding: &Value, number: &str) -> bool {
 }
 
 pub(crate) fn run(event: bool, hourly: bool) -> Result<Value, String> {
+    let requested = super::now();
     let home = workspace::home()?;
     let dir = home.state();
     let config = settings(&home.config().join("flow.json"))?;
@@ -319,14 +344,33 @@ pub(crate) fn run(event: bool, hourly: bool) -> Result<Value, String> {
         None
     };
     let old = watch::load(&path)?.unwrap_or_default();
-    let now = super::now() / 1000;
-    if hourly && !due(now, old["at"].as_u64().unwrap_or(0)) {
+    let began = super::now();
+    let now = began / 1000;
+    if event && covered(requested, old["began"].as_u64().unwrap_or(0), began)
+        || hourly && !due(now, old["at"].as_u64().unwrap_or(0))
+    {
         return Ok(empty);
     }
+    let mut plans = json!({});
+    if event {
+        for project in config.plans.keys() {
+            plans[project] = old["plans"][project].clone();
+        }
+    }
     let mut seen = json!({});
+    // Keep the high count through brief pressure spikes. A return clears the absence timer.
+    if let Some(previous) = old["seen"].as_object() {
+        for (key, mark) in previous {
+            let away = mark["away"].as_u64().unwrap_or(now);
+            if mark.is_object() && !due(now, away) {
+                seen[key] = mark.clone();
+                seen[key]["away"] = json!(away);
+            }
+        }
+    }
     let mut attention = vec![];
     let mut findings = vec![];
-    for (manager, id, finding) in collect(&dir, &config, now)? {
+    for (manager, id, finding) in collect(&dir, &config, now, &mut plans)? {
         if manager.is_empty() {
             attention.push(finding.clone());
         } else if event {
@@ -341,7 +385,7 @@ pub(crate) fn run(event: bool, hourly: bool) -> Result<Value, String> {
                     .to_string()
                     .as_bytes(),
             );
-            let prior = &old["seen"][&key];
+            let prior = &seen[&key];
             let count = finding["count"].as_u64().unwrap();
             let high = prior["high"].as_u64().unwrap_or(0);
             let start = prior["start"].as_u64().unwrap_or(now);
@@ -360,7 +404,10 @@ pub(crate) fn run(event: bool, hourly: bool) -> Result<Value, String> {
         findings.push(finding);
     }
     if event {
-        watch::save(&path, &json!({"at":now,"seen":seen,"attention":attention}))?;
+        watch::save(
+            &path,
+            &json!({"at":now,"began":began,"plans":plans,"seen":seen,"attention":attention}),
+        )?;
     }
     Ok(json!({"findings":findings,"attention":attention}))
 }
