@@ -73,7 +73,9 @@ pub fn run(path: &[&str], matches: &ArgMatches, render: Renderer) -> Option<Exit
         return None;
     }
     let args = matches
-        .get_many::<std::ffi::OsString>("operands")
+        .try_get_many::<std::ffi::OsString>("operands")
+        .ok()
+        .flatten()
         .into_iter()
         .flatten()
         .map(|s| s.to_str())
@@ -83,15 +85,9 @@ pub fn run(path: &[&str], matches: &ArgMatches, render: Renderer) -> Option<Exit
         return Some(ExitCode::from(2));
     };
     let result = match path {
-        ["flow"] => {
-            if args.is_empty() {
-                crate::worker::flow::run(matches.get_flag("event"), false)
-                    .map(|v| (0, v))
-                    .map_err(|e| (1, e))
-            } else {
-                Err((2, "flow takes no arguments".into()))
-            }
-        }
+        ["flow"] => crate::worker::flow::run(matches.get_flag("event"), false)
+            .map(|v| (0, v))
+            .map_err(|e| (1, e)),
         ["node", command] if args.is_empty() => crate::node::run(command, matches)
             .map(|v| (0, v))
             .map_err(|e| (1, e)),

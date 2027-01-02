@@ -200,3 +200,42 @@ fn active_wait_triggers_a_look_before_the_hour_is_up() {
     }
     panic!("wait did not trigger a look");
 }
+
+#[test]
+fn invalid_flow_settings_name_the_file_and_required_permissions() {
+    let w = World::new();
+    let config = w.home.join(".config/ikarus/flow.json");
+    for (text, mode) in [
+        ("{}", 0o644),
+        ("{", 0o600),
+        (r#"{"plans":"oops"}"#, 0o600),
+        (r#"{"plans":{"demo/own":[0]}}"#, 0o600),
+    ] {
+        write_file(&config, text, mode);
+        let reply = result(&mut w.slop(&["flow"]), 1);
+        let error = reply["error"].as_str().unwrap();
+        assert!(
+            error.contains("flow.json") && error.contains("0600"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn empty_lists_and_usage_match_a_normal_report() {
+    let w = World::new();
+    write_file(
+        &w.home.join(".config/ikarus/flow.json"),
+        r#"{"off":true}"#,
+        0o600,
+    );
+    assert_eq!(result(&mut w.slop(&["flow"]), 0)["attention"], json!([]));
+}
+
+#[test]
+fn flow_help_does_not_suggest_positional_arguments() {
+    let w = World::new();
+    let help = w.slop(&["flow", "--help"]).output().unwrap();
+    assert!(help.status.success());
+    assert!(!String::from_utf8_lossy(&help.stdout).contains("[operands]"));
+}

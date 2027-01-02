@@ -38,6 +38,7 @@ fn january_second_and_a_lost_event() {
         [("gate", 3), ("unclaimed", 3), ("flake", 2)]
     );
     assert!(results.iter().all(|f| f["next"].is_string()));
+    assert_eq!(results[1]["work"], "#1, #2, #3");
     assert_eq!(group.findings(&rows, &pulls, now, false, false).len(), 1);
     assert!(!due(now + 3599, now));
     assert!(due(now + 3600, now));
@@ -99,4 +100,11 @@ fn an_answer_or_date_cannot_be_satisfied_by_a_merge() {
         group.observe("one", line, "demo/own", &history, &pulls);
     }
     assert!(group.findings(&history, &pulls, 0, true, true).is_empty());
+}
+
+#[test]
+fn one_issue_number_is_looked_up_only_once() {
+    let c: Config = serde_json::from_value(json!({"plans":{"demo/own":[1,1,1,5]}})).unwrap();
+    let numbers: Vec<_> = c.plans["demo/own"].iter().map(|n| n.get()).collect();
+    assert_eq!(numbers, [1, 5]);
 }

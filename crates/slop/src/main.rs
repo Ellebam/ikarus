@@ -50,8 +50,8 @@ fn add(parent: &mut Command, path: &'static [&'static str], from: &slop_core::ap
         On::Linux => format!("{}. Works only on Linux.", from.help.trim_end_matches('.')),
     };
     let mut command = std::mem::take(node).about(help).subcommand_required(false);
-    // The list takes no other words.
-    if *from.path != ["commands"] {
+    // These reports take flags only.
+    if !matches!(from.path, ["commands"] | ["flow"]) {
         command = command.arg(
             Arg::new("operands")
                 .num_args(0..)

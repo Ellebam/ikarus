@@ -16,6 +16,13 @@ fn at(v: &Value) -> Option<u64> {
     ci::parse_rfc3339_ms(v).map(|t| t / 1000)
 }
 
+fn numbers(ids: &[u64]) -> String {
+    ids.iter()
+        .map(|n| format!("#{n}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 pub(super) fn ready(p: &Value) -> bool {
     p["state"] == "OPEN"
         && p["isDraft"] == false
@@ -101,7 +108,7 @@ impl Group {
             add(
                 "unclaimed",
                 self.plan.len(),
-                format!("{:?}", self.plan),
+                numbers(&self.plan),
                 "Check these ready issues and assign work if permitted.",
             );
         }
@@ -158,7 +165,7 @@ impl Group {
             add(
                 "stalled",
                 self.ready.len(),
-                format!("{:?}", self.ready),
+                numbers(&self.ready),
                 "Check what prevents these green pull requests from merging.",
             );
         }

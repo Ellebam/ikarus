@@ -13,7 +13,31 @@ use crate::{
 use report::Group;
 use serde_json::{Value, json};
 use slop_core::api::{hex::sha256, lock::Lock, paths, process, state};
-use std::{collections::BTreeMap, path::Path, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    time::Duration,
+};
+
+#[derive(Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Config {
+    off: bool,
+    plans: BTreeMap<String, BTreeSet<std::num::NonZeroU64>>,
+}
+
+fn settings(file: &Path) -> Result<Config, String> {
+    match state::load(file) {
+        Ok(c) => Ok(c),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !file.is_symlink() => {
+            Ok(Config::default())
+        }
+        Err(_) => Err(concat!(
+            "Check flow.json in the configuration folder. Use mode 0600 and a JSON object ",
+            "with optional off (boolean) and plans (project names mapped to lists of positive issue numbers)."
+        ).into()),
+    }
+}
 
 fn due(now: u64, last: u64) -> bool {
     last > now || now - last >= 3600
@@ -53,8 +77,8 @@ fn startable(issue: &Value, selected: &[Value]) -> bool {
         })
 }
 
-fn unclaimed(repo: &Repo, plan: &Value) -> Result<Vec<u64>, String> {
-    let Some(list) = plan.as_array() else {
+fn unclaimed(repo: &Repo, config: &Config) -> Result<Vec<u64>, String> {
+    let Some(list) = config.plans.get(&repo.name) else {
         return Ok(vec![]);
     };
     if list.len() > 50 {
@@ -62,7 +86,7 @@ fn unclaimed(repo: &Repo, plan: &Value) -> Result<Vec<u64>, String> {
     }
     let mut tasks = vec![];
     for id in list {
-        tasks.push(repo.issue(id.as_u64().filter(|n| *n > 0).ok_or("invalid plan issue")?)?);
+        tasks.push(repo.issue(id.get())?);
     }
     let mut free = vec![];
     for issue in tasks.iter().filter(|v| startable(v, &tasks)) {
@@ -155,7 +179,7 @@ fn worker(ws: &Path) -> Option<(String, String, Work)> {
     ))
 }
 
-fn collect(dir: &Path, plan: &Value, now: u64) -> Result<Vec<(String, Identity, Value)>, String> {
+fn collect(dir: &Path, plan: &Config, now: u64) -> Result<Vec<(String, Identity, Value)>, String> {
     let mut groups = BTreeMap::<_, Vec<Work>>::new();
     for ws in state::workspaces(dir).map_err(|e| e.to_string())? {
         if let Some((project, manager, w)) = worker(&ws) {
@@ -217,7 +241,7 @@ fn collect(dir: &Path, plan: &Value, now: u64) -> Result<Vec<(String, Identity, 
                 );
             }
         }
-        facts.plan = unclaimed(&repo, &plan[&project])?;
+        facts.plan = unclaimed(&repo, plan)?;
         let (room, place) = if facts.waiting.is_empty() && facts.plan.is_empty() {
             (false, false)
         } else {
@@ -283,10 +307,10 @@ fn tell(id: &Identity, manager: &str, finding: &Value, number: &str) -> bool {
 pub(crate) fn run(event: bool, hourly: bool) -> Result<Value, String> {
     let home = workspace::home()?;
     let dir = home.state();
-    let config = watch::load(&home.config().join("flow.json"))?.unwrap_or_default();
+    let config = settings(&home.config().join("flow.json"))?;
     let path = dir.join("flow.json");
-    let empty = json!({"findings":[]});
-    if config["off"] == true || !dir.is_dir() {
+    let empty = json!({"findings":[],"attention":[]});
+    if config.off || !dir.is_dir() {
         return Ok(empty);
     }
     let _guard = if event {
@@ -302,7 +326,7 @@ pub(crate) fn run(event: bool, hourly: bool) -> Result<Value, String> {
     let mut seen = json!({});
     let mut attention = vec![];
     let mut findings = vec![];
-    for (manager, id, finding) in collect(&dir, &config["plans"], now)? {
+    for (manager, id, finding) in collect(&dir, &config, now)? {
         if manager.is_empty() {
             attention.push(finding.clone());
         } else if event {

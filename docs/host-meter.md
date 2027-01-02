@@ -99,7 +99,7 @@ Run `ikarus flow` to see current findings without sending anything. Each row giv
 
 Room requires load below the number of available processors, at least 2 GiB of available memory and 10 GiB of disk space. A gate needs a free test place too. A paired agent host returns only the two answers and a timestamp. A missing reply or one over a minute old gives no room.
 
-Select issues with a private `flow.json` in the configuration folder beside `config.toml`, mode `0600`. For example, `{"plans":{"example/project":[12,15,19]}}` selects three issues. Use lower case and include the issues named by `Waits for #12` too. GitHub blocked-by links count as well. Without a list there is no unclaimed issue notice. Set `"off": true` in that file to switch off the report.
+Select issues with a private `flow.json` in the configuration folder beside `config.toml`, mode `0600`. For example, `{"plans":{"example/project":[12,15,19]}}` selects three issues. Use lower case, select up to 50 distinct issues and include the issues named by `Waits for #12` too. GitHub blocked-by links count as well. Without a list there is no unclaimed issue notice. Set `"off": true` in that file to switch off the report.
 
 After a gate, merge, worker start, wait or stop, the event runs `ikarus flow --event`. The host meter checks again after an hour without a report. There is no separate timer. The saved manager receives one message and another only when the count exceeds its earlier high. An item that clears can appear again. Without a manager it appears under `attention` in `ikarus flow` and in local `ikarus worker status`. Each computer keeps its own counts and active attention list in `~/.local/state/slop/flow.json`. These notices never start workers or change decisions.
 
