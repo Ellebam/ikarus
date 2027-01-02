@@ -1,6 +1,7 @@
 // No page of the app leads to the makers of Orca, apart from the thanks. Reads the sources of the release and runs the menu.
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
 import { release, tree } from './release.mjs'
@@ -61,4 +62,23 @@ test('no agent asks Google for its sign', skip, () => {
   const icons = readFileSync(path.join(tree, 'mobile/src/components/icons/MobileAgentIcon.tsx'), 'utf8')
   assert.doesNotMatch(icons, /<FaviconIcon\b/)
   assert.match(icons, /agent\?\.faviconDomain\) \{\s+return <AgentLetterIcon letter=\{\(explicitLabel \?\? agent\.label\)/)
+})
+test('no language offers the relay or an account of the makers to reach a computer', skip, async () => {
+  const code = (file) => readFileSync(path.join(tree, 'mobile', file), 'utf8')
+  const plain = stripTypeScriptTypes(code('src/diagnostics/troubleshoot-common-issues.tsx')).replace(/^import .*$/gm, 'const endpointPort = () => null')
+  const { troubleshootCommonIssues } = await import(`data:text/javascript,${encodeURIComponent(plain)}`)
+  const languages = globSync('mobile/src/i18n/locales/*.json', { cwd: tree })
+  assert.equal(languages.length, 11)
+  for (const language of languages) {
+    const words = JSON.parse(readFileSync(path.join(tree, language), 'utf8'))
+    const t = (key) => key.split('.').reduce((at, part) => at?.[part], words) ?? assert.fail(`${language} lacks ${key}`)
+    const { steps } = troubleshootCommonIssues(t).find(({ id }) => id === 'wifi')
+    assert.equal(new Set(steps).size, 4)
+    assert.doesNotMatch(steps.join(), /Relay|Orca/, language)
+    assert.match(t('home.screen.sameNetworkOnly'), /^[^.。]+[.。]$/, `${language}: one sentence, the second one offered an account`)
+  }
+  // The text beside the key is what a person reads when a catalog lacks it.
+  for (const file of ['src/home/MobileHomeScreen.tsx', 'src/diagnostics/computer-check.ts', 'src/diagnostics/troubleshoot-common-issues.tsx']) {
+    assert.doesNotMatch(code(file), /from anywhere|sign in to/, file)
+  }
 })

@@ -1,7 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <rect id="background" width="1024" height="1024" fill="#0d1229"/>
-  <g id="sun" transform="translate(162 162) scale(1.75)">
-    <path d="M200 30v50M200 320v50M30 200h50M320 200h50M80 80l35 35M285 285l35 35M80 320l35-35M285 115l35-35" stroke="#ffb627" stroke-width="18" stroke-linecap="round"/>
-    <circle cx="200" cy="200" r="88" fill="#ffd166"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Ikarus</title>
+  <defs>
+    <g id="left-wings" fill="#ffcf46">
+      <path d="M151 174 Q153 169 158 172 Q222 208 256 239 C254 335 274 411 316 467 C243 433 177 363 140 304 C116 266 134 222 151 174Z"/>
+      <path d="M130 322 Q131 318 134 323 C185 404 234 443 307 479 C320 486 325 507 334 524 L328 583 C300 552 254 541 213 518 C148 482 111 435 127 342Z"/>
+      <path d="M512 209 C358 207 243 380 347 506 H341 Q333 506 333 514 V538 H395 V514 Q395 506 387 506 H378 C301 399 386 242 512 209Z"/>
+    </g>
+    <path id="arm" d="M352 621 C330 633 313 669 303 683 Q299 690 292 686 C273 676 258 650 246 638 C246 617 233 593 221 581 Q209 569 201 576 C189 584 197 598 204 609 C183 603 169 586 152 587 C134 587 125 600 132 618 C142 641 161 658 187 669 Q198 674 205 689 C222 728 248 763 285 780 C321 795 348 776 373 740 C394 710 418 680 413 657Z"/>
+    <clipPath id="arm-edge" clipPathUnits="userSpaceOnUse">
+      <path d="M352 621 C330 633 313 669 303 683 Q299 690 292 686 C273 676 258 650 246 638 C246 617 233 593 221 581 Q209 569 201 576 C189 584 197 598 204 609 C183 603 169 586 152 587 C134 587 125 600 132 618 C142 641 161 658 187 669 Q198 674 205 689 C222 728 248 763 285 780 C321 795 348 776 373 740 C394 710 418 680 413 657Z"/>
+    </clipPath>
+    <path id="torso" d="M384 582 C416 559 455 551 489 558 L570 551 C606 550 649 562 666 590 C683 615 685 650 672 684 L645 736 L635 805 H398 L388 746 C371 726 363 706 367 678Z"/>
+    <clipPath id="left-suit" clipPathUnits="userSpaceOnUse">
+      <rect x="310" y="525" width="172" height="286"/>
+    </clipPath>
+    <path id="chest" d="M462 561 C506 576 569 582 617 556 C647 559 670 584 677 621 C684 658 669 694 648 729 L633 750 Q607 741 590 736 H536 Q519 739 506 753 L457 683 L438 628Z"/>
+    <clipPath id="chest-edge" clipPathUnits="userSpaceOnUse">
+      <path d="M462 561 C506 576 569 582 617 556 C647 559 670 584 677 621 C684 658 669 694 648 729 L633 750 Q607 741 590 736 H536 Q519 739 506 753 L457 683 L438 628Z"/>
+    </clipPath>
+    <path id="belt" d="M373 800 Q382 793 405 795 H625 Q649 795 649 808 V836 Q649 851 633 852 H388 Q368 851 368 837 V812 Q368 804 373 800Z"/>
+    <clipPath id="belt-edge" clipPathUnits="userSpaceOnUse">
+      <path d="M373 800 Q382 793 405 795 H625 Q649 795 649 808 V836 Q649 851 633 852 H388 Q368 851 368 837 V812 Q368 804 373 800Z"/>
+    </clipPath>
+
+    <path id="arm-bands" d="M172 667 C209 675 243 650 244 616 L258 626 C264 656 232 691 192 695Z M207 714 C234 712 261 685 269 659 L290 678 C293 707 270 744 228 756Z M288 671 C329 676 365 714 323 789 L344 796 C388 727 371 691 302 660Z"/>
+    <path id="belt-loops" d="M433 791 H458 V855 H433Z M575 791 H605 V855 H575Z"/>
+    
+    <g id="left-arm" stroke-linejoin="round">
+      <g clip-path="url(#arm-edge)" stroke="none"><rect x="110" y="560" width="310" height="245" fill="#e6eaf4"/><use href="#arm-bands" fill="#9aa4bd"/></g>
+      <use href="#arm" fill="none" stroke="#03060c" stroke-width="0"/>
+    </g>
+  </defs>
+
+  <rect id="background" width="1024" height="1024" fill="#03060c"/>
+
+  <g transform="translate(512 512) scale(1.035) translate(-512 -512)">
+    <g id="wings">
+      <use href="#left-wings"/>
+      <use href="#left-wings" transform="translate(1024 0) scale(-1 1)"/>
+    </g>
+
+    <g id="suit" stroke="#242e40" stroke-linejoin="round">
+      <rect x="311" y="530" width="390" height="151" rx="13" fill="#9aa4bd" stroke-width="9"/>
+      <use href="#left-arm"/>
+      <use href="#left-arm" transform="translate(1024 9) scale(-1 1)"/>
+
+      <use href="#torso" fill="#242e40" stroke-width="10"/>
+      <use href="#torso" fill="#9aa4bd" stroke-width="10" clip-path="url(#left-suit)"/>
+      <path d="M402 697 L460 671 L523 718 L596 719 L646 755 L632 803 H406 L399 759 L388 738Z" fill="#9aa4bd" stroke-width="10"/>
+      <path d="M484 795 L497 755 L533 735 L594 736 L588 800Z" fill="#9aa4bd" stroke-width="10"/>
+
+      <use href="#chest" fill="#eef1f8" stroke="none"/>
+      <path d="M449 714 L669 581 L685 607 L465 740Z" fill="#fcfdff" stroke="none" clip-path="url(#chest-edge)"/>
+      <use href="#chest" fill="none" stroke="#242e40" stroke-width="10"/>
+
+      <path d="M317 625 C334 576 384 546 428 557 C451 563 465 579 463 604 C441 612 422 629 402 652 C371 635 344 625 322 638Z" fill="#eef1f8" stroke-width="11"/>
+      <path d="M627 565 C670 571 697 597 709 641 Q714 655 702 656 L678 648 C676 618 654 585 627 565Z" fill="#eef1f8" stroke-width="8"/>
+
+      <g clip-path="url(#belt-edge)" stroke="none"><rect x="360" y="790" width="302" height="72" fill="#eef1f8"/><use href="#belt-loops" fill="#9aa4bd"/></g>
+      <use href="#belt" fill="none" stroke="#03060c" stroke-width="0"/>
+      <rect x="498" y="792" width="80" height="70" rx="15" fill="#ffcf46" stroke="#03060c" stroke-width="8"/>
+    </g>
+
+    <g id="helmet">
+      <path d="M420 467 C433 440 488 421 537 431 C574 435 612 456 612 478 C610 501 579 514 547 525 C507 535 465 532 441 517 C427 508 419 486 420 467Z" fill="#242e40"/>
+      <path d="M498 503 Q529 483 561 488 Q574 489 576 503 L589 553 L503 557Z" fill="#9aa4bd" stroke="#242e40" stroke-width="8"/>
+      <path d="M400 448 C399 414 422 379 453 360 C484 341 531 334 555 355 C579 373 603 406 608 443 C613 458 615 472 609 484 C590 469 555 479 513 491 C487 499 470 512 460 522 C431 523 410 502 402 477Z" fill="#eef1f8" stroke="#03060c" stroke-width="7"/>
+      <path d="M445 414 C462 380 496 354 526 353 C562 350 591 385 603 441 Q604 446 598 446 C572 442 527 457 495 467 Q489 468 487 461 C482 440 467 423 445 414Z" fill="#03060c" stroke="#e8edf7" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M476 394 Q496 366 533 361 Q543 360 550 365 Q516 376 493 403Z" fill="#fcfdff"/>
+      <ellipse cx="433" cy="468" rx="34" ry="40" transform="rotate(-13 433 468)" fill="#9aa4bd"/>
+      <ellipse cx="423" cy="470" rx="24" ry="32" transform="rotate(-13 423 470)" fill="#eef1f8"/>
+
+      <path d="M443 529 C463 523 495 532 523 536 C560 543 598 544 615 536 L627 540 Q632 549 631 568 Q630 580 618 586 C565 599 506 588 433 558 Q429 542 443 529Z" fill="#eef1f8" stroke="#242e40" stroke-width="9"/>
+      <path d="M446 555 C503 576 569 594 625 576 L625 587 C568 605 499 582 446 563Z" fill="#9aa4bd"/>
+    </g>
   </g>
 </svg>

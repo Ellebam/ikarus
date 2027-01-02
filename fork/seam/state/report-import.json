@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-hooks/installation/managed-agent-hook-status-report.ts",
+  "line": "import { reportAgentHookFailure } from './agent-hook-failure-sink'",
+  "text": [
+    "import { reportAgentHookFailure } from './agent-hook-failure-sink'",
+    "import { withReason } from '../../ikarus/agent-state'"
+  ],
+  "reason": "For the next change.",
+  "test": "fork/test/agent-state.test.mjs"
+}

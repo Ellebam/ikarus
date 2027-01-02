@@ -133,3 +133,13 @@ test('the screen is drawn by the app, stands in the settings and takes nothing f
   assert.match(code('src/settings/mobile-settings-menu-items.ts'), /\.\.\.boardRow\(push\)/)
   assert.match(code('ikarus/board-row.ts'), /push\('\/ikarus\/board'\)/)
 })
+test('the note and its button stay above the keyboard', skip, () => {
+  const screen = code('app/ikarus/board.tsx')
+  const form = code('ikarus/board-question.tsx')
+  // The keyboard comes up and the note grows a line: both times the end of the form is shown, but only while the note is written.
+  assert.match(screen, /const follow = \(\) => \{\s+if \(writing\.current\) \{\s+scroll\.current\?\.scrollToEnd\(\)/)
+  assert.match(screen, /Keyboard\.addListener\('keyboardDidShow', follow\)/)
+  assert.match(screen, /onContentSizeChange=\{follow\}/)
+  assert.match(screen, /const askAgain = \(words: string \| null\) => \{\s+writing\.current = false/)
+  assert.match(form, /onFocus=\{\(\) => onNote\(true\)\}\s+onBlur=\{\(\) => onNote\(false\)\}\s+multiline/)
+})

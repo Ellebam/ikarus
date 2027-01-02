@@ -1,0 +1,7 @@
+{
+  "file": "src/preload/api/preferences/settings-api.ts",
+  "line": "export type AgentHookRowState = { agent: string; present: boolean | null }",
+  "text": "export type AgentHookRowState = { agent: string; present: boolean | null; reason?: string }",
+  "reason": "The switch shows why a program has no hook.",
+  "test": "fork/test/agent-state.test.mjs"
+}

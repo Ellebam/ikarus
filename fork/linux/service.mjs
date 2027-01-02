@@ -570,6 +570,30 @@ const cases = {
     }
   },
 
+  /** The server says of each program on its computer whether it is ready. A server of Orca says nothing about them. */
+  async programs() {
+    const who = await world()
+    const { cases: made } = JSON.parse(fs.readFileSync(new URL('../test/ready-cases.json', import.meta.url), 'utf8'))
+    const states = ['signed-out', 'expired', 'ready']
+    await Promise.all(['orca', 'ikarus'].map((app) => install(who, app)))
+    const ask = async (app, params) => JSON.parse(await call(who, app, 'preflight.check', params)).result ?? {}
+    const ids = [...new Set(made.map((one) => one.program))]
+    for (const wanted of ['missing', ...states]) {
+      const now = ids.map((id) => made.find((one) => one.program === id && one.state === wanted) ?? { program: id, script: null, state: 'missing' })
+      for (const { program: id, script } of now) {
+        fs.rmSync(`${who.home}/bin/${id}`, { force: true })
+        if (script !== null) fs.writeFileSync(`${who.home}/bin/${id}`, `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+      }
+      const { programs = [] } = await ask('ikarus', { programs: !plant.unasked })
+      const told = (list) => list.map((one) => `${one.id ?? one.program} ${one.state}`).sort().join(', ')
+      check(`each program that can be ${wanted} says so`, told(programs) === told(now), told(programs))
+    }
+    const quiet = await ask('ikarus', {})
+    check('a caller that does not ask for the programs gets the old answer', quiet.git && !quiet.programs, JSON.stringify(quiet))
+    const orca = await ask('orca', { programs: true })
+    check('a server of Orca answers and names no state, so it is not known', orca.git && !orca.programs, JSON.stringify(orca))
+  },
+
   /** An agent in a terminal of Ikarus works with the notes through the command, and the app reads them as files. */
   async notes() {
     const who = await commanded()

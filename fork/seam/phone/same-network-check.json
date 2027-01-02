@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/diagnostics/computer-check.ts",
+  "line": "'Connects on the same Wi-Fi or Tailscale. To connect from anywhere, sign in to Orca on your computer and pair again.'",
+  "text": "'Connects on the same Wi-Fi or Tailscale.'",
+  "reason": "The text beside the key of same-network-en.json.",
+  "test": "fork/phone/test/links.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/i18n/locales/zh-Hant.json",
+  "line": "\"sameNetworkOnly\": \"僅能在同一 Wi-Fi 或 Tailscale 下連線。若要隨時隨地連線，請在電腦上登入 Orca 並重新配對。\"",
+  "text": "\"sameNetworkOnly\": \"僅能在同一 Wi-Fi 或 Tailscale 下連線。\"",
+  "reason": "We have no relay, so an account of the makers does not help.",
+  "test": "fork/phone/test/links.test.mjs"
+}
