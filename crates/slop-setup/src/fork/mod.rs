@@ -44,6 +44,9 @@ const SOURCE: &str = "https://github.com/stablyai/orca";
 /// The release with our changes on the default branch. Checks of our own code leave it out by this name.
 const FOLDER: &str = "orca";
 const LOCK: &str = "orca.lock";
+/// The start of the name of the folder in which an import makes all ready.
+const ASIDE: &str = ".orca-";
+const PAGE: &str = "docs/orca-import.md";
 /// Each commit of this branch holds exactly the files of one release.
 const BRANCH: &str = "orca-releases";
 const LIMIT: usize = 64 * 1024 * 1024;
@@ -89,7 +92,10 @@ fn git_with(dir: &Path, place: &[(&str, &Path)], args: &[&str]) -> io::Result<St
     let out = process::run(&mut cmd, Duration::from_secs(60 * MINUTES), LIMIT)?;
     if out.code != 0 {
         let text = String::from_utf8_lossy(&out.stderr);
-        let line = text.lines().last().unwrap_or_default().escape_debug();
+        // Git gives its reason first and general advice behind it.
+        let reason = |l: &&str| l.starts_with("fatal: ") || l.starts_with("error: ");
+        let line = text.lines().find(reason).or(text.lines().last());
+        let line = line.unwrap_or_default().escape_debug();
         let name = args
             .iter()
             .find(|a| !a.starts_with('-') && !a.contains('='));
@@ -242,6 +248,15 @@ fn carry(root: &Path, from: &Path, lock: &Lock) -> io::Result<()> {
 }
 
 fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
+    for entry in root.read_dir()? {
+        let name = entry?.file_name();
+        if name.as_bytes().starts_with(ASIDE.as_bytes()) {
+            return Err(bad(format!(
+                "another import works here, or a stopped one left {}. {PAGE} says how to go back",
+                name.display()
+            )));
+        }
+    }
     let old = match root.join(LOCK).symlink_metadata() {
         Ok(_) => Some(load(root)?),
         Err(_) => None,
@@ -271,7 +286,7 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
     let branch = format!("refs/heads/{BRANCH}");
     if root.join(FOLDER).symlink_metadata().is_ok() || git(root, &["rev-parse", &branch]).is_ok() {
         return Err(bad(format!(
-            "{FOLDER}/ or the branch {BRANCH} exists without {LOCK}"
+            "{FOLDER}/ or the branch {BRANCH} exists without {LOCK}. After a stopped import, {PAGE} says how to go back"
         )));
     }
     let (dir, mut lock) = fetch(source, release, true)?;
@@ -335,7 +350,7 @@ fn place(root: &Path, from: &Path, lock: &Lock) -> io::Result<()> {
     let staged = || {
         git(root, &["add", "-f", "--", LOCK])?;
         // The files come into a folder of our own, which then moves to its place in one step.
-        let dir = tempfile::Builder::new().prefix(".orca-").tempdir_in(root)?;
+        let dir = tempfile::Builder::new().prefix(ASIDE).tempdir_in(root)?;
         write(root, from, lock, &ours(root, "index")?, dir.path())?;
         // This never replaces a folder that holds something.
         fs::rename(dir.path().join(FOLDER), root.join(FOLDER)).map_err(|e| {
@@ -444,6 +459,13 @@ fn disk(root: &Path, wrong: &mut Vec<String>) -> io::Result<[usize; 4]> {
     Ok([files, programs, links, hidden])
 }
 
+fn no_branch() -> io::Error {
+    let name = format!("refs/heads/{BRANCH}");
+    bad(format!(
+        "no branch {BRANCH}, run `git fetch origin {name}:{name}`"
+    ))
+}
+
 /// The branch of the releases here and as the server had it last, as far as they exist.
 fn tips(root: &Path) -> Vec<String> {
     let names = ["heads", "remotes/origin"].map(|place| format!("refs/{place}/{BRANCH}"));
@@ -460,7 +482,7 @@ fn compare(
     wrong: &mut Vec<String>,
 ) -> io::Result<[usize; 4]> {
     if tips.is_empty() {
-        return Err(bad(format!("no branch {BRANCH}, fetch it from origin")));
+        return Err(no_branch());
     }
     if tips.iter().any(|tip| *tip != lock.import) {
         wrong.push(format!(
@@ -543,7 +565,7 @@ fn verify(root: &Path, source: &str) -> io::Result<String> {
     }
     let tips = tips(root);
     let tip = tips.first();
-    let tip = tip.ok_or_else(|| bad(format!("no branch {BRANCH}, fetch it from origin")))?;
+    let tip = tip.ok_or_else(no_branch)?;
     let tip = std::slice::from_ref(tip);
     let [files, programs, links, hidden] = compare(root, &lock, &now.tree, tip, &mut wrong)?;
     changed(&lock, wrong)?;

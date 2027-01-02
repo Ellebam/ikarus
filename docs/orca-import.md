@@ -86,14 +86,37 @@ It stops before it changes anything in these cases.
 
 - `orca/` differs from the older release, in the last commit or on the disk.
 - A file lies in `orca/` that is not part of the release, also one that Git ignores, such as a build result. The change of the folder would delete it, so move it away.
-- The branch `orca-releases`, here or as the server had it last, does not end with the commit that `orca.lock` names. Run `git fetch origin orca-releases:orca-releases` when only yours is old.
+- The branch `orca-releases`, here or as the server had it last, does not end with the commit that `orca.lock` names. The message says what to do. When the server is ahead, take the newest main into your branch first.
 - `fork/brand.json` and `orca.lock` name different releases.
 - `fork/brand.json` or `orca.lock` is a link, may be run as a program, or differs on the disk from the last commit.
 - Another worktree stands on the branch `orca-releases`.
 
 It does not ask the source about the older release again. `ikarus fork verify` does that, so run it first when you want to know whether that tag moved.
 
-When a later step fails, the older release comes back with its files, its index and its branch. Only when the computer goes off in the middle can a half changed folder stay. Then run `git restore orca orca.lock fork/brand.json`, set the branch back with `git update-ref refs/heads/orca-releases <import in orca.lock>`, and delete the folder `.orca-` with its random ending.
+When a later step fails, the older release comes back with its files, its index and its branch. Two imports at once do no harm, also in two worktrees, because the second one stops. Do not change anything in `orca/` while an import runs.
+
+### Back to the older release
+
+A program that is stopped in the middle cannot clean up, whether by Ctrl-C, by `kill` or because the computer goes off. A folder `.orca-` with a random ending then stays, and the next import names it. The same commands also take back a finished import that you have not committed. Run them at the top of the repository.
+
+```sh
+git restore --source=HEAD --staged --worktree orca orca.lock fork/brand.json
+git clean -ffdxq orca
+git update-ref refs/heads/orca-releases "$(sed -n 's/^import = "\(.*\)"$/\1/p' orca.lock)"
+rm -rf .orca-*
+```
+
+The second command deletes every file in `orca/` that is not part of the release. When Git says that `index.lock` exists and no other Git runs, delete that file first.
+
+### Back to no release
+
+When the first import was stopped, `orca.lock` is not in the last commit. Only then use these commands.
+
+```sh
+git rm -rfq --cached --sparse --ignore-unmatch orca orca.lock
+if git rev-parse -q --verify refs/heads/orca-releases; then git update-ref -d refs/heads/orca-releases; fi
+rm -rf orca orca.lock .orca-*
+```
 
 ## Verify
 

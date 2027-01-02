@@ -256,6 +256,15 @@ fn what_somebody_does_during_the_import_stays() {
     fs::remove_file(&tool).unwrap();
     fs::remove_file(&mine).unwrap();
     assert!(before == state(&t));
+    let git = "#!/bin/sh\ncase \"$*\" in *read-tree*) touch .git/ready;; *-vsz*) [ ! -e .git/ready ] || echo >> fork/brand.json;; esac\nexec /usr/bin/git \"$@\"\n";
+    write_program(&tool, git, 0o700);
+    t.check(&import, "fork/brand.json must be a plain file");
+    fs::remove_file(&tool).unwrap();
+    fs::remove_file(t.cwd.join(".git/ready")).unwrap();
+    assert!(text(t.cwd.join("fork/brand.json")).ends_with("\n\n"));
+    t.git(&["checkout", "-q", "--", "fork/brand.json"]);
+    mode(t.cwd.join("fork/brand.json"), 0o600);
+    assert!(before == state(&t));
     // Somebody stages something at the last moment.
     let git = "#!/bin/sh\ncase \"$*\" in *update-ref*orca-releases*) /usr/bin/git update-index --assume-unchanged own;; esac\nexec /usr/bin/git \"$@\"\n";
     write_program(&tool, git, 0o700);
@@ -338,4 +347,150 @@ fn a_file_that_names_the_release_must_be_a_plain_one() {
     t.git(&["rm", "-q", "fork/brand.json"]);
     t.git(&["commit", "-qm", "No brand"]);
     t.ok(&["fork", "import", "v1.0.10", "--from", path(&from)]);
+}
+
+/// The commands that the page gives below a heading.
+fn page(heading: &str) -> String {
+    let page = text(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/orca-import.md"
+    ));
+    let (_, rest) = page.split_once(heading).unwrap();
+    let (_, rest) = rest.split_once("```sh\n").unwrap();
+    rest.split_once("```").unwrap().0.to_owned()
+}
+
+/// Stops the import for good at each of these calls of Git, and once not at all. Then the commands of the page
+/// must bring everything back.
+fn way_back(t: &Setup, import: &[&str], heading: &str, stops: &[&str]) {
+    let before = state(t);
+    let tool = t.root.join("tools/git");
+    for at in [stops, &["never) exit"]].concat() {
+        let git = format!("#!/bin/sh\ncase \"$*\" in {at};; esac\nexec /usr/bin/git \"$@\"\n");
+        write_program(&tool, git, 0o700);
+        let out = t.cmd(&t.slop).args(import).output().unwrap();
+        assert_eq!(out.status.success(), at == "never) exit", "{at}");
+        fs::remove_file(&tool).unwrap();
+        assert!(before != state(t), "nothing to bring back: {at}");
+        if !out.status.success() {
+            t.check(import, "docs/orca-import.md says how to go back");
+        }
+        let mut sh = t.cmd("/bin/sh");
+        sh.args(["-ec", &page(heading)]);
+        t.run(sh, "", "");
+        assert!(before == state(t), "not as before: {at}");
+    }
+    t.ok(import);
+}
+
+#[test]
+fn the_page_brings_the_older_release_back_after_a_stop() {
+    let (t, from) = two();
+    // Git gives each file the usual rights.
+    fs::remove_file(t.cwd.join("fork/brand.json")).unwrap();
+    t.git(&["checkout", "-q", "--", "fork/brand.json"]);
+    let import = ["fork", "import", "v1.0.10", "--from", path(&from)];
+    let stops = [
+        "*read-tree*) kill -9 $PPID; exit",
+        "*update-ref*orca-releases*) kill -9 $PPID; exit",
+        "*update-ref*orca-releases*) /usr/bin/git \"$@\"; kill -9 $PPID; exit",
+    ];
+    way_back(&t, &import, "### Back to the older release", &stops);
+}
+
+#[test]
+fn the_page_takes_a_first_release_away_after_a_stop() {
+    let t = ours();
+    let from = release(&t);
+    let import = ["fork", "import", "v1.0.0", "--from", path(&from)];
+    let stops = [
+        "*update-ref*orca-releases*) /usr/bin/git \"$@\"; kill -9 $PPID; exit",
+        "*read-tree*) kill -9 $PPID; exit",
+        "*read-tree*) /usr/bin/git \"$@\"; kill -9 $PPID; exit",
+    ];
+    way_back(&t, &import, "### Back to no release", &stops);
+}
+
+#[test]
+fn two_imports_at_once_never_take_a_release_off_the_branch() {
+    let (t, from) = two();
+    let tool = t.root.join("tools/git");
+    // Another worktree finishes its import while this one looks at its folder for the last time.
+    let other = t.git(&[
+        "commit-tree",
+        "-p",
+        "orca-releases",
+        "-m",
+        "Other",
+        "HEAD:orca",
+    ]);
+    let old = t.git(&["rev-parse", "orca-releases"]);
+    // Right after the branch was read, and after all files were.
+    for at in ["*for-each-ref*", "*-vsz*"] {
+        let git = format!(
+            "#!/bin/sh\ncase \"$*\" in *read-tree*) touch .git/ready;; {at}) [ ! -e .git/ready ] || /usr/bin/git update-ref refs/heads/orca-releases {other};; esac\nexec /usr/bin/git \"$@\"\n"
+        );
+        write_program(&tool, git, 0o700);
+        t.check(
+            &["fork", "import", "v1.0.10", "--from", path(&from)],
+            "ends with another commit than orca.lock names. Unless another worktree",
+        );
+        fs::remove_file(&tool).unwrap();
+        fs::remove_file(t.cwd.join(".git/ready")).unwrap();
+        assert_eq!(t.git(&["rev-parse", "orca-releases"]), other);
+        assert_eq!(t.git(&["diff", "--cached", "--name-only"]), "");
+        assert_eq!(text(t.cwd.join("orca/README.md")), "Invented\n");
+        t.git(&["update-ref", "refs/heads/orca-releases", &old]);
+    }
+}
+
+#[test]
+fn a_refusal_names_the_next_step() {
+    let (t, from) = two();
+    let import = ["fork", "import", "v1.0.10", "--from", path(&from)];
+    let right = t.git(&["rev-parse", "orca-releases"]);
+    let other = t.git(&["commit-tree", "-p", &right, "-m", "Other", "HEAD:orca"]);
+
+    // An import that nobody committed leaves the branch ahead, and the files are fine.
+    t.git(&["update-ref", "refs/heads/orca-releases", &other]);
+    let step = format!("set it back with `git update-ref refs/heads/orca-releases {right}`");
+    t.check(&import, &step);
+    t.git(&["update-ref", "refs/heads/orca-releases", &right]);
+
+    t.git(&["update-ref", "refs/remotes/origin/orca-releases", &other]);
+    t.check(&import, "take the newest main in first");
+    t.git(&["update-ref", "-d", "refs/remotes/origin/orca-releases"]);
+
+    t.git(&["update-ref", "-d", "refs/heads/orca-releases"]);
+    let fetch = "run `git fetch origin refs/heads/orca-releases:refs/heads/orca-releases`";
+    t.check(&import, fetch);
+    t.check(&["fork", "verify", "--from", path(&from)], fetch);
+    t.git(&["update-ref", "refs/heads/orca-releases", &right]);
+
+    for name in ["orca.lock", "fork/brand.json"] {
+        mode(t.cwd.join(name), 0o400);
+        t.check(&import, &format!("{name} cannot be written"));
+        mode(t.cwd.join(name), 0o600);
+    }
+    let empty = t.root.join("empty");
+    fs::create_dir(&empty).unwrap();
+    t.check(
+        &["fork", "import", "v1.0.10", "--from", path(&empty)],
+        "does not appear to be a git repository",
+    );
+    assert_eq!(t.git(&["diff", "--cached", "--name-only"]), "");
+
+    // The older files cannot go, so the answer names them.
+    mode(t.cwd.join("orca/bin"), 0o500);
+    let answer = t.ok(&import);
+    assert!(answer.contains("could not be removed"), "{answer}");
+    for entry in fs::read_dir(&t.cwd).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_name().to_string_lossy().starts_with(".orca-") {
+            assert!(answer.contains(path(&entry.path())), "{answer}");
+            mode(entry.path().join("old/bin"), 0o700);
+            return;
+        }
+    }
+    panic!("nothing was left");
 }

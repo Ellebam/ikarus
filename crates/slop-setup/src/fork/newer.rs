@@ -19,13 +19,45 @@ fn plain(root: &Path, name: &str) -> io::Result<Option<String>> {
         .strip_prefix("100644 ")
         .and_then(|row| row.split(' ').next());
     let kept = blob.and_then(|blob| git(root, &["cat-file", "blob", blob]).ok());
-    kept.filter(|kept| real && fs::read(&path).is_ok_and(|disk| disk == kept.as_bytes()))
-        .map(Some)
+    let kept = kept
+        .filter(|kept| real && fs::read(&path).is_ok_and(|disk| disk == kept.as_bytes()))
         .ok_or_else(|| {
             bad(format!(
                 "{name} must be a plain file, the same on the disk as in the last commit"
             ))
-        })
+        })?;
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .map_err(|e| bad(format!("{name} cannot be written: {e}")))?;
+    Ok(Some(kept))
+}
+
+/// The end of the branch here, or nothing when only the server has it. Anything else than the release of the lock
+/// is refused, because the new commit would take the place of one that somebody else made.
+fn tip(root: &Path, old: &Lock) -> io::Result<String> {
+    let read = |place: &str| {
+        let name = format!("refs/{place}/{BRANCH}");
+        git(root, &["rev-parse", "-q", "--verify", &name]).unwrap_or_default()
+    };
+    let other = |tip: &str| !tip.is_empty() && tip != old.import;
+    let (here, there) = (read("heads"), read("remotes/origin"));
+    if here.is_empty() && there.is_empty() {
+        return Err(no_branch());
+    }
+    let why = format!("ends with another commit than {LOCK} names");
+    if other(&here) {
+        let import = old.import.escape_debug();
+        return Err(bad(format!(
+            "the branch {BRANCH} {why}. Unless another worktree brings a release in, set it back with `git update-ref refs/heads/{BRANCH} {import}`"
+        )));
+    }
+    if other(&there) {
+        return Err(bad(format!(
+            "the branch {BRANCH} of the server {why}. Deliver the release here, or take the newest main in first"
+        )));
+    }
+    Ok(here)
 }
 
 /// The text of the brand file for the new release. Without the file there is nothing to write.
@@ -53,6 +85,7 @@ fn brand(root: &Path, old: &Lock, new: &Lock) -> io::Result<Option<String>> {
 fn untouched(root: &Path, old: &Lock) -> io::Result<()> {
     plain(root, LOCK)?;
     brand(root, old, old)?;
+    tip(root, old)?;
     let branch = format!("refs/heads/{BRANCH}");
     let stands = ["for-each-ref", "--format=%(worktreepath)", &branch];
     if !git(root, &stands)?.is_empty() {
@@ -68,7 +101,14 @@ fn untouched(root: &Path, old: &Lock) -> io::Result<()> {
         )));
     }
     let mut wrong = vec![];
-    compare(root, old, &old.tree, &tips(root), &mut wrong)?;
+    // The branch itself was looked at above, and a move of it since then gets its own sentence later.
+    compare(
+        root,
+        old,
+        &old.tree,
+        std::slice::from_ref(&old.import),
+        &mut wrong,
+    )?;
     changed(old, wrong)
 }
 
@@ -137,7 +177,7 @@ pub(super) fn import(root: &Path, source: &str, release: &str, old: &Lock) -> io
     lock.import = git(root, &commit)?;
 
     // All is made ready beside the folder. Until the last steps nothing in its place changes.
-    let temp = tempfile::Builder::new().prefix(".orca-").tempdir_in(root)?;
+    let temp = tempfile::Builder::new().prefix(ASIDE).tempdir_in(root)?;
     let aside = temp.path().to_owned();
     let index = ours(root, "index")?;
     let before = fs::read(&index)?;
@@ -162,7 +202,8 @@ pub(super) fn import(root: &Path, source: &str, release: &str, old: &Lock) -> io
     // Somebody can have worked in the folder in the meantime.
     untouched(root, old)?;
     let branch = format!("refs/heads/{BRANCH}");
-    let here = git(root, &["rev-parse", "-q", "--verify", &branch]).unwrap_or_default();
+    // A release that came onto the branch since the look above stays there.
+    let here = tip(root, old)?;
     let mut back = Back {
         root,
         aside: aside.clone(),
@@ -170,7 +211,8 @@ pub(super) fn import(root: &Path, source: &str, release: &str, old: &Lock) -> io
         branch: None,
     };
     for (name, _) in &texts {
-        back.files.push((name, fs::read(root.join(name))?));
+        let kept = plain(root, name)?.unwrap_or_default();
+        back.files.push((name, kept.into_bytes()));
     }
     let mut swap = || {
         fs::rename(root.join(FOLDER), aside.join("old"))?;
@@ -195,8 +237,15 @@ pub(super) fn import(root: &Path, source: &str, release: &str, old: &Lock) -> io
             }
         });
     }
+    let left = match temp.close() {
+        Ok(()) => String::new(),
+        Err(_) => format!(
+            "\nThe older files in {} could not be removed, delete that folder.",
+            aside.display()
+        ),
+    };
     Ok(format!(
-        "{release} takes the place of {} on the branch {BRANCH} and staged as {FOLDER}/, {} files\ncommit {}\ntree {}\nNothing is pushed. Commit, then run `ikarus fork verify`, with the same --from if you gave one.",
+        "{release} takes the place of {} on the branch {BRANCH} and staged as {FOLDER}/, {} files\ncommit {}\ntree {}\nNothing is pushed. Commit, then run `ikarus fork verify`, with the same --from if you gave one.{left}",
         old.release,
         files.len(),
         lock.commit,
