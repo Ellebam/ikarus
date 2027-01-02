@@ -119,6 +119,7 @@ test('the list', { timeout: 600_000 }, async (t) => {
       await part.getByRole('listitem').filter({ hasText: 'Plant the beans' }).waitFor({ state: 'detached' })
       assert.equal(await part.getByRole('listitem').count(), 5)
       // The row leads to the agent, and the list makes room for it.
+      await page.waitForTimeout(700)
       await part.getByRole('listitem').filter({ hasText: 'Water the herbs' }).click()
       await page.getByText('The page before').waitFor()
       assert.match(await page.evaluate(async () => (await import('/src/store/index.ts')).useAppStore.getState().activeTabId), /^tab-2/)
@@ -139,6 +140,145 @@ test('the list', { timeout: 600_000 }, async (t) => {
       })))
     assert.deepEqual(lost, [])
   })
+
+  const ASKS = [question(1, 'Which colour?'), ...[2, 3, 4, 5, 6, 7].map((n) => question(n, `Approve number ${n}?`, { options: [], context: 'One line.\n\n'.repeat(n), actions: [{ kind: 'review', target: { task: 'one' }, command: 'do it' }] }))]
+  const asked = (work) => {
+    const sent = []
+    let waiting = null
+    const bridge = {
+      // After an answer the board takes its time for the next list.
+      questions: () => (sent.length ? new Promise(() => {}) : { state: 'ready', questions: ASKS }),
+      answer: (...words) => (sent.push(words), 'stored'),
+      take: () => [waiting, (waiting = null)][0]
+    }
+    return show({ id: DOOR, bridge, alone: (page) => page.clock.install() }, async (page) => {
+      await enter(page)
+      await work(page, sent, (number) => ((waiting = number), page.evaluate(() => window.ring())))
+    })
+  }
+  const title = (page, name) => page.getByRole('heading', { level: 1, name, exact: true }).waitFor()
+  const middle = async (one) => {
+    const { x, y, width, height } = await one.boundingBox()
+    return [x + width / 2, y + height / 2]
+  }
+  // The clock of the page stands still before a run begins, so a slow machine puts no longer pause between two presses.
+  const stop = async (page) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 20)
+  const goOn = async (page, press, gap = 150) => {
+    for (let i = 0; i < 8; i++) {
+      await press()
+      await page.clock.runFor(gap)
+    }
+  }
+  const has = (page) => page.evaluate(() => `${document.activeElement.tagName} ${document.activeElement.getAttribute('role') ?? ''} ${document.activeElement.textContent}`)
+
+  await t.test('whoever goes on clicking answers, opens and approves nothing else', () =>
+    asked(async (page, sent, ring) => {
+      const approve = page.getByRole('button', { name: 'Approve 1' })
+      await row(page, 'Which colour?').click()
+      await page.getByText('Green', { exact: true }).click()
+      const send = page.getByRole('button', { name: 'Send answer' })
+      await send.click({ trial: true })
+      const spot = await middle(send)
+      await stop(page)
+      for (const gap of [150, 900]) await goOn(page, () => page.mouse.click(...spot), gap)
+      await page.getByRole('status').getByText('Saved.', { exact: true }).waitFor()
+      await title(page, 'Which colour?')
+      assert.equal(sent.length, 1)
+      // Back leads to the list, and the rows there lie still as long as the clicks go on.
+      await page.getByRole('button', { name: 'Back', exact: true }).click()
+      await title(page, 'Needs you')
+      const place = await middle(row(page, 'number 4'))
+      await goOn(page, () => page.mouse.click(...place))
+      // Nor does a press that began too early and ends later.
+      await page.mouse.down()
+      await page.clock.runFor(700)
+      await page.mouse.up()
+      await page.clock.runFor(700)
+      await title(page, 'Needs you')
+      await row(page, 'number 4').click()
+      await approve.waitFor()
+      const there = await middle(approve)
+      await goOn(page, () => page.mouse.click(...there))
+      assert.equal(sent.length, 1, 'an approval takes no click of a run')
+      await page.clock.resume()
+      await page.getByRole('button', { name: 'Back', exact: true }).click()
+      // The button goes down in the list, and the approval comes up under it.
+      await page.mouse.move(...there)
+      await row(page, 'number 4').click({ trial: true })
+      await page.mouse.move(...there)
+      await page.mouse.down()
+      await ring(4)
+      await approve.click({ trial: true })
+      await page.mouse.up()
+      await page.waitForTimeout(100)
+      assert.equal(sent.length, 1, 'nor one that began before it was shown')
+      await approve.click()
+      await page.getByRole('status').getByText('Saved.', { exact: true }).waitFor()
+      assert.deepEqual(sent[1], [4, { note: '', action: 1 }], 'a click of its own counts')
+    }))
+
+  await t.test('the keyboard stays at its place, and a key that goes on does nothing else', () =>
+    inLanes(['Enter', 'Space'].flatMap((key) => [[key, true], [key, false]]), async ([key, held]) => {
+      const label = `${key} ${held ? 'held' : 'again and again'}`
+      await asked(async (page, sent) => {
+        const press = async () => {
+          await page.keyboard.down(key)
+          if (!held) await page.keyboard.up(key)
+        }
+        const still = async (wants) => {
+          await goOn(page, press)
+          if (held) await page.keyboard.up(key)
+          await page.clock.resume()
+          assert.match(await has(page), wants, label)
+        }
+        const use = async (one) => {
+          await one.click({ trial: true })
+          await page.keyboard.up(key)
+          await one.focus()
+          await stop(page)
+          await page.keyboard.down(key)
+          // Enter presses when it goes down and stays down here, Space presses when it comes up.
+          if (!held || key === 'Space') await page.keyboard.up(key)
+        }
+        await use(row(page, 'number 3'))
+        await title(page, 'Approve number 3?')
+        await still(/^H1 .*number 3/)
+        await use(page.getByRole('button', { name: 'Back', exact: true }))
+        await title(page, 'Needs you')
+        await still(/^LI .*number 3/)
+        await use(row(page, 'Which colour?'))
+        await title(page, 'Which colour?')
+        await page.clock.resume()
+        await page.getByText('Green', { exact: true }).click()
+        await use(page.getByRole('button', { name: 'Clear choice' }))
+        await page.clock.resume()
+        await page.keyboard.press('Tab')
+        assert.match(await has(page), /^BUTTON radio/, `${label}: the next stop is the first option`)
+        await page.getByText('Green', { exact: true }).click()
+        await use(page.getByRole('button', { name: 'Send answer' }))
+        await still(/^P status /)
+        await page.getByRole('status').getByText('Saved.', { exact: true }).waitFor()
+        await stop(page)
+        await still(/^P status Saved\.$/)
+        await title(page, 'Which colour?')
+        assert.deepEqual(sent, [[1, { choice: 2 }]], label)
+        await use(page.getByRole('button', { name: 'Back', exact: true }))
+        await title(page, 'Needs you')
+        await still(/^H1 .*Needs you/)
+        assert.equal(sent.length, 1, label)
+      })
+    }))
+
+  await t.test('the list is where it was left', () =>
+    show({ id: DOOR, bridge: { questions: () => ({ state: 'ready', questions: Array.from({ length: 40 }, (_, i) => question(i + 1, `Number ${i + 1}?`)) }) } }, async (page) => {
+      await enter(page)
+      await row(page, 'Number 30?').click()
+      await title(page, 'Number 30?')
+      await page.getByRole('button', { name: 'Back', exact: true }).click()
+      await title(page, 'Needs you')
+      const { y, height } = await row(page, 'Number 30?').boundingBox()
+      assert.ok(y >= 0 && y + height <= 900, `the row stands at ${y}`)
+    }))
 
   await t.test('without the board the page says why and shows no old list', async () => {
     const SAID = { refused: /does not know this app/, unreachable: /not reachable/, 'no-address': /not safe/ }
@@ -168,6 +308,8 @@ test('the list', { timeout: 600_000 }, async (t) => {
         await page.getByText('Loading').waitFor({ state: 'detached' })
         if (state === 'refused') await page.getByRole('link').waitFor()
         if (id === WAITING) await page.getByText('Order new pots').waitFor()
+        // The buttons of a new page sleep for 0.6 seconds, and a sleeping button hides what covers it.
+        await page.waitForTimeout(700)
         await picture(page, `needs-you-${name}-${width}-${theme}`)
         assert.deepEqual(await faultsOf(page), [], `${name}, ${width}, ${theme}`)
       })

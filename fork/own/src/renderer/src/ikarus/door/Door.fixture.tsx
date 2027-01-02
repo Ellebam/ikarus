@@ -50,7 +50,7 @@ const entries = AGENTS.map(([prompt, minutes, entry], index): AgentStatusEntry =
   ...entry
 }))
 const bot = { ...fixtureCos, id: 'bot-garden', name: 'Garden bot', folderWorkspaceId: 'fw-garden' }
-const item = { uid: 'item-1', number: 35, title: 'Order new pots', status: 'needs_you', lastActivityAt: start - 6 * MINUTE, question: { eventId: 'e1', text: 'Which size?', gist: 'Which size?' } }
+const item = { uid: 'item-1', number: 35, title: 'Order new pots', status: 'needs_you', owner: { botId: bot.id, name: bot.name }, lastActivityAt: start - 6 * MINUTE, question: { eventId: 'e1', text: 'Which size?', gist: 'Which size?' } }
 const request = { requestId: 'request-1', botId: bot.id, source: 'slack', requester: { name: 'Robin', handle: 'robin' }, createdAt: start - 8 * MINUTE, expiresAt: start + 600 * MINUTE }
 
 /** Agents, a worker of an agent, a bot and a person wait, and one computer is silent. */
