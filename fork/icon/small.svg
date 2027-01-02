@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Ikarus</title>
+  <defs>
+    <path id="wing" d="M148 302 Q150 294 158 298 L253 363 C248 463 280 537 330 593 C247 563 181 499 143 440 C120 403 128 354 148 302Z M127 466 C184 549 244 600 333 644 L363 719 C296 707 236 683 189 644 C140 602 117 545 127 466Z M512 229 C359 228 253 380 312 514 C323 540 343 568 369 590 C288 438 395 266 512 229Z"/>
+  </defs>
+  <rect id="background" width="1024" height="1024" fill="#03060c"/>
+  <g id="wings" fill="#ffcf46">
+    <use href="#wing"/>
+    <use href="#wing" transform="translate(1024 0) scale(-1 1)"/>
+  </g>
+  <g id="helmet">
+    <path d="M346 596 C331 509 389 430 470 405 C555 379 625 426 657 491 C680 538 695 591 686 629 C677 667 645 677 612 683 C556 693 503 720 451 740 C390 762 355 684 346 596Z" fill="#eef1f8" stroke="#242e40" stroke-width="18"/>
+    <path d="M425 530 C454 461 514 420 560 429 C625 441 660 508 672 596 C628 590 568 613 507 641 C495 647 484 639 481 626 C472 585 451 546 425 530Z" fill="#03060c" stroke="#e8edf7" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M479 515 C515 471 547 463 576 463 C548 476 525 501 504 527Z" fill="#fcfdff"/>
+    <ellipse cx="409" cy="633" rx="47" ry="61" transform="rotate(-17 409 633)" fill="#9aa4bd"/>
+    <ellipse cx="402" cy="633" rx="27" ry="44" transform="rotate(-17 402 633)" fill="#eef1f8"/>
+  </g>
+</svg>

@@ -1,0 +1,15 @@
+[
+  { "from": ".orca-remote", "to": ".ikarus-remote", "places": 80, "files": 26 },
+  {
+    "from": ".orca",
+    "to": ".ikarus",
+    "places": 18,
+    "files": 4,
+    "only": [
+      "src/main/backend/desktop-secrets-channel.test.ts",
+      "src/main/cursor/hook-service.test.ts",
+      "src/main/droid/hook-service.test.ts",
+      "src/main/google/google-default-account.test.ts"
+    ]
+  }
+]

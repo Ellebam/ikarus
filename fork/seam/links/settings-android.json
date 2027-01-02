@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/settings/mobile/MobileSettingsPane.tsx",
+  "line": "const ORCA_ANDROID_APK_URL = 'https://orca.dev/download/android'",
+  "text": "const ORCA_ANDROID_APK_URL = 'https://github.com/Ellebam/ikarus/releases'",
+  "reason": "We have no app in a store yet, so nobody is sent to the one of the makers.",
+  "test": "fork/test/links.test.mjs"
+}

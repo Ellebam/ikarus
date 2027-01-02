@@ -562,6 +562,8 @@ pub(crate) fn run(command: &str, args: &[&str], m: &ArgMatches) -> Result<Value,
     }
 }
 #[cfg(test)]
+mod histories;
+#[cfg(test)]
 mod late_tests;
 #[cfg(test)]
 mod tests;

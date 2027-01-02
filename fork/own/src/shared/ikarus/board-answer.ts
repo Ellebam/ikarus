@@ -26,6 +26,8 @@ export type BoardBridge = {
 
 const NOTE_LIMIT = 4000
 const FORM_LIMIT = 16 * 1024
+// What the form holds besides the note: the token and the choice. Kept free, so that the window says "too long" before it is sent.
+const BESIDES = 256
 
 const within = (value: unknown, low: number, high: number): value is number => Number.isInteger(value) && Number(value) >= low && Number(value) <= high
 
@@ -68,5 +70,5 @@ export function answerForm(question: BoardQuestion, draft: BoardDraft, token: st
   const counts = fields?.some(([name]) => name === 'choice' || name === 'action' || name === 'use') || (Boolean(fields?.length) && ['multiple', 'rank'].includes(question.input?.type))
   if (!fields || (!counts && note.trim() === '')) return { problem: 'incomplete' }
   const form = new URLSearchParams([['token', token], ...fields, ['note', note]]).toString()
-  return [...note].length > NOTE_LIMIT || form.length > FORM_LIMIT ? { problem: 'too-long' } : { form }
+  return [...note].length > NOTE_LIMIT || new URLSearchParams([['note', note]]).toString().length > FORM_LIMIT - BESIDES ? { problem: 'too-long' } : { form }
 }

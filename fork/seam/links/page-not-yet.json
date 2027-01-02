@@ -1,0 +1,12 @@
+{
+  "file": "src/renderer/src/components/mobile/MobileHero.tsx",
+  "line": "{t('auto.components.mobile.MobileHero.0d9b33299e', 'Download the app.')}",
+  "text": [
+    "{t('auto.components.mobile.MobileHero.0d9b33299e', 'Download the app.')}",
+    "<span className=\"mt-2 block text-base font-normal text-muted-foreground\">",
+    "  {t('settings.bots.skills.notYet', 'Not available yet')}",
+    "</span>"
+  ],
+  "reason": "There is no phone app of ours to download yet. Goes away with the first one.",
+  "test": "fork/test/links.test.mjs"
+}
