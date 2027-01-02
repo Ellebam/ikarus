@@ -46,8 +46,8 @@
     },
     {
       "page": "agents/codex",
-      "from": ", and Windows WSL support",
-      "to": "",
+      "from": "rate-limit tracking, and Windows WSL support",
+      "to": "and rate-limit tracking",
       "reason": "The page has no part on Windows here."
     },
     {

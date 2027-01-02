@@ -47,8 +47,11 @@ It names each fault with its page and line and then writes nothing. A fault that
 | `holds … 0 times and not once` | The makers changed the sentence. Read the page again and write the edit anew |
 | `no page needs the word` | Take the entry out of the list |
 | `leads to …, which is not there` | Repair the link, or say why the page is left out |
-| `holds a part that nobody decided about` | The pages become part of a program, so nothing in them may run. Put the text into backticks that open and close on one line, or cut it. Only `Callout`, a line break, a `span` with an `id` and links to `/docs`, `#` and `https://` may stand there |
+| `holds a part that nobody decided about` | The pages of the makers become part of a program, so nothing in them may run. Our own pages are not looked at for this, so look yourself. Put the text into backticks that open and close on one line, or cut it. Only `Callout`, a line break, a `span` with an `id` and links to `/docs`, `#` and `https://` may stand there. Lines from Windows are refused too |
 | `has a name that no page can have` | Use only letters, digits, `-` and `_` in the name |
+| `needs from, to and reason`, `without a reason` | Fill in what is missing. An empty `to` cuts the sentence |
+| `does not end in .mdx` | Give our page or block the ending `.mdx` |
+| `was not made by this program, and a page needs its place` | Move that file out of the folder |
 | `is no folder` | Name a folder, not a file or a link that leads nowhere |
 | `is not empty and was not made by this program` | Name another folder |
 

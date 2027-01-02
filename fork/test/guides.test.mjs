@@ -75,12 +75,13 @@ test('what is only for Windows goes, and what is also for Linux stays', () => {
       'Press `Ctrl-K` on Windows / Linux. Then go on. On Windows, press something else.', '',
       '| System | Place |', '| --- | --- |', '| **Windows** | There |', '| Linux | Here |', '',
       '- **Windows:** a file', '  and its second line', '- Linux has one too', '',
+      '1. Look', '2. On Windows, look there.', '',
       'In PowerShell:', '', '```powershell', 'Get-Thing', '```', '',
       '## Windows hosts', '', 'Much about them.', '', '### More', '', 'Still them.', '', '## Multiple windows', '', 'Two at once.'
     ].join('\n'))
   })
   assert.equal(w.read('first.mdx'), page('First', [
-    'Press `Ctrl-K` on Linux. Then go on.', '', '| System | Place |', '| --- | --- |', '| Linux | Here |', '', '- Linux has one too', '',
+    'Press `Ctrl-K` on Linux. Then go on.', '', '| System | Place |', '| --- | --- |', '| Linux | Here |', '', '- Linux has one too', '', '1. Look', '',
     '## Multiple windows', '', 'Two at once.'
   ].join('\n')))
   for (const [from, to] of [
@@ -145,16 +146,26 @@ test('a page of the makers is only text, so a part that could run stops the buil
     '{a()}', 'Text with {a()}.', '<Callout title={a()}>Hi.</Callout>', '<Callout onClick="a">Hi.</Callout>', '<!-- a -->', '[Go](javascript:a)', '[Go](/docs/x`y) {a()} `z', '[go]: javascript:a',
     // Each of these only looks like code.
     '```js `x`\n{a()}\n```', '\\`{a()}`', '`a\nb` {a()} `c`', '``a` {a()} `b`', '| `a | {a()}` |\n| --- | --- |', 'a `b | {a()}` c\n--- | ---', '<Callout title="`">{a()} `</Callout>',
+    'a `b | {a()}` c\n|---|---|', '| a | b |\n|---|---|\nx `y | {a()}` z', '| a `b\n`{a()}`', 'See https://a.test/` {a()} `', 'See WWW.a.test/` {a()} `', 'https://a.test/{a()}', '\\https://a.test/\\<X/>', '- [^`]: a\n\nText [^`] {a()} [^`]', '<BR />',
+    '- [a]: javascript:a', '> [a]: javascript:a', '[a\\]b]: javascript:a', '[a\nb]: javascript:a', 'One.\r\n\r\nTwo.',
     '- a\n\n  ```js\n  b\n\n{a()}', '- ```js\n  a\n  ```\n{a()}', '- ```js\n  a\n  ```\n  {a()}', '- ~~~js\n  a\n  ~~~\n  {a()}', '> ```\n> {a()}', '```\na\n```\u00a0\nb\n```\n{a()}', '```\na\n```\r{a()}\r```\n```'
   ]) refused(/docs\/first\.mdx(:\d+(,\d+)*)?: holds a part that nobody decided about/, { [`${SITE}/first.mdx`]: page('First', `Hello.\n\n${text}`) })
   refused(/docs\/first\.mdx:9: holds a part that nobody decided about: <script>/, { [`${SITE}/first.mdx`]: page('First', 'Hello.\n\nTwo.\n\n<script>') })
-  built({ [`${SITE}/first.mdx`]: page('First', 'Hello `<Player>`, `{a}` and \\{b\\}.<br />\n\n<span id="old-name" />\n\n<Callout title="Look" type="warn">\n  Wait.\n</Callout>\n\n```js\nimport x from "x"\n{a()}\n```\n\n| `{a}` | Two |\n| --- | --- |\n| One | `b \\| c` |') })
+  // The place is that of the bad link only, and not of each good one.
+  refused(/docs\/first\.mdx:7: holds a part that nobody decided about: \]\( javascript:a\)/, { [`${SITE}/first.mdx`]: page('First', '[One](/docs/second)\n\n[Two]( javascript:a)') })
+  const head = { [`${SITE}/first.mdx`]: '---\ntitle: First\n--- \n\n{a()}\n\n---\n\nEnd.\n' }
+  refused(/docs\/first\.mdx:5: holds a part that nobody decided about: \{a\(\)\}/, head)
+  built({ [`${SITE}/first.mdx`]: page('First', 'Hello `<Player>`, `{a}` and \\{b\\}.<br />\n\n<span id="old-name" />\n\n<Callout title="Look" type="warn">\n  Wait.\n</Callout>\n\n```js\nimport x from "x"\n{a()}\n```\n\n| `{a}` | Two |\n| --- | --- |\n\n| One | `b \\| c` |\n| --- | --- |') })
 })
 
 test('a changed sentence is changed once, and one that is gone stops the build', () => {
   const edit = { page: 'first', from: 'Hello.', to: 'Good day.', reason: 'It is polite.' }
   assert.match(built({}, { edits: [edit] }).read('first.mdx'), /Good day\./)
   refused(/guides\.json: changes the page first, which is ours or left out/, { 'fork/guides/pages/first.mdx': page('Ours', 'Ours.') }, { edits: [edit] })
+  for (const gap of ['to', 'reason', 'from']) refused(/guides\.json: a change of first needs from, to and reason/, {}, { edits: [{ ...edit, [gap]: undefined }] })
+  refused(/guides\.json: the page first is left out without a reason/, {}, { leave: { first: '' }, after: 'second' })
+  refused(/fork\/guides\/pages\/third\.md: does not end in \.mdx/, { 'fork/guides/pages/third.md': page('Third', 'Ours.') })
+  refused(/fork\/guides\/blocks\/first\.txt: does not end in \.mdx/, { 'fork/guides/blocks/first.txt': 'Ours.' })
   refused(/first\.mdx: holds "Bye\." 0 times/, {}, { edits: [{ ...edit, from: 'Bye.' }] })
 })
 
@@ -232,6 +243,12 @@ test('only its own folder is changed, and an old page of its own goes', () => {
   assert.match(foreign.run().stderr, /is not empty and was not made by this program/)
   assert.deepEqual(readdirSync(foreign.out), ['letter.txt'])
 
+  // A file of somebody else keeps its place, also in our own folder.
+  const shared = built({ 'out/third.mdx': 'mine', 'out/.ikarus-guides.json': '[]' })
+  shared.put('fork/guides/pages/third.mdx', page('Third', 'Ours.'))
+  assert.match(shared.run().stderr, /out\/third\.mdx: was not made by this program, and a page needs its place\n1 faults/)
+  assert.equal(shared.read('third.mdx'), 'mine')
+
   const linked = built()
   const away = fresh()
   rmSync(join(linked.out, 'first.mdx'))
@@ -260,12 +277,14 @@ test('a folder that cannot be used is a fault with its reason', () => {
   const file = world({ out: 'mine' })
   assert.match(file.run().stderr, /out: is no folder\n1 faults/)
   assert.equal(readFileSync(file.out, 'utf8'), 'mine')
+  assert.match(file.run(join(file.root, 'out/below')).stderr, /below: is no folder\n1 faults/)
   const dead = world()
   symlinkSync(join(dead.root, 'nowhere'), dead.out)
   assert.match(dead.run().stderr, /out: is no folder\n1 faults/)
   const half = built()
   half.put('out/.ikarus-guides.json', '["first.m')
   assert.match(half.run().stderr, /\.ikarus-guides\.json: names something that is no page\n1 faults/)
+  refused(/docs\/site\/content\/docs\/a b\.mdx: has a name that no page can have/, { [`${SITE}/a b.mdx`]: page('Odd', 'Odd.') })
   refused(/fork\/guides\/pages\/v2\.0\.mdx: has a name that no page can have/, { 'fork/guides/pages/v2.0.mdx': page('Ours', 'Ours.') })
 })
 

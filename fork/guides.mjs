@@ -25,6 +25,8 @@ const settings = read(join(OURS, 'guides.json'))
 const brand = read(join(fork, 'brand.json'))
 const problems = []
 const stop = (where, what) => problems.push(`${where}: ${what}`)
+for (const [page, reason] of Object.entries(settings.leave)) if (!reason) stop(LIST, `the page ${page} is left out without a reason`)
+for (const { page, from, to, reason } of settings.edits) if (!from || typeof to !== 'string' || !reason) stop(LIST, `a change of ${page} needs from, to and reason`)
 /** The place of the first of these words that stands in one of the sources, as file:line. A word that only our list brings in is a fault there. */
 function spot(page, sources, ...words) {
   for (const word of words) for (const [file, text] of sources) {
@@ -45,7 +47,7 @@ const name = (path) => path.replace(/\.mdx?$/, '')
 const WINDOWS = /\b(Windows|WSL|PowerShell)\b/
 /** A sentence or a point that is only about Windows. */
 const only = (text) => ONLY.test(text) && !/macOS|Linux/.test(text)
-const ONLY = /^(?:[-*] |<li>)?\s*\**(?:On |In |For )?(?:native )?(?:Windows|WSL|PowerShell)\b/
+const ONLY = /^(?:[-*] |\d+[.)] |<li>)?\s*\**(?:On |In |For )?(?:native )?(?:Windows|WSL|PowerShell)\b/
 /** Half a sentence about Windows. What is left after this is true and short, and it stays. */
 const HALF = [
   [/macOS, (?:Windows,? (and|or) Linux|Linux,? (and|or) Windows)/g, (_, one, two) => `macOS ${one ?? two} Linux`],
@@ -115,27 +117,35 @@ const together = (all) => `${all.filter((part, at) => part.kind !== 'blank' || a
 // ---- What could run ----
 /** The few parts of a page that are no plain text and run nothing. */
 const TAG = '<br />|<span id="[\\w-]+" />|</Callout>|<Callout(?: (?:title|type)="[^"{}<>]*")*>'
-const CODE = new RegExp(`\\\\.|${TAG}|(?<!\`)(\`+)(?!\`).*?(?<!\`)\\1(?!\`)`, 'g')
-/** What is left without inline code. A mark without its second one on the line, or in the cell of a table, could end anywhere, so then nothing counts as code. */
-function bare({ kind, text }) {
-  const table = kind === 'row' || /^[ \t|:>-]*-[ \t|:>-]*$/m.test(text)
-  const left = text.split(table ? /[\n|]/ : '\n').map((one) => one.replace(CODE, ''))
+const CODE = new RegExp(`\\\\[!-/:-@[-\`{-~]|${TAG}|(?:[Hh][Tt][Tt][Pp][Ss]?://|[Ww]{3}\\.)[^\\s<]*|(?<!\`)(\`+)(?!\`).*?(?<!\`)\\1(?!\`)`, 'g')
+/** What is left without inline code. A bare link can take the first mark of code with it, so it stays. A mark without its second one on the line, or in the cell of a table, could end anywhere, so then nothing counts as code. */
+function bare(text, table) {
+  const left = text.split(table ? /[\n|]/ : '\n').map((one) => one.replace(CODE, (one) => /^[hw]/i.test(one) ? one : ''))
   return left.some((one) => one.includes('`')) ? text : left.join('\n')
 }
 const wide = (line) => [...line.match(/^[ \t]*/)[0]].reduce((all, one) => one === '\t' ? all + 4 - all % 4 : all + 1, 0)
 /** The pages of the makers become part of a program. So each part that could run there, or that only looks like code, is found here. */
 function* running(text) {
-  for (const [found] of text.matchAll(/.*\r/g)) yield found.trim()
+  if (text.includes('\r')) yield '\r'
+  const blocks = []
+  let open = null
   for (const part of parts(text)) {
     if (part.kind === 'code') {
+      open = null
       // Code inside of a list ends with the list.
       const [first, ...rest] = part.text.split('\n')
       const less = rest.find((line) => line.trim() && wide(line) < wide(first))
       if (less) yield less.trim()
-      continue
-    }
-    for (const [found] of part.text.matchAll(/^[ \t]*(?:import|export)\b.*|^[ \t]*\[[^\]\n]+\]:.*|\]\((?!(?:\/docs|#|https:\/\/)[^\s()`<>{}]*\))[^\s)]*/gm)) yield found.trim()
-    for (const [found] of bare(part).matchAll(/<[^\s>]*>?|[{}][^\s{}]*\}?|`{3,}|~{3,}/g)) yield found
+    } else if (part.kind === 'blank') open = null
+    // Lines without a blank one between them can belong together, whatever they look like.
+    else if (open) open.push(part.text)
+    else blocks.push(open = [part.text])
+  }
+  for (const block of blocks) {
+    const text = block.join('\n')
+    const table = /^[ \t|:>-]*-[ \t|:>-]*$/m.test(text)
+    for (const [found] of text.matchAll(/^[ \t]*(?:import|export)\b.*|.*\]:.*|\]\((?!(?:\/docs|#|https:\/\/)[^\s()`<>{}]*\)).*/gm)) yield found.trim()
+    for (const [found] of bare(text, table).matchAll(/<[^\s>]*>?|[{}][^\s{}]*\}?|`{3,}|~{3,}/g)) yield found
   }
 }
 
@@ -228,6 +238,7 @@ function joined(head, body) {
 }
 
 const own = new Set(files(join(OURS, 'pages'), /\.mdx$/))
+for (const folder of ['pages', 'blocks']) for (const path of files(join(OURS, folder), /(?<!\.mdx)$/)) stop(`fork/guides/${folder}/${path}`, 'does not end in .mdx, so no page comes from it')
 for (const page of new Set(settings.edits.map((edit) => edit.page))) if (own.has(`${page}.mdx`) || settings.leave[page]) stop(LIST, `changes the page ${page}, which is ours or left out`)
 for (const [path, original] of theirs) {
   if (own.has(path) || settings.leave[name(path)]) continue
@@ -250,7 +261,6 @@ for (const [path, original] of theirs) {
 }
 for (const path of own) {
   const text = readFileSync(join(OURS, 'pages', path), 'utf8')
-  if (!PAGE.test(path)) stop(`fork/guides/pages/${path}`, 'has a name that no page can have')
   sources.set(path, [[`fork/guides/pages/${path}`, text]])
   pages.set(path, named(name(path), text, `fork/guides/pages/${path}`, text, true))
 }
@@ -327,7 +337,7 @@ for (const [path, text] of pages) {
   pages.set(path, done)
   if (isOurs(path)) continue
   // The last look is at the page as it is written, below its head and the one line that this program puts there.
-  for (const found of new Set(running(done.replace(/^---\n[\s\S]*?\n---\n/, '').replace(USES, '')))) stop(spot(name(path), sources.get(path), found), `holds a part that nobody decided about: ${found}`)
+  for (const found of new Set(running(done.replace(/^---\n[\s\S]*?\n---[ \t]*\n/, '').replace(USES, '')))) stop(spot(name(path), sources.get(path), found), `holds a part that nobody decided about: ${found === '\r' ? 'the end of a line from Windows' : found}`)
 }
 
 // ---- The menu ----
@@ -352,9 +362,15 @@ if (settings.docs.length) pages.set('ikarus/meta.json', `${JSON.stringify({ titl
 for (const one of settings.stay) if (!needed.has(one)) stop(LIST, `no page needs the word ${one.text ?? one.match}`)
 
 // ---- The folder ----
+for (const path of pages.keys()) if (!PAGE.test(path)) stop(sources.get(path)?.[0][0] ?? path, 'has a name that no page can have')
 const list = join(out, MADE)
 // A link that leads nowhere is there too, and no folder can be made in its place.
-const taken = lstatSync(out, { throwIfNoEntry: false }) && !statSync(out, { throwIfNoEntry: false })?.isDirectory()
+let taken
+try {
+  taken = lstatSync(out, { throwIfNoEntry: false }) && !statSync(out, { throwIfNoEntry: false })?.isDirectory()
+} catch {
+  taken = true
+}
 if (taken) stop(out, 'is no folder')
 const there = !taken && existsSync(out) ? readdirSync(out, { recursive: true, withFileTypes: true }) : []
 // Another run can be writing its list just now.
@@ -368,6 +384,10 @@ if (!problems.length && existsSync(list)) {
     old = null
   }
   if (!Array.isArray(old) || !old.every((path) => PAGE.test(path))) stop(list, 'names something that is no page')
+  else for (const one of there) {
+    const path = join(one.parentPath, one.name).slice(out.length + 1)
+    if (pages.has(path) && !old.includes(path)) stop(join(out, path), 'was not made by this program, and a page needs its place')
+  }
 }
 if (problems.length) {
   for (const problem of problems) console.error(problem)
