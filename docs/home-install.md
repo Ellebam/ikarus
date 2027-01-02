@@ -53,6 +53,7 @@ ikarus onboard --step service --from ./orca-server-linux-x64.tar.gz --checksum <
 - **A new version that does not start** stays chosen. Run the command with the older package.
 - **One run at a time.** When two start at the same moment, one of them ends with an unclear message. Run it again.
 - **A killed run** can leave up to 280 MB, which the next update removes.
+- **The server died during an update.** The next start connects your open terminals again. When it cannot tell which helper program has them, it changes nothing, and `journalctl --user -u ikarus-serve` names each one with its process number.
 
 The program lives in `~/.local/share/ikarus-server`. Orca can run beside it in the same login, nothing of it changes. Which commands agents can use there stands in [Commands of the app on Linux](app-commands.md).
 
