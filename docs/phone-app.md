@@ -40,7 +40,7 @@ The app reads and answers with the same two files as the app on the Mac, `board-
 
 ## What stays closed
 
-- The app calls no address of the makers of Orca. A guard stands before all other code of the app, and staging and prod do not call a test server either.
+- The app calls no address of the makers of Orca. A guard stands before all other code of the app, and staging and prod do not call a test server either. An answer that sends the app on to another address ends the call, because nobody could look at that address first. `XMLHttpRequest` is closed for the same reason.
 - It trusts no page that the makers signed, so a computer cannot bring a newer Home of theirs.
 - It looks for no update, sends no report about a crash or a connection, and gets no notices yet. The three switches are in `fork/own/mobile/ikarus/closed.ts`. Notices need a gateway of ours first.
 - Before the first computer is paired, the app says that chats stay on the computers and that the agents there send them to their makers.
