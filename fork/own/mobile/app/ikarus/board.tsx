@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Stack, useRouter } from 'expo-router'
-import { ScrollView, View } from 'react-native'
+import { Keyboard, ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { BoardList, BoardQuestion } from '../../../src/shared/ikarus/board-answer'
 import { openBoard } from '../../../src/shared/ikarus/board-client'
@@ -40,9 +40,21 @@ export default function BoardScreen() {
   const [picked, setPicked] = useState<BoardQuestion | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const board = useMemo(() => openBoard(address), [address])
+  const scroll = useRef<ScrollViewInstance>(null)
+  const writing = useRef(false)
+  // The system only keeps the first line of a long note above the keyboard. Note and button are the end of the form.
+  const follow = () => {
+    if (writing.current) {
+      scroll.current?.scrollToEnd()
+    }
+  }
 
   useEffect(() => {
     void keptBoard().then(setAddress)
+  }, [])
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', follow)
+    return () => shown.remove()
   }, [])
   useEffect(() => {
     let current = true
@@ -71,6 +83,7 @@ export default function BoardScreen() {
     setChanging(true)
   }
   const askAgain = (words: string | null) => {
+    writing.current = false
     setPicked(null)
     setSaid(words)
     setRound(round + 1)
@@ -118,13 +131,15 @@ export default function BoardScreen() {
       <SettingsNavBar title="Board" onBack={() => (picked === null ? router.back() : askAgain(null))} />
       {/* Not the frame of the settings, because there the first tap on a button only closes the keyboard. */}
       <ScrollView
+        ref={scroll}
+        onContentSizeChange={follow}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={[frame.scrollContent, { paddingBottom: insets.bottom + spacing.xl }]}
       >
         {address === null || changing ? typeAddress : picked === null ? openQuestions : (
-          <BoardQuestionForm key={picked.number} question={picked} page={address} answer={board.answer} onClosed={(outcome) => askAgain(OUTCOME_SAYS[outcome])} />
+          <BoardQuestionForm key={picked.number} question={picked} page={address} answer={board.answer} onNote={(on) => { writing.current = on; follow() }} onClosed={(outcome) => askAgain(OUTCOME_SAYS[outcome])} />
         )}
       </ScrollView>
     </View>

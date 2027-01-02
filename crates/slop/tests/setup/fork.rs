@@ -1,5 +1,9 @@
 use super::*;
 
+/// After a commit a newer Git packs the repository in the background and takes folders away that the next call
+/// is about to write in.
+const NO_TIDYING: [(&str, &str); 2] = [("gc.auto", "0"), ("maintenance.auto", "false")];
+
 /// An invented release with everything that a copy can lose: a program, a link, a file that Git ignores and line
 /// ends that a rule of the release would change.
 pub(super) fn release(t: &Setup) -> PathBuf {
@@ -7,6 +11,9 @@ pub(super) fn release(t: &Setup) -> PathBuf {
     let git = |args: &[&str]| t.git(&[&["-C", dir.to_str().unwrap()], args].concat());
     fs::create_dir(&dir).unwrap();
     git(&["init", "-qb", "main"]);
+    for (key, value) in NO_TIDYING {
+        git(&["config", key, value]);
+    }
     put(dir.join("README.md"), "Invented\n");
     put(dir.join(".gitignore"), "kept.log\n");
     put(dir.join("kept.log"), "tracked all the same\n");
@@ -36,7 +43,8 @@ pub(super) fn ours() -> Setup {
     t.cwd = t.root.join("ours");
     fs::create_dir(&t.cwd).unwrap();
     t.git(&["init", "-qb", "main"]);
-    for (key, value) in [("user.name", "Tester"), ("user.email", "test@example.test")] {
+    let person = [("user.name", "Tester"), ("user.email", "test@example.test")];
+    for (key, value) in person.into_iter().chain(NO_TIDYING) {
         t.git(&["config", key, value]);
     }
     put(t.cwd.join("own"), "own\n");

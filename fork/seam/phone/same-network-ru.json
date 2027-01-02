@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/i18n/locales/ru.json",
+  "line": "\"sameNetworkOnly\": \"Подключается только в той же сети Wi-Fi или через Tailscale. Чтобы подключаться откуда угодно, войдите в учётную запись на компьютере и выполните сопряжение заново\"",
+  "text": "\"sameNetworkOnly\": \"Подключается только в той же сети Wi-Fi или через Tailscale.\"",
+  "reason": "We have no relay, so an account of the makers does not help.",
+  "test": "fork/phone/test/links.test.mjs"
+}
