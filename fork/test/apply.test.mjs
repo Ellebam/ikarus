@@ -94,6 +94,7 @@ test('the untouched release in this repository is never changed', () => {
   cpSync(join(w.root, 'tree'), join(w.root, 'orca'), { recursive: true })
   cpSync(join(w.root, 'tree'), join(w.root, 'other/orca'), { recursive: true })
   symlinkSync('orca', join(w.root, 'link'))
+  writeFileSync(join(w.root, 'orca.lock'), '')
   const before = w.read('../orca/src/a.ts')
   for (const [tree, cwd] of [['orca'], ['./orca/'], ['link'], [join(w.root, 'orca')], ['.', join(w.root, 'orca')]]) {
     const result = w.run(tree, cwd)
@@ -104,4 +105,12 @@ test('the untouched release in this repository is never changed', () => {
   // Another folder of that name is fine.
   assert.equal(w.run('other/orca').status, 0)
   assert.match(w.read('../other/orca/src/a.ts'), /ours\(\)/)
+})
+
+test('a copy named orca beside a copy of fork takes our changes, as in the container of the server', () => {
+  const w = world({ id: { file: 'src/a.ts', line: "const id = 'theirs'", text: 'ours()' } })
+  cpSync(join(w.root, 'tree'), join(w.root, 'orca'), { recursive: true })
+  const result = w.run(join(w.root, 'orca'), join(w.root, 'orca'))
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(w.read('../orca/src/a.ts'), /ours\(\)/)
 })
