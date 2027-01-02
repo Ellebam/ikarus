@@ -296,8 +296,8 @@ pub(crate) use shells::other_op;
 mod terminal;
 pub(crate) use terminal::{
     RetryPhase, StartMode, close, describe_existing, format_post_write, known, new_worker,
-    preflight_start, proof_owner, register, retract, retry_command, safe_arg, sender, settle,
-    start, stop, strip_retry_marker, taken, write,
+    preflight_start, proof_owner, register, restart, retract, retry_command, safe_arg, sender,
+    settle, start, stop, strip_retry_marker, taken, write,
 };
 pub(crate) mod provider;
 

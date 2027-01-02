@@ -1203,6 +1203,36 @@ fn a_tab_starts_no_agent_when_its_start_is_given_up_at_any_step() {
     assert!(steps > 10 && runs, "{steps} {runs}");
 }
 
+/// Also the tab of a confirmed start takes nothing once the start was given up, whatever handle it has by then.
+#[test]
+fn a_finished_start_that_was_given_up_starts_no_agent() {
+    let (t, tab) = finished("slopmeister-ended");
+    let run = t.state.join("slopmeister-ended.run");
+    let reply = abandon(&t);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let _ = fs::remove_file(&run);
+    for terminal in ["term_fixture", "term_new"] {
+        put(
+            t.state.join("live"),
+            json!({"handle": terminal}).to_string(),
+        );
+        put(t.state.join("calls"), "");
+        let _ = fs::remove_file(t.home.join("agent"));
+        let mut cmd = t.cmd(&t.ws, "/bin/sh");
+        let cmd = cmd.args(["-c", &tab]).env("ORCA_TERMINAL_HANDLE", terminal);
+        let error = String::from_utf8(cmd.output().unwrap().stderr).unwrap();
+        assert!(!t.home.join("agent").exists(), "{terminal} {error}");
+        assert!(error.contains("record of this start"), "{terminal} {error}");
+        let asked = text(t.state.join("calls"));
+        assert!(!asked.contains("orchestration"), "{terminal} {asked}");
+        assert!(!run.exists(), "{terminal}");
+    }
+    fs::remove_file(t.state.join("live")).unwrap();
+    restart_open(&t);
+    let (ran, error) = rerun(&t, "term_fixture");
+    assert!(ran, "{error}");
+}
+
 /// An old tab finds a changed rule while the next start comes and is refused. The reason of the next start stays.
 #[test]
 fn an_old_tab_leaves_the_reason_of_the_next_start_alone() {

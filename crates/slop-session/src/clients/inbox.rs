@@ -62,7 +62,12 @@ pub fn bootstrap() -> Result<(), (u8, String)> {
     // The start command of an older release does not ask for the look and pipes no kickoff.
     let kickoff = std::env::var_os("PLOT_SESSION_SHEET")
         .map(|_| std::io::read_to_string(std::io::stdin()).unwrap_or_default());
-    let refuse = |e: String| (REFUSED, format!("{e}. Ikarus starts no worker then"));
+    let refuse = |mut e: String| {
+        if !e.contains(sheet::NONE) {
+            e = format!("{e}. {}", sheet::NONE);
+        }
+        (REFUSED, e)
+    };
     let first = kickoff.is_some().then(|| own(&ws, &records)).transpose();
     let first = first.map_err(refuse)?;
     let mut place = None;
@@ -91,7 +96,7 @@ fn begin(ws: &Path, records: &Path, first: &Value, place: Option<String>) -> Res
     }
     // Somebody gave the start up since the look.
     if start["sheet"] != first["sheet"] {
-        return Err(sheet::changed("the record of this start", ""));
+        return Err(sheet::lost(ws));
     }
     let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
     // The app can lose this tab while it waits, and then a new one in its pane has the start.
@@ -121,6 +126,9 @@ fn own(ws: &Path, records: &Path) -> Result<Value, String> {
     let start = sheet::newest(ws, None)?;
     if start["app"].is_null() {
         return Ok(start);
+    }
+    if sheet::ended(&start) {
+        return Err(sheet::lost(ws));
     }
     if start["app"] != app::current().name {
         return Err("this start belongs to another app".into());

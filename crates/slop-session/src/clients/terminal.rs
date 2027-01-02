@@ -185,7 +185,7 @@ fn arriving(start: &Value) -> bool {
 }
 
 /// The command that starts the worker of this state again.
-pub(super) fn restart(ws: &Path, state: &Value) -> String {
+pub(crate) fn restart(ws: &Path, state: &Value) -> String {
     let word = |key: &str| safe_arg(state[key].as_str().unwrap_or_default());
     let repo = ws
         .ancestors()
@@ -603,13 +603,13 @@ pub(crate) fn preflight_start(
     Ok(())
 }
 
-/// Ends a start that can still get its tab. The last look of that tab finds no sheet then.
+/// Ends the last start, so that no tab of it can begin a worker any more. Nothing when it has ended already.
 pub(crate) fn retract(ws: &Path) -> Result<bool, String> {
-    if !open(&last(ws)?.0) {
-        return Ok(false);
-    }
     let _held = sheet::hold(ws)?;
     let (mut start, _) = last(ws)?;
+    if start.is_null() || sheet::ended(&start) {
+        return Ok(false);
+    }
     start["sheet"] = Value::Null;
     let file = workspace::location(ws)?.join("pending.json");
     state::save(&file, &start).map_err(|_| "cannot end the pending launch")?;
