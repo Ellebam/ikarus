@@ -16,7 +16,7 @@ pub const COMMANDS: &[Command] = &[Command {
 }];
 
 use serde_json::Value;
-use slop_core::api::app;
+use slop_core::api::app::{self, App};
 use std::{
     fs,
     io::{BufRead, BufReader, Read},
@@ -202,7 +202,11 @@ impl OrcaError {
 }
 
 pub(crate) fn orca_raw(args: &[&str], timeout: std::time::Duration) -> Result<Value, OrcaError> {
-    let mut cmd = app::current().start(app::program());
+    app_raw(app::current(), args, timeout)
+}
+
+fn app_raw(app: &App, args: &[&str], timeout: std::time::Duration) -> Result<Value, OrcaError> {
+    let mut cmd = app.start(app::program_of(app));
     cmd.env_remove("ORCA_ENVIRONMENT")
         .env_remove("ORCA_PAIRING_CODE")
         .args(args)
@@ -236,7 +240,13 @@ pub(crate) fn orca_raw(args: &[&str], timeout: std::time::Duration) -> Result<Va
 }
 
 pub(crate) fn orca(args: &[&str]) -> Result<Value, String> {
-    orca_raw(args, std::time::Duration::from_secs(30)).map_err(|e| e.message())
+    ask(app::current(), args)
+}
+
+/// Asks this app, whichever app the caller sits in. An error names it.
+fn ask(app: &App, args: &[&str]) -> Result<Value, String> {
+    let error = |e: OrcaError| e.message().replace("Orca", &app.name);
+    app_raw(app, args, std::time::Duration::from_secs(30)).map_err(error)
 }
 
 pub(crate) fn quote(text: &str) -> String {
@@ -286,8 +296,8 @@ pub(crate) use shells::other_op;
 mod terminal;
 pub(crate) use terminal::{
     RetryPhase, StartMode, close, describe_existing, format_post_write, known, new_worker,
-    preflight_start, proof_owner, register, retry_command, safe_arg, sender, settle, start, stop,
-    strip_retry_marker, taken, write,
+    preflight_start, proof_owner, register, retract, retry_command, safe_arg, sender, settle,
+    start, stop, strip_retry_marker, taken, write,
 };
 pub(crate) mod provider;
 
