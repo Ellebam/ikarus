@@ -44,6 +44,8 @@ test('a green run leaves nothing', () => {
 test('after a job that failed or was dropped the builds stay for one repeat, and the repeat deletes them', () => {
   assert.deepEqual(left(own, { results: 'success failure skipped' }).ids, [1, 2, 3])
   assert.deepEqual(left(own, { results: 'success cancelled skipped' }).ids, [1, 2, 3])
+  // GitHub had no Mac for 15 minutes, and this is the word it gave then.
+  assert.deepEqual(left(own, { results: 'success abandoned skipped' }).ids, [1, 2, 3])
   for (const results of ['success success', 'success failure']) assert.deepEqual(left(own, { attempt: 2, results }).ids, [], results)
 })
 test('a run with the real key keeps nothing, also after a fault', () => {
