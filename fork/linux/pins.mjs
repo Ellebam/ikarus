@@ -2,10 +2,10 @@
 // The release names each file with its checksum. This reads those lines as text and runs nothing of the release.
 // The files lie where the release looks first: <folder>/node, and <folder>/watchers for out/.orcad-watchers.
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { argv, exit } from 'node:process'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const TARGET = 'linux-x64-glibc'
 
@@ -50,7 +50,7 @@ function stop(message) {
   throw new Error(message)
 }
 
-if (argv[1] && import.meta.url === pathToFileURL(argv[1]).href) {
+if (argv[1] && fileURLToPath(import.meta.url) === realpathSync(argv[1])) {
   const [release, folder, ...more] = argv.slice(2)
   try {
     if (!folder || more.length) stop('usage: node pins.mjs <release> <folder>')

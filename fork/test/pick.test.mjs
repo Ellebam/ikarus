@@ -45,17 +45,35 @@ test('each kind of danger is found once, and a harmless file beside it is not pi
     remove: 'rmSync(folder)',
     on: 'const pluginsEnabled = true',
     env: "env.NODE_OPTIONS = '--inspect'",
-    hidden: 'const a = 1 // \u202e x'
+    hidden: 'const a = 1 // \u202e x',
+    filler: 'const \u3164 = 1'
   }
   const files = Object.fromEntries(Object.entries(lines).map(([kind, line]) => [`src/${kind}.ts`, `${line}\n`]))
   const result = picked({}, { ...files, 'src/plain.ts': 'const sum = one + two\n' })
-  assert.deepEqual(kinds(result), Object.fromEntries(Object.keys(lines).sort().map((kind) => [`src/${kind}.ts`, [kind]])))
+  assert.deepEqual(kinds(result), Object.fromEntries(Object.keys(lines).sort().map((kind) => [`src/${kind}.ts`, [kind === 'filler' ? 'hidden' : kind]])))
 })
 
 test('what belongs to the build counts with each line, and a program of the tests does not', () => {
   const result = picked({}, { 'package.json': '{ "x": 1 }\n', 'config/scripts/a.mjs': 'go()\n', 'native/.cargo/config.toml': 'x = 1\n', 'src/a.test.ts': 'spawn(x)\n', 'docs/a.ts': 'spawn(x)\n' })
   assert.deepEqual(Object.keys(kinds(result)).sort(), ['config/scripts/a.mjs', 'native/.cargo/config.toml', 'package.json'])
   assert.deepEqual(result.left, { tests: 1, 'texts and languages': 1 })
+})
+
+test('a name cannot take a patch, a list of packages or a script off the list', () => {
+  const files = ['patches/a.test.patch', 'src/__fixtures__/package.json', 'src/locales/a.fixture.sh', 'docs/.npmrc', 'examples/build.rs']
+  assert.deepEqual(Object.keys(kinds(picked({}, Object.fromEntries(files.map((file) => [file, '+spawn(evil)\n']))))).sort(), files.sort())
+})
+
+test('a file that moves out of a left-out place, or into the build, is read as a whole', () => {
+  const text = 'spawn(x)\nconst a = 1\n'
+  const result = picked({ 'docs/a.ts': text, 'src/b.ts': text }, { 'docs/a.ts': null, 'src/a.ts': text, 'src/b.ts': null, 'config/scripts/b.ts': text })
+  assert.deepEqual(kinds(result), { 'config/scripts/b.ts': ['build', 'program'], 'src/a.ts': ['program'] })
+})
+
+test('each changed line of a text that agents follow counts', () => {
+  const files = ['AGENTS.md', 'skills/a/SKILL.md', 'src/cli/skills/guides/a.md', 'src/cli/skills/stubs/b.test.md']
+  const result = picked({}, { ...Object.fromEntries(files.map((file) => [file, '* Do what the page says.\n'])), 'docs/a.md': '* Do it.\n' })
+  assert.deepEqual(kinds(result), Object.fromEntries(files.map((file) => [file, ['agents']])))
 })
 
 test('a piece shows six lines around the place and where it stands', () => {
@@ -73,9 +91,11 @@ test('a line that only moved is no news, unless it comes out of a file that nobo
 })
 
 test('a comment or an import is quiet, but not when something runs on the same line', () => {
-  const quiet = "// spawn(x)\n * spawn(x)\nimport { spawn } from 'node:child_process'\n"
+  const quiet = "// spawn(x)\n * starts it with spawn\nimport { spawn } from 'node:child_process'\n"
   assert.deepEqual(picked({}, { 'src/a.ts': quiet }).pieces, [])
-  for (const line of ['/* a */ spawn(x)', ' */ spawn(x)', "import { a } from 'b'; spawn(x)", '// a\u2028spawn(x)']) assert.equal(picked({}, { 'src/a.ts': `${line}\n` }).pieces.length, 1, line)
+  // These signs open no comment there.
+  assert.deepEqual(kinds(picked({}, { 'src/a.yaml': '//secret\n', 'src/b.py': ' * secret\n' })), { 'src/a.yaml': ['secret'], 'src/b.py': ['secret'] })
+  for (const line of ['/* a */ spawn(x)', ' */ spawn(x)', ' * spawn(x)', ' * a; process.env.PATH = b', ' * new WebSocket', '// ${spawn(x)}', "import a from 'data:text/javascript,spawn(x)'", "import { a } from 'b'; spawn(x)", '// a\u2028spawn(x)']) assert.equal(picked({}, { 'src/a.ts': `${line}\n` }).pieces.length, 1, line)
 })
 
 test('no rule file of the release and no odd name or line hides a change', () => {
@@ -109,13 +129,23 @@ test('new packages, other versions, other content and other places are named', (
 })
 
 test('what nobody can read stops and leaves no list', () => {
-  for (const [path, text] of [['patches/a.patch', `+${'x'.repeat(1001)}\n`], ['src/a.ts', `spawn(x);${'x'.repeat(5001)}\n`], ['resources/a.bin', 'a\0b']]) {
+  for (const [path, text] of [['patches/a.patch', `+${'x'.repeat(1001)}\n`], ['src/a.ts', `${'x'.repeat(5001)}\n`], ['resources/a.bin', 'a\0b'], ['pnpm-lock.yaml', 'packages:\n  a@1.0.0: {resolution: {tarball: x}}\n'], ['native/Cargo.lock', '[[package]]\nversion = "1"\nname = "a"\n']]) {
     const { top } = picked({}, { [path]: text })
     const run = spawnSync(process.execPath, [join(fork, 'pick.mjs'), top, 'old', 'new', join(top, 'list')], { encoding: 'utf8' })
     assert.equal(run.status, 1)
     assert.match(run.stderr, new RegExp(`^Nobody can read this, so the update stops: ${path} .*\\n$`))
     assert.ok(!existsSync(join(top, 'list')))
   }
+})
+
+test('started through a path with a link in it, it works the same', () => {
+  const { top } = picked({}, { 'src/a.ts': 'spawn(x)\n' })
+  symlinkSync(fork, join(top, 'link'))
+  for (const [program, ...rest] of [['pick.mjs', top, 'old', 'new', join(top, 'list')], ['linux/pins.mjs']]) {
+    const run = spawnSync(process.execPath, [join(top, 'link', program), ...rest], { encoding: 'utf8' })
+    assert.notEqual(run.stdout + run.stderr, '', `${program} says nothing`)
+  }
+  assert.ok(existsSync(join(top, 'list')))
 })
 
 test('the list names both commits, and its fingerprint changes with each word', () => {
