@@ -1,0 +1,10 @@
+{
+  "file": "mobile/index.js",
+  "line": "import './src/platform/native-built-in-polyfills'",
+  "text": [
+    "import './ikarus/closed-doors'",
+    "import './src/platform/native-built-in-polyfills'"
+  ],
+  "reason": "Nothing of the app calls out before this guard stands.",
+  "test": "fork/phone/test/doors.test.mjs"
+}

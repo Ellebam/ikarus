@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/host-screen/identity/updates/host-orca-update-check.ts",
+  "line": "const targetTag = await newestOrcaReleaseTag()",
+  "text": "const targetTag = updatesOn ? await newestOrcaReleaseTag() : null",
+  "reason": "A computer with Ikarus is not told to install a release of the makers.",
+  "test": "fork/phone/test/links.test.mjs"
+}

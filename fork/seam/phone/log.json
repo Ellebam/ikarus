@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/diagnostics/connection-log-redaction.ts",
+  "line": "return value",
+  "text": "return hideMore(value)",
+  "reason": "The log hides more private fields.",
+  "test": "fork/phone/test/log.test.mjs"
+}
