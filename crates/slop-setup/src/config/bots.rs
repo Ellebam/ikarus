@@ -108,6 +108,18 @@ fn resolve(overlay: &Path, root: &Path, file: &Path) -> io::Result<String> {
     }
 }
 
+fn spec(overlay: &Path, root: &Path, planet: &str) -> Option<toml::Table> {
+    if !safe_name(planet) {
+        return None;
+    }
+    let file = Path::new("plots").join(planet).join("plot.toml");
+    toml::from_str(&resolve(overlay, root, &file).ok()?).ok()
+}
+
+pub(crate) fn planet(overlay: &Path, root: &Path, name: &str) -> bool {
+    spec(overlay, root, name).is_some()
+}
+
 pub(crate) fn path(overlay: &Path) -> io::Result<PathBuf> {
     let flat = overlay.join("bots.toml");
     let nested = overlay.join("slop/bots.toml");
@@ -208,13 +220,7 @@ pub(crate) fn parse(
         for plot in &bot.plots {
             let id = plot.get_ref();
             let missing = || error(plot.span().start, "unknown planet");
-            if !safe_name(id) {
-                return Err(missing());
-            }
-            let file = Path::new("plots").join(id).join("plot.toml");
-            let spec: toml::Table =
-                toml::from_str(&resolve(overlay, root, &file).map_err(|_| missing())?)
-                    .map_err(|_| missing())?;
+            let spec = spec(overlay, root, id).ok_or_else(missing)?;
             if spec
                 .get("plot")
                 .and_then(|v| v.get("open-points"))

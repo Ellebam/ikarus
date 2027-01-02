@@ -84,6 +84,9 @@ fn config(ws: &Path) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// The one refusal after the delivery that ends the new worker.
+pub(crate) const LOST: &str = "claim belongs to another worker";
+
 impl Claim {
     pub fn begin(root: &Path, ws: &Path, id: u64) -> Result<Self, String> {
         let repo = Repo::open(root)?;
@@ -163,6 +166,16 @@ impl Claim {
         }
         Ok(())
     }
+    /// Forgets the issue after a start that lost it, once its worker is stopped. The label belongs to the winner.
+    pub fn lose(&self, ws: &Path) -> Result<(), String> {
+        let path = config(ws)?.join("issue.json");
+        let mut r: Value = state::load(&path).map_err(|_| "invalid issue receipt")?;
+        r["phase"] = "released".into();
+        r.as_object_mut()
+            .ok_or("invalid issue receipt")?
+            .remove("delivery");
+        state::save(&path, &r).map_err(|_| "cannot give the issue back".into())
+    }
     pub fn confirm(&self, ws: &Path, proof: &Value) -> Result<(), String> {
         let path = config(ws)?.join("issue.json");
         let mut r: Value = state::load(&path).map_err(|_| "invalid issue receipt")?;
@@ -189,7 +202,7 @@ impl Claim {
         }
         if labels(&issue)?.contains(&CLAIM) {
             if r["phase"] != "claimed" && r["claim_attempted"] != true {
-                return Err("claim belongs to another worker".into());
+                return Err(LOST.into());
             }
         } else {
             if !self

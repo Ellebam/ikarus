@@ -1,0 +1,10 @@
+{
+  "file": "src/preload/index.ts",
+  "line": "import type { PreloadApi } from './api-types'",
+  "text": [
+    "import type { PreloadApi } from './api-types'",
+    "import './api/ikarus/bridge'"
+  ],
+  "reason": "A page of the app reaches the board only through this bridge.",
+  "test": "fork/test/board-window.test.mjs"
+}

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -106,6 +106,32 @@ test('a picture that the release moved stops, and so does a drawing of a new sha
   assert.match(small.run().stderr, /orca-new-preview\.webp: a new picture/)
 })
 
+test('whatever is new in a folder of our pictures stops, in any form', () => {
+  for (const path of ['resources/build/new.PNG', 'resources/tray/new.gif', 'resources/app-icons/new.avif', 'resources/build/icon.icon/icon.json', 'resources/build/new']) {
+    const w = world()
+    w.put(path, 'new')
+    const { status, stderr } = w.run()
+    assert.equal(status, 1, path)
+    assert.ok(stderr.startsWith(`${path}: a new picture`), stderr)
+  }
+  const link = world()
+  symlinkSync('icon.png', join(link.tree, 'resources/build/link.png'))
+  assert.match(link.run().stderr, /^resources\/build\/link\.png: a new picture/)
+  const settings = world()
+  settings.put('resources/build/entitlements.mac.plist', '<plist/>')
+  assert.equal(settings.run().status, 0, 'a file of settings is no picture')
+})
+
+test('the old drawing with shorter numbers or in another kind of file stops', () => {
+  for (const [path, text] of [['src/b.jsx', '<path d="m 177.81311,248.33334 c 1,2" />'], ['src/b.mjs', "const view = '0 0 318.60232 202.66667'"], ['src/b.tsx', '<svg viewBox="0 0 318.6 202.67" />'], ['src/c.tsx', '<path d="m177.8 248.3c1 2" />']]) {
+    const w = world()
+    w.put(path, text)
+    const { status, stderr } = w.run()
+    const changed = status === 0 && !/177\.8|318\.6/.test(w.read(path).toString())
+    assert.ok(changed || stderr.includes(`${path}: a drawing of the makers`), `${path} passed unseen`)
+  }
+})
+
 test('a source that was changed without drawing it again stops', () => {
   const w = world()
   writeFileSync(join(w.root, 'fork/icon/icon.svg'), readFileSync(join(w.root, 'fork/icon/icon.svg'), 'utf8').replace('#0d1229', '#ffffff'))
@@ -118,6 +144,19 @@ test('the real release: no picture is the one of the makers', needs, () => {
   w.run()
   for (const path of list.filter((one) => one !== 'resources/build/Assets.car')) assert.equal(sum(readFileSync(join(real, path))), sum(w.read(path)), path)
   assert.ok(!readdirSync(join(real, 'resources/build')).includes('Assets.car'))
+  assert.deepEqual(readdirSync(join(real, 'src/renderer/src/assets/app-icons')), [], 'the two old previews are gone')
+  assert.equal(readFileSync(join(real, 'resources/logo.svg'), 'utf8'), w.read('resources/logo.svg').toString())
+  // The drawing in the code, in any form of its numbers. Packages and the source of the layered icon do not go into the app.
+  const left = []
+  const look = (place) => {
+    for (const entry of readdirSync(join(real, place), { withFileTypes: true })) {
+      const path = `${place}/${entry.name}`
+      if (entry.isDirectory()) { if (entry.name !== 'node_modules' && path !== 'resources/icon-source') look(path) }
+      else if (entry.isFile() && /\.([cm]?[jt]sx?|svg|html|css)$/.test(path) && /177\.81?\d*[ ,]+248\.3|318\.6\d*[ ,/]+202\.6/.test(readFileSync(join(real, path), 'utf8'))) left.push(path)
+    }
+  }
+  for (const place of ['src', 'mobile/src', 'mobile/app', 'resources']) look(place)
+  assert.deepEqual(left, [])
 })
 
 test('the real release: the Mac is not led to the layered icon, and the settings and a browser show our icons', { skip: real ? false : 'needs IKARUS_TREE' }, () => {

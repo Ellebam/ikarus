@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/sidebar/sidebar-feedback/SidebarFeedbackDialog.tsx",
+  "line": "const GITHUB_ISSUES_URL = 'https://github.com/stablyai/orca/issues/'",
+  "text": "const GITHUB_ISSUES_URL = 'https://github.com/Ellebam/ikarus/issues/'",
+  "reason": "A fault of Ikarus is told to us and not to the makers of Orca.",
+  "test": "fork/test/star.test.mjs"
+}

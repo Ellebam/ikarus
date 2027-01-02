@@ -156,10 +156,15 @@ fn launch(i: &Identity, data: &Value, opening: &str) -> Result<(&'static str, St
     let mut cmd = process::Command::new(workspace::pinned(&digest)?);
     cmd.arg("--json").args(arguments(i, data)?);
     let kickoff = format!(
-        "{opening}Continue from your task notes at {}/{}-NOTES.md. Your previous native session ({}) reached the compaction limit.\nDispatcher: bot:Dispatcher\nSole recovery owner: host:local\n",
+        "{opening}Continue from your task notes at {}/{}-NOTES.md. Your previous native session ({}) reached the compaction limit.\n{}Sole recovery owner: host:local\n",
         i.workspace.display(),
         i.task,
-        i.session_id
+        i.session_id,
+        if crate::mail::bots() {
+            "Dispatcher: bot:Dispatcher\n"
+        } else {
+            ""
+        }
     );
     let result = crate::remote::input(
         &mut cmd,
@@ -475,6 +480,9 @@ pub(crate) fn run(dry: bool) -> Result<Value, String> {
         watches();
     }
     let result = sweep(&dir, dry);
+    if !dry && let Err(e) = worker::look(&dir) {
+        eprintln!("The workers without a manager were not checked: {e}");
+    }
     if !dry && let Err(e) = limits::record(&dir) {
         eprintln!("The weekly limits have no new cost record: {e}");
     }
@@ -483,11 +491,17 @@ pub(crate) fn run(dry: bool) -> Result<Value, String> {
 
 /// Starts the watch timer of each manager again that has workers on its list but no timer.
 fn watches() {
-    let bots = identity::home().map(|home| app::current().bots(&home));
-    let (Ok(bots), Ok(program)) = (bots, std::env::current_exe()) else {
+    let (Ok(home), Ok(program)) = (identity::home(), std::env::current_exe()) else {
         return;
     };
-    for bot in bots.read_dir().into_iter().flatten().flatten() {
+    for app in app::all() {
+        watches_of(app, &home, &program);
+    }
+}
+
+/// The folder of a bot tells its app, so its watch asks that app again.
+fn watches_of(app: &app::App, home: &Path, program: &Path) {
+    for bot in app.bots(home).read_dir().into_iter().flatten().flatten() {
         let bot = bot.path();
         if bot.is_symlink()
             || !bot
@@ -496,9 +510,10 @@ fn watches() {
         {
             continue;
         }
-        let mut cmd = process::Command::new(&program);
+        let mut cmd = process::Command::new(program);
         cmd.args(["worker", "watch-ensure"])
             .current_dir(&bot)
+            .env("ORCA_CLI_BIN_DIR", app.data(home).join("cli/bin"))
             .env_remove("ORCA_AGENT_SESSION_ID");
         let limit = Duration::from_secs(15);
         let done = slop_core::api::process::run(&mut cmd, limit, 65536);
@@ -533,4 +548,26 @@ fn sweep(dir: &Path, dry: bool) -> Result<Value, String> {
         }
     }
     Ok(json!({"status":"ok","checked":checked.len(),"actions":actions}))
+}
+
+#[test]
+fn a_restarted_watch_asks_the_app_of_its_bot() {
+    let home = slop_testkit::api::TestHome::new().unwrap();
+    let home = home.path().canonicalize().unwrap();
+    let program = home.join("ikarus");
+    let script = "#!/bin/sh\necho \"$ORCA_CLI_BIN_DIR $*\" >>asked\n";
+    slop_testkit::api::write_program(&program, script, 0o700);
+    let second = app::App::new("Second", "/opt/second/bin/second", "second", ".second/bots");
+    for app in [app::orca(), &second] {
+        let bot = app.bots(&home).join("sample");
+        let roster = bot.join(".slopmeister-tmp/worker-watch/roster.json");
+        std::fs::create_dir_all(roster.parent().unwrap()).unwrap();
+        std::fs::write(roster, "{}").unwrap();
+    }
+    for app in [app::orca(), &second] {
+        watches_of(app, &home, &program);
+        let asked = std::fs::read_to_string(app.bots(&home).join("sample/asked")).unwrap();
+        let bin = app.data(&home).join("cli/bin");
+        assert_eq!(asked, format!("{} worker watch-ensure\n", bin.display()));
+    }
 }
