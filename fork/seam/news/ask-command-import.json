@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/dispatch/dispatch.ts",
+  "line": "import { HANDLER_GROUPS, type HandlerGroup } from './handler-group-manifest'",
+  "text": [
+    "import { HANDLER_GROUPS, type HandlerGroup } from './handler-group-manifest'",
+    "import { askBeforeCommand } from '../ikarus/ask-here-first'"
+  ],
+  "reason": "Some commands change something without asking the app. So each command of a chat is first checked, before it does anything.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/bots/runs/bot-side-chat-failure-alert.ts",
+  "line": "if (!(await isEligibleLatestFailure(runtime, host, failure))) {",
+  "text": "if ((await startedByNews(runtime, failure.sessionId)) || !(await isEligibleLatestFailure(runtime, host, failure))) {",
+  "reason": "A stranger may have written the title of such a chat. So a later failure in it tells no other chat of the bot.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

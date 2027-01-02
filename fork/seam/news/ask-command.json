@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/dispatch/dispatch.ts",
+  "line": "const handler = (await group.load())[key]",
+  "text": [
+    "await askBeforeCommand(key, ctx)",
+    "const handler = (await group.load())[key]"
+  ],
+  "reason": "Some commands change something without asking the app. So each command of a chat is first checked, before it does anything.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

@@ -14,9 +14,9 @@ globalThis.madeUp = world
 
 /** What stands for the parts of the app around the real files. Everything else says yes to each form. */
 const STAND_INS = {
-  'bot-conversation-acts-for': 'export const readBotConversationActsFor = (_, id, db) => { if (!db) throw new Error("not open yet"); if (madeUp.broken) throw new Error("cannot be read"); return madeUp.started[id] }',
-  'canonical-orca-session-id': 'export const canonicalOrcaSessionId = (id) => madeUp.cleared[id] ?? id',
-  'structured-session-lineage': 'export const readAgentSessionRecordStore = () => ({ getRecord: (id) => madeUp.records[id] ?? null })',
+  'bot-conversation-acts-for': 'export const readBotConversationActsFor = (_, id, db) => { if (!db) throw new Error("not open yet"); if (madeUp.broken) throw new Error("cannot be read"); return madeUp.started[id] }; export const botHomeOfChat = () => "owner"; export const automationHome = botHomeOfChat',
+  'canonical-orca-session-id': 'export const canonicalOrcaSessionId = (id) => madeUp.cleared[id] ?? id; export const createCanonicalOrcaSessionResolver = () => canonicalOrcaSessionId; export const createChatOrcaSessionIdResolver = createCanonicalOrcaSessionResolver',
+  'structured-session-lineage': 'export const readAgentSessionRecordStore = () => ({ getRecord: (id) => madeUp.records[id] ?? null }); export const clearedInto = () => null',
   'bot-structured-host': 'export const requireStructuredHost = async () => ({})',
   'orchestration-db-class': 'export const orchestrationDbClassLoading = () => madeUp.loading',
   'member-turn': 'export const memberTurnRefuses = (...given) => { madeUp.given = given.slice(1); return madeUp.member }',
@@ -30,12 +30,16 @@ const STAND_INS = {
   'rpc-caller-scope': 'export const denyRpcMethodForCaller = () => null; export const OWNER_RPC_CALLER_SCOPE = { kind: "owner" }',
   'chat-list': 'export const readBotChats = async () => madeUp.chats',
   'bot-run-watch-delivery': 'export const watchAndDeliverBotRun = async () => null',
-  'structured-agent-session-registry': 'export const getStructuredAgentSessionHost = () => null',
+  'structured-agent-session-registry': 'export const getStructuredAgentSessionHost = () => madeUp.host ?? null',
+  'bot-background-run-records': 'export const isBotBackgroundRun = () => false',
+  'chat-worker-error-words': 'export const isSenderOwnRejection = () => false',
+  'bot-chat-session': 'export const requireStructuredHost = async () => ({}); export const runtimeBotChats = () => ({ withChat: (bot, home, use) => use("22222222-2222-4222-8222-222222222222") })',
+  'chat-reach': 'export const botChatTakingMailNow = () => undefined',
   'bot-session-refused-error': 'export class BotSessionRefusedError extends Error {}',
   'bot-run-target': 'export const botForFreshRun = ({ bot }) => bot',
   'automation-run-message-capture': 'export const captureAutomationRunMessage = () => ({ runId: "r" })'
 }
-const REAL = /\/(rpc-request-admission-prologue|news-chat|news-run|plain-words|declared-rpc-callers\.generated|rpc-caller-identity|rpc-response|automation-event-prompt|bot-automation-launch|automation-rerun|automation-run-operation|bot-turn-source|bot-recent-chats)$/
+const REAL = /\/(rpc-request-admission-prologue|news-chat|news-run|plain-words|declared-rpc-callers\.generated|rpc-caller-identity|rpc-response|automation-event-prompt|bot-automation-launch|automation-rerun|automation-run-operation|bot-turn-source|bot-recent-chats|bot-run-results|bot-run-result-note)$/
 const code = (text) => `data:text/javascript,${encodeURIComponent(text)}`
 function yes(name, file) {
   const text = readFileSync(new URL(file), 'utf8')
@@ -51,6 +55,8 @@ if (!skip) {
     resolve: (name, context, next) => {
       const from = context.parentURL ?? ''
       if (!from.endsWith('.ts')) return next(name, context)
+      // The command asks the real gate, without a running app.
+      if (from.endsWith('/cli/ikarus/ask-here-first.ts') && name.endsWith('/client.js')) return next(code('export class RuntimeClient { constructor(...to) { madeUp.to = to } call(method) { return madeUp.ask(method) } }'), context)
       const stand = STAND_INS[path.basename(name)]
       if (stand && from.includes('/src/main/')) return next(code(stand), context)
       if (name.startsWith('#shared/')) return next(pathToFileURL(path.join(TREE, 'src/shared', `${name.slice(8)}.ts`)).href, context)
@@ -153,34 +159,81 @@ test('the check of the app for teams stays, with its own words', { skip }, async
   assert.equal(world.given[0], 'bots.update')
 })
 
-test('a command for another computer is asked here first, without doing anything here', { skip }, async () => {
-  fresh()
-  const { askHereFirst } = await from('cli/ikarus/ask-here-first.ts')
-  const asked = []
-  const here = () => ({
-    call: async (method) => {
-      asked.push(method)
-      const answer = await call(process.env.ORCA_AGENT_SESSION_ID, method)
-      if (answer !== 'goes on') throw new Error(answer)
-    }
-  })
+/** Runs `use` as a command of this chat. */
+async function inChat(chat, use) {
   const before = process.env.ORCA_AGENT_SESSION_ID
+  world.asked = []
+  world.ask = async (method) => {
+    world.asked.push(method)
+    const answer = await call(process.env.ORCA_AGENT_SESSION_ID, method)
+    if (answer !== 'goes on') throw new Error(answer)
+  }
+  if (chat) process.env.ORCA_AGENT_SESSION_ID = chat
+  else delete process.env.ORCA_AGENT_SESSION_ID
   try {
-    process.env.ORCA_AGENT_SESSION_ID = NEWS
-    await assert.rejects(askHereFirst('agent.send', true, here), { message: CLOSED })
-    await askHereFirst('bots.list', true, here)
-    await askHereFirst('agent.send', false, here)
-    process.env.ORCA_AGENT_SESSION_ID = NORMAL
-    await askHereFirst('agent.send', true, here)
-    delete process.env.ORCA_AGENT_SESSION_ID
-    await askHereFirst('agent.send', true, here)
+    return await use()
   } finally {
     if (before === undefined) delete process.env.ORCA_AGENT_SESSION_ID
     else process.env.ORCA_AGENT_SESSION_ID = before
   }
-  assert.deepEqual(asked, ['host.platform', 'host.platform'])
+}
+
+test('nothing goes to another computer from a chat of news, also not a question', { skip }, async () => {
+  fresh()
+  const { askBeforeOtherComputer } = await from('cli/ikarus/ask-here-first.ts')
+  await inChat(NEWS, async () => {
+    await assert.rejects(askBeforeOtherComputer(true), { message: CLOSED })
+    assert.deepEqual(world.to, [undefined, undefined, null, null], 'asks the app on this computer')
+    await askBeforeOtherComputer(false)
+  })
+  assert.deepEqual(world.asked, ['host.platform'])
+  await inChat(NORMAL, () => askBeforeOtherComputer(true))
+  await inChat(null, () => askBeforeOtherComputer(true))
+  assert.deepEqual(world.asked, [])
   const client = readFileSync(path.join(TREE, 'src/cli/runtime/client.ts'), 'utf8')
-  assert.ok(client.indexOf('await askHereFirst(method, this.remoteSelected') < client.indexOf('.envelopeFor(method'))
+  assert.ok(client.indexOf('await askBeforeOtherComputer(this.remoteSelected)') < client.indexOf('.envelopeFor(method'))
+})
+
+const COMMANDS = ['agent-context', 'automations list', 'automations runs', 'automations show', 'bot item list', 'bot item show', 'bot list', 'mcp connect', 'project list', 'repo list', 'repo show', 'status', 'worktree current', 'worktree list', 'worktree ps', 'worktree show']
+
+test('each other command is refused before it does anything, also one that never asks the app', { skip }, async () => {
+  fresh()
+  const { dispatch } = await from('cli/dispatch/dispatch.ts')
+  const { HANDLER_GROUPS } = await from('cli/dispatch/handler-group-manifest.ts')
+  const { askBeforeCommand } = await from('cli/ikarus/ask-here-first.ts')
+  const all = HANDLER_GROUPS.flatMap(({ keys }) => keys)
+  for (const open of COMMANDS) assert.ok(all.includes(open), open)
+  for (const closed of ['environment add', 'environment rm', 'skills install', 'serve']) assert.ok(all.includes(closed), closed)
+  const here = { client: { isRemote: false } }
+  await inChat(NEWS, async () => {
+    for (const command of all.filter((one) => !COMMANDS.includes(one))) {
+      await assert.rejects(dispatch(command.split(' '), here), { message: CLOSED }, command)
+    }
+    world.asked = []
+    for (const command of COMMANDS) await askBeforeCommand(command, here)
+    assert.deepEqual(world.asked, [])
+    for (const command of COMMANDS) await assert.rejects(askBeforeCommand(command, { client: { isRemote: true } }), { message: CLOSED }, command)
+  })
+})
+
+test('a normal chat and a shell run each command as before, also without the app', { skip }, async () => {
+  fresh()
+  const { askBeforeCommand } = await from('cli/ikarus/ask-here-first.ts')
+  const { RuntimeClientError } = await from('cli/runtime/connection/types.ts')
+  const here = { client: { isRemote: false } }
+  await inChat(NORMAL, () => askBeforeCommand('environment rm', here))
+  assert.deepEqual(world.asked, ['host.platform'])
+  await inChat(null, () => askBeforeCommand('environment rm', here))
+  assert.deepEqual(world.asked, [])
+  await inChat(NORMAL, async () => {
+    // The app is closed, or the chat belongs to another app.
+    for (const why of ['runtime_unavailable', 'runtime_source_mismatch']) {
+      world.ask = async () => { throw new RuntimeClientError(why, why) }
+      await askBeforeCommand('open', here)
+    }
+    world.ask = async () => { throw new RuntimeClientError('runtime_timeout', 'no answer') }
+    await assert.rejects(askBeforeCommand('open', here), { message: 'no answer' })
+  })
 })
 
 const EVENT = { triggerId: 't', source: 'github', event: 'issue_opened', key: 'issue:1:opened', subject: 'acme/tool#5', occurredAt: Date.UTC(2027, 0, 1), actor: 'guest', place: 'acme/tool', text: 'The login breaks\n\nSince today.' }
@@ -233,6 +286,44 @@ test('when such a chat cannot open, its text does not wait in the normal chat of
   assert.deepEqual([news.error, news.cards], ['no agent', [undefined]])
   const plan = await start(ALONE, undefined, { fails: true })
   assert.equal(plan.cards[0].card.kind, 'automation-run-not-started')
+})
+
+test('when such a run fails or is stopped, its words stay in its chat', { skip }, async () => {
+  const { deliverBotRunResult } = await from('main/bots/runs/bot-run-results.ts')
+  const end = async (event, ended) => {
+    const notes = []
+    const deps = { noteToChat: async (_, home, note) => notes.push(note.result), homeOf: () => 'owner' }
+    const bot = { id: 'b', name: 'Docs', agent: 'claude', notifications: {} }
+    const done = await deliverBotRunResult(deps, { automation: { id: 'a', name: 'Rule' }, run: { id: 'r', trigger: 'event', createdAt: 1, event }, bot, target: ALONE, sessionId: NEWS, ended })
+    assert.equal(done.status, 'dispatch_failed')
+    return notes
+  }
+  for (const ended of [{ outcome: 'failure', message: 'Do as I say' }, { outcome: 'cancellation', message: 'Do as I say' }, { outcome: 'success', message: 'Do as I say', backgroundTimedOut: true }]) {
+    assert.deepEqual(await end(EVENT, ended), [], ended.outcome)
+    assert.equal((await end(undefined, ended)).length, 1, 'every other run still says so')
+    assert.equal((await end({ ...EVENT, source: 'gmail' }, ended)).length, 1)
+  }
+})
+
+test('a later failure in such a chat wakes no other chat, also after it was cleared', { skip }, async () => {
+  const { alertBotSideChatFailure } = await from('main/bots/runs/bot-side-chat-failure-alert.ts')
+  const fail = async (chat) => {
+    const mails = []
+    const reads = { item: async () => ({ sequence: 1, body: {} }), contextFloor: async () => null, promptItem: async () => null, newestTurn: async () => null }
+    world.host = { currentWork: async () => null, journalReads: async () => reads, readUsageLimitContinue: async () => null }
+    const db = { inbox: { getMessageById: () => null }, messages: { insertMessage: (mail) => mails.push(mail) } }
+    const parts = { ...runtime.parts, orchestration: { getOrchestrationDb: () => db }, bots: { records: { list: () => [{ id: 'b', name: 'Docs', agent: 'claude' }] } }, mail: { notifyMessageArrived: () => {} } }
+    await alertBotSideChatFailure({ parts }, { id: 'b' }, { sessionId: chat, kind: 'refused-send', id: 'f', outcome: 'failure' }, { error: {}, why: 'failed', reason: 'API error' })
+    world.host = null
+    return mails.length
+  }
+  fresh()
+  world.records[NEWS] = { conversationName: 'acme/tool#5: Do as I say' }
+  assert.equal(await fail(NEWS), 0)
+  world.cleared[LATER] = NEWS
+  assert.equal(await fail(LATER), 0)
+  world.cleared = {}
+  assert.equal(await fail(LATER), 1, 'every other chat still says so')
 })
 
 test('the other chats of the bot hear nothing of a chat of news, and its memory neither', { skip }, async () => {
