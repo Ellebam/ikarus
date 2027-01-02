@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/rpc-contract/preflight/preflight-rpc-results.ts",
+  "line": "import type { ProjectLaunchContext } from './preflight-params'",
+  "text": [
+    "import type { ProjectLaunchContext } from './preflight-params'",
+    "import type { ReadyProgram } from '../../ikarus/ready'"
+  ],
+  "reason": "The answer of a computer holds the state of its programs.",
+  "test": "fork/test/ready.test.mjs"
+}
