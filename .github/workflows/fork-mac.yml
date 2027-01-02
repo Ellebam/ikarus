@@ -19,7 +19,7 @@
 name: fork-mac
 on:
   pull_request:
-    paths: &ours ["fork/**", "orca/**", "orca.lock", ".github/workflows/fork-mac.yml"]
+    paths: &ours ["fork/**", "orca/**", "orca.lock", "docs/*.md", ".github/workflows/fork-mac.yml"]
   # Two changes that are fine alone can break each other, so main is checked after each merge.
   push:
     branches: [main]
