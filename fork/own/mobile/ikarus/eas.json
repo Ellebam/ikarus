@@ -1,0 +1,14 @@
+{
+  "cli": { "version": "28.5.0", "appVersionSource": "remote" },
+  "build": {
+    "staging": {
+      "distribution": "store",
+      "credentialsSource": "remote",
+      "autoIncrement": true,
+      "corepack": true,
+      "env": { "IKARUS_PHONE_BUILD": "staging", "EXPO_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "COCOAPODS_DISABLE_STATS": "true" },
+      "ios": { "image": "sdk-58" }
+    }
+  },
+  "submit": { "staging": { "ios": {} } }
+}

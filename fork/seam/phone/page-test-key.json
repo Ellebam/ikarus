@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/mobile-web-shell/app-page/page-signature.ts",
+  "line": "const testKey = process.env.EXPO_PUBLIC_ORCA_PAGE_TEST_KEY ?? ''",
+  "text": "const testKey = ''",
+  "reason": "A setting at the build could otherwise put a key back in.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/host-screen/identity/updates/host-orca-update-check.ts",
+  "line": "import { updaterCheck } from './host-orca-update-operations'",
+  "text": [
+    "import { updaterCheck } from './host-orca-update-operations'",
+    "import { updatesOn } from '../../../../ikarus/closed'"
+  ],
+  "reason": "Used by updates-host.json.",
+  "test": "fork/phone/test/links.test.mjs"
+}

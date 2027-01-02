@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/diagnostics/troubleshoot-view.tsx",
+  "line": "import { troubleshootCommonIssues } from './troubleshoot-common-issues'",
+  "text": [
+    "import { troubleshootCommonIssues } from './troubleshoot-common-issues'",
+    "import { noticesOn } from '../../ikarus/closed'"
+  ],
+  "reason": "Used by notices-help.json.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/home/GetOrcaLine.tsx",
+  "line": ": t('home.emptyState.getOrca', 'No Orca on your computer yet? Get it at orca.dev')}",
+  "text": ": 'No Ikarus on your computer yet? Copy the link to it.'}",
+  "reason": "The line names the page that it copies.",
+  "test": "fork/phone/test/links.test.mjs"
+}

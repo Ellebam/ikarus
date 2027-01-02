@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/notifications/push-registration/push-token.ts",
+  "line": "import * as Notifications from 'expo-notifications'",
+  "text": [
+    "import * as Notifications from 'expo-notifications'",
+    "import { noticesOn } from '../../../ikarus/closed'"
+  ],
+  "reason": "Used by notices-address.json.",
+  "test": "fork/phone/test/closed.test.mjs"
+}
