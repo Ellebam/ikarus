@@ -35,9 +35,9 @@ The build runs `fork/names.mjs` and `fork/pictures.mjs` over the phone app too, 
 
 ## The board
 
-Under Settings, Board the app shows the open questions of your board and sends your answers. Enter the address of the board once. It has to start with `https://`, only the dev build also takes a board on the same computer. The address stays on the phone. The screen belongs to the app itself, and a page that a computer brings can neither read that address nor ask for the board.
+Under Settings, Board the app shows the open questions of your board and sends your answers. Enter the address of the board once. It has to start with `https://`, only the dev build also takes a board on the same computer. The address stays on the phone until you remove it there. The screen belongs to the app itself, and a page that a computer brings can neither read that address nor ask for the board.
 
-The app reads and answers with the same two files as the app on the Mac, `board-answer.ts` and `board-client.ts` in `fork/own/src/shared/ikarus/`. It names itself `https://app.ikarus.invalid`, so the board has to know that name before it answers, see [board data routes](board-data.md#allowed-origins). Only the board says that an answer is saved. When no clear reply comes back, the app says so and keeps what was typed. A question with a drawing or pictures is listed, but the app does not answer it, because it cannot show them yet. It opens the page of the board instead.
+The app reads and answers with the same two files as the app on the Mac, `board-answer.ts` and `board-client.ts` in `fork/own/src/shared/ikarus/`. It names itself `https://app.ikarus.invalid`, so the board has to know that name before it answers, see [board data routes](board-data.md#allowed-origins). Only the board says that an answer is saved. Before it sends, the app looks whether the board answers. When it does not, nothing was sent and the app says so. When no clear reply comes back after sending, the app says that too. Both times it keeps what was typed. A question with a drawing or pictures is listed, but the app does not answer it, because it cannot show them yet. It opens the page of the board instead.
 
 ## What stays closed
 
