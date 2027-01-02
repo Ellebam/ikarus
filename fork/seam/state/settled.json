@@ -1,0 +1,11 @@
+{
+  "file": "src/main/claude/hooks/claude-hook-plugin.ts",
+  "line": "let running = false",
+  "text": [
+    "/** Ends when the files of the plugin are written or gone. */",
+    "export let claudeHookPluginSettled: Promise<void> = Promise.resolve()",
+    "let running = false"
+  ],
+  "reason": "For the next change.",
+  "test": "fork/test/agent-state.test.mjs"
+}
