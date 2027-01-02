@@ -22,21 +22,6 @@ Ikarus uses this alias to match the machine against [the hosts file](#the-hosts-
 
 Run `ikarus doctor` anytime to verify local prerequisites without modifying files. Phone pairing and live approval delivery still require your own checks during onboarding.
 
-### Which programs are ready
-
-The last lines of `ikarus doctor` start with `state:` and say one thing about each program that needs a sign-in. The Ikarus app reads the same list, so both say the same. The phone app does not show it yet.
-
-| Line | What it means | What you do |
-|---|---|---|
-| `missing` | The program is not on this computer. | Install it, if you want to use it. |
-| `signed out` | The program is there and has no sign-in. | Sign in with the program itself. |
-| `expired` | The service refuses the saved sign-in. | Sign in again. |
-| `ready` | The service has just taken the sign-in. | Nothing. |
-| `ready, not checked` | A sign-in is saved, and the program cannot say whether the service still takes it. OpenCode works without one. | Nothing. If the program asks for a sign-in later, sign in again. |
-| `no answer` | The program is there and did not say it in time, for example without a network. | Look again when the network is back. |
-
-Claude Code and Codex never say that a sign-in has expired. Claude Code would renew its sign-in when it is asked with a network, and two programs that do so at the same time can end it. So Ikarus asks it without a way out, and asks GitLab's `glab` the same way when you signed in through the browser. Settings that a company puts on a computer can open that way again, so there Claude Code is not asked and reads `no answer`. Ikarus looks for the files of a company in the folders of the system, not for settings that a company gives only to one user of a Mac. When `glab` or `gh` knows several servers, one that works is enough for `ready`.
-
 | Requirement | Why |
 |---|---|
 | **Claude Code and Codex installed and signed in** (`agy` and OpenCode optional) | Every planet can use Claude Code or Codex. Workers can also use [OpenCode](opencode.md), and [Antigravity (`agy`)](agy.md) unless you set them to [ask first](permissions.md). Reviews and council can use `agy` too. |
@@ -51,6 +36,25 @@ Claude Code and Codex never say that a sign-in has expired. Claude Code would re
 | **Linux Drive sync bounds deletions** | Prevents a mistaken bulk deletion from propagating unchecked (optional). |
 
 Google Drive for desktop has no deletion guard, and the Linux sync guard cannot undo deletions already accepted elsewhere. Checking 1Password unlock state can trigger the desktop prompt you are testing.
+
+### Which programs are ready
+
+The last lines of `ikarus doctor` start with `state:` and say one thing about each program that needs a sign-in. The Ikarus app reads the same list, so both say the same. The phone app does not show it yet.
+
+| Line | What it means | What you do |
+|---|---|---|
+| `missing` | The program is not on this computer. | Install it, if you want to use it. |
+| `signed out` | The program is there and has no sign-in. | Sign in with the program itself. |
+| `expired` | The service refuses the saved sign-in. | Sign in again. |
+| `ready` | The service has just taken the sign-in. | Nothing. |
+| `ready, not checked` | A sign-in is saved, and the program cannot say whether the service still takes it. OpenCode works without one. | Nothing. If the program asks for a sign-in later, sign in again. |
+| `no answer` | The program did not say it, for example without a network, or Ikarus did not ask it, see below. | Look again when the network is back. |
+
+Claude Code and Codex never say that a sign-in has expired. Claude Code would renew its sign-in when it is asked with a network, and two programs that do so at the same time can end it. So Ikarus asks it without a way out, and asks GitLab's `glab` the same way when you signed in through the browser.
+
+Settings that a company puts on a computer can open that way again, so there Claude Code is not asked and reads `no answer`. Ikarus looks for the files of a company in the folders of the system, not for settings that a company gives only to one user of a Mac.
+
+When `glab` or `gh` knows several servers, one that works is enough for `ready`.
 
 ## Who provides what
 
