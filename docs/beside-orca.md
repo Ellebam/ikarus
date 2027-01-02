@@ -60,6 +60,14 @@ Ikarus calls no server of the makers of Orca. What needs one does not work.
 
 The full list of calls is in [`fork/calls.json`](../fork/calls.json).
 
+Some things that Orca starts by itself wait in Ikarus until you switch them on.
+
+- The plugin system. Themes and languages that come as plugins wait for it too.
+- The secrets of a project in chats. Terminals of the project get them either way, as in Orca.
+- "Download JSON schemas" in the settings of the editor, which asks other companies which entries a settings file may have.
+
+[What Orca switches on and Ikarus leaves off](orca-import.md#what-orca-switches-on-and-ikarus-leaves-off) has the whole list.
+
 ## Known limits
 
 - **Shared hidden folders.** Ikarus refuses to change files in folders such as `~/.claude`, also when you edit them yourself. It cannot tell there whether you or the program writes. A copy of a whole folder is refused when one place in it is shared. Your agents may write there as before.
