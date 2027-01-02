@@ -1,0 +1,10 @@
+{
+  "file": "src/main/pty/host-env/assembly.ts",
+  "line": "import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'",
+  "text": [
+    "import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'",
+    "import { applyCodexStartEnv } from '../../ikarus/codex-start'"
+  ],
+  "reason": "For the next change.",
+  "test": "fork/test/agent-state.test.mjs"
+}

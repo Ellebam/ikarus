@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-hooks/installation/managed-agent-hook-startup.ts",
+  "line": "import { hydrateAgentCliShellPath } from './local-agent-cli-presence'",
+  "text": [
+    "import { hydrateAgentCliShellPath } from './local-agent-cli-presence'",
+    "import { followCodexSwitch } from '../../ikarus/codex-start'"
+  ],
+  "reason": "For the next change.",
+  "test": "fork/test/agent-state.test.mjs"
+}

@@ -1,0 +1,10 @@
+{
+  "file": "src/main/codex/hooks/installation/codex-hook-service-implementation.ts",
+  "line": "const firstFailure = writeScript()",
+  "text": [
+    "publishCodexStart()",
+    "const firstFailure = writeScript()"
+  ],
+  "reason": "Switching on reaches also a terminal that is open.",
+  "test": "fork/test/agent-state.test.mjs"
+}

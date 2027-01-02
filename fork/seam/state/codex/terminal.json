@@ -1,0 +1,10 @@
+{
+  "file": "src/main/pty/host-env/assembly.ts",
+  "line": "// An inherited WSL CLI path belongs to another launch.",
+  "text": [
+    "applyCodexStartEnv(baseEnv, opts)",
+    "// An inherited WSL CLI path belongs to another launch."
+  ],
+  "reason": "The shell of a terminal must know where the start of Codex stands.",
+  "test": "fork/test/agent-state.test.mjs"
+}
