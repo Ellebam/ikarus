@@ -366,6 +366,26 @@ fn disappearing_pid_is_skipped_without_failing_occupants() {
     assert!(!live_sig.is_empty());
     assert_eq!(super::signature(live_pid).unwrap(), live_sig);
 
+    // The start alone also stays when the process turns into another program.
+    assert_eq!(super::born(dead_pid).unwrap(), None);
+    assert_eq!(super::born(zombie_pid).unwrap(), None);
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", "read x; exec /bin/sleep 30"]);
+    let mut turns = Reap(shell.stdin(std::process::Stdio::piped()).spawn().unwrap());
+    let (pid, before) = (turns.0.id(), super::born(turns.0.id()).unwrap());
+    let name = super::signature(pid).unwrap();
+    assert!(before.is_some());
+    std::io::Write::write_all(&mut turns.0.stdin.take().unwrap(), b"\n").unwrap();
+    while super::signature(pid).unwrap() == name {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(super::born(pid).unwrap(), before);
+    // Nobody can set the clock for this note, because it counts from the start of the computer.
+    if cfg!(target_os = "linux") {
+        let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap();
+        assert!(before.unwrap().starts_with(boot.trim()));
+    }
+
     let rows = format!(
         "p{dead_pid}\ncclaude\nn{ws}\np{zombie_pid}\ncclaude\nn{ws}\np{live_pid}\ncclaude\nn{ws}\n",
         ws = ws.display()
