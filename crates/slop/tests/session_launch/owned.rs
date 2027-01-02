@@ -1395,7 +1395,7 @@ fn confirm_brings_a_lost_inbox_back_or_says_so() {
     // Another start comes while the app answers. Its inbox is not this one.
     t.env.insert("TEST_RUN_LIST", with(&[&own]).to_string());
     let record = path(&t.config(&t.ws).join("pending.json")).to_owned();
-    let other = format!("sed -i 's/\"number\": *\"[^\"]*\"/\"number\":\"{caller}\"/' '{record}'");
+    let other = format!("sed -i.bak 's/\"number\": *\"[^\"]*\"/\"number\":\"{caller}\"/' '{record}'");
     during(&t, "orchestration run-list", &other, false);
     let reply = t.launch(&["--confirm"]);
     let said = reply["result"]["inbox"].to_string();
