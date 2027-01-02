@@ -136,9 +136,14 @@ if [ "$ready" = 1 ]; then
     done
     echo "  launchd"
     if [ -n "${IKARUS_COMMAND:-}" ]; then
-      run terminal send --terminal "$handle" --text "'$IKARUS_COMMAND' terminal list --json > '$home/list' 2>&1; '$IKARUS_COMMAND' mail chek > '$home/wrong' 2>&1; echo \$? > '$home/ended'" --enter --json || bad "the call could not be typed"
+      # The command looks for its app below the home, and this shell has another one than the app, which no person has.
+      run terminal send --terminal "$handle" --text "HOME='$home' CFFIXED_USER_HOME='$home' '$IKARUS_COMMAND' terminal list --json > '$home/list' 2>&1; '$IKARUS_COMMAND' mail chek > '$home/wrong' 2>&1; echo \$? > '$home/ended'" --enter --json || bad "the call could not be typed"
       for _ in 1 2 3 4 5 6 7 8; do [ -s "$home/ended" ] && break; sleep 1; done
-      if grep -qF "$handle" "$home/list" 2>/dev/null; then echo "ANSWER ikarus in the terminal reaches the app of this terminal"; else bad "ikarus in the terminal does not reach its app"; fi
+      if grep -qF "$handle" "$home/list" 2>/dev/null; then echo "ANSWER ikarus in the terminal reaches the app of this terminal"; else
+        bad "ikarus in the terminal does not reach its app"
+        cp "$home/list" "$work/answer" 2>/dev/null || : >"$work/answer"
+        echo "it said $(wc -c <"$work/answer" | tr -d ' ') bytes, code $(field error.code)"
+      fi
       if grep -qF 'ikarus mail check' "$home/wrong" 2>/dev/null; then echo "a wrong word gets the right one"; else bad "a wrong word gets no answer"; fi
     fi
   else
