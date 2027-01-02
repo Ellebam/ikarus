@@ -41,7 +41,8 @@ const GONE = ['resources/build/Assets.car', 'src/renderer/src/assets/app-icons/o
 /** In these folders each picture shows the mark of the app, so a new one there is a new one for us too. */
 const ONLY_MARKS = ['resources/app-icons', 'resources/tray', 'resources/build', 'src/renderer/src/assets/app-icons']
 const LOGO = 'resources/logo.svg'
-const DRAWN = { start: '177.81311', view: '318.60232 202.66667' }
+/** The start and the size of the old drawing, also with shorter numbers. */
+const DRAWN = /177\.81?\d*[ ,]+248\.3|318\.6\d*[ ,/]+202\.6/
 
 const PNG = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')
 /** Reads the two pictures that render.sh draws: 8 bits for each colour, with or without the clear part. */
@@ -187,12 +188,12 @@ function artist() {
   }
 }
 
-function files(root, place) {
+function files(root, place, links = false) {
   if (!existsSync(join(root, place))) return []
   return readdirSync(join(root, place), { withFileTypes: true }).flatMap((entry) => {
     const path = `${place}/${entry.name}`
     if (entry.name === 'node_modules') return []
-    return entry.isDirectory() ? files(root, path) : entry.isFile() ? [path] : []
+    return entry.isDirectory() ? files(root, path, links) : entry.isFile() || links ? [path] : []
   })
 }
 
@@ -205,21 +206,22 @@ function main() {
     if (createHash('sha256').update(readFileSync(join(source, name))).digest('hex') !== sum) throw new Error(`fork/icon/${name} was changed, so run fork/icon/render.sh`)
   }
   const problems = Object.keys(PICTURES).filter((path) => !existsSync(join(root, path))).map((path) => `${path} is not in the release any more`)
-  for (const path of ONLY_MARKS.flatMap((place) => files(root, place))) {
-    if (/\.(png|ico|icns|car|svg|webp)$/.test(path) && !GONE.includes(path) && !(path in PICTURES)) problems.push(`${path}: a new picture, say in fork/pictures.mjs what it shows`)
+  // Nobody can list all kinds of pictures, so everything stops that is not known here.
+  for (const path of ONLY_MARKS.flatMap((place) => files(root, place, true))) {
+    if (!path.endsWith('.plist') && !GONE.includes(path) && !(path in PICTURES)) problems.push(`${path}: a new picture, say in fork/pictures.mjs what it shows`)
   }
   const drawing = /\bd="([^"]+)"/.exec(readFileSync(join(source, 'mark.svg'), 'utf8'))[1]
   const drawn = new Map()
   for (const path of ['src', 'mobile/src', 'mobile/app', 'resources'].flatMap((place) => files(root, place))) {
-    if (!/\.(tsx?|svg|html|css)$/.test(path) || path.startsWith('resources/icon-source/') || path === LOGO) continue
+    if (!/\.([cm]?[jt]sx?|svg|html|css)$/.test(path) || path.startsWith('resources/icon-source/') || path === LOGO) continue
     const text = readFileSync(join(root, path), 'utf8')
-    if (!text.includes(DRAWN.start) && !text.includes(DRAWN.view)) continue
+    if (!DRAWN.test(text) && !text.includes('177.81311') && !text.includes('318.60232 202.66667')) continue
     const fresh = text
       .replace(/\bd="m 177\.81311,[^"]*"/g, `d="${drawing}"`)
       .replace(/viewBox="0 0 318\.60232 202\.66667"/g, 'viewBox="0 0 400 400"')
       .replace(/ transform="translate\(-6\.6666669,-70\.666669\)"/g, '')
       .replace('318.6 / 202.67', '1')
-    if (/177\.81311|318\.6/.test(fresh)) problems.push(`${path}: a drawing of the makers in a new shape`)
+    if (DRAWN.test(fresh) || /177\.81311|318\.6/.test(fresh)) problems.push(`${path}: a drawing of the makers in a new shape`)
     drawn.set(path, fresh)
   }
   if (problems.length > 0) throw new Error(problems.join('\n'))

@@ -17,3 +17,12 @@ step() {
   fi
   return "$code"
 }
+
+# together <pid>...: waits for all of them and fails when one did.
+together() {
+  local failed=0 pid
+  for pid in "$@"; do
+    wait "$pid" || failed=1
+  done
+  [ "$failed" = 0 ]
+}
