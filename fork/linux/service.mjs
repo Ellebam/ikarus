@@ -611,6 +611,10 @@ const cases = {
     check('a list of services tells both servers apart', titles[1] === `${brand.name} server` && titles[0] !== titles[1], titles.join(' and '))
     const [owner] = fs.readFileSync(`${who.home}/.config/systemd/user/${UNIT.ikarus}`, 'utf8').split('\n')
     check('the file of the service names its owner', owner.startsWith(`# Managed by ${brand.name} (${UNIT.ikarus}) `), owner)
+    const made = JSON.parse(fs.readFileSync('/srv/source.json', 'utf8'))
+    const log = as(who, ['journalctl', '--user', '-q', '-o', 'cat', '-u', UNIT.ikarus]).stdout
+    const said = [`Made from Orca ${made.release}, tree ${made.tree.slice(0, 12)}`, `Commit ${made.commit.slice(0, 12)}, changes ${made.changes.slice(0, 12)}`]
+    check('the log of the server says what it was made of', said.every((line) => log.includes(line)))
     const shell = all.find((one) => one.pid === ours.pid)
     check('the terminal has a group of its own, not the one of the service', /^ikarus\.slice\/ikarus-ptys_\w+\.slice\/orca_pty_\w+\.scope$/.test(shell.group), shell.group)
     check('a terminal is stopped before the server', shell.worth >= 900 && all.filter((one) => one.line.includes('/programs/ikarus/')).every((one) => one.worth < 900 || family(all, ours.pid).includes(one)), String(shell.worth))
