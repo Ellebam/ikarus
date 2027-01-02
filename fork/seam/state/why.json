@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/settings/agents/behavior/AgentStatusHooksSetting.tsx",
+  "line": "<div className=\"min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]\">{label}</div>",
+  "text": "<div className=\"min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]\">{label}<WhyNoState agent={agent} /></div>",
+  "reason": "A program without a hook says why in one sentence.",
+  "test": "fork/test/agent-state.test.mjs"
+}

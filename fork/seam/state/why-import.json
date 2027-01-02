@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/components/settings/agents/behavior/AgentStatusHooksSetting.tsx",
+  "line": "import { cn } from '@/lib/class-names'",
+  "text": [
+    "import { cn } from '@/lib/class-names'",
+    "import { rememberReasons, WhyNoState } from '@/ikarus/agent-state/WhyNoState'"
+  ],
+  "reason": "For the next two changes.",
+  "test": "fork/test/agent-state.test.mjs"
+}

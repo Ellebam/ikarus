@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/agent-status/presentation/agent-row-tool-preview.ts",
+  "line": "? formatAgentToolPreviewLine(entry, isProgramStatusRow(entry), state === 'working')",
+  "text": "? formatAgentToolPreviewLine(entry, isProgramStatusRow(entry) || state === 'waiting', state === 'working')",
+  "reason": "An agent without a hook says in one text what it asks, and Needs you shows it.",
+  "test": "fork/test/agent-state.test.mjs"
+}
