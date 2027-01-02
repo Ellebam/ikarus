@@ -1,0 +1,7 @@
+{
+  "file": "src/main/github/client/fetch/orca-star.ts",
+  "line": "export const ORCA_REPO = 'stablyai/orca'",
+  "text": "export const ORCA_REPO = 'Ellebam/ikarus'",
+  "reason": "The question about a star and the star itself belong to our repository. Both calls stay closed by calls/star.json.",
+  "test": "fork/test/star.test.mjs"
+}

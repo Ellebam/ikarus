@@ -617,3 +617,37 @@ fn manager_route_never_repeats_a_possibly_delivered_request() {
         assert_eq!(receipt["to"], "bot:Demo");
     }
 }
+
+/// Without bots nothing is sent, at once, and the text names the place for the result.
+#[test]
+fn without_a_manager_and_bots_the_chat_is_the_place() {
+    let w = World::new();
+    let dir = w.home.join(".config/ikarus");
+    fs::create_dir_all(&dir).unwrap();
+    let settings = dir.join("config.toml");
+    let send = || {
+        let mut cmd = w.slop(&["mail", "send", "--subject", "done", "--body", "ping"]);
+        cmd.arg("--workspace").arg(&w.home);
+        cmd.env("ORCA_TERMINAL_HANDLE", "term_test");
+        let start = std::time::Instant::now();
+        let receipt = result(&mut cmd, 1);
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
+        assert_eq!(receipt["sent"], false);
+        assert!(!w.home.join("calls").exists());
+        receipt["error"].as_str().unwrap().to_owned()
+    };
+    // Without the setting the answer is the one of today.
+    let today = "no manager_run in saved session state; pass --to explicitly";
+    assert_eq!(send(), today);
+    for (line, chat) in [("bots = true", false), ("bots = false", true)] {
+        fs::write(&settings, format!("[features]\n{line}\n")).unwrap();
+        fs::set_permissions(&settings, fs::Permissions::from_mode(0o600)).unwrap();
+        let error = send();
+        assert_eq!(
+            error.contains("the last message of your chat"),
+            chat,
+            "{error}"
+        );
+        assert_eq!(error == today, !chat, "{error}");
+    }
+}

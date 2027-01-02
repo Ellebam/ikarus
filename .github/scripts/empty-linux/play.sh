@@ -112,6 +112,10 @@ untidy() {
 }
 
 # The switch for the notes: no timer, no place and no text that sends an agent there. Switched on again, all is as before.
+# The answer about bots can stand in the same table.
+notes_off() {
+    if grep -q '^\[features\]$' "$1"; then sed -i 's/^\[features\]$/&\nmainframe = false/' "$1"; else printf '\n[features]\nmainframe = false\n' >>"$1"; fi
+}
 off() {
     # Each state of the settings has its own stored copy of the texts, so these stay out.
     used() { state | grep -v '/share/slop/dist/'; }
@@ -123,7 +127,7 @@ off() {
     [ "$(ikarus mainframe place)" = "$HOME/.slopmeister/vault" ] || fail 'the folder that agents use is not named'
     used >"$out.on"
     cp "$config" "$out.config"
-    printf '\n[features]\nmainframe = false\n' >>"$config"
+    notes_off "$config"
     ikarus onboard >"$out.off"
     ! systemctl --user is-active -q ikarus-mainframe.timer || fail 'the timer runs with the notes switched off'
     [ -z "$(find "$units" -name '*mainframe*')" ] || fail 'a timer file of the notes is still there'
@@ -151,7 +155,7 @@ off() {
     # A timer that a person changed stays, is named and does nothing.
     cp "$units/ikarus-mainframe.timer" "$out.timer"
     echo 'RandomizedDelaySec=60' >>"$units/ikarus-mainframe.timer"
-    printf '\n[features]\nmainframe = false\n' >>"$config"
+    notes_off "$config"
     ikarus onboard >"$out.edited"
     timer
     grep -q 'ikarus-mainframe.timer stays because you changed it' "$out.edited" || fail 'the changed timer is not named'
@@ -162,7 +166,7 @@ off() {
     systemctl --user disable -q --now ikarus-mainframe.timer
     used >"$out.stopped"
     cp "$config" "$out.config"
-    printf '\n[features]\nmainframe = false\n' >>"$config"
+    notes_off "$config"
     ikarus onboard >/dev/null
     cp "$out.config" "$config"
     ikarus onboard >/dev/null
@@ -250,6 +254,39 @@ notes() {
     grep -q 'the mainframe is off' "$out.off" || fail 'the answer none did not switch the notes off'
     echo 'Notes: a new folder, a folder of a person, the question, a later move and none'
 }
+# One question about bots, then none. Who wants none reads of a bot only where the way to one is shown.
+bots() {
+    local config=.config/ikarus/config.toml question='Do you want bots?' way='run ikarus onboard --bot NAME PLANETS'
+    fresh
+    ikarus onboard >"$out.run"
+    grep -q 'No bot was chosen without a question, nobody was asked' "$out.run" || fail 'the set-up does not say that it chose no bot'
+    grep -qx 'bots = false' "$config" || fail 'the answer is not in the settings'
+    everything >"$out.first"
+    ikarus onboard >"$out.again"
+    everything | diff "$out.first" - || fail 'the second run changed something'
+    grep -qF "$way" "$out.again" || fail 'the way to a bot is not shown'
+    ! grep -iE 'bot:|dispatcher' "$out.run" "$out.again" || fail 'a text names a bot that is not there'
+    if ORCA_TERMINAL_HANDLE=term_demo ikarus mail send --subject demo --body text >"$out.mail"; then fail 'a mail without a reader was sent'; fi
+    grep -q 'the last message of your chat' "$out.mail" || fail "the mail says: $(cat "$out.mail")"
+    # A person is asked once.
+    fresh
+    answer none
+    [ "$(grep -cF "$question" "$out.asked")" = 1 ] || fail 'the person was not asked once about bots'
+    grep -qx 'bots = false' "$config" || fail 'the answer of the person is not in the settings'
+    answer
+    ! grep -qF "$question" "$out.asked" || fail 'the question about bots came twice'
+    # A bot later, and a computer with one from the start.
+    ikarus onboard --bot Dispatcher example-app >"$out.run"
+    grep -qx 'bots = true' "$config" || fail 'the bot did not switch the setting on'
+    fresh
+    ikarus onboard --bot Dispatcher example-app >"$out.run"
+    grep -q "bot create --offer --name 'Dispatcher'" "$out.run" || fail 'the bot is not in the list of steps'
+    ! grep '^bots = ' "$config" || fail 'a computer with a bot got a line about bots'
+    answer none
+    ! grep -qF "$question" "$out.asked" || fail 'a computer with a bot was asked about bots'
+    echo 'Bots: none without a question, one question, one later and one from the start'
+}
+
 # Runs the set-up in a terminal and types these lines. All other questions get Enter.
 answer() {
     printf '%s\n' "$@" '' '' '' | script -qec 'ikarus onboard' /dev/null >"$out.asked" 2>&1 || { cat "$out.asked"; fail "the set-up fails after the answer $*"; }

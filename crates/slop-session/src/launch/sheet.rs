@@ -152,6 +152,18 @@ pub(crate) fn look(
     kickoff(state, &fs::read_to_string(file).unwrap_or_default())
 }
 
+/// The record of the last start, for a tab of it. A tab gets the time of its start with its command, so it is an old one
+/// when a later start wrote the record. A record that cannot be read lets no tab through.
+pub(crate) fn newest(ws: &Path) -> Result<Value, String> {
+    let start: Value = state::load(&workspace::location(ws)?.join("pending.json"))
+        .map_err(|_| changed("the record of this start", ""))?;
+    let own = std::env::var("PLOT_SESSION_START").unwrap_or_default();
+    if own.parse().is_ok_and(|own: u64| start["time"] != own) {
+        return Err("this tab belongs to an older start".into());
+    }
+    Ok(start)
+}
+
 /// The same look in the new pane, right before the agent program starts. `text` is the kickoff as
 /// that program gets it.
 pub(crate) fn pane(ws: &Path, text: &str) -> Result<(), String> {
@@ -160,7 +172,7 @@ pub(crate) fn pane(ws: &Path, text: &str) -> Result<(), String> {
         let dir = workspace::location(ws)?;
         state::load::<Value>(&dir.join(name)).map_err(|_| record())
     };
-    let pending = load("pending.json")?;
+    let pending = newest(ws)?;
     let look = || {
         let state = load("state.json")?;
         let found = json!(checked(&state));
@@ -178,7 +190,9 @@ pub(crate) fn pane(ws: &Path, text: &str) -> Result<(), String> {
         // Only this note tells the launcher that no worker runs. Without it the start is unconfirmed.
         let note = json!({"time": pending["time"], "cause": cause});
         let _ = workspace::location(ws).map(|dir| state::save(&dir.join(REFUSED), &note));
-    })
+    })?;
+    // The next start can come during the look.
+    newest(ws).map(|_| ())
 }
 
 /// Why the pane refused this try, if it did.
