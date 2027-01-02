@@ -385,6 +385,30 @@ fn a_damaged_memory_starts_anew_and_says_so() {
     }
 }
 
+/// The line needs its memory, the mark does not.
+#[test]
+fn a_card_memory_that_cannot_be_saved_still_gives_the_mark() {
+    use std::os::unix::fs::PermissionsExt;
+    for damage in ["mode", "link", "folder"] {
+        let a = Alone::new(false, Value::Null);
+        let file = a.ws.join(".slopmeister-config/card.json");
+        match damage {
+            "mode" => {
+                fs::write(&file, "[]").unwrap();
+                fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+            }
+            "link" => symlink("gone", &file).unwrap(),
+            _ => fs::create_dir(&file).unwrap(),
+        }
+        let said = a.stalled();
+        assert_eq!((a.marks(), a.line().as_str()), (1, ""), "{damage}: {said}");
+        let file = file.to_str().unwrap();
+        assert!(said.contains(file), "{damage}: {said}");
+        a.look(Some("working"));
+        assert_eq!(a.marks(), 1, "{damage}");
+    }
+}
+
 #[test]
 fn a_lost_memory_leaves_no_line_behind() {
     let a = Alone::new(false, Value::Null);

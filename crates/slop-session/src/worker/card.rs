@@ -47,8 +47,16 @@ pub(crate) fn mark(ws: &Path, text: &str) -> Result<(), String> {
         // Saved first, and with the line that stands there now, so a break in between leaves no line that nobody knows.
         let mut lines = vec![line.as_str()];
         lines.extend(parts.map(|(line, _)| line));
-        state::save(&memory(ws)?, &lines).map_err(|_| "cannot save the line of a card")?;
-        args.push(&all);
+        let file = memory(ws)?;
+        match state::save(&file, &lines) {
+            Ok(()) => args.push(&all),
+            // The mark alone still tells the person to look.
+            Err(e) => eprintln!(
+                "{} cannot be saved, so the card of {} gets its mark without a line: {e}",
+                file.display(),
+                ws.display()
+            ),
+        }
     }
     orca(&args).map(drop)
 }
