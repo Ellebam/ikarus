@@ -63,6 +63,6 @@ Here `support` is the checker. `ikarus spine resolve` shows the result.
 
 ## Words in your messages
 
-The name of a skill alone in an ordinary sentence starts nothing. An order that opens a hard limit starts with `override:` or, as before, with `plow:`.
+The name of a skill alone in an ordinary sentence starts nothing. An order that opens a hard limit starts with `override:`.
 
 Run `node fixtures/skills/pick.mjs <model>` to check that the names lead models to the right skill. Each round is one paid answer.

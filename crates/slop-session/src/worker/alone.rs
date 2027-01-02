@@ -16,6 +16,8 @@ const LATE: &str =
     "this worker still waits after the time it named. Open it and look at its notes.";
 const SIGN_IN: &str =
     "the Claude sign-in on this computer has ended. Sign in again, then tell this worker to go on.";
+/// The lines of this job. The check of restarts has its own.
+pub(super) const LINES: [&str; 4] = [STALLED, LOST, LATE, SIGN_IN];
 
 fn without_manager(ws: &str) -> bool {
     let file = workspace::location(Path::new(ws)).map(|dir| dir.join("state.json"));
@@ -50,7 +52,12 @@ fn trouble(
         return Some(LATE);
     }
     let told = p.has_stall_notice();
-    let stalled = p.stall(w, row, t).is_some();
+    // Many workers leave the line of an old wait in their notes. It hides no later stall.
+    let mut row = row.clone();
+    if row["waiting"] == true && p.left_wait() {
+        row["waiting"] = false.into();
+    }
+    let stalled = p.stall(w, &row, t).is_some();
     if p.moved_on() {
         p.clear_stall(t);
         return None;
@@ -66,12 +73,40 @@ fn trouble(
     })
 }
 
+/// What the last run saw. Damage costs the clocks of the workers, but it never ends the alarms.
+fn remembered(file: &Path) -> Result<Value, String> {
+    let anew = |what: &str| {
+        let file = file.display();
+        eprintln!("{file} was damaged, so the clocks of {what} start anew.");
+    };
+    let mut rows = match load(file) {
+        Ok(None) => vec![],
+        Ok(Some(Value::Object(mut data))) if data.get("workers").is_some_and(Value::is_array) => {
+            serde_json::from_value(data["workers"].take()).unwrap_or_default()
+        }
+        _ => {
+            // A folder in its place can hold something of the person, so it moves aside.
+            std::fs::remove_file(file)
+                .or_else(|_| std::fs::rename(file, file.with_extension("damaged")))
+                .map_err(|e| format!("{} is damaged and stays: {e}", file.display()))?;
+            anew("all workers");
+            vec![]
+        }
+    };
+    let all = rows.len();
+    rows.retain(|row| Progress::load_row(row).is_ok());
+    if rows.len() < all {
+        anew("some workers");
+    }
+    Ok(json!({"workers":rows}))
+}
+
 pub(crate) fn look(dir: &Path) -> Result<(), String> {
     if crate::mail::bots() {
         return Ok(());
     }
     let file = dir.join("alone.json");
-    let previous = load(&file)?.unwrap_or_else(|| json!({"workers":[]}));
+    let previous = remembered(&file)?;
     let saved = |ws: &str| {
         let rows = previous["workers"].as_array();
         rows.and_then(|rows| rows.iter().find(|r| r["workspace"] == ws))
@@ -94,7 +129,19 @@ pub(crate) fn look(dir: &Path) -> Result<(), String> {
     } else {
         observe("local", Some(&places))?.0
     };
-    let mut workers = vec![];
+    // An app that just started can show less for a moment. The others keep what was known.
+    let listed = |ws: &str| {
+        let trees = trees["worktrees"].as_array();
+        trees.is_some_and(|trees| trees.iter().any(|tree| tree["path"] == ws))
+    };
+    let known = previous["workers"].as_array().into_iter().flatten();
+    let mut workers: Vec<_> = known
+        .filter(|row| {
+            let ws = row["workspace"].as_str();
+            ws.is_some_and(|ws| !listed(ws) && without_manager(ws))
+        })
+        .cloned()
+        .collect();
     for ws in places {
         let old = saved(ws);
         let session = |v: &Value| v.as_str().unwrap_or_default().to_owned();
@@ -121,7 +168,8 @@ pub(crate) fn look(dir: &Path) -> Result<(), String> {
         let mut signed_out = old.map_or(Value::Null, |r| r["signedOut"].clone());
         // The line about a restart belongs to the chat before it, so a new chat ends each line.
         let mut every = old.is_some_and(|r| r["marked"] == "every" || same.is_none());
-        let mut marked = every || old.is_some_and(|r| r["marked"] == true);
+        // Nothing is known about a new worker, or the memory got lost. Then an old line may still stand there.
+        let mut marked = every || old.is_none_or(|r| r["marked"] == true);
         if let Some(row) = member_row(&w, &rows).filter(|r| r["activityRead"] == true) {
             let before = (p.record(&w), signed_out.clone());
             if let Some(text) = trouble(&w, row, &mut p, &mut signed_out) {
@@ -139,11 +187,7 @@ pub(crate) fn look(dir: &Path) -> Result<(), String> {
                 && !p.waits_late()
                 && row["wait"] != SIGNED_OUT
             {
-                let lines: &[_] = if every {
-                    &[]
-                } else {
-                    &[STALLED, LOST, LATE, SIGN_IN]
-                };
+                let lines: &[_] = if every { &[] } else { &LINES };
                 marked = card::clear(Path::new(ws), lines).is_err();
             }
         }
