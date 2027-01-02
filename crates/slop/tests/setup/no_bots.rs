@@ -73,6 +73,9 @@ fn a_bot_that_comes_later_switches_them_on() {
         row(&out).contains("bot create") || out.contains("bot create"),
         "{out}"
     );
+    // What only the person can do stands in the list, and then nothing else is left to say here.
+    let rules = out.lines().find(|line| line.starts_with("Rules, "));
+    assert_eq!(rules, Some("Rules, hooks and skills: no changes"), "{out}");
     assert!(settings(&t).contains("bots = true"), "{}", settings(&t));
     let first = snapshot(&t.home);
     for out in [t.ok(&["onboard", "--headless"]), talk(&t, &[], "")] {

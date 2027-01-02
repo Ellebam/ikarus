@@ -62,3 +62,29 @@ fn a_worker_with_a_manager_keeps_the_way_to_it() {
     t.ok(&bot, &[&launch[..], &FRESH, &more].concat());
     assert!(!told(&t));
 }
+
+/// So the text for a computer without bots can never stand beside a manager.
+#[test]
+fn a_worker_without_a_manager_gets_none_later() {
+    let name = "slopmeister-unmanaged";
+    let mut t = World::new(name);
+    switch(&t, false);
+    start(&t, &[]);
+    let (bot, _guard) = manager(&mut t);
+    switch(&t, true);
+    let launch = ["launch", path(&t.repo), "slopmeister", name];
+    let by = ["--managed-by", "bot:sample", "--confirm-timeout", "3"];
+    for action in [
+        &["--redispatch"][..],
+        &["--redispatch", "--take-over"],
+        &["--redispatch", "--upgrade"],
+        &["--reload"],
+        &["--confirm"],
+    ] {
+        let reply = t.reply(&bot, &[&launch[..], &by, action].concat());
+        assert_eq!(reply["error"], "manager mismatch", "{action:?} {reply}");
+        let state = read(t.config(&t.ws).join("state.json"));
+        assert!(state["manager_run"].as_str().unwrap_or_default().is_empty());
+        assert!(told(&t));
+    }
+}
