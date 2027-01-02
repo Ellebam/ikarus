@@ -66,9 +66,9 @@ test('an app that takes a file from its build folder does not start in the one j
   after(() => rmSync(root, { recursive: true }))
   const temp = join(root, 'temp')
   const work = join(root, 'work')
-  for (const folder of ['orca/dist', 'app', 'second']) mkdirSync(join(temp, folder), { recursive: true })
+  for (const folder of ['orca/dist', 'load', 'app', 'second']) mkdirSync(join(temp, folder), { recursive: true })
   for (const folder of ['box/common', 'box/app', 'box/signed']) mkdirSync(join(work, folder), { recursive: true })
-  const places = [join(temp, 'orca/dist/file'), join(temp, 'app/file'), join(temp, 'second/file'), join(work, 'box/common/file'), join(work, 'box/app/file')]
+  const places = [join(temp, 'orca/dist/file'), join(temp, 'load/file'), join(temp, 'app/file'), join(temp, 'second/file'), join(work, 'box/common/file'), join(work, 'box/app/file')]
   const start = (place) => {
     const app = join(root, 'Ikarus')
     writeFileSync(app, `#!/bin/sh\nexec cat '${place}'\n`)
