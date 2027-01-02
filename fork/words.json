@@ -44,6 +44,10 @@
     {
       "text": "Orca Terminal Symbols",
       "reason": "The name of a font inside the phone app."
+    },
+    {
+      "text": "@Orca",
+      "reason": "The name of the makers' app in Linear and Discord, which people type there."
     }
   ],
   "compared": [

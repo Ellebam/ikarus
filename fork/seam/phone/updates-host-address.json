@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/host-screen/identity/updates/host-orca-update-check.ts",
+  "line": "const LATEST_RELEASE_URL = 'https://api.github.com/repos/stablyai/orca/releases/latest'",
+  "text": "const LATEST_RELEASE_URL = 'https://api.github.com/repos/Ellebam/ikarus/releases/latest'",
+  "reason": "When the look for updates is switched on, it asks for ours.",
+  "test": "fork/phone/test/links.test.mjs"
+}

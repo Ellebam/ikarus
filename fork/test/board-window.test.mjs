@@ -116,8 +116,10 @@ test('the start of the app registers the calls, and no other part knows them', (
     }
   }
   for (const folder of ['src', 'mobile', 'packages'].filter((one) => existsSync(path.join(tree, one)))) look(folder)
-  // The server for paired computers and phones, the command and the relay are not among them.
-  assert.deepEqual(users.filter((file) => !file.startsWith('src/renderer/src/')).sort(), ['src/main/ikarus/board-calls.ts', 'src/main/ikarus/board-picture.ts', 'src/main/ikarus/board.ts', 'src/main/startup/main-process-ipc-bootstrap.ts', 'src/preload/api/ikarus/bridge.ts'])
+  // The server for paired computers and phones, the command and the relay are not among them. The app on the phone has a board
+  // screen of its own, and fork/phone/test/board.test.mjs holds that no page of a computer gets to it.
+  const phone = ['mobile/app/ikarus/board.tsx', 'mobile/ikarus/board-form.ts', 'mobile/ikarus/board-question.tsx', 'mobile/ikarus/board-row.ts', 'mobile/src/settings/mobile-settings-menu-items.ts']
+  assert.deepEqual(users.filter((file) => !file.startsWith('src/renderer/src/')).sort(), [...phone, 'src/main/ikarus/board-calls.ts', 'src/main/ikarus/board-picture.ts', 'src/main/ikarus/board.ts', 'src/main/startup/main-process-ipc-bootstrap.ts', 'src/preload/api/ikarus/bridge.ts'])
 })
 
 test('each system brings its link to the same place, and nothing activates the app twice', () => {

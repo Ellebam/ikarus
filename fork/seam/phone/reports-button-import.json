@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/diagnostics/connection-diagnostics-view.tsx",
+  "line": "import type { Translate } from '../i18n/mobile-i18n'",
+  "text": [
+    "import type { Translate } from '../i18n/mobile-i18n'",
+    "import { reportsOn } from '../../ikarus/closed'"
+  ],
+  "reason": "Used by reports-button.json.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

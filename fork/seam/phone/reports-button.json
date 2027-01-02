@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/diagnostics/connection-diagnostics-view.tsx",
+  "line": "const canSend = diagnosis?.reportability === 'orca-relay'",
+  "text": "const canSend = reportsOn && diagnosis?.reportability === 'orca-relay'",
+  "reason": "No button for a report that goes nowhere. Copying it stays.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

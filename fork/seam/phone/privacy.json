@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/settings/mobile-settings-menu-items.ts",
+  "line": "onPress: () => openExternal('https://orca.dev/privacy')",
+  "text": "onPress: () => push('/ikarus/privacy')",
+  "reason": "Our own page about privacy, inside the app.",
+  "test": "fork/phone/test/links.test.mjs"
+}

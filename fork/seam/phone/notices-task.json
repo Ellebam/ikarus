@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/notifications/dismissal/push-background-dismissal.ts",
+  "line": "if (await TaskManager.isAvailableAsync()) {",
+  "text": "if (noticesOn && (await TaskManager.isAvailableAsync())) {",
+  "reason": "The task for incoming notices also asks the system for an address.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

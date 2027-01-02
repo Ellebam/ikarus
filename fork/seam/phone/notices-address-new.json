@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/notifications/push-registration/push-token.ts",
+  "line": "if (typeof raw.data !== 'string' || raw.data.length === 0) {",
+  "text": "if (!noticesOn || typeof raw.data !== 'string' || raw.data.length === 0) {",
+  "reason": "The same for an address that the system changes later.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

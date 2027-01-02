@@ -1,0 +1,7 @@
+{
+  "file": "mobile/app/account.tsx",
+  "line": "import { AccountScreen } from '../src/account/screens/AccountScreen'",
+  "text": "import { NoAccount as AccountScreen } from '../ikarus/no-account'",
+  "reason": "Ikarus has no accounts yet, and the page of the makers asks to write to them.",
+  "test": "fork/phone/test/links.test.mjs"
+}

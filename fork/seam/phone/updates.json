@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/app-update/app-update-runtime.ts",
+  "line": "return appStoreUpdateSource",
+  "text": "return updatesOn ? appStoreUpdateSource : null",
+  "reason": "The app would ask the store for the app of the makers and offer that one.",
+  "test": "fork/phone/test/closed.test.mjs"
+}
