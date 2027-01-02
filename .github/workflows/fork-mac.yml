@@ -9,7 +9,7 @@
 #   mac-app   our files, the release    runs code of others, takes the common part, gives the packed app
 #   sign-trial  only fork/              runs no code of others, signs with a certificate that it makes and throws away
 #   sign-real only fork/                runs no code of others, signs with the real key and lets Apple check the app
-#   try       only fork/                takes the signed app and starts it, without any key
+#   try       our files                 builds our own program, takes the signed app, starts it and calls it through that program, without any key
 #   beside    only fork/                takes two signed builds, fetches Orca and starts them beside it
 #   release   only fork/                packs the app, lets GitHub prove it and keeps it a draft until all is there. The only one that may make a release
 #   clean-up  nothing                   no code but its own lines. The only one that may delete a cache.
@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      # The release in orca comes along, and orca.lock as every file at the top does. Two tests read a page of docs and the other workflows.
+      # The release in orca comes along, and orca.lock as every file at the top does. Three tests read a page of docs, the other workflows and the list of commands in our program.
       - &checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -78,6 +78,7 @@ jobs:
             orca
             docs
             .github/workflows
+            crates/slop-core/src/app
       - &node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -261,9 +262,16 @@ jobs:
     needs: [sign-trial, sign-real]
     if: ${{ !cancelled() && (needs.sign-trial.outputs.list != '' || needs.sign-real.result == 'success') }}
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - *ours
+      # Our own program is built from the whole repository, only the large folder orca stays away.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/orca/
       - *node
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -276,9 +284,14 @@ jobs:
         run: node fork/handover.mjs take app box/signed/first "$RUNNER_TEMP/app" "$FILES" "$LIST"
       - name: The signature survived the way here
         run: codesign --verify --deep --strict "$RUNNER_TEMP/app/Ikarus.app"
+      - name: Our own program, for a call from the terminal
+        run: CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p slop --bin ikarus
       - name: Open a terminal with the outside blocked
         timeout-minutes: 11
-        run: fork/mac/terminal.sh "$RUNNER_TEMP/app/Ikarus.app"
+        # Our program knows the app by the place where a person puts it. No later step looks for it in the old one.
+        run: |
+          mv "$RUNNER_TEMP/app/Ikarus.app" /Applications/Ikarus.app
+          IKARUS_COMMAND="$PWD/target/debug/ikarus" fork/mac/terminal.sh /Applications/Ikarus.app
 
   # Two builds beside the untouched Orca, as on the computer of a person. No key is here.
   beside:

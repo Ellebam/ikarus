@@ -296,6 +296,25 @@ fn local(root: &Path, checkout: &Path) -> io::Result<String> {
     select_build(root, input, None)
 }
 
+/// A Mac checks a new program before its first start, which took several seconds beside a full test.
+fn check_version(exe: &Path, limit: Duration) -> io::Result<()> {
+    let out = process::run(
+        std::process::Command::new(exe).arg("--version"),
+        limit,
+        4096,
+    )?;
+    if out.code == 124 {
+        return Err(io::Error::other(format!(
+            "the new build did not answer --version within {} seconds",
+            limit.as_secs()
+        )));
+    }
+    if out.code != 0 || !out.stdout.starts_with(b"slop ") {
+        return Err(io::Error::other("local build failed version check"));
+    }
+    Ok(())
+}
+
 fn select_build(root: &Path, input: &Path, signed: Option<(&str, bool)>) -> io::Result<String> {
     let stage = stage_binary(root, input)?;
     let exe = stage.path().join("slop");
@@ -347,12 +366,8 @@ fn select_build(root: &Path, input: &Path, signed: Option<(&str, bool)>) -> io::
         "unsigned local"
     };
     fs::set_permissions(&exe, fs::Permissions::from_mode(0o755))?;
-    let smoke = process::run(
-        std::process::Command::new(&exe).arg("--version"),
-        Duration::from_secs(5),
-        4096,
-    )?;
-    if smoke.code != 0 || !smoke.stdout.starts_with(b"slop ") || Digest::of(&exe)? != digest {
+    check_version(&exe, Duration::from_secs(60))?;
+    if Digest::of(&exe)? != digest {
         return Err(io::Error::other("local build failed version check"));
     }
     activate(root, stage, &digest)?;
@@ -930,6 +945,22 @@ fn a_new_copy_starts_while_other_threads_start_programs() {
     });
     let count = failed.len();
     assert!(failed.is_empty(), "{count} of 100: {:?}", failed.first());
+}
+
+#[test]
+fn a_new_copy_may_need_longer_than_five_seconds_to_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let input = root.join("input");
+    fs::write(&input, "#!/bin/sh\nsleep 5.2\necho 'slop test'\n").unwrap();
+    select_build(&root, &input, None).unwrap();
+    let link = release(&root, "current").unwrap().unwrap();
+    let copy = root.join(link).join("slop");
+    let late = check_version(&copy, Duration::from_secs(1)).unwrap_err();
+    assert_eq!(
+        late.to_string(),
+        "the new build did not answer --version within 1 seconds"
+    );
 }
 
 #[test]

@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/pairing/use-first-pairing.ts",
+  "line": "import { PAIRING_SUCCESS_HOLD_MS, waitForBeat } from './pairing-visuals'",
+  "text": [
+    "import { PAIRING_SUCCESS_HOLD_MS, waitForBeat } from './pairing-visuals'",
+    "import { agreesToPair, notPaired } from '../../ikarus/first-pairing'"
+  ],
+  "reason": "Used by first-pairing.json.",
+  "test": "fork/phone/test/pairing.test.mjs"
+}

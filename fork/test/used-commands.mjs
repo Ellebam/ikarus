@@ -1,5 +1,5 @@
 // Compares what each used command of Orca answers with used-commands.json. Runs in a closed container, as root:
-// node fork/test/used-commands.mjs [--program <path of a command>] [--through <other command>] [--only <words>] [--write]
+// node fork/test/used-commands.mjs [--program <path of a command>] [--through '<other command, with its first words>'] [--only <words>] [--write]
 // --program starts the server and answers. --through gets the same words instead of it. --write records anew.
 // "ikarus" in a row of the JSON says where Ikarus shall answer otherwise, why, and the sentence that a person reads.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -63,8 +63,9 @@ const OFFICIAL = path.join('/srv/orca', fs.readdirSync('/srv/orca').find((name) 
 // The words run in another folder than this program.
 const place = (program) => (program?.includes('/') ? path.resolve(program) : program)
 const PROGRAM = place(asked.program) ?? OFFICIAL
-const THROUGH = place(asked.through) ?? PROGRAM
-if (!fs.existsSync(PROGRAM)) broken(`there is no ${PROGRAM}`)
+const [first, ...before] = asked.through?.split(' ') ?? []
+const THROUGH = [place(first) ?? PROGRAM, ...before]
+for (const file of [PROGRAM, THROUGH[0]]) if (!fs.existsSync(file)) broken(`there is no ${file}`)
 
 const recorded = JSON.parse(fs.readFileSync(RECORDED, 'utf8'))
 const all = LINES.flat()
@@ -206,7 +207,7 @@ async function answer(words) {
   if (missing.length) return { missing: `no ${missing.join(', ')} from the call before` }
   while (free === 0) await wait(20)
   free -= 1
-  const said = await call([THROUGH, ...words.split(' '), ...args, '--json'], { env: env[recorded[words].in ?? 'terminal'], cwd: `${home}/work/one` })
+  const said = await call([...THROUGH, ...words.split(' '), ...args, '--json'], { env: env[recorded[words].in ?? 'terminal'], cwd: `${home}/work/one` })
   free += 1
   asides[words] = said.aside
   const { result, error } = parsed(said.text) ?? {}

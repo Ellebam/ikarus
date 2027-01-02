@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/settings/mobile-settings-menu-items.ts",
+  "line": "import type { MobileSettingsMenuItem } from './mobile-settings-menu'",
+  "text": [
+    "import { boardRow } from '../../ikarus/board-row'",
+    "import type { MobileSettingsMenuItem } from './mobile-settings-menu'"
+  ],
+  "reason": "Used by board-row.json.",
+  "test": "fork/phone/test/board.test.mjs"
+}

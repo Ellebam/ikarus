@@ -1,0 +1,7 @@
+{
+  "file": "src/main/bots/bot-look-around-policy.ts",
+  "line": "const [program, ...rest] = parsed.map((word) => word.text)",
+  "text": "const [program, ...rest] = asOrca(parsed.map((word) => word.text))",
+  "reason": "A reading command behind `ikarus` is judged as the command of Orca that it is.",
+  "test": "fork/test/one-command.test.mjs"
+}

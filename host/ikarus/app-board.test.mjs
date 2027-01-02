@@ -20,6 +20,8 @@ registerHooks({
 const own = '../../fork/own/src/';
 const {answerForm} = await import(`${own}shared/ikarus/board-answer.ts`);
 const {APP_SENDER, boardAddress, openBoard} = await import(`${own}main/ikarus/board.ts`);
+const {boardPage} = await import(`${own}main/ikarus/board-page.ts`);
+const {boardPicture} = await import(`${own}main/ikarus/board-picture.ts`);
 
 const QUESTIONS = {
   one: {title: 'Which day?', options: ['Tuesday', 'Thursday']},
@@ -148,4 +150,44 @@ test('the address comes from the own file, and only a safe one counts', async t 
     assert.equal(boardAddress(home), null, bad);
   }
   assert.deepEqual(await openBoard(null).questions(), {state: 'no-address', questions: []});
+});
+
+test('the board names its page of today, and no other address counts', {timeout: 60000}, async t => {
+  const local = await startBoard(t);
+  assert.equal(await boardPage(local.origin), `${local.origin}/`, 'the board on this computer is the page itself');
+  const {remote} = await startBoard(t, true, {}, `${APP_SENDER} https://ikarus.example.test`);
+  const {origin} = await operatorProxy(t, remote);
+  assert.equal(await boardPage(origin), 'https://ikarus.example.test/');
+  let reply = ['text/plain', ''];
+  const server = http.createServer((_, res) => { res.writeHead(200, {'content-type': reply[0]}); res.end(reply[1]); }).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const at = `http://127.0.0.1:${server.address().port}`;
+  for (const text of ['', 'Answer in the Star Map.\n', 'At http://ikarus.example.test/\n', 'At https://ikarus.example.test/?choice=1\n', 'At https://name@ikarus.example.test/\n', 'At javascript:alert(1)\n']) {
+    reply = ['text/plain', text];
+    assert.equal(await boardPage(at), null, text);
+  }
+  assert.equal(await boardPage(null), null);
+});
+
+test('a picture of a question comes unchanged, and only a picture', {timeout: 60000}, async t => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const {call, remote} = await startBoard(t, true, {}, APP_SENDER);
+  const {origin, peer} = await operatorProxy(t, remote);
+  const {number, error} = call('post', {question: {title: 'Is this page good?', options: ['Yes', 'No'], images: [png]}});
+  assert.ok(number, error);
+  assert.equal(await boardPicture(origin, number, 1), `data:image/png;base64,${png}`);
+  for (const [one, place] of [[number, 2], [number, 5], [number + 1, 1], [0, 1], ['1/1?', 1], [`${number}`, 1], [number, '../1']]) assert.equal(await boardPicture(origin, one, place), null, `${one}, ${place}`);
+  peer.mode = 'other-login';
+  assert.equal(await boardPicture(origin, number, 1), null);
+  assert.equal(await boardPicture(null, number, 1), null);
+  let reply;
+  const server = http.createServer((_, res) => res.end(JSON.stringify(reply))).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const at = `http://127.0.0.1:${server.address().port}`;
+  reply = {type: 'image/jpeg', data: png};
+  assert.ok(await boardPicture(at, 7, 1));
+  for (const place of [0, 5, 1.5, '../1']) assert.equal(await boardPicture(at, 7, place), null, `place ${place}`);
+  for (reply of [{type: 'image/svg+xml', data: png}, {type: 'text/html', data: png}, {type: 'image/png', data: '<svg>'}, {type: 'image/png', data: 5}, {type: 'image/png', data: 'A'.repeat(1.5 * 1024 * 1024)}, null]) assert.equal(await boardPicture(at, 7, 1), null);
 });

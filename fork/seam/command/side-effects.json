@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/agent-session/requests/tool-call-side-effects.ts",
+  "line": "const [word = '', ...args] = parsed.words",
+  "text": "const [word = '', ...args] = asOrca(parsed.words)",
+  "reason": "A reading command behind `ikarus` is judged as the command of Orca that it is.",
+  "test": "fork/test/one-command.test.mjs"
+}

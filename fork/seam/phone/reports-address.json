@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/diagnostics/mobile-feedback-post.ts",
+  "line": "const PRODUCTION_ENDPOINT = 'https://orca.dev/v1/feedback'",
+  "text": "const PRODUCTION_ENDPOINT: string | null = null",
+  "reason": "No report goes to the makers, and nobody of ours receives one yet.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

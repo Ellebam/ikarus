@@ -1,0 +1,7 @@
+{
+  "file": "src/main/index.ts",
+  "line": "if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url)) {",
+  "text": "if (!state.deepLinks.accepts(url) && !isRoutedOrcaDeepLink(url) && !isQuestionLink(url)) {",
+  "reason": "macOS hands over a link that opens one question by its number.",
+  "test": "fork/test/board-window.test.mjs"
+}

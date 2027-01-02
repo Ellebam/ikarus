@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/app-shell/AppWorkspaceShell.tsx",
+  "line": "{activeView === 'plugins' ? <PluginsPage /> : null}",
+  "text": [
+    "{activeView === 'plugins' ? <PluginsPage /> : null}",
+    "{activeView === 'ikarus' ? <OurPage /> : null}"
+  ],
+  "reason": "The app knows one more page, and behind it stand all pages of ours.",
+  "test": "fork/pages/needs-you.test.mjs"
+}

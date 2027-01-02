@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/components/icons/MobileAgentIcon.tsx",
+  "line": "    return <FaviconIcon domain={agent.faviconDomain} size={size} />",
+  "text": "    return <AgentLetterIcon letter={(explicitLabel ?? agent.label).charAt(0).toUpperCase()} size={size} />",
+  "reason": "The release asks Google for the sign of some agents. A letter tells nobody which agents somebody uses.",
+  "test": "fork/phone/test/links.test.mjs"
+}
