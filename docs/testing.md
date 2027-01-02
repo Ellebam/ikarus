@@ -8,11 +8,12 @@ From a complete checkout with a current `origin/HEAD`, follow [developer setup](
 |---|---|
 | `task lint` | ShellCheck, Rust formatting, Clippy, dependency edges and the asset inventory |
 | `task quality` | The built command, private identifiers, outgoing Git history, instructions, renders and sandbox |
-| `task test:portable` | All tests of `cargo test --locked --workspace`, including integration and adversarial tests. On Linux with an x86-64 processor `cargo-nextest` runs them from one pool of threads, each in its own process. The task loads its fixed version into `target/nextest` once and checks its sum before every use. On Linux the test homes go to `/run/user/<uid>` instead of the shared `/tmp`. If that folder is missing or open to others, it says so and uses `/tmp`. On Linux it [waits for a place](#the-queue-of-full-tests-on-linux) first |
+| `task test:portable` | All tests of `cargo test --locked --workspace`, including integration and adversarial tests. On Linux with an x86-64 processor `cargo-nextest` runs them from one pool of threads, each in its own process. The task loads its fixed version into `target/nextest` once and checks its sum before every use. On Linux the test homes go to `/run/user/<uid>` instead of the shared `/tmp`. If that folder is missing or open to others, it says so and uses `/tmp`. On Linux it [waits for a place](#the-queue-of-full-tests) first |
 | `task host:test` | Approval client, local services, browser views and dashboard against the built binary |
 | `task check` | All four groups above |
 | `task check:all` | The same gate plus the reviewed backup, push and escape mutations |
 | `task test:live` | Three paid openings per host from an exact commit in a [private test home](testing-sessions.md#run-real-session-qa) after approval |
+| `task test:job` | One whole job in a workspace of a repository, from start to clean-up, with stand-ins for the app, the agents and GitHub. Each round ends every command at its next outside call and repeats it, until no call is left. On Linux with an x86-64 processor and `strace` it also ends each command before every file that it deletes or puts in place by a rename. Git and the other programs that a command calls run to their end. That takes about half an hour there. `JOB_THREADS=8` plays 8 rounds at the same time instead of 4. The full tests play six of these rounds |
 
 For a quick check run `cargo test --locked -p slop --test session`. Use the [Rust drills](testing-rust.md) to check update, rollback, private overlays, sandbox faults and individual mutations. A passing mutation run prints `intact passed, caught backup, push and escape`.
 
@@ -55,7 +56,13 @@ An old `mac-local` success still counts when the `mac` job of GitHub fails later
 
 One run by hand can cover several finished heads. Merge them into one scratch clone and run `mac-job.sh` there with the variables that `mac-local.sh` sets. Then set the status for each head and rerun its `tests` job as the script does. A merge makes a new commit on `main`. When `git diff <combined commit> origin/main` is empty, that commit may get the status too. Otherwise `main` stays red until a run covers it.
 
-## The queue of full tests on Linux
+## The queue of full tests
+
+On a Mac, all your repositories share one place for `ikarus spine gate` commands with a timeout over 600 seconds. Even a gate marked `SLOP_FULL_TEST_PLACES=1` runs alone. A waiting gate names the running test and starts automatically when the place is free. The wait takes none of the test time. Short gates, nested gates and GitHub jobs skip the queue. Commands you run directly, including `task test:portable`, stay outside it on a Mac.
+
+After a restart the system locks are free. To recover from a killed gate on a Mac, the next gate checks the saved process number, start time and session before ending the test group. If the group leader has exited, it checks the group and session of surviving processes. A process that started a separate group can outlive the gate.
+
+### Linux
 
 The full tests of all your repositories on one Linux computer stand in one queue with two places. `ikarus spine gate` joins it when its `timeout_s` is over 600, and so does `task test:portable`. While it waits, it names the tests that run. The time limit of a gate starts after the wait. If the frozen version changes meanwhile, the gate stops when its turn comes. To freeze again earlier, end the waiting gate first. On GitHub nothing waits. `task test:portable` does not wait either when the program `flock` is missing.
 

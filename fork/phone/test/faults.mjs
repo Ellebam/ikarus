@@ -12,6 +12,8 @@ const CLOSED = 'mobile/ikarus/closed.ts'
 const FIRST = 'mobile/ikarus/first-pairing.ts'
 const BOARD = 'mobile/ikarus/board.ts'
 const FORM = 'mobile/ikarus/board-form.ts'
+const ROW = 'mobile/ikarus/board-row.ts'
+const NOTICE = 'mobile/ikarus/question-notice.ts'
 const CLIENT = 'src/shared/ikarus/board-client.ts'
 const VERBS = 'mobile/src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs.ts'
 const FAULTS = [
@@ -80,7 +82,7 @@ const FAULTS = [
   ['an approval without its target', FORM, ', ...parts]', ']', 'board', 'a press shows'],
   ['an approval without its text', FORM, '...(text ? [text] : []), ', '', 'board', 'a press shows'],
   ['a long command is cut', 'mobile/ikarus/board-question.tsx', 'subtitle={more}\n                  subtitleMono\n                  subtitleLines={0}', 'subtitle={more}\n                  subtitleMono', 'board', 'a press shows'],
-  ['a drawing is answered unseen', FORM, "context.startsWith('#!opendil/')", 'false', 'board', 'a press shows'],
+  ['a drawing is answered unseen', FORM, 'if (context.startsWith(DRAWING))', 'if (false)', 'board', 'a press shows'],
   ['pictures are answered unseen', FORM, 'Array.isArray(images) && images.length > 0', 'false', 'board', 'a press shows'],
   ['no way leads to the page of the board', 'mobile/ikarus/board-question.tsx', 'openExternalLink(page)', 'undefined', 'board', 'a press shows'],
   ['an unclear answer counts as saved', FORM, "'Your answer was sent, but no clear reply came back.", "'The board has saved your answer.", 'board', 'a press shows'],
@@ -95,6 +97,26 @@ const FAULTS = [
   ['one language offers an account', 'mobile/src/i18n/locales/pt.json', 'ou pelo Tailscale."', 'ou pelo Tailscale. Entre na sua conta."', 'links', 'no language offers the relay'],
   ['the field shows a link of the makers', 'mobile/src/pairing/PastePairingCodeSheet.tsx', "'Paste pairing code')}\n      submitLabel", "'orca://pair')}\n      submitLabel", 'pairing', 'the field for a code'],
   ['the keyboard covers a note that grows', 'mobile/app/ikarus/board.tsx', 'onContentSizeChange={follow}', '', 'board', 'the note and its button'],
+  ['an answer goes to a board that is off', FORM, "'unreachable' ? 'not-sent'", "'none' ? 'not-sent'", 'board', 'a board that is off'],
+  ['an answer meets a newer question', FORM, '(await openBoard(page).questions()).state', "'ready'", 'board', 'a board that is off'],
+  ['a half answer goes without a question', 'mobile/app/ikarus/board.tsx', "half ? setAsking('leave') : ", '', 'board', 'a half answer'],
+  ['a swipe throws a half answer away', 'mobile/app/ikarus/board.tsx', "useHoldScreen(half, () => setAsking('leave'))", '', 'board', 'a half answer'],
+  ['a note alone counts as nothing', FORM, "note ?? '', ...typed", "...typed", 'board', 'a half answer'],
+  ['a question with pictures does not say what it is about', 'mobile/ikarus/board-question.tsx', 'explained(question) ?', 'elsewhere === null && explained(question) ?', 'board', 'a question with pictures'],
+  ['a drawing shows its plan', FORM, "context !== '' && !context.startsWith(DRAWING)", "context !== ''", 'board', 'a question with pictures'],
+  ['an old warning stays', FORM, '=== OUTCOME_SAYS.unclear ? problem : null', '!== null ? problem : null', 'board', 'a warning about the draft'],
+  ['the address stays', BOARD, 'await AsyncStorage.removeItem(KEY)', '', 'board', 'the address of the board can'],
+  ['a tap opens a question that is not open', ROW, "state !== 'ready' || questions.some((question) => question.number === number)", 'true', 'board', 'a tap on a notice'],
+  ['a tap without the board says nothing', ROW, "state !== 'ready' || questions.some", 'questions.some', 'board', 'a tap on a notice'],
+  ['an old tap opens a question later', ROW, '    asked = null\n    push', '    push', 'board', 'a tap on a notice'],
+  ['a tap opens its question twice', ROW, '  asked = null\n  return', '  return', 'board', 'a tap on a notice'],
+  ['a tap that waits is forgotten', ROW, "  if (state !== 'ready') {\n    return null\n  }\n", '', 'board', 'a tap on a notice'],
+  ['any end of the id counts', NOTICE, '[\\w-]{43}$/', '[\\w-]{43}/', 'board', 'a tap on a notice'],
+  ['a number with a zero before it counts', NOTICE, '[1-9]\\d{0,8}', '\\d{1,9}', 'board', 'a tap on a notice'],
+  ['a broken notice opens a page of a computer', NOTICE, "return id.startsWith('ikarus-question:')", 'return number !== undefined', 'board', 'a tap on a notice'],
+  ['the id is read from the name that the system gives', NOTICE, "readOrcaPushPayload(readNativeNotificationData(request))?.notificationId ?? ''", '(request as unknown as { identifier: string }).identifier', 'board', 'a tap on a notice'],
+  ['a tap goes past our question', 'mobile/app/_layout.tsx', 'isQuestionNotice(response.notification.request) ? null : ', '', 'board', 'a tap on a notice'],
+  ['the screen forgets the tapped question', 'mobile/app/ikarus/board.tsx', 'setPicked(askedQuestion(read))', '', 'board', 'a tap on a notice'],
   ['another project at Expo', BUILDS, 'af955e97', 'bf955e97', 'cloud', 'every build belongs'],
   ['the owner is not said', SETTINGS, 'owner: expo.owner,', '', 'cloud', 'every build belongs']
 ]

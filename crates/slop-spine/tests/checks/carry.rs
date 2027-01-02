@@ -222,8 +222,9 @@ fn a_gate_does_not_count_when_both_sides_changed_a_file() {
         line.refused(&format!("main and the branch both changed {path}"));
         again();
     }
-    // The same deletion on both sides, and a rename of a file that the branch changed.
+    // Both sides deleted the same file, but main also added one byte.
     line.on_main(&["rm", "-q", "gone"]);
+    write(&line.main, "extra", "x");
     line.land("Delete");
     line.merge("origin/main");
     line.refused("both changed gone");
@@ -269,6 +270,117 @@ fn a_gate_does_not_count_when_both_sides_changed_a_file() {
     line.w.git(&["reset", "-q", "--hard", &merge]);
     assert_eq!(fs::read_dir(line.w.repo.join("folder")).unwrap().count(), 1);
     line.refused(stopped);
+}
+
+#[test]
+fn matching_deletions_keep_the_gate_only_for_the_exact_final_tree() {
+    let line = Line::new("");
+    line.on_main(&["rm", "-q", "gone"]);
+    line.land("Delete");
+    line.merge("origin/main");
+    line.accepted();
+    line.grow("one");
+    line.merge("origin/main");
+    line.w.slop(&["candidate", "freeze"]);
+    line.w.fails(DELIVER, "both changed gone");
+}
+
+fn joined(w: &World, merge: bool, change: impl FnOnce(&mut Resolved)) -> PathBuf {
+    w.git(&["worktree", "add", "-qb", "joined", "../joined"]);
+    let repo = w.home.join("joined");
+    let git = |args: &[&str]| ok(w.cmd("git").current_dir(&repo).args(args).output().unwrap());
+    if merge {
+        git(&["merge", "--no-ff", "-qm", "Join", "origin/main"]);
+    } else {
+        git(&["commit", "--allow-empty", "-qm", "Join"]);
+    }
+    let dir = PathBuf::from(git(&["rev-parse", "--absolute-git-dir"])).join("slopmeister-config");
+    fs::create_dir(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut launch: Value = state::load(&w.dir.join("state.json")).unwrap();
+    let mut settings: Resolved =
+        toml::from_str(&fs::read_to_string(w.dir.join("spine.lock.toml")).unwrap()).unwrap();
+    change(&mut settings);
+    launch["run"] = json!("joined-run");
+    launch["worktree"] = json!(repo);
+    launch["ship_target"]["branch"] = json!("joined");
+    launch["spine_digest"] = json!(pin(&dir, &settings).unwrap());
+    state::save(&dir.join("state.json"), &launch).unwrap();
+    for args in [["candidate", "freeze"], ["spine", "gate"]] {
+        ok(w.cmd(binary())
+            .current_dir(&repo)
+            .args(args)
+            .output()
+            .unwrap());
+    }
+    dir.join("gate.json")
+}
+
+#[test]
+fn a_clean_joined_worktree_proves_only_its_exact_tree() {
+    let w = World::new("");
+    w.slop(&["candidate", "freeze"]);
+    let receipt = joined(&w, false, |_| {});
+    let gate: Value = state::load(&receipt).unwrap();
+    for (field, value) in [
+        ("code", json!(1)),
+        ("run", json!("foreign")),
+        ("owner", json!("other")),
+        ("depth", json!("mutation")),
+        ("candidate", json!("wrong")),
+    ] {
+        let mut bad = gate.clone();
+        bad[field] = value;
+        state::save(&receipt, &bad).unwrap();
+        w.fails(DELIVER, "gate not run");
+        w.absent();
+    }
+    state::save(&receipt, &gate).unwrap();
+    write(&w.home, "joined/change", "one!");
+    w.fails(DELIVER, "gate not run");
+    write(&w.home, "joined/change", "one");
+    assert_eq!(w.slop(DELIVER)["pushed"], true);
+    write(&w.repo, "change", "one!");
+    w.git(&["commit", "-qam", "Add one byte"]);
+    w.slop(&["candidate", "freeze"]);
+    w.fails(DELIVER, "gate not run");
+}
+
+#[test]
+fn a_joined_gate_with_a_different_command_does_not_count() {
+    let w = World::new("");
+    joined(&w, false, |settings| {
+        settings.gate.as_mut().unwrap().command = vec!["true".into()];
+    });
+    w.slop(&["candidate", "freeze"]);
+    w.fails(DELIVER, "gate not run");
+    w.absent();
+}
+
+#[test]
+fn joined_gate_covers_parallel_main_merges_but_no_untested_history() {
+    let line = Line::new("");
+    write(&line.main, "shared", &text("shared", "first", "main"));
+    line.land("Change last line");
+    let w = &line.w;
+    joined(w, true, |_| {});
+    line.merge("origin/main");
+    assert_ne!(
+        w.git(&["rev-parse", "HEAD"]),
+        w.git(&["rev-parse", "joined"])
+    );
+    w.slop(&["candidate", "freeze"]);
+    assert_eq!(w.slop(DELIVER)["pushed"], true);
+    for contents in ["temporary", "one"] {
+        write(&w.repo, "change", contents);
+        line.commit("Change contents");
+    }
+    assert_eq!(
+        w.git(&["rev-parse", "HEAD^{tree}"]),
+        w.git(&["rev-parse", "joined^{tree}"])
+    );
+    w.slop(&["candidate", "freeze"]);
+    w.fails(DELIVER, "is no merge of main");
 }
 
 #[test]

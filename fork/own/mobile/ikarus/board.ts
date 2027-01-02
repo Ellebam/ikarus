@@ -27,3 +27,7 @@ export async function keptBoard(): Promise<string | null> {
 export async function keepBoard(address: string): Promise<void> {
   await AsyncStorage.setItem(KEY, address)
 }
+
+export async function dropBoard(): Promise<void> {
+  await AsyncStorage.removeItem(KEY)
+}
