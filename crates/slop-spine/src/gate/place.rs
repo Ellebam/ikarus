@@ -1,5 +1,4 @@
-//! The queue of the full tests of all repositories of this user on a Linux host. It has two places.
-//! A gate that says so takes one, every other full test takes both.
+//! Full gates share one place on a Mac. Linux has two, and a gate can ask for just one.
 use crate::{Result, gate::sanitize, lock::Session, profile::Hook, review};
 use rustix::process::{Pid, getpid, test_kill_process_group};
 use serde::Deserialize;
@@ -17,6 +16,7 @@ const ONE: [&str; 2] = ["env", "SLOP_FULL_TEST_PLACES=1"];
 #[derive(Default, Deserialize)]
 struct Holder {
     test: String,
+    boot: Option<String>,
     gate: Option<(i32, String)>,
     group: Option<(i32, String)>,
     session: Option<i32>,
@@ -37,9 +37,11 @@ fn stat(pid: i32) -> Option<Vec<String>> {
     (fields.get(6)?.parse::<u32>().ok()? & 4 == 0).then_some(fields)
 }
 
-/// The number of a running process and its start in ticks since the boot. It is read at once, because
-/// a test that is not recorded yet outlives its gate.
+/// Linux's portable task also reads the start in ticks since boot. macOS reports wall time.
 fn started(pid: Pid) -> Option<(i32, String)> {
+    if cfg!(target_os = "macos") {
+        return Some((pid.as_raw_nonzero().get(), review::started(pid)?));
+    }
     let pid = pid.as_raw_nonzero().get();
     Some((pid, stat(pid)?.get(19)?.clone()))
 }
@@ -48,6 +50,62 @@ fn started(pid: Pid) -> Option<(i32, String)> {
 fn alive(process: &Option<(i32, String)>) -> Option<Pid> {
     let pid = Pid::from_raw(process.as_ref()?.0)?;
     (started(pid) == *process).then_some(pid)
+}
+
+// A missing ps answer alone never authorizes a signal. If the leader has gone, identify
+// a surviving member by both group and session before stopping the group.
+fn mac_leftover(old: &Holder) -> Result<Option<Pid>> {
+    use rustix::process::getsid;
+    let gone = Err(rustix::io::Errno::SRCH);
+    let (Some((gate, began)), Some((group, start)), Some(session)) =
+        (&old.gate, &old.group, old.session)
+    else {
+        return Ok(None);
+    };
+    let Some(pid) = Pid::from_raw(*group).filter(|_| *group > 1) else {
+        return Ok(None);
+    };
+    if test_kill_process_group(pid) == gone {
+        return Ok(None);
+    }
+    let unknown = "cannot verify the holder of the full test place";
+    // Both the group and its session number can be reused after a restart.
+    let boot = review::started(Pid::INIT).ok_or(unknown)?;
+    if old.boot.as_ref() != Some(&boot) {
+        return Ok(None);
+    }
+    let gate = Pid::from_raw(*gate).ok_or(unknown)?;
+    if review::process_start(gate).map_err(no_place)?.as_ref() == Some(began) {
+        return Ok(None);
+    }
+    let same_session = |p| getsid(Some(p)).is_ok_and(|s| s.as_raw_nonzero().get() == session);
+    if let Some(current) = review::process_start(pid).map_err(no_place)? {
+        return Ok((current == *start && same_session(pid)).then_some(pid));
+    }
+    let mut ps = std::process::Command::new("/bin/ps");
+    ps.args(["-g", &pid.to_string(), "-o", "pid=,pgid=,stat="]);
+    let rows = slop_core::api::process::run(&mut ps, Duration::from_secs(10), 1024 * 1024)
+        .map_err(no_place)?;
+    if test_kill_process_group(pid) == gone {
+        return Ok(None);
+    }
+    if rows.code != 0 {
+        return Err(unknown.into());
+    }
+    for row in String::from_utf8_lossy(&rows.stdout).lines() {
+        let mut fields = row.split_whitespace();
+        if let Some(member) = fields
+            .next()
+            .and_then(|v| v.parse().ok())
+            .and_then(Pid::from_raw)
+            && fields.next().and_then(|v| v.parse().ok()) == Some(*group)
+            && fields.next().is_some_and(|state| !state.starts_with('Z'))
+            && same_session(member)
+        {
+            return Ok(Some(pid));
+        }
+    }
+    Ok(None)
 }
 
 /// The recorded group when only its first process has ended. No new process gets the number of a group
@@ -87,18 +145,57 @@ fn take(path: &Path) -> Result<Option<Lock>> {
     }
 }
 
+fn announce(file: &File) {
+    use std::os::unix::fs::FileExt;
+    // The first gate can still be writing its name. Only wait for publication here.
+    // The kernel handles the queue itself.
+    let mut buffer = [0; 4096];
+    for _ in 0..50 {
+        if let Ok(n) = file.read_at(&mut buffer, 0)
+            && let Ok(current) = serde_json::from_slice::<Holder>(&buffer[..n])
+            && alive(&current.gate).is_some()
+        {
+            let test = sanitize(&current.test);
+            eprintln!("Waiting for a place. Running now: {test}. The time limit starts later.");
+            return;
+        }
+        sleep(Duration::from_millis(10));
+    }
+    eprintln!("Waiting for a place. The time limit starts later.");
+}
+
 impl Places {
     pub(crate) fn wait(s: &Session, hook: &Hook) -> Result<Option<Self>> {
         // A gate inside a full test runs in the places of that test. A computer of GitHub has one job only.
         let free = ["SLOP_FULL_TEST", "GITHUB_ACTIONS"]
             .iter()
             .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
-        if hook.timeout_s <= SHORT || free || !cfg!(target_os = "linux") {
+        if hook.timeout_s <= SHORT || free || !cfg!(any(target_os = "linux", target_os = "macos")) {
             return Ok(None);
         }
         let state = crate::home()?.state();
         // The gate runs with umask 077.
         fs::create_dir_all(&state).map_err(no_place)?;
+        let test = format!("the full test of {}", s.label());
+        if cfg!(target_os = "macos") {
+            let lock = Lock::wait(&state.join("full-test-1.lock"), announce).map_err(no_place)?;
+            let old = holder(lock.read());
+            if let Some(group) = mac_leftover(&old)? {
+                review::runner::stop(group, || ());
+                if mac_leftover(&old)?.is_some() {
+                    return Err(
+                        "no place for the full test: a killed gate's test still runs".into(),
+                    );
+                }
+            }
+            let places = Self {
+                held: vec![lock],
+                _queue: None,
+                test,
+            };
+            places.save(None).map_err(no_place)?;
+            return Ok(Some(places));
+        }
         let places = [1, 2].map(|n| state.join(format!("full-test-{n}.lock")));
         let mut told = false;
         let mut tell = || {
@@ -151,7 +248,6 @@ impl Places {
             lock.write(b"").map_err(no_place)?;
             held.push(lock);
         }
-        let test = format!("the full test of {}", s.label());
         let places = Self {
             held,
             _queue: (!one).then_some(queue),
@@ -164,10 +260,25 @@ impl Places {
     /// Names the test and lets the next gate end it. Without this record no test may run.
     pub(crate) fn save(&self, group: Option<Pid>) -> io::Result<()> {
         let (gate, group) = (started(getpid()), group.and_then(started));
-        let session = group
-            .as_ref()
-            .and_then(|g| stat(g.0)?[3].parse::<i32>().ok());
-        let text = serde_json::json!({"test": self.test, "gate": gate, "group": group, "session": session});
+        let session = if cfg!(target_os = "macos") {
+            if gate.is_none() {
+                return Err(io::Error::other("cannot identify the running gate"));
+            }
+            group
+                .as_ref()
+                .and_then(|g| rustix::process::getsid(Pid::from_raw(g.0)).ok())
+                .map(|sid| sid.as_raw_nonzero().get())
+        } else {
+            group
+                .as_ref()
+                .and_then(|g| stat(g.0)?[3].parse::<i32>().ok())
+        };
+        let mut text = serde_json::json!({"test": self.test, "gate": gate, "group": group, "session": session});
+        if cfg!(target_os = "macos") {
+            text["boot"] = review::started(Pid::INIT)
+                .ok_or_else(|| io::Error::other("cannot identify the current boot"))?
+                .into();
+        }
         let text = text.to_string();
         self.held.iter().try_for_each(|p| p.write(text.as_bytes()))
     }

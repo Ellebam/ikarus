@@ -1,0 +1,10 @@
+{
+  "file": "src/main/claude/hooks/claude-hook-plugin-guard.ts",
+  "line": "} from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'",
+  "text": [
+    "} from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'",
+    "import { nobodyElseTells } from '#shared/ikarus/hook-of-orca'"
+  ],
+  "reason": "For the next change.",
+  "test": "fork/test/agent-state.test.mjs"
+}

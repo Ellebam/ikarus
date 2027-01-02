@@ -628,7 +628,10 @@ fn launch_files(ws: &Path, name: &str) {
 
 /// Deletes what a removed workspace has outside its folder. The workspace is gone by then, so a gate
 /// folder that cannot go is only named.
-fn leftovers(ws: &Path, name: &str) {
+/// The worker records go first, so that a new start can follow a stop in between. The launch reference
+/// goes last, because without it a repeat does not know the workspace.
+fn leftovers(ws: &Path, name: &str) -> Result<(), String> {
+    pin::dismiss(ws)?;
     launch_files(ws, name);
     let roots = || {
         let home = PathBuf::from(std::env::var_os("HOME").ok_or("missing HOME")?);
@@ -653,6 +656,7 @@ fn leftovers(ws: &Path, name: &str) {
             }
         }
     }
+    pin::retire(ws)
 }
 
 fn vacant(ws: &Path) -> Result<(), String> {
@@ -973,8 +977,7 @@ fn finish(
         slots::settled(repo, ws)?;
     }
     if !held && id.is_none() && record.is_none() {
-        pin::retire(ws)?;
-        leftovers(ws, name);
+        leftovers(ws, name)?;
         return Ok(json!({"workspace":ws,"removed":slot.is_none(),"branches_kept":true}));
     }
     if let Some(dir) = &record {
@@ -1047,8 +1050,7 @@ fn finish(
     if let Some(slot) = owned {
         slot.release()?;
     }
-    pin::retire(ws)?;
-    leftovers(ws, name);
+    leftovers(ws, name)?;
     Ok(json!({"workspace":ws,"removed":true,"branches_kept":true,"scratch_repositories":goes}))
 }
 
@@ -1099,8 +1101,7 @@ pub(super) fn execute(
     if slot.is_none() && absent(ws) && pin::launched(ws, None)? {
         let Some(repo) = repo else {
             vacant(ws)?;
-            pin::retire(ws)?;
-            leftovers(ws, name);
+            leftovers(ws, name)?;
             return Ok(json!({"workspace":ws,"removed":true,"branches_kept":true}));
         };
         return finish(repo, ws, None, force);
@@ -1242,9 +1243,13 @@ pub(super) fn execute(
         {
             slot.release().map_err(&finishing)?;
         }
-        pin::retire(path).map_err(|e| format!("{e}. The folder is gone. Repeat the command"))?;
+        let gone = if path == ws {
+            leftovers(ws, name)
+        } else {
+            pin::retire(path)
+        };
+        gone.map_err(|e| format!("{e}. The folder is gone. Repeat the command"))?;
     }
-    leftovers(ws, name);
     Ok(json!({"workspace":ws,"removed":true,"branches_kept":true,"scratch_repositories":goes}))
 }
 

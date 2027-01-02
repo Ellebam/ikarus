@@ -1,0 +1,7 @@
+{
+  "file": "src/main/agent-hooks/installation/managed-agent-hook-controls.ts",
+  "line": "return await getStatus()",
+  "text": "return await trueState(await getStatus())",
+  "reason": "Claude gets our hook at its start and not by its settings.",
+  "test": "fork/test/agent-state.test.mjs"
+}
