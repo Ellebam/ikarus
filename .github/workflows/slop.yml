@@ -44,7 +44,8 @@ jobs:
 
   build:
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    # With the folder orca/ it took 20:40.
+    timeout-minutes: 35
     outputs:
       hotfix: ${{ steps.hotfix.outcome }}
     steps:
