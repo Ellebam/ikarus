@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/updater/release-channel.ts",
+  "line": "const channel = version ? getVersionChannel(version) : null",
+  "text": [
+    "if (Boolean(MAIN_RELEASE_REPO)) return ''",
+    "const channel = version ? getVersionChannel(version) : null"
+  ],
+  "reason": "Every card and setting about an update takes its link to the release from here. It led to the releases of Orca, so a person could install Orca in the place of our app. Without a link there is no button.",
+  "test": "fork/test/off.test.mjs"
+}
