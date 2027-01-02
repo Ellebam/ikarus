@@ -26,25 +26,35 @@ The command line program `ikarus` is something else. Its settings lie in `~/.con
 
 ## Start it
 
-1. Start Ikarus. Orca may run already or start later, both orders work.
-2. Switch on "Agent status hooks" under Settings → Agents in Ikarus, on each computer. In a new Ikarus it is off, and without it a worker that waits for your answer while Ikarus starts again is not woken by the answer. Leave it on in Orca as well, because the scripts belong to Orca and Ikarus hears your agents through them. The switch changes no file of Orca and no settings of your agents. Ikarus still tries to write there, refuses itself and shows "Couldn't turn on live status" in red. That is expected and the status works all the same, so do not try again.
+1. Start Ikarus. Orca may run already or start later, both orders work. A new Ikarus opens with a few welcome steps. Go through them or choose "Set up later", both are fine.
+2. Look at "Agent status hooks" under Settings → Agents in Ikarus, on each computer, and switch it on when it is off. The welcome steps decide how it stands. It is on after you chose "Terminal" there, and off after "Chat UI" or "Set up later". Without it a worker that waits for your answer while Ikarus starts again is not woken by the answer. Leave it on in Orca as well, because the scripts belong to Orca and Ikarus hears your agents through them. The switch changes no file of Orca and no settings of your agents. When you switch it on, Ikarus still tries to write there, refuses itself and shows "Couldn't turn on live status" in red. That is expected and the status works all the same, so do not try again.
 3. Add your project under its folder, on each computer.
 4. Connect from the Mac, not the other way. The app does not stop you from connecting the other way. Ikarus has keys of its own and knows none of the computers that Orca knows.
    - In Ikarus on the Linux computer open Settings → Remote hosts → Share, choose "Create link" and copy the access link, not the browser link.
    - In Ikarus on the Mac open Settings → Remote hosts → Add server and paste it. Before you connect, look at the address under "Link destination". It must end with 6868.
 
-Both apps take a code of the other one without a warning, because it begins with `orca://` in both. An address that ends with 6768 belongs to Orca. If you connected it already, remove the entry in its menu with "Remove…". Then take the link back in the app that made it, under Settings → Remote hosts → Manage → Active links.
+Both apps take a code of the other one without a warning, because it begins with `orca://` in both. An address that ends with 6768 belongs to Orca. If you connected it already, remove the entry in its menu with "Remove…". Then take the link back with "Revoke" in the app that made it, under Settings → Remote hosts → Manage → Active links. The list names each link only by its day, and "Revoke" on another one ends the connection that was made with it. So look at the day first. When you hit the wrong one, make a new link there and connect that computer again.
 
-Ikarus waits for other computers and phones on one private address, by default the Tailscale address of the computer. It refuses public addresses. The app names the command `orca serve` in some places. For Ikarus use the command from the table above.
+Ikarus waits for other computers and phones on one private address, by default the Tailscale address of the computer. Without Tailscale it waits nowhere until you start it with `IKARUS_BIND_ADDRESS` set to the private address of the computer. It refuses public addresses. The app names the command `orca serve` in some places. For Ikarus use the command from the table above.
 
 ## What works
 
 - Both window apps and both servers at the same time, on two paired computers.
-- Tasks for an agent on the other computer, with a question, your answer and the result, in both apps side by side. An agent or you start one in a terminal of the app with `orca-ide orchestration worker-start --on <computer>`.
+- Tasks for an agent on the other computer, with a question, your answer and the result, in both apps side by side. Ask an agent for it, or start one yourself in a terminal of the app as shown below.
 - Notes. An agent in Ikarus finds, writes and saves them with `ikarus mainframe`. To see a folder of notes in the app, add it as a plain folder. When its folder is hidden, type the path. Its history lies somewhere else, so it is no Git project for the app.
 - Chats with bots, and automations that start at a time.
 - GitHub through your own `gh`, Linear with your own key and Google with your own client.
 - Bots in Telegram and Feishu or Lark. They talk to these services without a server in between. For Telegram choose "Use a BotFather token instead". Messages in a group there can also start an automation.
+
+`<computer>` is the name from the list under Settings → Remote hosts, and `<project>` the name of the project on that computer.
+
+```bash
+orca-ide orchestration worker-start --on <computer> --repo name:<project> --worktree new-top-level --name <folder> --agent claude --spec "<what to do>"
+orca-ide orchestration check
+orca-ide orchestration reply --id <message> --body "<your answer>"
+```
+
+The second line shows the question with its id, and later the result. The third one answers it.
 
 ## What is off
 
@@ -70,7 +80,8 @@ Some things that Orca starts by itself wait in Ikarus until you switch them on.
 
 ## Known limits
 
-- **Shared hidden folders.** Ikarus refuses to change files in folders such as `~/.claude`, also when you edit them yourself. It cannot tell there whether you or the program writes. A copy of a whole folder is refused when one place in it is shared. Your agents may write there as before.
+- **Shared hidden folders.** Ikarus refuses to change files in folders such as `~/.claude`, also when you edit them yourself. It cannot tell there whether you or the program writes. A copy of a whole folder is refused when one place in it is shared. Your agents may write there as before. In the editor you then read only "Failed to save the file", and the file counts as not saved when you quit.
+- **Trust for a new folder.** Ikarus cannot write into the settings of Claude that a new folder is trusted, also when "Automatically trust folders for agents" is on. An agent can then ask at its start whether it may trust the folder, and it waits until you answer in its terminal. Nobody has seen yet how often a real agent asks.
 - **Neighbours of linked settings.** When your settings are links into a project, a file beside them with a longer name, such as `settings.json.example`, stays refused until the next start. So does the former target after you remove the link.
 - **Settings behind a link.** Nothing holds you back when you rename or remove a whole project folder that holds such linked settings. The same goes for linked settings in a folder of Ikarus, and for a home whose path has a folder named `skills`.
 - **The button that removes the app.** While Orca is on the computer, use the steps under [Go back](#go-back) instead of the button in the settings of Ikarus. The button wants to take the status hooks out of the settings of your agents. Those belong to Orca, so Ikarus refuses it and the button ends with errors. It changes nothing of Orca.
@@ -96,7 +107,7 @@ Some things that Orca starts by itself wait in Ikarus until you switch them on.
 First save your work. Commit or copy what you want to keep from `~/ikarus/workspaces` and `~/.ikarus/threads`, because the way back removes both. A terminal that you open on the home screen can work in a folder of its own under the second one, also when a project is chosen. The branches stay in your projects.
 
 1. Switch off "Agent status hooks" under Settings → Agents in Ikarus, on each computer. Leave it on in Orca. Ikarus shows "Couldn't remove CLI hooks" in red, because they belong to Orca. That is expected.
-2. Quit Ikarus, also when it says that work is still running, and stop its server if you started one by hand. If you set the server up as a service with `ikarus onboard`, close its terminals and run `ikarus onboard --step service-off` in a terminal outside of Orca and Ikarus. It refuses while a terminal of Ikarus is open, and it takes the program of the server away too. If you made the service with the command of the app, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` instead.
+2. Quit Ikarus. When it says that work is still running, choose "Close". Then stop its server if you started one by hand. If you set the server up as a service with `ikarus onboard`, close its terminals and run `ikarus onboard --step service-off` in a terminal outside of Orca and Ikarus. It refuses while a terminal of Ikarus is open, and it takes the program of the server away too. If you made the service with the command of the app, run `/opt/Ikarus/resources/bin/orca-ide serve service uninstall` instead.
 3. Look at what still runs. The terminals of Ikarus live on after the app.
 
    ```bash
