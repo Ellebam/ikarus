@@ -189,7 +189,7 @@ fn housekeeping_and_deny_shipping_match_rust_guards() {
         let state = json!({
             "plot": "slopmeister", "worktree": ws, "task": "slopmeister-unit", "directory": false,
             "commit": "allow", "shipping": "deny", "grants": [], "service_actions": [],
-            "mainframe": false
+            "mainframe": false, "bots": false
         });
         build(&dist, &binary, &ws, &state, &plot, &ws).unwrap()
     };
@@ -201,11 +201,27 @@ fn housekeeping_and_deny_shipping_match_rust_guards() {
             !text.contains(vault_commit) && text.contains("This session has no vault."),
             "{doc}"
         );
+        let own = text
+            .split_once("Never type into another agent's terminal")
+            .unwrap()
+            .1;
+        assert!(own.contains("This computer has no bots."), "{doc}: {own}");
+        let owner = "`host:local` where the host meter runs, else the operator.";
+        assert!(own.contains(owner), "{doc}: {own}");
+        assert!(
+            !own.contains("bot:") && !own.contains("mail blocks"),
+            "{doc}: {own}"
+        );
     }
     let allow_deny = render("allow", "deny", true);
     for doc in ["AGENTS.md", "CLAUDE.md"] {
         let text = std::str::from_utf8(&allow_deny[doc].0).unwrap();
         assert!(text.contains(vault_commit), "{doc} missing {vault_commit}");
+        assert!(
+            text.contains("the done report once to `bot:Dispatcher`."),
+            "{doc}"
+        );
+        assert!(!text.contains("This computer has no bots."), "{doc}");
         let (_, section) = text
             .split_once("This session is a weekly update session for housekeeping.")
             .unwrap();

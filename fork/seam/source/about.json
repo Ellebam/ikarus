@@ -1,0 +1,7 @@
+{
+  "file": "src/main/startup/gpu-recovery/gpu-lifecycle.ts",
+  "line": "import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'",
+  "text": "import { createAboutPanelOptions as createGpuAccelerationAboutPanelOptions } from '../../ikarus/about-panel'",
+  "reason": "The window About names the release, its tree, our commit and our changes.",
+  "test": "fork/test/made-of.test.mjs"
+}

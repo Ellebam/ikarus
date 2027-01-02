@@ -338,7 +338,7 @@ pub(crate) fn needed(home: &Path) -> io::Result<Vec<Step>> {
             }
         } else if id == "orca" && !orca_runs() {
             steps.push(Step {
-                text: "Start Orca. The agents and bots run in it.".into(),
+                text: "Start Orca. The agents run in it.".into(),
                 how: app::orca().program().into(),
             });
         }
