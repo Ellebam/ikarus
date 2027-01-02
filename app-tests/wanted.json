@@ -154,15 +154,22 @@
   },
   {
     "changes": [
-      "fork/seam/identity/mac-program.json",
-      "fork/seam/identity/no-hand-over-mac.json",
-      "fork/seam/places/command-runtime-folder-mac.json",
-      "fork/seam/places/command-runtime-mac.json"
+      "fork/seam/places/command-runtime-folder-mac.json"
     ],
-    "reason": "The test expects the program Orca in the app and a runtime that a variable names. The program of Ikarus has its own name, and it ignores the variable.",
+    "reason": "The test expects the faster runtime from a folder of Orca, and the command of Ikarus starts no program from there.",
     "tests": {
       "config/scripts/desktop-distribution/packaged-cli.performance.test.mjs": [
-        "darwin packaged CLI reads the version once and falls back to the capital-Orca runtime",
+        "darwin packaged CLI reads the version once and falls back to the capital-Orca runtime"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/identity/mac-program.json"
+    ],
+    "reason": "The test expects the program Orca in the app, and the one of Ikarus has its own name.",
+    "tests": {
+      "config/scripts/desktop-distribution/packaged-cli.performance.test.mjs": [
         "darwin packaged CLI skips version and marker probes without a Bun runtime directory"
       ]
     }
@@ -181,11 +188,9 @@
   },
   {
     "changes": [
-      "fork/seam/identity/no-hand-over-linux.json",
-      "fork/seam/places/command-runtime-folder-linux.json",
-      "fork/seam/places/command-runtime-linux.json"
+      "fork/seam/places/command-runtime-folder-linux.json"
     ],
-    "reason": "The test expects a runtime that a variable names, and the command of Ikarus ignores it, because a terminal of Orca sets it.",
+    "reason": "The test expects the faster runtime from a folder of Orca, and the command of Ikarus starts no program from there.",
     "tests": {
       "config/scripts/desktop-distribution/packaged-cli.performance.test.mjs": [
         "linux packaged CLI reads the version once and falls back to the capital-Orca runtime"
@@ -205,17 +210,26 @@
   },
   {
     "changes": [
-      "fork/seam/places/server-log.json",
       "fork/seam/places/server-unit.json",
       "fork/seam/service/unit-group.json",
-      "fork/seam/service/unit-owner.json",
       "fork/seam/service/unit-title.json"
     ],
     "reason": "The test expects the service file orca-serve, and the one of Ikarus has a name, a title and a memory group of its own.",
     "guard": "not guarded yet",
     "tests": {
       "src/cli/server/serve-service.test.ts": [
-        "installServeService systemd unit protection installs a hash-marked stock unit and allows reinstalling over stock or legacy stock units",
+        "installServeService systemd unit protection installs a hash-marked stock unit and allows reinstalling over stock or legacy stock units"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/places/server-unit.json"
+    ],
+    "reason": "The test expects the service file orca-serve, and the one of Ikarus has a name of its own.",
+    "guard": "not guarded yet",
+    "tests": {
+      "src/cli/server/serve-service.test.ts": [
         "installServeService systemd unit protection refuses in-place edits on marked and legacy units without --force, and overwrites with --force",
         "installServeService systemd unit protection refuses replacing a regular unit when its mode changes between snapshot and commit",
         "installServeService systemd unit protection refuses symlinked units without --force and never overwrites or creates symlink targets even with --force"
@@ -274,9 +288,6 @@
   },
   {
     "changes": [
-      "fork/seam/programs/claude-import.json",
-      "fork/seam/programs/claude-remove.json",
-      "fork/seam/programs/claude-remove-all.json",
       "fork/seam/programs/claude-write.json"
     ],
     "reason": "The test writes the sign-in of Claude to the key store, and Ikarus never changes it, because Orca and the agents use it too.",
@@ -289,8 +300,7 @@
   },
   {
     "changes": [
-      "fork/seam/programs/other-computer.json",
-      "fork/seam/programs/other-computer-import.json"
+      "fork/seam/programs/other-computer.json"
     ],
     "reason": "The test lets the app write hooks on the other computer, and Ikarus changes no file of the agents there.",
     "guard": "fork/test/leave-to-agents.test.mjs",
@@ -355,9 +365,7 @@
   },
   {
     "changes": [
-      "fork/seam/service/agent-group.json",
       "fork/seam/service/stop-agents-first.json",
-      "fork/seam/service/stop-agents-first-import.json",
       "fork/seam/service/terminal-group.json",
       "fork/seam/service/terminal-group-folder.json"
     ],
@@ -370,8 +378,7 @@
   },
   {
     "changes": [
-      "fork/seam/temporary/screen.json",
-      "fork/seam/temporary/screen-own.json"
+      "fork/seam/temporary/screen.json"
     ],
     "reason": "The test expects the temporary files of Orca to be cleaned up, and Ikarus cleans up only its own.",
     "guard": "not guarded yet",

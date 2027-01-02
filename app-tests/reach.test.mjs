@@ -18,6 +18,7 @@ const root = folder({
   'fork/seam/port/one.json': '{"file":"src/a.ts"}',
   'fork/own/src/main/ikarus/b.ts': '',
   'fork/seam/port/started.json': '{"file":"config/start.sh"}',
+  'fork/seam/port/beside.json': '{"file":"config/start.sh"}',
   'app-tests/wanted.json': '[{"changes":["fork/seam/port/started.json"],"reason":"y","tests":{"src/w.test.ts":["x"]}}]'
 })
 
@@ -25,8 +26,8 @@ test('a change of ours names its file in the release', () => {
   assert.deepEqual(changedInRelease(root, ['fork/seam/port/one.json', 'fork/own/src/main/ikarus/b.ts', 'fork/calls.json', 'app-tests/wanted.json']),
     ['src/a.ts', 'src/main/ikarus/b.ts', 'src/shared/ikarus/calls.ts', 'src/w.test.ts'])
 })
-test('a change brings the tests that wanted.json names for it, also when they only start the changed program', () => {
-  assert.deepEqual(changedInRelease(root, ['fork/seam/port/started.json']), ['config/start.sh', 'src/w.test.ts'])
+test('a changed file brings the tests that wanted.json names for one of its changes, also when they only start the program', () => {
+  for (const path of ['started', 'beside']) assert.deepEqual(changedInRelease(root, [`fork/seam/port/${path}.json`]), ['config/start.sh', 'src/w.test.ts'], path)
 })
 test('what the tests never see reaches nothing', () => {
   assert.deepEqual(changedInRelease(root, ['fork/mac/build.sh', 'fork/pages/open-page.mjs', 'fork/handover.json', 'fork/fetch.sh', 'fork/test/a.test.mjs', 'docs/x.md', 'app-tests/reach.test.mjs']), [])
