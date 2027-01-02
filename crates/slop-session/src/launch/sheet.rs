@@ -77,8 +77,22 @@ pub(crate) fn of<'a>(state: &'a Value, pending: &Value) -> Option<&'a Value> {
     (pending["sheet"] == digest(state)).then(|| &state["sheet"])
 }
 
+pub(crate) const NONE: &str = "Ikarus starts no worker then";
+
 pub(crate) fn changed(what: &str, cause: &str) -> String {
-    format!("{what} changed after the check. Ikarus starts no worker then{cause}")
+    format!("{what} changed after the check. {NONE}{cause}")
+}
+
+/// Whether somebody gave this start up. A record that lacks its sheet is a damaged one, and its launcher gets the reason.
+pub(crate) fn ended(start: &Value) -> bool {
+    start.get("sheet") == Some(&Value::Null)
+}
+
+/// A tab without a usable record of its start. Nobody waits for it, so it names the way out itself.
+pub(crate) fn lost(ws: &Path) -> String {
+    let way = saved(ws).map(|state| crate::clients::restart(ws, &state));
+    let way = way.map_or(String::new(), |way| format!(". Run {way}"));
+    changed("the record of this start", &way)
 }
 
 fn kickoff(state: &Value, text: &str) -> Result<(), String> {
@@ -181,8 +195,8 @@ pub(crate) fn runs(start: &Value) -> Result<Option<bool>, String> {
 /// record of its first look, so it is an old one when a later start wrote the record. An older release gave the time
 /// alone. A record that cannot be read lets no tab through.
 pub(crate) fn newest(ws: &Path, first: Option<&Value>) -> Result<Value, String> {
-    let start: Value = state::load(&workspace::location(ws)?.join("pending.json"))
-        .map_err(|_| changed("the record of this start", ""))?;
+    let start: Value =
+        state::load(&workspace::location(ws)?.join("pending.json")).map_err(|_| lost(ws))?;
     let word = |name| std::env::var(name).unwrap_or_default();
     let (own, mut time) = (word("PLOT_SESSION_START"), word("PLOT_SESSION_TIME"));
     if own.parse::<u64>().is_ok() {
@@ -200,6 +214,12 @@ pub(crate) fn newest(ws: &Path, first: Option<&Value>) -> Result<Value, String> 
 /// Whether both records are of the same start. Somebody can set the clock back, so the time alone does not tell.
 fn this(one: &Value, other: &Value) -> bool {
     ["number", "time"].iter().all(|key| one[key] == other[key])
+}
+
+/// Whether this is still the last start, for the launcher. It can sit in a tab that has the number of another start.
+pub(crate) fn last(ws: &Path, start: &Value) -> bool {
+    let file = workspace::location(ws).map(|dir| dir.join("pending.json"));
+    file.is_ok_and(|file| state::load(&file).is_ok_and(|now| this(&now, start)))
 }
 
 /// Writes the terminal into the record of this start. Its tab can have written there too by now.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # For the build scripts: one named step after the other.
-# The full output stays in a file. The log only gets step names, times and, after a fault, the places in the files.
+# The full output stays in a file. The log only gets step names, times and, after a fault, the places in the files, or the message of the two programs for names and pictures.
 logs=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/build-logs.XXXXXX")
 
 places() {
@@ -13,7 +13,11 @@ step() {
   "$@" >"$logs/$name.log" 2>&1 || code=$?
   echo "$name: exit $code after $((SECONDS - started)) s"
   if [ "$code" != 0 ]; then
-    places "$logs/$name.log" || true
+    # These two are our own programs. Their message is short and says what a person has to decide.
+    case "$name" in
+      names | pictures) head -n 20 "$logs/$name.log" | cut -c1-280 | sed "s/^/$name: /" ;;
+      *) places "$logs/$name.log" || true ;;
+    esac
   fi
   return "$code"
 }

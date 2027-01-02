@@ -8,7 +8,10 @@ use slop_core::api::{
 use std::{
     fs,
     io::{self, Read, Seek, Write},
-    os::unix::{fs::MetadataExt, process::CommandExt},
+    os::unix::{
+        fs::MetadataExt,
+        process::{CommandExt, ExitStatusExt},
+    },
     path::Path,
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -199,7 +202,11 @@ pub fn input(
         }
         child.wait()?;
     }
-    result.code = status?.code().unwrap_or(1);
+    let status = status?;
+    // A shell names an end by a signal the same way, and no command here answers with such a code.
+    result.code = status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
     Ok(result)
 }
 
@@ -274,9 +281,11 @@ fn exchange(
         return Err(lost.into());
     }
     let r: Response = serde_json::from_slice(&out.stdout).map_err(|_| lost)?;
+    // A call that a signal ended proves no refusal. An answer that is unsure itself keeps its words.
+    let unsure = r.exit_code == 1 && r.error.as_deref().is_some_and(|e| e.starts_with(PARTIAL));
     if r.v != 1
         || r.request_id != id
-        || out.code != i32::from(r.exit_code)
+        || out.code != i32::from(r.exit_code) && !(out.code > 128 && unsure)
         || r.ok != (r.exit_code == 0)
     {
         return Err(lost.into());
