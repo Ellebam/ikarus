@@ -617,11 +617,13 @@ fn a_tab_that_comes_after_the_next_start_starts_no_agent() {
     put(t.state.join("live"), r#"{"handle":"term_again"}"#);
     let (ran, error) = open(tabs[1], "term_again");
     assert!(ran, "{error}");
-    // The agent sees neither the word nor its name.
+    // The agent sees neither the two words nor their names.
     let seen = text(t.home.join("agent"));
-    let word = tabs[1].rsplit_once(' ').unwrap().1;
     assert!(seen.contains("Check it.") && seen.contains("PATH="));
-    assert!(!seen.contains(word) && !seen.contains("PLOT_SESSION_START"));
+    let names = ["PLOT_SESSION_START", "PLOT_SESSION_TIME"];
+    for word in tabs[1].rsplitn(3, ' ').take(2).chain(names) {
+        assert!(!seen.contains(word), "{word} {seen}");
+    }
 
     // It also leaves a start alone that waits for its own tab.
     let pending = t.config(&t.ws).join("pending.json");
