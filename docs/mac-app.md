@@ -83,9 +83,16 @@ The app has a plain signature without a certificate, so it is for a try on this 
 
 ## Change the icon
 
-The sun in the app is a placeholder. The final icon is not chosen yet, and only the owner of the project chooses it. Put no other drawing in before that.
+Only the owner of the project chooses the icon. Its drawings lie in `fork/icon`:
 
-After that choice, change `icon.svg` or `mark.svg` in `fork/icon`, run `fork/icon/render.sh` and commit all files of the folder. The phone app uses the same drawing.
+| File | Where it shows |
+|---|---|
+| `icon.svg` | The icon of the app, from 48 points up |
+| `small.svg` | The icon at 32 points and below |
+| `light.svg` | The icon on a light ground, which a person can choose in the settings |
+| `mark.svg` | The shape of `small.svg` in one colour and as one path, for the menu bar, the welcome and the pages |
+
+After a change run `fork/icon/render.sh` and `fork/phone/icon.sh`, look at the pictures and commit all files that changed. The phone app uses the same drawing. When `small.svg` changes, `mark.svg` needs the same change by hand.
 
 ## What goes from job to job
 

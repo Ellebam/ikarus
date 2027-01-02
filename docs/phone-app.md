@@ -29,7 +29,7 @@ The search for the name of Orca in all other texts of the app comes with a later
 
 ## Change the picture
 
-Replace `fork/icon/icon.svg` and run `fork/phone/icon.sh`. Keep the background on one line with `id="background"`. The phone leaves it out, because each build has a colour of its own in its `icon.json`.
+Replace `fork/icon/icon.svg` and run `fork/icon/render.sh` and `fork/phone/icon.sh`. Both need Chrome. Keep the background on one line with `id="background"`. The phone leaves it out, because each build has a colour of its own in its `icon.json`.
 
 ## Tests
 
