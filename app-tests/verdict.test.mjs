@@ -39,6 +39,18 @@ test('a file that does not load counts once, and not when it does not load witho
   assert.deepEqual(names(verdict({ ours, base: ours, again: ours, wanted: [] }).counts), [])
 })
 
+test('a clean-up that fails after the tests counts beside a red test, and hides no other test', () => {
+  const hook = (one) => read({ testResults: [{ name: '/work/orca/a.test.ts', status: 'failed', message: 'Hook timed out\n at x', assertionResults: [{ fullName: 'one', status: one, failureMessages: ['x'] }] }] }, '/work/orca')
+  const base = result({ 'a.test.ts': { one: 'passed' } })
+  const wanted = [{ file: 'a.test.ts', test: 'one', reason: 'our name' }]
+  const found = verdict({ ours: hook('failed'), base, again: hook('failed'), wanted })
+  assert.deepEqual([names(found.counts), names(found.wanted)], [['a.test.ts > (the whole file)'], ['a.test.ts > one']])
+  assert.equal(found.counts[0].message, 'Hook timed out')
+  const red = result({ 'a.test.ts': { one: 'failed' } })
+  assert.deepEqual(names(verdict({ ours: red, base: hook('passed'), again: red, wanted: [] }).counts), ['a.test.ts > one'])
+  assert.deepEqual(names(verdict({ ours: red, base: hook('skipped'), again: red, wanted: [] }).without), ['a.test.ts > one'], 'it never ran there')
+})
+
 test('a test that the other runs do not know counts, because nobody saw it green', () => {
   const ours = result({ 'a.test.ts': { one: 'failed' } })
   assert.deepEqual(names(verdict({ ours, base: result({ 'a.test.ts': { two: 'passed' } }), again: result({}), wanted: [] }).counts), ['a.test.ts > one'])
@@ -103,10 +115,11 @@ test('an entry without a reason, or with a change or a test file that does not e
   const good = { changes: ['fork/seam/a.json'], reason: 'The test expects the old name.', tests: { 'a.test.ts': ['one'] } }
   const wrong = (change) => faults([{ ...good, ...change }], root, root)
   assert.deepEqual(wrong({}), [])
-  assert.match(wrong({ reason: undefined }).join(), /no reason/)
+  for (const reason of [undefined, '', ' '.repeat(25)]) assert.match(wrong({ reason }).join(), /no reason/)
   assert.match(wrong({ changes: [] }).join(), /names no change/)
   assert.match(wrong({ changes: ['fork/seam/gone.json'] }).join(), /fork\/seam\/gone\.json/)
   assert.match(wrong({ tests: { 'gone.test.ts': ['one'] } }).join(), /gone\.test\.ts/)
+  assert.match(wrong({ tests: { fork: ['one'] } }).join(), /names fork/)
   assert.match(wrong({ tests: undefined }).join(), /names no test/)
   assert.match(wrong({ guard: 'fork/test/gone.mjs' }).join(), /fork\/test\/gone\.mjs/)
   assert.match(faults([good, good], root, root).join(), /twice/)

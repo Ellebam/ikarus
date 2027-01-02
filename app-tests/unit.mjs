@@ -4,7 +4,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { rename } from './names.mjs'
-import { changedInRelease, imports, near, untested, warning } from './reach.mjs'
+import { changedInRelease, imports, near, triedToo, untested, warning } from './reach.mjs'
 import { belongs, entries, faults, proven, red, read, verdict } from './verdict.mjs'
 
 const TREE = '/work/orca'
@@ -103,8 +103,9 @@ function main() {
     // Our own files are not in the list of the release, but tests can import what imports them.
     const users = imports(TREE, git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((file) => /^(src|config|tests)\//.test(file)))
     const reached = (files) => near(users, files, STEPS).filter((file) => !/^(src\/packages\/xterm|tests\/e2e\/cross-version-wire)\//.test(file))
-    picked = reached(changed)
-    say(`${changed.length} changed files reach ${picked.length} test files over at most ${STEPS} imports.\n\n${warning(untested('/app', paths, reached))}`)
+    const found = reached(changed)
+    picked = [...new Set([...found, ...triedToo(entry, changed)])]
+    say(`${changed.length} changed files reach ${found.length} test files over at most ${STEPS} imports, and ${picked.length - found.length} more of wanted.json run too.\n\n${warning(untested('/app', paths, reached))}`)
     if (!picked.length) return
   }
   const first = run(only ?? 'ours', picked)

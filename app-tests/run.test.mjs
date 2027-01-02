@@ -16,10 +16,16 @@ function run(codes, ...args) {
 }
 
 test('a wrong commit is a wrong option, and no image is built', () => {
-  for (const commit of ['no-such-commit', '']) {
+  // A range would miss what is not committed.
+  for (const commit of ['no-such-commit', '', 'HEAD...HEAD', 'HEAD..HEAD', '--cached', '--']) {
     const { status, stdout } = run({ build: 9 }, `--since=${commit}`)
     assert.deepEqual([status, /BROKEN cannot use --since=/.test(stdout)], [2, true], commit)
   }
+})
+test('a test file beside --since is refused and not ignored', () => {
+  const { status, stdout } = run({ build: 9 }, '--since=HEAD', '--only=ours', 'src/a.test.ts')
+  assert.deepEqual([status, /BROKEN .*src\/a\.test\.ts/.test(stdout)], [2, true])
+  assert.equal(run({}, '--since=HEAD', '--only=ours').status, 0)
 })
 test('a failed build is a broken run and never a red test', () => {
   assert.equal(run({ build: 1 }).status, 3)

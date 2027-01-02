@@ -14,7 +14,7 @@ You need Docker. The container has no network while the tests run. Of your compu
 | Run all | `app-tests/run.sh unit` |
 | See only the untouched release, or only ours | add `--only=base` or `--only=ours` |
 
-Write the options in this order: `--since`, then the others. The first build loads the packages of the release and takes some minutes, later ones take seconds. `WORKERS` says how many tests run at the same time, 2 by default. After `MINUTES`, 35 by default, the run stops. The last line names the folder with the full logs.
+Write the options in this order: `--since`, then the others. `--since` takes one commit and chooses the test files itself, so name none beside it. A new file in a folder that git ignores gets into the container, but does not count as changed. The first build loads the packages of the release and takes some minutes, later ones take seconds. `WORKERS` says how many tests run at the same time, 2 by default. After `MINUTES`, 35 by default, the run stops. The last line names the folder with the full logs.
 
 ## What counts
 
@@ -61,7 +61,7 @@ Inside the container Ikarus gets the address 127.0.0.1 for other computers. With
 
 ## At GitHub
 
-The job [app-tests](../.github/workflows/app-tests.yml) runs when something changes below `fork/`, `orca/` or `app-tests/`. It runs the tests that are at most four imports away from a changed file, and those that `app-tests/wanted.json` names for it. A test that only starts a changed program is not found when it does not stand there. When it is not clear what a change reaches, for example after a change of `fork/apply.mjs`, it runs all tests in six parts. Start it by hand for all tests.
+The job [app-tests](../.github/workflows/app-tests.yml) runs when something changes below `fork/`, `orca/` or `app-tests/`. It runs the tests that are at most four imports away from a changed file, and those that `app-tests/wanted.json` names for it. A change in a file of our own also brings all tests of that list. A test that only starts a changed program is not found when it does not stand there. When it is not clear what a change reaches, for example after a change of `fork/apply.mjs`, it runs all tests in six parts. Start it by hand for all tests.
 
 Green says nothing about a change that no test reaches. The summary of the job names these files, so try them in the app.
 

@@ -59,6 +59,9 @@ export function near(users, changed, steps) {
   return [...seen].filter((file) => users.has(file) && /\.test\.[mc]?[jt]sx?$/.test(file)).sort()
 }
 
+/** The tests of the whole list when a file of our own changed. A file of the release that the list knows may use it. */
+export const triedToo = (wanted, changed) => changed.some((file) => /^src\/.*\/ikarus\//.test(file)) ? [...new Set(wanted.flatMap(({ tests }) => Object.keys(tests)))] : []
+
 /** Our changed files that reach no test. Green says nothing about them, so the job names them. */
 export function untested(root, paths, reached) {
   return paths.filter((path) => path.startsWith('fork/') && !reached(changedInRelease(root, [path]) ?? []).length)

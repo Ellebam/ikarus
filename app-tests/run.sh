@@ -21,6 +21,9 @@ case ${1:-} in
         fi
         changed=(-e "CHANGED=$list")
         shift
+        for one in "$@"; do
+            [[ $one == -* ]] || { echo "BROKEN cannot use $one beside --since, which chooses the test files itself"; exit 2; }
+        done
         ;;
 esac
 name=ikarus-app-tests-$$

@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { changedInRelease, imports, near, parts, untested, warning } from './reach.mjs'
+import { changedInRelease, imports, near, parts, triedToo, untested, warning } from './reach.mjs'
 
 const folder = (files) => {
   const root = mkdtempSync(join(tmpdir(), 'reach-'))
@@ -28,6 +28,11 @@ test('a change of ours names its file in the release', () => {
 })
 test('a changed file brings the tests that wanted.json names for one of its changes, also when they only start the program', () => {
   for (const path of ['started', 'beside']) assert.deepEqual(changedInRelease(root, [`fork/seam/port/${path}.json`]), ['config/start.sh', 'src/w.test.ts'], path)
+})
+test('a changed file of our own brings all tests of the list, because files of the release on the list may use it', () => {
+  const wanted = [{ tests: { 'src/w.test.ts': ['x'] } }, { tests: { 'src/v.test.ts': ['x'], 'src/w.test.ts': ['y'] } }]
+  for (const file of ['src/main/ikarus/b.ts', 'src/shared/ikarus/calls.ts']) assert.deepEqual(triedToo(wanted, ['src/a.ts', file]), ['src/w.test.ts', 'src/v.test.ts'])
+  assert.deepEqual(triedToo(wanted, ['src/a.ts', 'mobile/ikarus/c.ts']), [])
 })
 test('what the tests never see reaches nothing', () => {
   assert.deepEqual(changedInRelease(root, ['fork/mac/build.sh', 'fork/pages/open-page.mjs', 'fork/handover.json', 'fork/source.mjs', 'fork/WORKER.md', 'fork/fetch.sh', 'fork/test/a.test.mjs', 'docs/x.md', 'app-tests/reach.test.mjs']), [])
