@@ -34,17 +34,15 @@ fn two() -> (Setup, PathBuf) {
 
 /// Everything that a stopped import must leave as it was: index with its flags, branches, files and their rights.
 fn state(t: &Setup) -> String {
+    // The release asks for other line ends than this file has. Git sees that only when it reads the file, so
+    // the file gets a time that the index never has. Otherwise the answer would depend on the clock.
+    if let Ok(file) = fs::File::open(t.cwd.join("orca/lines.txt")) {
+        file.set_modified(std::time::UNIX_EPOCH).unwrap();
+    }
     let mut all = vec![
         t.git(&["ls-files", "-vs"]),
         t.git(&["for-each-ref"]),
-        // A rule of the release names other line ends than one file has. Git sees that only when it reads the file
-        // again, which depends on the time. Without the rules it compares the bytes.
-        t.git(&[
-            "--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904",
-            "status",
-            "--porcelain",
-            "--ignored",
-        ]),
+        t.git(&["status", "--porcelain", "--ignored"]),
     ];
     let mut files = vec![t.cwd.clone()];
     while let Some(next) = files.pop() {
