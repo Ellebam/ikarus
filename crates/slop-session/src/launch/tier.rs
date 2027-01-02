@@ -63,6 +63,32 @@ pub(crate) fn exists(home: &Path, name: &str) -> bool {
     dir.join(format!("{name}.tier")).is_file()
 }
 
+/// The options that give another worker the kind and the tier of this one. A start that names a model has none.
+pub(crate) fn again(o: &Options, path: &Path) -> Vec<String> {
+    if o.has("model") {
+        return vec![];
+    }
+    let saved = state::load::<Record>(path).ok();
+    let (mut kind, mut tier) =
+        saved.map_or_else(Default::default, |r| (r.kind, (r.tier, r.reason)));
+    if let Some(given) = o.get("kind") {
+        kind = given.into();
+    }
+    if let [given, reason] = o.all("tier") {
+        tier = (given.clone(), redact(reason.trim()));
+    }
+    let quote = crate::clients::safe_arg;
+    let mut options = vec![];
+    if !kind.is_empty() {
+        options.push(format!("--kind {}", quote(&kind)));
+    }
+    // Without a reason nobody chose the tier. Then the kind gives it again.
+    if !tier.1.is_empty() {
+        options.push(format!("--tier {} {}", quote(&tier.0), quote(&tier.1)));
+    }
+    options
+}
+
 pub(crate) fn entry(
     o: &Options,
     worker: &Choice,
@@ -120,4 +146,33 @@ fn credential_in_override_reason_is_not_persisted() {
         "token [REDACTED] failed"
     );
     assert_eq!(redact("password='two words'"), "password=[REDACTED]");
+}
+
+#[test]
+fn another_worker_gets_the_kind_and_the_chosen_tier() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("shop.tier");
+    let mut o = Options {
+        repo: None,
+        plot: "shop".into(),
+        name: "shop".into(),
+        slot: false,
+        flags: Default::default(),
+        native: vec![],
+    };
+    assert!(again(&o, &file).is_empty());
+    let record = |tier: &str, kind: &str, reason: &str| {
+        let row = json!({"tier":tier,"kind":kind,"reason":reason,"model":"m","branches":[]});
+        std::fs::write(&file, row.to_string()).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    };
+    // The kind alone gives the light tier again.
+    record("light", "routine", "");
+    assert_eq!(again(&o, &file), ["--kind routine"]);
+    record("default", "routine", "it is hard");
+    let both = ["--kind routine", "--tier default 'it is hard'"];
+    assert_eq!(again(&o, &file), both);
+    o.flags.insert("model".into(), vec!["m".into()]);
+    assert!(again(&o, &file).is_empty());
 }

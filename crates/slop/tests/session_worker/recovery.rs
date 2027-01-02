@@ -500,6 +500,23 @@ fn a_lasting_refusal_mails_once_and_a_normal_wait_never() {
     age("bad-owner-line");
     let bad = run(right, "done", "");
     assert_eq!(bad["mail"], "sent", "{bad}");
+    // Without a manager the notice goes to the dispatcher as ever, and to nobody where the person wants no bot.
+    saved["manager_run"] = Value::Null;
+    save(&state, &saved).unwrap();
+    let dispatcher = || {
+        let calls = fs::read_to_string(w.home.join("calls")).unwrap();
+        calls.matches("--to bot:Dispatcher").count()
+    };
+    age("bad-owner-line");
+    let ever = run(right, "done", "");
+    assert_eq!((&ever["mail"], dispatcher()), (&json!("sent"), 1), "{ever}");
+    let settings = w.home.join(".config/ikarus/config.toml");
+    private_dir(settings.parent().unwrap());
+    write_file(&settings, "[features]\nbots = false\n", 0o600);
+    age("bad-owner-line");
+    let none = run(right, "done", "");
+    assert_eq!((&none["mail"], dispatcher()), (&json!("not-sent"), 1));
+    assert_eq!(none["mailError"], "no manager and no bots on this computer");
     // Missing notes and notes that nobody can read ask for nothing.
     fs::remove_file(&notes).unwrap();
     assert!(run(right, "done", "").is_null());

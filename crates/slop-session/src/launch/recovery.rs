@@ -343,7 +343,14 @@ pub(super) fn abandon(
     {
         return Err("abandon requires a nonempty handoff inside the workspace".into());
     }
-    let stop = || clients::stop(ws, home, &o.name, None);
+    let stop = || {
+        clients::stop(ws, home, &o.name, None)?;
+        // A tab can have taken the start until here.
+        if clients::retract(ws)? {
+            clients::stop(ws, home, &o.name, None)?;
+        }
+        Ok(())
+    };
     if id.is_some() {
         claims::lifecycle("release", ws, Some(&o.plot), id, None, Some(&stop))?;
     } else {

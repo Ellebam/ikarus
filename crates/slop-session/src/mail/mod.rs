@@ -134,6 +134,14 @@ pub const COMMANDS: &[Command] = &[
     },
 ];
 
+/// The setting of this computer. One that cannot be read changes nothing.
+fn bots() -> bool {
+    let config = crate::workspace::home()
+        .ok()
+        .and_then(|paths| slop_core::api::config::Config::load(&paths, []).ok());
+    config.is_none_or(|config| config.bots())
+}
+
 use clap::ArgMatches;
 use serde_json::{Value, json};
 use slop_core::api::app;
