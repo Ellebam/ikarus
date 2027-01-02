@@ -19,6 +19,8 @@ Ikarus is a window app and a server of its own, built from Orca. This page is fo
 | Settings and chats on a Mac | `~/Library/Application Support/orca` | `~/Library/Application Support/ikarus-desktop` |
 | Own folder in your home | `~/.orca` | `~/.ikarus` |
 | Folders for tasks | `~/orca/workspaces` | `~/ikarus/workspaces` |
+| New projects, when you choose no other place | `~/orca/projects` | `~/ikarus/projects` |
+| Bots | `~/.orca/bots` | `~/.ikarus/bots` |
 | Port for other computers and phones | 6768 | 6868 |
 
 Your projects, the settings of your agent programs and your notes are the same for both. The places on a Mac come from the code and the build of the app, the hour itself was not played on one.
@@ -109,7 +111,12 @@ Some things that Orca starts by itself wait in Ikarus until you switch them on.
 
 ## Go back
 
-First save your work. Commit or copy what you want to keep from `~/ikarus/workspaces` and `~/.ikarus/threads`, because the way back removes both. A terminal that you open on the home screen can work in a folder of its own under the second one, also when a project is chosen. The branches stay in your projects.
+First save your work, because the way back removes all of these.
+
+- `~/ikarus/workspaces` holds the folders for tasks. Commit or copy what you want to keep. The branches stay in your projects.
+- `~/ikarus/projects` holds each project that you made or cloned in Ikarus without choosing another place. The whole project lies there, so move it out of this folder.
+- `~/.ikarus/threads` holds work without a project. A terminal that you open on the home screen can work in a folder of its own there, also when a project is chosen.
+- `~/.ikarus/bots` holds one folder for each bot that you made in Ikarus. `SOUL.md` says who the bot is, `MEMORY.md` and the folder `memory` hold what it remembers. Copy the folder when you want to keep these texts. The list of your bots, their tasks and their chats lie with the settings of Ikarus and are lost, and so are all other chats in Ikarus. Bots in Orca stay as they are.
 
 Do this on each computer that has Ikarus. The steps show the places on Linux. What is different on a Mac stands [below them](#go-back-on-a-mac).
 
@@ -128,7 +135,14 @@ Do this on each computer that has Ikarus. The steps show the places on Linux. Wh
    ```
 
 5. Remove the package if you installed one, as `sudo apt remove ikarus-desktop` or `sudo dnf remove ikarus-desktop`.
-6. Remove the folders of Ikarus. Keep the names as they stand here. The command line program `ikarus` keeps files with similar names in `/tmp`. When several people use the computer, `/tmp/ikarus-jcode` can belong to another one. Then "Permission denied" is right and you leave it.
+6. Look first what lies in the folders of Ikarus. "No such file or directory" is fine here.
+
+   ```bash
+   ls -la ~/ikarus ~/ikarus/projects ~/ikarus/workspaces ~/.ikarus ~/.ikarus/bots ~/.config/ikarus-desktop
+   ls -ld "/tmp/.ikarus-daemon-$(id -u)" "/tmp/ikarus-clipboard-files-$(id -u)" /tmp/ikarus-jcode
+   ```
+
+   Remove only what you know. When something in `~/ikarus` is not from the app, leave that folder and remove only `~/ikarus/workspaces` and `~/ikarus/projects`. Keep the names as they stand here. The command line program `ikarus` keeps files with similar names in `/tmp`. When several people use the computer, `/tmp/ikarus-jcode` can belong to another one. Then "Permission denied" is right and you leave it.
 
    ```bash
    rm -rf ~/.config/ikarus-desktop ~/.cache/ikarus-desktop ~/.local/share/ikarus-desktop ~/.ikarus ~/ikarus
@@ -148,11 +162,36 @@ On a computer where you unpacked the server into a folder by hand, put that fold
 
 ### Go back on a Mac
 
-Nobody has played this on a real Mac yet. Steps 1, 7 and 8 are the same. Choose "Quit Ikarus" in step 2, because closing the window does not end an app there. For steps 3 to 6 use these lines.
+Nobody has played this on a real Mac yet. Save your work first as above. Steps 1, 7 and 8 are the same.
+
+In step 2 choose "Quit Ikarus", because closing the window does not end an app there. `ikarus onboard` sets up no service for the server on a Mac, so there is none to take away. Only somebody who typed `serve service install` has one. This line shows it, and it says nothing when there is none.
+
+```bash
+ls ~/Library/LaunchAgents | grep '^ae.ikarus.desktop.serve'
+```
+
+When it names a file, take the service away while the app is still there.
+
+```bash
+/Applications/Ikarus.app/Contents/Resources/bin/orca serve service uninstall
+```
+
+For steps 3 and 4 use these lines.
 
 ```bash
 pgrep -u "$(id -un)" -fl '/Applications/Ikarus.app/'
 pkill -u "$(id -un)" -f '/Applications/Ikarus.app/'
+```
+
+For steps 5 and 6 look first what lies in the folders. Remove only what you know.
+
+```bash
+ls -la ~/ikarus ~/ikarus/projects ~/ikarus/workspaces ~/.ikarus ~/.ikarus/bots ~/Library/"Application Support"/ikarus-desktop
+```
+
+Capitals usually do not count in names on a Mac, so a folder `~/Ikarus` of your own is the same folder as `~/ikarus`. When you have one, leave `~/ikarus` out of the last line and remove only `~/ikarus/workspaces` and `~/ikarus/projects`.
+
+```bash
 rm -rf /Applications/Ikarus.app
 rm -rf ~/Library/"Application Support"/ikarus-desktop ~/.ikarus ~/ikarus
 ```
