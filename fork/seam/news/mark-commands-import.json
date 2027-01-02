@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/agent-session/launch/structured-agent-launch-composition.ts",
+  "line": "import { admittedRecord } from './structured-agent-launch-record-admission'",
+  "text": [
+    "import { admittedRecord } from './structured-agent-launch-record-admission'",
+    "import { newsMarkOf } from '#shared/ikarus/news-may-call'"
+  ],
+  "reason": "The app can be closed or slow. So the agent of a chat of news is told at its start what its chat is, and its commands stay refused.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

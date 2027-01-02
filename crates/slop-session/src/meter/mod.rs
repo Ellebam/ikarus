@@ -486,6 +486,9 @@ pub(crate) fn run(dry: bool) -> Result<Value, String> {
     if !dry && let Err(e) = limits::record(&dir) {
         eprintln!("The weekly limits have no new cost record: {e}");
     }
+    if !dry && let Err(e) = worker::flow::run(true, true) {
+        eprintln!("Flow report unavailable: {e}");
+    }
     result
 }
 

@@ -1,0 +1,10 @@
+{
+  "file": "src/main/automations/bot-automation-launch.ts",
+  "line": "const { runsIn } = target",
+  "text": [
+    "const { runsIn } = target",
+    "keepNewsAlone(run, { runsIn, resultsTo: automation.bot?.resultsTo })"
+  ],
+  "reason": "A run that news started has a chat of its own with the title of the news, and nothing of it goes into another chat.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

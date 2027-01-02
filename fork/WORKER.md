@@ -82,9 +82,10 @@ IKARUS_TREE=/orca node --test "fork/test/*.test.mjs"
 - The first line is there because Git refuses a folder of another user.
 - `fetch.sh` copies the release, puts the changes in and writes down what the copy is made of. It names each change whose line is missing and then changes nothing.
 - `names.sh` installs the packages of Orca, changes the name and checks languages and types. Each step prints its exit code. The full output stays in a folder `/tmp/build-logs.` with a random ending.
-- The last line runs our tests. Without `IKARUS_TREE` many of them cannot find their files.
-- After a change run `docker cp fork ikarus-try:/ikarus/` outside, and the last three commands again with another folder than `/orca`. A file that you deleted stays in the container until you delete it there too. `docker rm -f ikarus-try` takes the container away.
+- The last line runs our tests. Without `IKARUS_TREE` many of them cannot find their files. Six need a Mac and are skipped. The whole block takes about three minutes.
+- After a change or a fault run `docker cp fork ikarus-try:/ikarus/` outside, and the last three commands again with another folder than `/orca`. A file that you deleted stays in the container until you delete it there too. `docker rm -f ikarus-try` takes the container away.
 - Two lists of Orca are generated from all calls. After the first call of ours the types are red until they are made again. The change that brings this call adds `step lists node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs` after the step `dependencies` in `names.sh`, and the same command to each other build.
+- `node fork/made.mjs <folder>` puts our changes into an untouched release and makes Orca's generated files again. Run it only in a closed container without network and keys and follow [the steps](../docs/orca-import.md#put-our-changes-in-and-make-files-again).
 - A green type check is no proof. Use the new piece once in a built program. `linux/run.sh` builds the server in a container and runs each case of `linux/service.mjs` in it, so a call, a command, a setting of the host or a job gets a case there and its name in the list of `run.sh`. A page gets examples and a test in `pages/`, which [opens it in a browser](../docs/testing.md#our-own-pages-in-the-desktop-app) without a window. Whether its button leads there shows only in [the app](../docs/mac-app.md).
 
 ## Before you hand over

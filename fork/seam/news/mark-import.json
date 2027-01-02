@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/session-tabs/chat/start-structured-chat-host.ts",
+  "line": "import { botChatHostDeps } from './bot-chat-host-deps'",
+  "text": [
+    "import { botChatHostDeps } from './bot-chat-host-deps'",
+    "import { withNewsMark } from '../../../ikarus/news-chat'"
+  ],
+  "reason": "The app can be closed or slow. So the agent of a chat of news is told at its start what its chat is, and its commands stay refused.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

@@ -28,6 +28,8 @@ npm --prefix host ci --ignore-scripts
 IKARUS_TEST_BINARY="$PWD/target/debug/slop" IKARUS_TREE=<new folder> node --test --test-force-exit "fork/pages/*.test.mjs"
 ```
 
+`IKARUS_TREE=<folder of the release> node --test fork/notices/*.test.mjs` lets two computers report questions to our [server for notices](phone-notices.md#check-it) with a stand-in for Apple. Build `cloud/apps/push` in that folder first.
+
 `IKARUS_TREE=<folder of the release> node --test fork/test/workers-compared.test.mjs` checks the [comparison of the workers](needs-you.md#compare-the-workers) with invented agents. It needs no browser.
 
 `IKARUS_PICTURES=<folder>` also keeps a picture of each example. A new page gets a file `<page>.fixture.tsx` with one example for each state.

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/bots/runs/bot-run-result-note.ts",
+  "line": "outcome === 'couldNotFinish' ? result.target.runsIn === 'new' : takesNote(result.target)",
+  "text": "!isOfNews(result.run) && (outcome === 'couldNotFinish' ? result.target.runsIn === 'new' : takesNote(result.target))",
+  "reason": "What a run of news says stays in its own chat, also when it fails or is stopped.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

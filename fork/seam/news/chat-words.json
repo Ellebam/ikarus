@@ -1,0 +1,13 @@
+{
+  "file": "src/main/runtime/rpc/dispatch/rpc-request-admission-prologue.ts",
+  "line": "? reject(errorResponse(request.id, meta, 'forbidden', botMemberRefusalText([]), data))",
+  "text": [
+    "? reject(",
+    "    typeof refused === 'string'",
+    "      ? errorResponse(request.id, meta, 'forbidden', refused)",
+    "      : errorResponse(request.id, meta, 'forbidden', botMemberRefusalText([]), data)",
+    "  )"
+  ],
+  "reason": "A stranger may have written the news that started a chat. So such a chat only reads and writes its answer, and every other command of the app is refused there.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

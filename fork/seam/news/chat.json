@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/rpc/dispatch/rpc-request-admission-prologue.ts",
+  "line": "const refuses = memberTurnRefuses(",
+  "text": "const refuses = orNews(memberTurnRefuses)(",
+  "reason": "A stranger may have written the news that started a chat. So such a chat only reads and writes its answer, and every other command of the app is refused there.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

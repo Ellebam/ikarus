@@ -1,7 +1,8 @@
 // The look at GitHub, once a minute, for the rules of the bots. The makers of Orca match these rules on their servers,
-// Ikarus does it here. This look is silent: it writes down what it would have started and has no way to start anything.
+// Ikarus does it here. It writes down what it heard, and starts a bot only for the kinds that the owner switched on.
 import { whyNotRead } from './ask-github'
 import { HEARD_KINDS, LISTS, senderOf, type News, type NewsList, type Sender } from './github-news'
+import { whyNotAlone } from './news-run'
 
 type Rule = {
   id: string
@@ -61,7 +62,7 @@ export type HeardRow = {
   at: number
   /** A kind of news, or `look` for the look itself. */
   kind: string
-  outcome: 'would start' | 'would miss' | 'skipped' | 'not heard' | 'not read' | 'read again' | 'missed'
+  outcome: 'started' | 'not started' | 'would start' | 'would miss' | 'skipped' | 'not heard' | 'not read' | 'read again' | 'missed'
   reason?: string
   place?: string
   automationId?: string
@@ -70,6 +71,21 @@ export type HeardRow = {
   subject?: string
   url?: string
   occurredAt?: number
+  runId?: string
+}
+/** What a start hands over, in the form in which the app takes news from its makers. */
+export type StartedBy = {
+  triggerId: string
+  kind: string
+  key: string
+  subject: string
+  place: string
+  occurredAt: number
+  text: string
+  url: string
+  actor: string
+  actorId: string
+  fromOwner?: true
 }
 export type HearGitHubDeps = {
   automations: () => readonly Automation[]
@@ -77,6 +93,9 @@ export type HearGitHubDeps = {
   readState: () => LookState
   writeState: (state: LookState) => void
   note: (row: HeardRow) => void
+  /** The kinds of news that may start a bot. */
+  switchedOn: () => ReadonlySet<string>
+  start: (automationId: string, by: StartedBy) => Promise<Pick<HeardRow, 'outcome' | 'reason' | 'runId'>>
   now: () => number
 }
 
@@ -92,6 +111,7 @@ const DAY = 24 * 60 * MINUTE
 const WEEK = 7 * DAY
 /** As the matcher of Orca, which reads no further for a word. */
 const TEXT_READ = 4096
+const STRANGERS = 'strangers can write in this project, or GitHub does not say who can'
 /** As in Orca a late start has two looks of time on top. */
 const LATE = 2 * MINUTE
 
@@ -457,7 +477,7 @@ export class HearGitHub {
       const news = list.read(item, project.id)
       if (news && news.occurredAt >= again) {
         const ears = project.ears.filter((ear) => news.occurredAt >= startOf(ear) - OVERLAP)
-        await this.match(news, project.name, ears, owner, heard)
+        await this.match(news, project, ears, owner, heard)
       }
     }
     if (cut && !(end(items) <= from)) {
@@ -493,7 +513,7 @@ export class HearGitHub {
   /** One piece of news against all rules. Each automation takes it once, whichever of its rules fits. */
   private async match(
     news: News,
-    project: string,
+    project: Pick<Project, 'id' | 'name'>,
     ears: readonly EarAt[],
     owner: string,
     heard: Record<string, number>
@@ -538,14 +558,46 @@ export class HearGitHub {
         automationId: automation.id,
         ruleId: rule.id,
         key: news.key,
-        subject: `${project}#${news.number}`,
+        subject: `${project.name}#${news.number}`,
         url: news.url,
         occurredAt: news.occurredAt
       })
     }
+    const live = [...decided.values()].some((row) => row.outcome === 'would start') && this.deps.switchedOn().has(news.kind)
+    // Asked again for each piece of news, because a project can become public at any time.
+    const open = live && (await this.strangersMayWrite(project.id))
     for (const [automationId, row] of decided) {
+      if (live && row.outcome === 'would start') {
+        const { bot } = fitting.find(({ automation }) => automation.id === automationId)?.automation ?? {}
+        const reason = open ? STRANGERS : whyNotAlone(bot)
+        Object.assign(row, reason ? { outcome: 'not started', reason } : await this.start(news, project.name, row, sender, owner))
+      }
       this.note(row)
       heard[`${automationId} ${news.key}`] = news.occurredAt
+    }
+  }
+
+  /** Anybody can write in a public project. What is neither public nor private counts as public. */
+  private async strangersMayWrite(projectId: string): Promise<boolean> {
+    const answer: Record<string, unknown> = { ...((await this.deps.ask(`repositories/${projectId}`)) ?? {}) }
+    return answer.private !== true || answer.visibility !== 'private'
+  }
+
+  private async start(
+    { kind, key, occurredAt, text, url }: News,
+    place: string,
+    { automationId = '', ruleId = '', subject = '' }: Omit<HeardRow, 'at'>,
+    sender: Sender,
+    owner: string
+  ): Promise<Pick<HeardRow, 'outcome' | 'reason' | 'runId'>> {
+    try {
+      return await this.deps.start(automationId, {
+        ...{ triggerId: ruleId, kind, key, occurredAt, url, place, subject, text: text.slice(0, TEXT_READ) },
+        ...{ actor: sender.login, actorId: sender.id },
+        ...(sender.id === owner ? { fromOwner: true } : {})
+      })
+    } catch (error) {
+      return { outcome: 'not started', reason: whyNotRead(error) }
     }
   }
 

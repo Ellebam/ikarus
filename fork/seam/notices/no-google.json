@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/config.ts",
+  "line": "ORCA_PUSH_FCM_PROJECT_ID: z.string().regex(/^[a-z0-9-]{4,64}$/),",
+  "text": [
+    "ORCA_PUSH_FCM_PROJECT_ID: z.string().regex(/^[a-z0-9-]{4,64}$/).optional(),",
+    "IKARUS_PUSH_COMPUTERS: z.string().optional(),"
+  ],
+  "reason": "We have no app at Google, and the list of computers comes in with the other settings.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/computers.test.ts"
+}

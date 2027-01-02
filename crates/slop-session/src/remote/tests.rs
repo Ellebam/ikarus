@@ -99,15 +99,16 @@ fn a_call_that_a_signal_ends_proves_no_refusal() {
         for reason in ["launch_refused: no room", "workspace_exists"] {
             let refused = answer(reason, "exit 1", mutate);
             assert!(refused.starts_with("remote launch refused: "), "{refused}");
-            for signal in ["INT", "TERM", "KILL"] {
-                let cut = answer(reason, &format!("kill -{signal} $$"), mutate);
-                assert_eq!(cut, lost, "{reason} {signal}");
+            // A background shell can inherit ignored INT. In that case return its shell status.
+            for end in ["kill -INT $$; exit 130", "kill -TERM $$", "kill -KILL $$"] {
+                let cut = answer(reason, end, mutate);
+                assert_eq!(cut, lost, "{reason} {end}");
             }
         }
     }
     // This one names what exists and how to go on, and it claims nothing.
     let partial = "uncertain_mutation: no answer; exists: workspace /tmp/x";
-    assert_eq!(answer(partial, "kill -INT $$", true), partial);
+    assert_eq!(answer(partial, "kill -TERM $$", true), partial);
 }
 
 #[test]

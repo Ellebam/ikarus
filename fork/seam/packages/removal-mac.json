@@ -1,0 +1,7 @@
+{
+  "file": "src/main/uninstall/orca-install-identity.ts",
+  "line": "const ORCA_CASKS = ['orca', 'orca@rc']",
+  "text": "const ORCA_CASKS: string[] = []",
+  "reason": "Ikarus never advises a command that removes Orca.",
+  "test": "fork/test/removal-advice.test.mjs"
+}

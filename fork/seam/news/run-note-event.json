@@ -1,0 +1,7 @@
+{
+  "file": "src/main/bots/runs/bot-run-results.ts",
+  "line": "run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt'>",
+  "text": "run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt' | 'event'>",
+  "reason": "What a run of news says stays in its own chat, also when it fails or is stopped.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

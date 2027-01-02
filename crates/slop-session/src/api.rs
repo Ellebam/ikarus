@@ -45,6 +45,25 @@ pub type Renderer = fn(
     &slop_core::api::paths::Paths,
     &slop_core::api::release::Digest,
 ) -> std::io::Result<std::path::PathBuf>;
+
+/// The report runs outside the command's locks, without holding its output or delaying a turn.
+pub fn flow_event() {
+    use std::{
+        os::unix::process::CommandExt,
+        process::{Command, Stdio},
+    };
+    if let Ok(exe) = std::env::current_exe()
+        && crate::workspace::home().is_ok_and(|h| h.state().join("launch").is_dir())
+    {
+        let _child = Command::new(exe)
+            .args(["flow", "--event"])
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+    }
+}
 pub fn run(path: &[&str], matches: &ArgMatches, render: Renderer) -> Option<ExitCode> {
     if !COMMANDS
         .iter()
@@ -54,7 +73,9 @@ pub fn run(path: &[&str], matches: &ArgMatches, render: Renderer) -> Option<Exit
         return None;
     }
     let args = matches
-        .get_many::<std::ffi::OsString>("operands")
+        .try_get_many::<std::ffi::OsString>("operands")
+        .ok()
+        .flatten()
         .into_iter()
         .flatten()
         .map(|s| s.to_str())
@@ -64,6 +85,9 @@ pub fn run(path: &[&str], matches: &ArgMatches, render: Renderer) -> Option<Exit
         return Some(ExitCode::from(2));
     };
     let result = match path {
+        ["flow"] => crate::worker::flow::run(matches.get_flag("event"), false)
+            .map(|v| (0, v))
+            .map_err(|e| (1, e)),
         ["node", command] if args.is_empty() => crate::node::run(command, matches)
             .map(|v| (0, v))
             .map_err(|e| (1, e)),
@@ -178,6 +202,17 @@ pub fn run(path: &[&str], matches: &ArgMatches, render: Renderer) -> Option<Exit
     let code = match &result {
         Ok((code, _)) | Err((code, _)) => *code,
     };
+    if code == 0
+        && matches!(
+            path,
+            ["launch"]
+                | ["slot", "up" | "down"]
+                | ["workspace", "remove" | "forget"]
+                | ["claims", "close" | "release"]
+        )
+    {
+        flow_event();
+    }
     if matches.get_flag("json") {
         let reply = match result {
             Ok((_, value)) => json!({"v":1,"ok":code==0,"exit_code":code,"result":value}),

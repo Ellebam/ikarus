@@ -1,0 +1,7 @@
+{
+  "file": "src/main/updater/linux-package/linux-update-package-type.ts",
+  "line": "const DPKG_FILE_LIST = '/var/lib/dpkg/info/orca-ide.list'",
+  "text": "const DPKG_FILE_LIST = '/var/lib/dpkg/info/%data%.list'",
+  "reason": "A package of Ikarus never takes the name, the icon, the command or the update source of the one of Orca, so both stay installed and go away alone.",
+  "test": "fork/test/packages.mjs"
+}

@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/orchestration/identity/orchestration-compatibility-envelope.ts",
+  "line": "orchestrationCompatibilityEvidence: this.remoteRead.orchestrationCompatibilityEvidence",
+  "text": [
+    "orchestrationCompatibilityEvidence: this.remoteRead.orchestrationCompatibilityEvidence,",
+    "...(this.chatCaller ? { memberCheckChat: this.chatCaller.agentSessionId } : {})"
+  ],
+  "reason": "The app can only refuse a command of a chat of news when it hears which chat asks. The name is for that check alone.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

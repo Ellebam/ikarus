@@ -1,0 +1,7 @@
+{
+  "file": "config/scripts/generate-node-compile-cache.cjs",
+  "line": "const prefix = resolveGenerationCommandPrefix(platform, arch)",
+  "text": "const prefix = platform === 'darwin' ? null : resolveGenerationCommandPrefix(platform, arch)",
+  "reason": "The packer would start the whole app to make this cache, and that needs services of the Mac that our closed build does not open. The app makes the cache itself at its first start.",
+  "test": "fork/test/build-mac.test.mjs"
+}

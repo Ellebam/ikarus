@@ -3,8 +3,8 @@
   "line": "return cleanCloudServiceOrigin(env.ORCA_PUSH_GATEWAY_URL, !packaged) ?? 'https://push.onorca.dev'",
   "text": [
     "env = Reflect.get(globalThis, Symbol.for('ikarus.ours')) ?? {}",
-    "return cleanCloudServiceOrigin(env.ORCA_PUSH_GATEWAY_URL, !packaged) ?? 'https://push.onorca.dev'"
+    "return cleanCloudServiceOrigin(env.ORCA_PUSH_GATEWAY_URL, !packaged) ?? ''"
   ],
-  "reason": "Notices to the phone go to an address of our build only. Without one the gate refuses the address of the makers.",
-  "test": "fork/test/calls.mjs"
+  "reason": "Notices to the phone go to an address of our build only. Without one there is none, and never the one of the makers.",
+  "test": "fork/test/calls.test.mjs"
 }

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/automations/automation-event-prompt.ts",
+  "line": "fenceQuotedText(quoted)",
+  "text": "fenceQuotedText(plainWords(quoted))",
+  "reason": "Some agents start a command, a skill or a file by a sign in front of a word, also inside quoted text. Words of a stranger must stay text.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

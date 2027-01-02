@@ -7,7 +7,7 @@ use std::path::Path;
 use std::{fs, fs::File, io, io::ErrorKind, thread::sleep, time::Duration};
 
 /// A gate with a longer time limit is a full test and stands in the queue.
-const SHORT: u64 = 600;
+pub(crate) const SHORT: u64 = 600;
 /// The start of a gate command that needs one place only. An older slop runs it unchanged.
 const ONE: [&str; 2] = ["env", "SLOP_FULL_TEST_PLACES=1"];
 

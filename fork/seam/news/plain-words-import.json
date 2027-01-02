@@ -1,0 +1,10 @@
+{
+  "file": "src/main/automations/automation-event-prompt.ts",
+  "line": "import { fenceQuotedText } from '#shared/quoted-text-fence'",
+  "text": [
+    "import { fenceQuotedText } from '#shared/quoted-text-fence'",
+    "import { plainWords } from '../ikarus/plain-words'"
+  ],
+  "reason": "Some agents start a command, a skill or a file by a sign in front of a word, also inside quoted text. Words of a stranger must stay text.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

@@ -3,7 +3,7 @@ import test from 'node:test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { names, owner, places, readWatch } from './watch.mjs'
+import { askedIn, names, owner, places, readWatch } from './watch.mjs'
 
 const cases = [
   ['openat(AT_FDCWD</h>, "a.json", O_WRONLY|O_CREAT, 0600) = 3</h/a.json>', ['/h/a.json']],
@@ -52,6 +52,7 @@ test('a relative name belongs to the folder its process stood in', () => {
   assert.deepEqual([...seen.changed.keys()], ['/h/one/a', '/h/one/link', '/x/b'])
   assert.deepEqual([...seen.links], [['/h/one/link', '/h/.orca']])
   assert.deepEqual([...seen.programs], ['/bin/a'])
+  assert.deepEqual([...seen.made], ['/h/one/a', '/x/b'])
   assert.equal(seen.lost, 0)
 })
 
@@ -67,4 +68,20 @@ test('a place has every name on its way through two links, also when they are go
   const links = new Map([['/made-up-home/a/.ikarus/two', '/made-up-home/a/.ikarus/one'], ['/made-up-home/a/.ikarus/one', '/made-up-home/a/.claude']])
   assert.deepEqual(names('/made-up-home/a/.ikarus/two/x', links), ['/made-up-home/a/.ikarus/two/x', '/made-up-home/a/.ikarus/one/x', '/made-up-home/a/.claude/x'])
   assert.equal(names('/a/b', new Map([['/a', '/c'], ['/c', '/a']])).length, 2, 'links in a circle end')
+})
+
+test('a question for a name is read from the record, and other text is not', () => {
+  const question = (start, name) => `sendto(17<socket:[1]>, "${start}\\1\\0\\0\\1\\0\\0\\0\\0\\0\\0${name}\\0\\0\\1\\0\\1", 32, 0, NULL, 0) = 32`
+  assert.deepEqual(askedIn(question('\\3522', '\\6Second\\7example')), ['second.example'])
+  assert.deepEqual(askedIn('sendmmsg(17<socket:[1]>, [{msg_hdr={msg_iov=[{iov_base="\\316r\\1\\0\\0\\1\\0\\0\\0\\0\\0\\0\\7planted\\7example\\0\\0\\1\\0\\1", iov_len=33}]}}, {msg_hdr={msg_iov=[{iov_base="\\nt\\1\\0\\0\\1\\0\\0\\0\\0\\0\\0\\vplanted-two\\0\\0\\34\\0\\1", iov_len=30}]}}], 2, 0) = 2'), ['planted.example', 'planted-two'])
+  assert.deepEqual(askedIn('sendto(5<socket:[2]>, "GET / HTTP/1.1\\r\\nHost: planted.example\\r\\n\\r\\n", 41, 0, NULL, 0) = 41\nmkdir("/h/planted.example", 0700) = 0'), [])
+  assert.deepEqual(places(question('ab', '\\1a')), [])
+})
+
+test('a program with a right of its own is free in its folders alone', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ikarus-watch-'))
+  fs.writeFileSync(path.join(folder, 't.1'), ['execve("/bin/tee", [], 0x1 /* 1 var */) = 0', 'mkdir("/h/.slop/a", 0700) = 0', 'mkdir("/h/.claude/a", 0700) = 0'].join('\n'))
+  const seen = readWatch(path.join(folder, 't'), '/h', { programs: /\/tee$/, folders: ['/h/.slop'] })
+  fs.rmSync(folder, { recursive: true })
+  assert.deepEqual([...seen.changed.keys()], ['/h/.claude/a'])
 })

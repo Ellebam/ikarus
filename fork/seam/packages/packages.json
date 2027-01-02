@@ -1,0 +1,11 @@
+{
+  "file": "config/electron-builder.config.cjs",
+  "line": "// Stamp the effective channel version where node-mode CLI code can read it.",
+  "text": [
+    "require('./ikarus/own-packages.cjs').ownPackages(module.exports, '%data%', '%name%')",
+    "",
+    "// Stamp the effective channel version where node-mode CLI code can read it."
+  ],
+  "reason": "The package of Ikarus takes no name, icon, command or update source of the one of Orca, so both stay installed and each goes away alone.",
+  "test": "fork/test/packages.mjs"
+}

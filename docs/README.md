@@ -33,6 +33,7 @@ Four words come up everywhere. A **bot** is the manager you talk to, and it star
 | Set up `agy` for Google's Gemini models | [Antigravity](agy.md) |
 | Set up OpenCode for a provider of my choice | [OpenCode, experimental](opencode.md) |
 | Use more than one Claude account | [Claude accounts](claude-accounts.md) |
+| Run the Ikarus app beside Orca, and go back | [Ikarus beside Orca](beside-orca.md) |
 | Run the optional services on Linux | [Host services](../host/README.md) |
 
 ## Give agents a task
@@ -111,7 +112,9 @@ Start with [Contributing](../CONTRIBUTING.md).
 | Bring a release of Orca in and check it | [Orca import](orca-import.md) |
 | Run Orca's own tests against our changes | [Orca's own tests](app-tests.md) |
 | Know how the app for the Mac is built and signed | [The app for the Mac](mac-app.md) |
+| Make the guides for the people who use the app | [The guides](guides.md) |
 | Build our own phone app and try it in the simulator | [Phone app](phone-app.md) |
+| Hear on my phone that a question waits | [Notices on the phone](phone-notices.md) |
 | Read how computers will sign in at our own relay | [Account service](account-service.md) |
 | Look up a command, an option or a hook | [All commands](commands.md) |
 | See whose command it is, where it runs and who must agree | [One table](command-table.md) |

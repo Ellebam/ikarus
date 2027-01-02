@@ -228,7 +228,7 @@ fn installed_timer_wakes_without_the_board_and_harvests() {
 #[path = "watch/ci.rs"]
 mod ci;
 #[path = "watch/merged.rs"]
-mod merged;
+pub(super) mod merged;
 
 #[test]
 fn a_failed_roster_read_does_not_end_the_timer() {

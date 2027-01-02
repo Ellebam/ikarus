@@ -1,19 +1,55 @@
-// Binds the silent look at GitHub to the minute of the automations, as Orca does it for Google.
+// Binds the look at GitHub to the minute of the automations and to the start of a run, as Orca does it for Google.
 import { dirname, join } from 'node:path'
 import type { AutomationService } from '../automations/automation-service'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationEventKind, type AutomationRunEvent } from '#shared/automation-event-triggers'
 import type { Store } from '../persistence/loading-store/store'
 import { ghExecFileAsync } from '../git/command-runner/hosted-cli/gh-exec-file'
 import { acquireOrcadInstanceLock } from '../orcad/instance-lock/orcad-instance-lock'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
 import { GitHubQuestions } from './ask-github'
-import { HearGitHub } from './hear-github'
+import { HearGitHub, type HearGitHubDeps } from './hear-github'
 import { heardFiles } from './heard-files'
 
 const MOST_TEXT = 64 * 1024 * 1024
+/** A start that takes longer goes on alone, so it does not hold up the other news. */
+const LONGEST_START = 60_000
+
+type Runtime = {
+  parts: {
+    commands: { automations: { runForEvent: (automationId: string, event: AutomationRunEvent) => Promise<AutomationRun | null> } }
+  }
+}
+
+export function starter(runtime: Runtime): HearGitHubDeps['start'] {
+  return async (automationId, { kind, ...news }) => {
+    const known = automationEventKind('github', kind)
+    if (!known) {
+      throw new Error(`the app does not know ${kind}`)
+    }
+    const run = runtime.parts.commands.automations.runForEvent(automationId, { ...news, ...known })
+    run.catch((error: unknown) => console.warn('[ikarus] a run could not be started', error))
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const slow = new Promise<'slow'>((done) => {
+      timer = setTimeout(() => done('slow'), LONGEST_START)
+    })
+    const done = await Promise.race([run, slow]).finally(() => clearTimeout(timer))
+    if (done === 'slow') {
+      return { outcome: 'started', reason: 'it takes longer than a minute, see the history of the automation' }
+    }
+    if (!done) {
+      return { outcome: 'not started', reason: 'the automation does not take it' }
+    }
+    return /^(?:skipped|dispatch_failed)/.test(done.status)
+      ? { outcome: 'not started', reason: done.error ?? done.status, runId: done.id }
+      : { outcome: 'started', runId: done.id }
+  }
+}
 
 export function hearGitHub(
   service: Pick<AutomationService, 'onTick' | 'stop'>,
-  store: Pick<Store, 'listAutomations'>
+  store: Pick<Store, 'listAutomations'>,
+  runtime: Runtime
 ): void {
   let ear: HearGitHub | null = null
   let files: ReturnType<typeof heardFiles> | null = null
@@ -70,6 +106,7 @@ export function hearGitHub(
         automations: () => store.listAutomations(),
         ask: (path) => questions.ask(path),
         now: Date.now,
+        start: starter(runtime),
         ...files
       })
     }

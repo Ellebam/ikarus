@@ -75,6 +75,18 @@
   },
   {
     "changes": [
+      "fork/seam/state/chat.json"
+    ],
+    "reason": "The test expects the hooks to be off for a person who chooses Chat, so that no hook stays in the settings. Ikarus writes none there, so it keeps them on and an agent in a terminal tells its state.",
+    "guard": "fork/test/agent-state.test.mjs",
+    "tests": {
+      "src/main/agent-hooks/installation/agent-hook-settings-transition.test.ts": [
+        "holds setup when hooks are found and removes them after choosing Chat"
+      ]
+    }
+  },
+  {
+    "changes": [
       "fork/seam/calls/runtime.json"
     ],
     "reason": "The test fetches the faster runtime of Orca, and Ikarus does not use it.",
@@ -100,8 +112,7 @@
         "account-deletion-service treats dropped responses and infrastructure 5xx as unknown_outcome while keeping auth upstream_error distinct"
       ],
       "src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.test.ts": [
-        "Orca cloud auth config read from the installed app environment ignores ORCA_CLOUD_* env overrides in a packaged managed host",
-        "Orca cloud auth config read from the installed app environment refuses dev auth, plaintext sessions and HTTP endpoints in a packaged host"
+        "Orca cloud auth config read from the installed app environment ignores ORCA_CLOUD_* env overrides in a packaged managed host"
       ],
       "src/main/orca-profiles/cloud-auth/profile-cloud-device-reporting.test.ts": [
         "keeps device data off authorization requests and only uploads after fresh opt-in"
@@ -112,6 +123,19 @@
         "commitExchangedCloudSession retries a failed session load before revoking the saved account on sign-out",
         "commitExchangedCloudSession revokes both sessions when signing out during a replacement save",
         "commitExchangedCloudSession signs out only the expected account, and leaves a replacement and its services running"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/calls/notices.json",
+      "fork/seam/calls/sign-in.json"
+    ],
+    "reason": "The test expects the sign-in of Orca and the address of its makers for notices. Ikarus has no sign-in of its own yet, and without an address of ours it has none for notices.",
+    "guard": "fork/test/calls.test.mjs",
+    "tests": {
+      "src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.test.ts": [
+        "Orca cloud auth config read from the installed app environment refuses dev auth, plaintext sessions and HTTP endpoints in a packaged host"
       ]
     }
   },
@@ -154,6 +178,72 @@
   },
   {
     "changes": [
+      "fork/seam/news/ask-command.json"
+    ],
+    "reason": "The made-up app of the test lacks the method host.platform. The command line of Ikarus asks for it first, to hear whether this chat may change something, and an answer that is no yes counts as a no.",
+    "guard": "fork/test/news-only-reads.test.mjs",
+    "tests": {
+      "tests/e2e/connectors/connector-act-post-card.unit.test.ts": [
+        "bounds the text file while accepting a maximum-length UTF-8 block with a BOM",
+        "delivers a card with or without optional text and keeps the text-only wire format",
+        "refuses if post.card is absent at send time (initially present: false)",
+        "refuses if post.card is absent at send time (initially present: true)",
+        "reports card validation and scheduling errors without sending anything",
+        "stops oversized card text stdin before consuming all 8 chunks",
+        "stops oversized card text stdin before consuming all 80 chunks"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/news/chat.json"
+    ],
+    "reason": "The made-up app of the test lacks the host of the chats. Ikarus looks there first who started a chat, and when it cannot tell, the chat changes nothing.",
+    "guard": "fork/test/news-only-reads.test.mjs",
+    "tests": {
+      "src/main/runtime/rpc/methods/automations/automation-group-seat-caller.test.ts": [
+        "group room seat automation caller authorization allows the owner, seat B itself and bot B's own chats to create and edit seat B automations",
+        "group room seat automation caller authorization refuses automation.create targeting seat B from Bot A's Home chat",
+        "group room seat automation caller authorization refuses automation.create targeting seat B from Bot A's own room seat",
+        "group room seat automation caller authorization refuses automation.create targeting seat B from paired-device agent",
+        "group room seat automation caller authorization refuses automation.create targeting seat B from worker session outside any bot home",
+        "group room seat automation caller authorization refuses automation.update editing existing seat B automation from Bot A's Home chat",
+        "group room seat automation caller authorization refuses automation.update editing existing seat B automation from Bot A's own room seat",
+        "group room seat automation caller authorization refuses automation.update editing existing seat B automation from paired-device agent",
+        "group room seat automation caller authorization refuses automation.update editing existing seat B automation from worker session outside any bot home",
+        "group room seat automation caller authorization refuses automation.update retargeting into seat B from Bot A's Home chat",
+        "group room seat automation caller authorization refuses automation.update retargeting into seat B from Bot A's own room seat",
+        "group room seat automation caller authorization refuses automation.update retargeting into seat B from paired-device agent",
+        "group room seat automation caller authorization refuses automation.update retargeting into seat B from worker session outside any bot home",
+        "group room seat automation caller authorization refuses results into another chat's thread when it can't tell who asks"
+      ],
+      "src/main/runtime/rpc/methods/automations/automation-is-for.test.ts": [
+        "saves one as the owner’s",
+        "saves one as theirs"
+      ],
+      "src/main/runtime/rpc/methods/bots/access/member-turn.test.ts": [
+        "reads the role as it is when the command runs",
+        "reads who wrote in the turn: a Member in Slack, by their linked login",
+        "reads who wrote in the turn: a Member’s own automation",
+        "reads who wrote in the turn: a continue Orca sent for a Member",
+        "reads who wrote in the turn: an Admin",
+        "reads who wrote in the turn: an Admin in a Member’s chat",
+        "reads who wrote in the turn: an Admin with a Member who wrote while it ran",
+        "reads who wrote in the turn: several people’s queued messages sent as one",
+        "reads who wrote in the turn: someone it was shared with by hand",
+        "reads who wrote in the turn: someone without Orca who may ask in Slack",
+        "reads who wrote in the turn: the owner",
+        "reads who wrote in the turn: the owner in a Member’s chat",
+        "refuses two Members in one turn what it refuses one, and saves no automation for them",
+        "refuses what changes the bot in a Member’s turn, a method nobody decided on too, and nothing else",
+        "saves an automation as the Member’s when Orca continued a Member’s turn",
+        "saves an automation as the Member’s when Orca continued it twice, and an Admin joined",
+        "saves an automation as the Member’s when a Member joined the owner’s turn"
+      ]
+    }
+  },
+  {
+    "changes": [
       "fork/seam/places/command-runtime-folder-mac.json"
     ],
     "reason": "The test expects the faster runtime from a folder of Orca, and the command of Ikarus starts no program from there.",
@@ -183,6 +273,18 @@
     "tests": {
       "src/main/orca-profiles/managed-policy/managed-policy-reader.test.ts": [
         "managed-policy-paths orders machine-level macOS managed prefs first and rejects path-traversal usernames"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/packages/package-list.json"
+    ],
+    "reason": "The test expects the file list of the package of Orca, and the package of Ikarus has a name and a list of its own.",
+    "guard": "fork/test/own-names.test.mjs",
+    "tests": {
+      "src/main/updater/linux-package/linux-repo-detection.test.ts": [
+        "linux-repo-detection delegates routine stable deb/rpm with repo, allows RC/pinned, keeps repackaged managed"
       ]
     }
   },

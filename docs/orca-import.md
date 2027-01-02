@@ -272,7 +272,7 @@ After a stop the folder holds a part of the work. Throw it away and begin with a
 
 ## Build without a network
 
-A release is somebody else's code, and its build runs hundreds of programs. They get no network and no secret, so a bad release can neither fetch more nor send anything away. The Linux server and the part that is the same for every computer are built this way. **The build of the Mac app still has a network, and so has the common part that GitHub builds for it.**
+A release is somebody else's code, and its build runs hundreds of programs. They get no network and no secret, so a bad release can neither fetch more nor send anything away. The Linux server, the Mac app and the part that is the same for every computer are built this way. [The Mac app](mac-app.md#the-build-has-no-network) has a fence of its own.
 
 1. `fork/load.sh <release> <folder>` downloads the packages with the network open. It runs no program of the release. pnpm and cargo see only the lists of the packages, because other files of the release, such as `config/pnpmfile.cjs`, can name a program that they would start. Each list holds the checksum of each package. With a Rust target behind the folder it also gets Rust and the crates.
 2. For the server, `fork/linux/pins.mjs` downloads the version of Node and the one package that the build would otherwise fetch itself, by the checksums in the release.
@@ -290,6 +290,27 @@ A release is somebody else's code, and its build runs hundreds of programs. They
 - **Electron is missing in the log of `dependencies`:** this is expected. Orca says so and goes on, and neither of the two builds needs it.
 
 Three things stay as they are. The lists come from the release, so a bad package that its makers took in gets into the build, only without a way out. The finished program is not closed, so somebody has to read what changed before it is used. And the container shares the kernel of its computer.
+
+## Pick the places that somebody has to read
+
+`node fork/pick.mjs <repository> <older> <newer> <new file>` compares two releases and writes down each place that can do harm. It reads text through Git and runs nothing of the release. The file holds both commits, each piece with six lines around it and a fingerprint of all of it, so that an answer can name exactly what was read.
+
+It picks a changed line when one of these is true.
+
+- **The file belongs to the build or starts by itself:** build scripts, patches, `package.json`, settings of pnpm, cargo and the packing. Here each changed line counts.
+- **The file is a text that agents follow**, such as `AGENTS.md` and everything in Markdown below a folder `skills/`. Agents act on it with the rights of the person, so each changed line counts.
+- **The line speaks of something dangerous:** starting programs, the network, running text as code, secrets, rights, sending data, deleting, switching something on, settings for other programs.
+- **The line holds characters that nobody sees.** The list shows them as `<U+202E>`.
+- **The line takes a program out of a file that is left out**, such as a test.
+
+It also names new links, files that may be started now, and each package that is new, has another version or has other content under the same version. A file that moves out of a left-out place, or into the build, is read as a whole.
+
+It leaves out tests, other documents, lists of texts, pictures, and the checks and jobs that no build of ours starts. It prints how many files that were. Comments, plain imports and lines that only moved are left out too.
+
+- **"Nobody can read this, so the update stops":** a file is no text, a list of packages has another form, or a new line is so long that only a program can have written it (over 1,000 signs in a patch, over 5,000 elsewhere). Mostly that is a patch for a package with its built files. Somebody has to look at it or build it from its source. No list is written.
+- **In December 2026:** 18 of 38 updates stop this way, 14 of them by a patch. The others give between nothing and about 380,000 tokens to read, half of them less than 45,000.
+
+The list is a help and no proof. Harm in ordinary words is not found, nor a dangerous line that leaves one file and comes back in another one, nor a program that a style or a picture brings along. Somebody who hides harm on purpose, for example by putting a word together from pieces, gets past the words. Texts for agents that stand inside a program, such as `src/main/bots/turns/bot-preamble.ts`, are picked by the words only.
 
 ## What Orca switches on and Ikarus leaves off
 

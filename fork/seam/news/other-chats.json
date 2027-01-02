@@ -1,0 +1,7 @@
+{
+  "file": "src/main/bots/chats/bot-recent-chats.ts",
+  "line": "const rows = await readBotChats(runtime, bot, sessionId)",
+  "text": "const rows = await withoutNews(runtime, await readBotChats(runtime, bot, sessionId))",
+  "reason": "What a chat of news says stays in that chat. The other chats of its bot do not hear of it by themselves, and neither does its memory.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

@@ -1,0 +1,16 @@
+{
+  "file": "src/main/runtime/push/push-gateway-client.ts",
+  "line": "private async authorized(",
+  "text": [
+    "/** Every open question of the board, by number and key. The server writes the text itself. */",
+    "async listQuestions(input: { registrationIds: string[]; questions: { number: number; key: string }[] }) {",
+    "  const response = await this.authorized('/v1/questions', { method: 'POST', body: { v: 1, ...input } })",
+    "  const parsed = await readPushGatewayJson(response, SendResponseSchema)",
+    "  return parsed.ok ? { ok: true as const, results: parsed.value.results } : parsed",
+    "}",
+    "",
+    "private async authorized("
+  ],
+  "reason": "The list goes to our server in the session that the release makes.",
+  "test": "fork/notices/questions.test.mjs"
+}

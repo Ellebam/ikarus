@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/rpc/dispatch/rpc-request-admission-prologue.ts",
+  "line": "import { memberTurnRefuses } from '../methods/bots/access/member-turn'",
+  "text": [
+    "import { memberTurnRefuses } from '../methods/bots/access/member-turn'",
+    "import { orNews } from '../../../ikarus/news-chat'"
+  ],
+  "reason": "A stranger may have written the news that started a chat. So such a chat only reads and writes its answer, and every other command of the app is refused there.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

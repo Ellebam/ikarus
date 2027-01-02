@@ -1,0 +1,10 @@
+{
+  "file": "src/main/bots/runs/bot-run-result-note.ts",
+  "line": "import type { BotRunResult } from './bot-run-results'",
+  "text": [
+    "import type { BotRunResult } from './bot-run-results'",
+    "import { isOfNews } from '../../ikarus/news-run'"
+  ],
+  "reason": "What a run of news says stays in its own chat, also when it fails or is stopped.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

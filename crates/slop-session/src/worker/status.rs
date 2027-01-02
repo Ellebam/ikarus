@@ -85,7 +85,19 @@ pub(super) fn status(host: &str) -> Result<Value, String> {
             r.as_object_mut().unwrap().remove(key);
         }
     }
-    Ok(json!({"host":host,"hostScope":scope,"workers":rows,"launchConfigurationMissing":missing}))
+    let mut list =
+        json!({"host":host,"hostScope":scope,"workers":rows,"launchConfigurationMissing":missing});
+    if target == "local"
+        && let Ok(home) = crate::workspace::home()
+        && super::flow::enabled(&home.config().join("flow.json"))
+        && let Ok(Some(report)) = super::watch::load(&home.state().join("flow.json"))
+        && report["attention"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+    {
+        list["attention"] = report["attention"].clone();
+    }
+    Ok(list)
 }
 pub(super) fn replacement(
     host: &str,
@@ -159,6 +171,8 @@ pub(crate) fn remote(payload: &Value) -> Result<Value, String> {
             .collect::<Option<Vec<_>>>()
             .ok_or("invalid paths")?;
         super::local(&paths)
+    } else if payload["room"] == true {
+        super::flow::room::reply()
     } else if payload["account"] == true {
         crate::account::sessions()
     } else if let Some(path) = payload["measure"].as_str() {

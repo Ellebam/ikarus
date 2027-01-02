@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/runtime/client.ts",
+  "line": "const compatibilityEnvelope = this.requestEvidence.envelopeFor(method, {",
+  "text": [
+    "await askBeforeOtherComputer(this.remoteSelected)",
+    "const compatibilityEnvelope = this.requestEvidence.envelopeFor(method, {"
+  ],
+  "reason": "Only this computer knows who started a chat. So a command for another computer is first checked here.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

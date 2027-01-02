@@ -315,7 +315,7 @@ async function session(me) {
   if (kind === 'old-window') {
     phase('tries from inside the window app')
     run('inside', [ENGINE, '-r', `${out}/probe.cjs`, '--no-sandbox', '--disable-gpu', '--ignore-certificate-errors', `${APP}/resources/app.asar`], { DISPLAY: `:7${KINDS[kind]}` })
-    for (let i = 0; i < 40 && !fs.readdirSync(`${home}/probe`).length; i++) await wait(700)
+    for (let i = 0; i < 130 && !fs.readdirSync(`${home}/probe`).length; i++) await wait(700)
     await stop()
   }
   screen && screen.kill()

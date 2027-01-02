@@ -6,7 +6,7 @@
 #   scope     our files                 no code of others. Says which Macs are needed.
 #   names     our files, the release    runs code of others, holds nothing. The only one that runs for a pull request from outside.
 #   common    our files, the release    runs code of others, gives the common part
-#   mac-app   our files, the release    runs code of others, takes the common part, gives the packed app
+#   mac-app   our files, the release    builds code of others without a network, takes the common part, gives the packed app
 #   sign-trial  only fork/              runs no code of others, signs with a certificate that it makes and throws away
 #   sign-real only fork/                runs no code of others, signs with the real key and lets Apple check the app
 #   try       our files                 builds our own program, takes the signed app, starts it and calls it through that program, without any key
@@ -19,7 +19,7 @@
 name: fork-mac
 on:
   pull_request:
-    paths: &ours ["fork/**", "orca/**", "orca.lock", ".github/workflows/fork-mac.yml"]
+    paths: &ours ["fork/**", "orca/**", "orca.lock", "docs/*.md", ".github/workflows/fork-mac.yml"]
   # Two changes that are fine alone can break each other, so main is checked after each merge.
   push:
     branches: [main]
@@ -118,9 +118,7 @@ jobs:
       - *fetch
       - name: Build the common part
         id: build
-        run: |
-          corepack enable
-          fork/common.sh "$RUNNER_TEMP/orca" box/common
+        run: fork/closed.sh "$RUNNER_TEMP/orca" box/common
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: box/common
@@ -149,16 +147,23 @@ jobs:
         with:
           path: box/common
           key: ${{ needs.common.outputs.key }}
+      # The only step of the build with a network, and it runs no program of the release.
+      - &load
+        name: Load what the build needs
+        id: load
+        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        run: |
+          corepack enable
+          fork/load.sh "$RUNNER_TEMP/orca" "$RUNNER_TEMP/load" aarch64-apple-darwin
+          node fork/mac/load.mjs "$RUNNER_TEMP/load"
       - &build
         name: Build the helpers and pack the app
         id: build
-        if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.load.outcome == 'success' }}
         env:
           FILES: ${{ needs.common.outputs.files }}
           LIST: ${{ needs.common.outputs.list }}
-        run: |
-          corepack enable
-          fork/mac/build.sh "$RUNNER_TEMP/orca" box/common "$FILES" "$LIST" box/app
+        run: fork/mac/build.sh "$RUNNER_TEMP/orca" box/common "$FILES" "$LIST" box/app "$RUNNER_TEMP/load"
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
@@ -347,6 +352,7 @@ jobs:
       - *fetch
       - *tests
       - *common
+      - *load
       - *build
       - name: Take the app
         id: take
@@ -366,7 +372,7 @@ jobs:
       - name: Put the build out of the way
         id: away
         if: ${{ !cancelled() && steps.give.outcome == 'success' && steps.second.outcome == 'success' }}
-        run: fork/mac/away.sh "$RUNNER_TEMP/away" "$RUNNER_TEMP/orca" "$RUNNER_TEMP/app" "$RUNNER_TEMP/second" box/common box/app
+        run: fork/mac/away.sh "$RUNNER_TEMP/away" "$RUNNER_TEMP/orca" "$RUNNER_TEMP/load" "$RUNNER_TEMP/app" "$RUNNER_TEMP/second" box/common box/app
       - name: Take the signed app
         id: signed
         if: ${{ !cancelled() && steps.away.outcome == 'success' }}

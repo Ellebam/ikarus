@@ -1,0 +1,10 @@
+{
+  "file": "src/main/automations/bot-automation-launch.ts",
+  "line": "import { botForFreshRun } from './bot-run-target'",
+  "text": [
+    "import { botForFreshRun } from './bot-run-target'",
+    "import { isOfNews, keepNewsAlone, titleOfRun } from '../ikarus/news-run'"
+  ],
+  "reason": "A run that news started has a chat of its own with the title of the news, and nothing of it goes into another chat.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

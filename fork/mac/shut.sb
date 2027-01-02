@@ -1,0 +1,19 @@
+; The build for the Mac runs in here: no way out of this computer, also not for a name.
+(version 1)
+(allow default)
+(deny network*)
+; The Mac starts these outside the fence, and there they could call out.
+(deny job-creation)
+(deny lsopen)
+(deny appleevent-send)
+; Services of the Mac call out for a program that asks them, such as the one for downloads and the web view. So all are closed.
+(deny mach-lookup)
+; A program that takes control of another one, as a debugger does, gets the way to the services from there, which shut.sh took away.
+(deny mach-priv-task-port)
+; The local network is closed too. Another program of this Mac could call out for a caller there, and the rule for it also lets other computers call in.
+(allow network-bind network-inbound (local unix-socket))
+; A program behind a socket file can call out for others too, such as Docker. So only those in the temporary folder of this build, and none gets in there from elsewhere.
+; The packer starts the program for the terminals once. That check of the release puts its socket file below this name, wherever the temporary folder is.
+(allow network-outbound (remote unix-socket (subpath (param "own"))))
+(allow network-outbound (remote unix-socket (regex #"^/private/tmp/oth-[A-Za-z0-9]+/")))
+(deny file-link file-write-unlink (require-all (vnode-type SOCKET) (require-not (subpath (param "own"))) (require-not (regex #"^/private/tmp/oth-[A-Za-z0-9]+/"))))

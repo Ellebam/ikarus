@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/push-server.ts",
+  "line": "const body = PushSendRequestSchema.safeParse(await context.req.json().catch(() => null))",
+  "text": [
+    "const body = PushSendRequestSchema.refine(({ notification }) => !isQuestion(notification))",
+    "  .safeParse(await context.req.json().catch(() => null))"
+  ],
+  "reason": "Under the name of a question only the fixed text goes out and waits in the database.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/questions.test.ts"
+}

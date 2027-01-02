@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/agent-session/lifecycle/launch/agent-session-caller-env.ts",
+  "line": "export const CALLER_IDENTITY_ENV: readonly string[] = [",
+  "text": [
+    "export const CALLER_IDENTITY_ENV: readonly string[] = [",
+    "  'IKARUS_NEWS_CHAT',"
+  ],
+  "reason": "Several chats can share one process. The mark of a chat of news must reach that chat only.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

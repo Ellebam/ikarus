@@ -1,0 +1,10 @@
+{
+  "file": "src/main/pty/host-env/inherited-orca-identity-env.ts",
+  "line": "'ORCA_PROJECT_GROUP_ID',",
+  "text": [
+    "'ORCA_PROJECT_GROUP_ID',",
+    "'IKARUS_NEWS_CHAT',"
+  ],
+  "reason": "Several chats can share one process. The mark of a chat of news must reach that chat only.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}

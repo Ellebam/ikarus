@@ -1,0 +1,7 @@
+{
+  "file": "src/main/bots/soul-memory/bot-memory-tidy-up-runtime.ts",
+  "line": "if (isBotBackgroundRun(store, record)) {",
+  "text": "if (isBotBackgroundRun(store, record) || (await startedByNews(runtime, sessionId))) {",
+  "reason": "What a chat of news says stays in that chat. The other chats of its bot do not hear of it by themselves, and neither does its memory.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}
