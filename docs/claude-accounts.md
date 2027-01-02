@@ -6,7 +6,7 @@ Orca's account switcher chooses the Claude account for a new session. Check the 
 
 Ikarus reads only the path of the selected account folder. It reads, copies and moves no credential. Do not use a `claude setup-token` token, because it cannot serve Remote Control.
 
-Account commands run on the machine that owns the account, with `/Applications/Orca.app/Contents/Resources/bin/orca` on the Mac or `/usr/bin/orca-ide` on Linux. [Update Orca](remote-dispatch.md#update-orca-without-stopping-workers) first on a machine whose `account select --help` names no `claude` agent, because that version cannot select a Claude account.
+Account commands run on the machine that owns the account, with `/Applications/Orca.app/Contents/Resources/bin/orca` on the Mac or `/usr/bin/orca-ide` on Linux. In a terminal of Ikarus use `ikarus` instead. [Update Orca](remote-dispatch.md#update-orca-without-stopping-workers) first on a machine whose `account select --help` names no `claude` agent, because that version cannot select a Claude account.
 
 1. Add an account once per machine. In an Orca terminal on that machine, opened at the desk or in Orca Mobile, run `account add`. It prints a sign-in link. Open the link in a private browser window on the phone, sign in to the second account and paste the code back. The command needs no desktop session. Orca's Settings, Accounts page does the same at the desk.
 2. Switch with the account switcher in Orca's status bar, the Accounts screen in Orca Mobile, or `account select --agent claude --account <email>`. Use `system` for System default. `account list --agent claude` marks the active account. A switch applies to every later Claude launch on that machine, including other tasks.

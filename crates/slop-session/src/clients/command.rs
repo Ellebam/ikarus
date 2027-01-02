@@ -327,7 +327,10 @@ pub(crate) fn script(
         ("", notice.as_str())
     } else {
         let text = "echo 'the check could not run. Ikarus starts no worker then' >&2; exit 1";
-        ("PLOT_SESSION_SHEET=1 PLOT_SESSION_START=\"${1-}\" ", text)
+        (
+            "PLOT_SESSION_SHEET=1 PLOT_SESSION_START=\"${1-}\" PLOT_SESSION_TIME=\"${2-}\" ",
+            text,
+        )
     };
     Ok(format!(
         "{enter}{vault}\nnotice=''\ntext=$(cat {file}) || exit 1\nprintf '%s' \"$text\" | {ask}PLOT_SESSION_STATE_DIR={records} {slop} __inbox\ncase $? in\n0) ;;\n1|2) {notice} ;;\n{refused}) exit 1 ;;\n*) {broken} ;;\nesac\n{op}exec env SLOPMEISTER_SESSION_WORKSPACE={ws} TMPDIR={scratch} CLAUDE_CODE_TMPDIR={scratch} {command} {prompt} \"$text$notice\"\n"

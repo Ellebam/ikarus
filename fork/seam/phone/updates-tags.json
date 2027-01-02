@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/app-update/github-release-update-source.ts",
+  "line": "const REPO_API = 'https://api.github.com/repos/stablyai/orca'",
+  "text": "const REPO_API = 'https://api.github.com/repos/Ellebam/ikarus'",
+  "reason": "The same for the way without a store.",
+  "test": "fork/phone/test/links.test.mjs"
+}

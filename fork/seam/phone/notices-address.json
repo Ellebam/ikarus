@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/notifications/push-registration/push-token.ts",
+  "line": "return toMobilePushToken(await Notifications.getDevicePushTokenAsync())",
+  "text": "return noticesOn ? toMobilePushToken(await Notifications.getDevicePushTokenAsync()) : null",
+  "reason": "No computer gets the address for notices, because it would hand it to the makers.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

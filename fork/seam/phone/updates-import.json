@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/app-update/app-update-runtime.ts",
+  "line": "import { appStoreUpdateSource } from './app-store-update-source'",
+  "text": [
+    "import { appStoreUpdateSource } from './app-store-update-source'",
+    "import { updatesOn } from '../../ikarus/closed'"
+  ],
+  "reason": "Used by updates.json.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

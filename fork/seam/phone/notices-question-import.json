@@ -1,0 +1,10 @@
+{
+  "file": "mobile/src/notifications/delivery-policy/notification-opt-in-gate.ts",
+  "line": "import { readPushNotificationsPreference } from '../../storage/preferences'",
+  "text": [
+    "import { readPushNotificationsPreference } from '../../storage/preferences'",
+    "import { noticesOn } from '../../../ikarus/closed'"
+  ],
+  "reason": "Used by notices-question.json.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

@@ -524,6 +524,17 @@ fn the_guide_with_all_commands_is_what_the_program_prints() {
         fs::read(guide).unwrap_or_default() == out.stdout,
         "docs/commands.md is old, run `cargo run --locked -p slop -- commands >docs/commands.md`"
     );
+    let table = Command::new(env!("CARGO_BIN_EXE_slop"))
+        .env_clear()
+        .args(["commands", "--table"])
+        .output()
+        .unwrap();
+    assert!(table.status.success(), "{table:?}");
+    let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/command-table.md");
+    assert!(
+        fs::read(guide).unwrap_or_default() == table.stdout,
+        "docs/command-table.md is old, run `cargo run --locked -p slop -- commands --table >docs/command-table.md`"
+    );
     let word = Command::new(env!("CARGO_BIN_EXE_slop"))
         .args(["commands", "mail"])
         .output()

@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/settings/settings-menu-screen.tsx",
+  "line": "<MobileSettingsSection items={looks} />",
+  "text": "<MobileSettingsSection items={looks.filter(({ id }) => noticesOn || id !== 'notifications')} />",
+  "reason": "A switch for notices would promise what the app does not do yet.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

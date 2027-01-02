@@ -1,0 +1,17 @@
+{
+  "file": "mobile/src/pairing/use-first-pairing.ts",
+  "line": "offerRef.current = offer",
+  "text": [
+    "offerRef.current = offer",
+    "const agreed = await agreesToPair()",
+    "if (!mountedRef.current) {",
+    "return",
+    "}",
+    "if (!agreed) {",
+    "fail(notPaired)",
+    "return",
+    "}"
+  ],
+  "reason": "Before the first computer the app says where chats stay and who gets them. Scan, paste and link pass here.",
+  "test": "fork/phone/test/pairing.test.mjs"
+}

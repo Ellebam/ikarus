@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/diagnostics/crash/MobileCrashReportPrompt.tsx",
+  "line": "if (currentAppStateStatus() !== 'active') {",
+  "text": "if (!reportsOn || currentAppStateStatus() !== 'active') {",
+  "reason": "The app does not ask for a crash report that nobody receives.",
+  "test": "fork/phone/test/closed.test.mjs"
+}
