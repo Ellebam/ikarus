@@ -82,6 +82,8 @@ fn doctor_asks_side_by_side_and_one_that_hangs_holds_up_no_other() {
         "#!/bin/sh\necho 'Not logged in'\nexit 1\n",
         0o700,
     );
+    // Its answer counts below, and the first start of a new program on macOS can outlast the doctor.
+    let _ = Command::new(made.join("codex")).output();
     let start = Instant::now();
     let report = doctor(&t, &made);
     // One after the other takes more than 30 seconds, side by side as long as glab may take.

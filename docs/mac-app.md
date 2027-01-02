@@ -18,16 +18,18 @@ A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with 
 
 ## Build it on your own Mac
 
-You need a Mac with an Apple chip, Xcode with its command line tools, [Node](https://nodejs.org) 24, Rust from [rustup](https://rustup.rs), 30 GB of free space and a clone with the folder `orca/`. No key and no account.
+You need a Mac with an Apple chip, Xcode with its command line tools, [Node 24](https://nodejs.org/en/download/archive/v24) (newer versions come without `corepack`), Rust from [rustup](https://rustup.rs), 30 GB of free space and a clone with the folder `orca/`. No key and no account.
 
 > [!WARNING]
 > The packages of Orca run programs of other makers while they install. GitHub does this on throwaway machines. On your own Mac they run with your rights.
 
-Run this at the top of the repository, in one terminal. The folder in `work` must be new.
+Run this at the top of the repository, in one terminal. The folder in `work` must be new. The brackets and `set -e` stop it at the first line that fails. At GitHub the build takes about 12 minutes.
 
 ```sh
-corepack enable
 work=$HOME/ikarus-build
+(
+set -e
+corepack enable
 mkdir "$work"
 fork/fetch.sh "$work/common"
 fork/fetch.sh "$work/mac"
@@ -36,9 +38,18 @@ GITHUB_OUTPUT="$work/common.sums" fork/common.sh "$work/common" "$work/box-commo
 GITHUB_OUTPUT="$work/app.sums" fork/mac/build.sh "$work/mac" "$work/box-common" "$files" "$list" "$work/box-app"
 . "$work/app.sums"
 node fork/handover.mjs take app "$work/box-app" "$work/app" "$files" "$list"
+)
 ```
 
-The app is `$work/app/Ikarus.app`. There are two copies of the release because the second half refuses a folder in which the first half was built. Each step prints its name, its exit code and its time. Never build inside `orca/`.
+The app is `$work/app/Ikarus.app`. There are two copies of the release because the second half refuses a folder in which the first half was built. Never build inside `orca/`.
+
+Each step of the two build scripts prints its name, its exit code and its time. Its full output is in a file with the name of the step, in a folder `build-logs.` with a random ending. `ls -dt "${TMPDIR%/}"/build-logs.*` lists these folders, the newest first. To try again after a fault, set `work` to another new folder and run the block again. You can delete the old folder.
+
+To open the app:
+
+```sh
+open "$work/app/Ikarus.app"
+```
 
 To see what the app was made of without a start:
 
