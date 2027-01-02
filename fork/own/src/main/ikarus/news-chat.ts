@@ -52,7 +52,7 @@ export const orNews =
     if (newsMayCall(method) || chats.length === 0 || !isAgentRpcCaller(resolveRpcCallerIdentity(transport))) {
       return memberRefuses(...asked)
     }
-    return Promise.all([...new Set(chats)].map((one) => startedByNews(runtime, String(one)))).then(
+    return Promise.all([...new Set(chats)].map((one) => startedByNews(runtime, String(one)))).then<string | boolean, string>(
       (news) => (news.includes(true) ? ONLY_READS : memberRefuses(...asked)),
       () => NOT_SEEN
     )
