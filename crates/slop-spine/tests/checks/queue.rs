@@ -114,6 +114,24 @@ fn full_tests_of_two_repositories_run_one_after_the_other_and_the_wait_is_not_co
 
 #[cfg(target_os = "macos")]
 #[test]
+fn simultaneous_mac_gates_name_the_holder() {
+    let a = repository("a", ONE, 601, None);
+    let b = repository("b", ONE, 601, Some(&a));
+    fs::write(a.home.join("slow"), "").unwrap();
+    let first = gate(&a, "a");
+    let second = gate(&b, "b");
+    passes(&a, "a", first);
+    passes(&a, "b", second);
+    let notices = told(&a, "a") + &told(&a, "b");
+    assert_eq!(
+        notices.matches("the full test of work").count(),
+        1,
+        "{notices}"
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn mac_serializes_even_one_place_gates_after_a_restart() {
     let a = repository("a", ONE, 601, None);
     let b = repository("b", ONE, 601, Some(&a));
@@ -214,11 +232,14 @@ fn a_killed_gate_blocks_nobody_and_its_test_ends_before_the_next_one_starts() {
     let record: Value = serde_json::from_slice(&fs::read(&place).unwrap()).unwrap();
     let session = rustix::process::getsid(Some(left)).unwrap();
     assert_eq!(record["session"], session.as_raw_nonzero().get());
-    for gate in [&mut second, &mut first] {
-        kill_process(Pid::from_child(gate), Signal::KILL).unwrap();
-        gate.wait().unwrap();
+    kill_process(Pid::from_child(&second), Signal::KILL).unwrap();
+    second.wait().unwrap();
+    kill_process(Pid::from_child(&first), Signal::KILL).unwrap();
+    if cfg!(target_os = "linux") {
+        first.wait().unwrap();
     }
     until("third test", || has(&a, "start c"));
+    first.wait().unwrap();
     assert!(!running(left));
     release(&a, "c");
     passes(&a, "c", third);
@@ -307,7 +328,9 @@ fn a_leftover_whose_first_process_is_gone_is_ended_too() {
             .to_owned()
     };
     kill_process(Pid::from_child(&test), Signal::KILL).unwrap();
-    test.wait().unwrap();
+    if cfg!(target_os = "linux") {
+        test.wait().unwrap();
+    }
     let left = Pid::from_raw(id.try_into().unwrap()).unwrap();
     if cfg!(target_os = "macos") {
         let row = json!({"test":"x","boot":"earlier","gate":[std::process::id(), "1"],"group":[id, start],"session":session});
@@ -323,6 +346,7 @@ fn a_leftover_whose_first_process_is_gone_is_ended_too() {
         fs::set_permissions(&place, fs::Permissions::from_mode(0o600)).unwrap();
         w.slop(&["spine", "gate"]);
     }
+    test.wait().unwrap();
     assert!(!running(left), "{line} still runs");
 }
 

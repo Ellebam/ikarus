@@ -55,9 +55,9 @@ fn alive(process: &Option<(i32, String)>) -> Option<Pid> {
 // A missing ps answer alone never authorizes a signal. If the leader has gone, identify
 // a surviving member by both group and session before stopping the group.
 fn mac_leftover(old: &Holder) -> Result<Option<Pid>> {
-    use rustix::process::{getsid, test_kill_process};
+    use rustix::process::getsid;
     let gone = Err(rustix::io::Errno::SRCH);
-    let (Some((gate, _)), Some((group, start)), Some(session)) =
+    let (Some((gate, began)), Some((group, start)), Some(session)) =
         (&old.gate, &old.group, old.session)
     else {
         return Ok(None);
@@ -75,18 +75,15 @@ fn mac_leftover(old: &Holder) -> Result<Option<Pid>> {
         return Ok(None);
     }
     let gate = Pid::from_raw(*gate).ok_or(unknown)?;
-    if test_kill_process(gate) != gone && Some(started(gate).ok_or(unknown)?) == old.gate {
+    if review::process_start(gate).map_err(no_place)?.as_ref() == Some(began) {
         return Ok(None);
     }
     let same_session = |p| getsid(Some(p)).is_ok_and(|s| s.as_raw_nonzero().get() == session);
-    if let Some(current) = review::started(pid) {
+    if let Some(current) = review::process_start(pid).map_err(no_place)? {
         return Ok((current == *start && same_session(pid)).then_some(pid));
     }
-    if test_kill_process(pid) != gone {
-        return Err(unknown.into());
-    }
     let mut ps = std::process::Command::new("/bin/ps");
-    ps.args(["-g", &pid.to_string(), "-o", "pid=,pgid="]);
+    ps.args(["-g", &pid.to_string(), "-o", "pid=,pgid=,stat="]);
     let rows = slop_core::api::process::run(&mut ps, Duration::from_secs(10), 1024 * 1024)
         .map_err(no_place)?;
     if test_kill_process_group(pid) == gone {
@@ -102,6 +99,7 @@ fn mac_leftover(old: &Holder) -> Result<Option<Pid>> {
             .and_then(|v| v.parse().ok())
             .and_then(Pid::from_raw)
             && fields.next().and_then(|v| v.parse().ok()) == Some(*group)
+            && fields.next().is_some_and(|state| !state.starts_with('Z'))
             && same_session(member)
         {
             return Ok(Some(pid));
@@ -147,6 +145,25 @@ fn take(path: &Path) -> Result<Option<Lock>> {
     }
 }
 
+fn announce(file: &File) {
+    use std::os::unix::fs::FileExt;
+    // The first gate can still be writing its name. Only wait for publication here.
+    // The kernel handles the queue itself.
+    let mut buffer = [0; 4096];
+    for _ in 0..50 {
+        if let Ok(n) = file.read_at(&mut buffer, 0)
+            && let Ok(current) = serde_json::from_slice::<Holder>(&buffer[..n])
+            && alive(&current.gate).is_some()
+        {
+            let test = sanitize(&current.test);
+            eprintln!("Waiting for a place. Running now: {test}. The time limit starts later.");
+            return;
+        }
+        sleep(Duration::from_millis(10));
+    }
+    eprintln!("Waiting for a place. The time limit starts later.");
+}
+
 impl Places {
     pub(crate) fn wait(s: &Session, hook: &Hook) -> Result<Option<Self>> {
         // A gate inside a full test runs in the places of that test. A computer of GitHub has one job only.
@@ -159,10 +176,27 @@ impl Places {
         let state = crate::home()?.state();
         // The gate runs with umask 077.
         fs::create_dir_all(&state).map_err(no_place)?;
-        let count = if cfg!(target_os = "macos") { 1 } else { 2 };
-        let places: Vec<_> = (1..=count)
-            .map(|n| state.join(format!("full-test-{n}.lock")))
-            .collect();
+        let test = format!("the full test of {}", s.label());
+        if cfg!(target_os = "macos") {
+            let lock = Lock::wait(&state.join("full-test-1.lock"), announce).map_err(no_place)?;
+            let old = holder(lock.read());
+            if let Some(group) = mac_leftover(&old)? {
+                review::runner::stop(group, || ());
+                if mac_leftover(&old)?.is_some() {
+                    return Err(
+                        "no place for the full test: a killed gate's test still runs".into(),
+                    );
+                }
+            }
+            let places = Self {
+                held: vec![lock],
+                _queue: None,
+                test,
+            };
+            places.save(None).map_err(no_place)?;
+            return Ok(Some(places));
+        }
+        let places = [1, 2].map(|n| state.join(format!("full-test-{n}.lock")));
         let mut told = false;
         let mut tell = || {
             if std::mem::replace(&mut told, true) {
@@ -178,7 +212,7 @@ impl Places {
             let tests = sanitize(&tests.join(" and "));
             eprintln!("Waiting for a place. Running now: {tests}. The time limit starts later.");
         };
-        let one = count > 1 && one(&hook.command).is_some();
+        let one = one(&hook.command).is_some();
         // Only the front of the queue collects places, so no two gates wait for each other.
         let path = state.join("full-test.lock");
         if take(&path)?.is_none() {
@@ -198,14 +232,9 @@ impl Places {
             };
             // A killed gate leaves its test running.
             let old = holder(lock.read());
-            let left = if cfg!(target_os = "macos") {
-                mac_leftover(&old)?
-            } else if old.gate.is_some() && alive(&old.gate).is_none() {
-                alive(&old.group).or_else(|| orphans(&old))
-            } else {
-                None
-            };
-            if let Some(group) = left {
+            let ended = old.gate.is_some() && alive(&old.gate).is_none();
+            let left = alive(&old.group).or_else(|| orphans(&old));
+            if let (true, Some(group)) = (ended, left) {
                 review::runner::stop(group, || ());
                 // The record stays, so nothing starts beside this test as long as it runs.
                 // Only this answer says that it is gone. Without the right to ask it can still run.
@@ -219,7 +248,6 @@ impl Places {
             lock.write(b"").map_err(no_place)?;
             held.push(lock);
         }
-        let test = format!("the full test of {}", s.label());
         let places = Self {
             held,
             _queue: (!one).then_some(queue),

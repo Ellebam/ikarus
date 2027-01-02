@@ -102,14 +102,26 @@ impl Running {
 
 // The start time tells a process from a later one with the same number.
 pub(crate) fn started(pid: Pid) -> Option<String> {
+    process_start(pid).ok().flatten()
+}
+
+/// A zombie has exited even when its parent has not collected its status yet.
+pub(crate) fn process_start(pid: Pid) -> std::io::Result<Option<String>> {
     let mut cmd = std::process::Command::new("/bin/ps");
     cmd.env("LC_ALL", "C").env("TZ", "UTC0");
     cmd.args(["-p", &pid.to_string(), "-o", "stat=,lstart="]);
     let limit = std::time::Duration::from_secs(10);
-    let out = slop_core::api::process::run(&mut cmd, limit, 1024).ok()?;
-    let text = String::from_utf8(out.stdout).ok()?;
-    let (state, start) = text.trim().split_once(' ')?;
-    (out.code == 0 && !state.starts_with('Z')).then(|| start.trim().to_owned())
+    let out = slop_core::api::process::run(&mut cmd, limit, 1024)?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    if out.code == 0
+        && let Some((state, start)) = text.trim().split_once(' ')
+    {
+        return Ok((!state.starts_with('Z')).then(|| start.trim().to_owned()));
+    }
+    if rustix::process::test_kill_process(pid) == Err(rustix::io::Errno::SRCH) {
+        return Ok(None);
+    }
+    Err(std::io::Error::other("cannot verify process start time"))
 }
 
 // The one folder of a review. It goes on every way out, and the record goes with it.
