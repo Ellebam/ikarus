@@ -193,11 +193,21 @@ fn a_bot_step_that_fails_changes_nothing() {
     ];
     let host = t.home.join(".config/ikarus/host");
     let run = |planet, error| t.check(&[&step[..], &[planet]].concat(), error);
-    run(
-        "my-project",
-        "There is no planet my-project. A planet is a project that Ikarus knows. `ikarus plots declare NAME` makes one",
-    );
+    run("my-project", "There is no planet my-project.");
     assert!(!host.exists());
+    // The command of the hint works as it stands, whatever folder the person is in.
+    let out = t.cmd(&t.slop).args(step).arg("my-project").output();
+    let said = String::from_utf8(out.unwrap().stderr).unwrap();
+    let line = said.lines().find(|line| line.contains("plots declare"));
+    let mut shell = t.cmd("/bin/sh");
+    shell.args(["-c", line.unwrap()]);
+    let tool = t.root.join("tools/ikarus");
+    std::os::unix::fs::symlink(&t.slop, tool).unwrap();
+    t.run(shell, "manual\nno\nyes\n", "");
+    let plot = t.home.join(".config/ikarus/overlay/plots/my-project");
+    assert!(plot.join("plot.toml").exists(), "{said}");
+    assert!(said.contains("`plots/my-project/target.md`"), "{said}");
+    put(&plot.join("target.md"), "The project of this session.\n");
     let job = t
         .home
         .join(".config/ikarus/overlay/bots/Dispatcher/SOUL.md");
