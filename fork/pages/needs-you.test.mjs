@@ -142,12 +142,12 @@ test('the list', { timeout: 600_000 }, async (t) => {
   })
 
   const ASKS = [question(1, 'Which colour?'), ...[2, 3, 4, 5, 6, 7].map((n) => question(n, `Approve number ${n}?`, { options: [], context: 'One line.\n\n'.repeat(n), actions: [{ kind: 'review', target: { task: 'one' }, command: 'do it' }] }))]
-  const asked = (work) => {
+  const asked = (work, asks = ASKS) => {
     const sent = []
     let waiting = null
     const bridge = {
       // After an answer the board takes its time for the next list.
-      questions: () => (sent.length ? new Promise(() => {}) : { state: 'ready', questions: ASKS }),
+      questions: () => (sent.length ? new Promise(() => {}) : { state: 'ready', questions: asks }),
       answer: (...words) => (sent.push(words), 'stored'),
       take: () => [waiting, (waiting = null)][0]
     }
@@ -216,6 +216,31 @@ test('the list', { timeout: 600_000 }, async (t) => {
       await page.getByRole('status').getByText('Saved.', { exact: true }).waitFor()
       assert.deepEqual(sent[1], [4, { note: '', action: 1 }], 'a click of its own counts')
     }))
+
+  await t.test('an answer that is already chosen in the next question is not sent by clicking on', () =>
+    inLanes(['Send answer', 'Back'], (start) =>
+      asked(async (page, sent) => {
+        const button = (name) => page.getByRole('button', { name, exact: true })
+        // So many that a row lies under each button. Each but the first has its answer.
+        await page.evaluate(() => {
+          for (let n = 2; n <= 24; n++) localStorage.setItem(`ikarus.draft.${n}`, JSON.stringify({ title: `Question ${n}?`, draft: { choice: 2 } }))
+        })
+        await row(page, 'Question 2?').click()
+        await button('Send answer').click({ trial: true })
+        assert.equal(await page.getByRole('radio', { name: 'Green', checked: true }).count(), 1, 'the chosen answer waits there')
+        await button('Back').click()
+        await row(page, 'Question 1?').click()
+        await page.getByText('Blue', { exact: true }).click()
+        await button('Send answer').click({ trial: true })
+        const sends = await middle(button('Send answer'))
+        await button('Send answer').click()
+        await page.getByRole('status').getByText('Saved.', { exact: true }).waitFor()
+        await button('Back').click({ trial: true })
+        const spot = start === 'Back' ? await middle(button('Back')) : sends
+        await stop(page)
+        await goOn(page, () => page.mouse.click(...spot), 220)
+        assert.deepEqual(sent, [[1, { choice: 1 }]], start)
+      }, Array.from({ length: 24 }, (_, n) => question(n + 1, `Question ${n + 1}?`)))))
 
   await t.test('the keyboard stays at its place, and a key that goes on does nothing else', () =>
     inLanes(['Enter', 'Space'].flatMap((key) => [[key, true], [key, false]]), async ([key, held]) => {
