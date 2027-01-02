@@ -22,7 +22,7 @@ const FAULTS = [
   ['a build without a name', SETTINGS, "Object.hasOwn(builds, kind ?? '')", 'true', 'builds', 'a build says which one it is'],
   ['the answer of the makers about encryption', SETTINGS, '{ ITSAppUsesNonExemptEncryption: ___, ...infoPlist }', 'infoPlist', 'builds', 'a build says which one it is'],
   ['the cache of the makers', SETTINGS, 'buildCacheProvider: ____, ', '', 'builds', 'no build reads or fills the cache'],
-  ['a picture changed in one icon only', 'mobile/ikarus/icons/dev.icon/Assets/logo.svg', '#ffd166', '#000000', 'builds', 'all three icons show'],
+  ['a picture changed in one icon only', 'mobile/ikarus/icons/dev.icon/Assets/logo.svg', 'id="left-wings" fill="#ffcf46"', 'id="left-wings" fill="#000000"', 'builds', 'all three icons show'],
   ['a word for links that all builds share', SETTINGS, 'addGeneratedScheme: false', 'addGeneratedScheme: true', 'builds', 'no build shares a word for links'],
   ['the door for developers comes back', SETTINGS, "'./ikarus/no-developer.cjs', ", '', 'builds', 'no build looks for a computer'],
   ['an app that does not say what it was made of', SETTINGS, 'IkarusSource: {', 'Source: {', 'builds', 'each build names the release'],

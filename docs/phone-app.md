@@ -58,7 +58,7 @@ The page about privacy and the words at the first pairing stand in `fork/own/mob
 
 ## Change the picture
 
-Replace `fork/icon/icon.svg` and run `fork/phone/icon.sh`. Keep the background on one line with `id="background"`. The phone leaves it out, because each build has a colour of its own in its `icon.json`.
+Replace `fork/icon/icon.svg` and run `fork/icon/render.sh` and `fork/phone/icon.sh`. Both need Chrome. Keep the background on one line with `id="background"`. The phone leaves it out, because each build has a colour of its own in its `icon.json`.
 
 ## Tests
 
