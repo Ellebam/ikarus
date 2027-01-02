@@ -74,15 +74,17 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
   const [draft, setDraft] = useState(() => readDraft(question))
   const [outcome, setOutcome] = useState<BoardOutcome | null>(null)
   const name = nameOf(question)
-  const [busy, setBusy] = useState(() => underway.has(name))
-  const [pressed, setPressed] = useState<Pressed>(() => underway.get(name)?.pressed)
+  // Taken once. The answer can arrive before the effect below runs, and then the map no longer has it.
+  const [way] = useState(() => underway.get(name))
+  const [busy, setBusy] = useState(way !== undefined)
+  const [pressed, setPressed] = useState<Pressed>(way?.pressed)
   const [settled, setSettled] = useState(false)
   const [seen, setSeen] = useState<readonly number[]>([])
   const onShown = useCallback((position: number) => setSeen((all) => (all.includes(position) ? all : [...all, position])), [])
   const result = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     let here = true
-    void underway.get(name)?.reply.then((said) => {
+    void way?.reply.then((said) => {
       if (!here) return
       setBusy(false)
       setOutcome(said)
@@ -90,7 +92,7 @@ function OneQuestion({ question, send, links, onClose, onSaved }: AnswerScreenPr
     return () => {
       here = false
     }
-  }, [name])
+  }, [way])
   // The buttons of an approval can stand far above the line with the result.
   useEffect(() => {
     if (outcome) result.current?.scrollIntoView({ block: 'nearest' })
