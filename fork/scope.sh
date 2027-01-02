@@ -16,7 +16,8 @@ while IFS= read -r path; do
     fork/mac/*.md) ;;
     fork/mac/* | fork/brand.json | .github/workflows/fork-mac.yml) say yes yes ;;
     # The programs for the phone and for a Linux server build nothing of this app. What they put into the release does, and that lies in own and seam.
-    fork/test/* | fork/phone/* | fork/linux/* | *.md) ;;
+    # The guides are text beside the app.
+    fork/test/* | fork/phone/* | fork/linux/* | fork/guides.mjs | fork/guides/* | *.md) ;;
     fork/*) build=yes ;;
   esac
 done <<<"$changed"

@@ -30,7 +30,7 @@ test('a change that the app is built from gets a build', () => {
   assert.equal(answer(['fork/test/a.test.mjs', 'fork/names.mjs', ...Array.from({ length: 3000 }, (_, i) => `docs/${i}.md`)]), 'build=yes')
 })
 test('a change of tests, pages or other programs gets none', () => {
-  for (const files of [['fork/test/a.test.mjs'], ['fork/phone/build.sh', 'fork/phone/test/faults.mjs'], ['fork/linux/run.sh'], ['fork/icon/README.md'], ['crates/a.rs'], ['x/fork/a.mjs'], ['x/orca/a.ts'], ['docs/orca.lock'], []]) assert.equal(answer(files), 'build=no', files.join())
+  for (const files of [['fork/test/a.test.mjs'], ['fork/phone/build.sh', 'fork/phone/test/faults.mjs'], ['fork/linux/run.sh'], ['fork/guides.mjs', 'fork/guides/guides.json', 'fork/guides/pages/a.mdx'], ['fork/icon/README.md'], ['crates/a.rs'], ['x/fork/a.mjs'], ['x/orca/a.ts'], ['docs/orca.lock'], []]) assert.equal(answer(files), 'build=no', files.join())
 })
 test('a merge to main gets the checks on Linux and no build', () => {
   assert.equal(answer(['fork/names.mjs'], 'push'), 'build=no')

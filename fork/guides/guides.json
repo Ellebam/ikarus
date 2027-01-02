@@ -1,0 +1,349 @@
+{
+  "leave": {
+    "wsl-hosts": "Only for Windows.",
+    "install": "Comes with our own pages on this. Until then it would be false for Ikarus.",
+    "mobile": "Comes with our own pages on this. Until then it would be false for Ikarus.",
+    "remote-servers": "Comes with our own pages on this. Until then it would be false for Ikarus.",
+    "telemetry": "Comes with our own pages on this. Until then it would be false for Ikarus.",
+    "android-apk": "Installs the makers' app for the phone, and that is not ours."
+  },
+  "edits": [
+    {
+      "page": "agents/antigravity",
+      "from": ", WSL, and remote hosts",
+      "to": " and remote hosts",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "agents/antigravity",
+      "from": "On macOS, Linux, or inside a WSL distribution:",
+      "to": "On macOS or Linux:",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "agents/antigravity",
+      "from": "On Windows, a path without spaces needs no quotes (`C:\\Tools\\agy.exe`). Quote a path that contains spaces. PowerShell, Orca's default Windows terminal shell, also needs its `&` call operator in front of a quoted path; Command Prompt does not:\n\n```text\n& \"C:\\Agent Tools\\agy.exe\"\n```",
+      "to": "Quote a path that contains spaces.",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "agents/antigravity",
+      "from": "A PowerShell alias or function",
+      "to": "A shell alias or function",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "agents/antigravity",
+      "from": "## WSL and remote hosts\n\nInstall and sign in to `agy` on the machine that runs the workspace: the WSL distribution, ",
+      "to": "## Remote hosts\n\nInstall and sign in to `agy` on the machine that runs the workspace: ",
+      "reason": "The part also covers remote computers, and that stays."
+    },
+    {
+      "page": "agents/antigravity",
+      "from": "On Windows, the **Command** value is shared by Windows and WSL workspaces. A Windows path does not name a Linux executable, so a WSL workspace does not find `agy` through it, and a WSL workspace that finds `agy` on its own `PATH` still launches the Windows path. If you run Antigravity in both, add the Windows install to `PATH` instead of setting **Command**. ",
+      "to": "",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "agents/codex",
+      "from": ", and Windows WSL support",
+      "to": "",
+      "reason": "The page has no part on Windows here."
+    },
+    {
+      "page": "cli/computer-use",
+      "from": " On Windows, element clicks, `set-value` (including sliders), scrolls and secondary actions (`Invoke`, `Toggle`, `Select`, `Expand`, `Collapse`, `ScrollToVisible`) go through UI Automation when the control supports them, without moving the pointer or sending keys. `type-text --element-index` also works there for text boxes. Some apps still bring their own window forward when driven this way (WPF apps do for most of these), so `action.delivery` reports `foreground` whenever the target window came forward. Actions that need the real mouse, such as coordinate clicks, right-clicks and drags, are refused unless you pass `--restore-window`; then only the target window comes forward and the pointer goes back where it was. Keyboard input (`type-text` without an index, `press-key`, `hotkey`, `paste-text`) is refused the same way while the window isn't in front.",
+      "to": "",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "model/orca-yaml",
+      "from": " On native Windows, the runner uses `.cmd` syntax. `if`, `for`, `( )` blocks, `rem`, `::`, labels and `^` continuations run as written, and Orca puts `call` before each command so npm and pnpm `.cmd` shims return to the script. Setup stops after any line that fails, including lines inside blocks; a one-line `for` is checked after its last pass. `exit /b N` sets the setup exit code. A leading POSIX-shell `#!` line opts into Bash only when Git Bash is configured and available; otherwise the `.cmd` runner refuses the script before running any commands. Choosing PowerShell as the terminal does not turn a setup script into PowerShell code.",
+      "to": "",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "model/orca-yaml",
+      "from": "When a Windows workspace runs setup across linked repositories, all scripts share one shell. To use Git Bash, select it in Orca and start each setup script with `#!/usr/bin/env bash`. To use cmd, write each script in batch syntax and omit interpreter lines. Orca stops before running setup if the scripts mix these formats.\n\n",
+      "to": "",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "recipes/remote-worktrees",
+      "from": ", managed server updates, and Windows SSH hosts",
+      "to": " and managed server updates",
+      "reason": "The page on SSH has no part on Windows here."
+    },
+    {
+      "page": "ssh",
+      "from": "remote Linux, macOS, or Windows machines",
+      "to": "remote Linux or macOS machines",
+      "reason": "The page has no part on Windows here."
+    },
+    {
+      "page": "troubleshooting",
+      "from": "SSH and WSL terminals, GitHub CLI errors, Windows RAM leaks, and logs",
+      "to": "SSH terminals, GitHub CLI errors, and logs",
+      "reason": "The page has no part on Windows here."
+    },
+    {
+      "page": "agents/antigravity",
+      "from": "complete Google's sign-in, or set up API-key authentication above.",
+      "to": "complete Google's sign-in.",
+      "reason": "The part above is only for Windows."
+    },
+    {
+      "page": "cli/overview",
+      "from": " On Linux the command is `orca-ide`, because GNOME Orca's screen reader already owns `/usr/bin/orca` — see [Install → Linux](/docs/install#linux).",
+      "to": "",
+      "reason": "Our command has one name on each computer."
+    },
+    {
+      "page": "cli/reference",
+      "from": "<Callout title=\"On Linux the command is orca-ide\">\n  GNOME Orca — the screen reader that ships with most GNOME desktops — already owns `/usr/bin/orca`,\n  so Orca's Linux CLI installs as `orca-ide`. Do not check for it with `command -v orca`: that\n  succeeds on a GNOME desktop and resolves to the screen reader, not to Orca. This page writes\n  `orca` throughout — read it as `orca-ide` on Linux. See [Install → Linux](/docs/install#linux).\n</Callout>\n\nOn macOS and Windows:\n\n```bash\ncommand -v orca\norca status --json\n```\n\nOn Linux:\n\n```bash\ncommand -v orca-ide\norca-ide status --json\n```",
+      "to": "```bash\ncommand -v orca\norca status --json\n```",
+      "reason": "Our command has one name on each computer."
+    },
+    {
+      "page": "plugins/publish",
+      "from": " On Linux, substitute `orca-ide` for `orca`.",
+      "to": "",
+      "reason": "Our command has one name on each computer."
+    },
+    {
+      "page": "plugins/catalogs",
+      "from": " On Linux, use `orca-ide` in place of `orca`.",
+      "to": "",
+      "reason": "Our command has one name on each computer."
+    },
+    {
+      "page": "ways-to-run",
+      "from": " On Linux the CLI is named `orca-ide`, so the first launch is:",
+      "to": " The first launch is:",
+      "reason": "Our command has one name on each computer."
+    },
+    {
+      "page": "cli/skills",
+      "from": "1. Resolve the CLI executable for this session (`ORCA_CLI_COMMAND`, `orca-dev`, Linux `orca-ide`, else `orca`).",
+      "to": "1. Find the command of this session, `orca`.",
+      "reason": "Our command has one name on each computer."
+    },
+    {
+      "page": "managed-configuration",
+      "from": "\n## Deploying with Orca Cloud\n\nTeams using Orca Cloud can download pre-filled macOS `.mobileconfig` profiles, Windows `Orca.admx` / `Orca.adml` templates, `.reg` files, and Linux `managed-policy.json` configs—along with step-by-step Jamf, Kandji, Intune, Group Policy, and verification instructions—from **Orca Cloud Console → Settings → Enterprise → Device management (MDM)**.\n",
+      "to": "",
+      "reason": "Ikarus has no such service."
+    },
+    {
+      "page": "github-errors",
+      "from": "- [GitHub Issues](https://github.com/stablyai/orca/issues)",
+      "to": "- [GitHub Issues](https://github.com/Ellebam/ikarus/issues)",
+      "reason": "Our readers write to us."
+    },
+    {
+      "page": "troubleshooting",
+      "from": "- [GitHub Issues](https://github.com/stablyai/orca/issues)",
+      "to": "- [GitHub Issues](https://github.com/Ellebam/ikarus/issues)",
+      "reason": "Our readers write to us."
+    },
+    {
+      "page": "github-errors",
+      "from": "\n- [Discord](https://discord.gg/fzjDKHxv8Q)",
+      "to": "",
+      "reason": "Our readers write to us."
+    },
+    {
+      "page": "troubleshooting",
+      "from": "\n- [Discord](https://discord.gg/fzjDKHxv8Q) — real-time help.",
+      "to": "",
+      "reason": "Our readers write to us."
+    },
+    {
+      "page": "plugins/overview",
+      "from": " A link from the [plugin directory](https://orca.dev/plugins) opens a plugin page in Orca. You still choose whether to install it.",
+      "to": "",
+      "reason": "The page belongs to the makers and its links open their app."
+    },
+    {
+      "page": "plugins/catalogs",
+      "from": " For setup and policy details, contact [help@stably.ai](mailto:help@stably.ai).",
+      "to": "",
+      "reason": "The makers answer there."
+    },
+    {
+      "page": "browser/overview",
+      "from": "the same Orca/system-browser choice",
+      "to": "the same choice between Orca and the system browser",
+      "reason": "Reads better with our name."
+    },
+    {
+      "page": "index",
+      "from": "<span id=\"when-to-use-orca\" />\n\n",
+      "to": "",
+      "reason": "No page leads there."
+    },
+    {
+      "page": "migrate-from-conductor",
+      "from": " into orca.yaml,\nfollowing https://orca.dev/docs/migrate-from-conductor. Map",
+      "to": " into orca.yaml. Map",
+      "reason": "The address leads to the makers' pages."
+    },
+    {
+      "page": "cli/reference",
+      "from": "Run `orca host list --include-wsl` to list a paired Windows server's WSL hosts as `wsl` rows named `<distro> on <server>`. Target one with the selector its row prints, `--environment relayed-wsl:<server-id>:<host-id>`: the call goes to that server, which relays it to its WSL host, the same way the desktop app opens it. `orca host list --include-wsl` reads only each server's host list, so it never starts a stopped distro. A row's `state` is `ready`, `idle`, `stopped`, `needs-update` or `unavailable`. An `idle` host was stopped for being idle, and a command that names it wakes it. `orca status --environment relayed-wsl:…` only reads status, so it reports an idle host as idle or stopped and leaves it asleep. Setting `ORCA_ENVIRONMENT=relayed-wsl:…` in a shell names that host for every `orca` command run there, so each command wakes the host when it is idle. Pass `--environment` on the commands that should reach it instead. Only the computer a WSL host runs on can start it, so a call to a stopped one fails with the name of the computer to start it on. `relayedWslUnknown` names the servers whose WSL hosts couldn't be read because they weren't reachable. Commands that open a desktop window, such as `orca worktree activate`, refuse a relayed WSL host.\n\n",
+      "to": "",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "cli/orchestration",
+      "from": "- Quote PowerShell group addresses: `--to \"@all\"`.\n",
+      "to": "",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "browser/profiles",
+      "from": "On Windows, Orca uses Windows Hello for platform passkeys, security keys, and phone QR passkeys. ",
+      "to": "",
+      "reason": "Only for Windows."
+    }
+  ],
+  "docs": [
+    "session-walkthrough",
+    "contracts",
+    "context-layer",
+    "board",
+    "board-answers",
+    "needs-you",
+    "permissions",
+    "review-consent",
+    "slots",
+    "skills"
+  ],
+  "after": "index",
+  "stay": [
+    {
+      "match": "[$%]?\\bORCA_[A-Z_]*[*%]?",
+      "reason": "The app and the scripts of a project read these settings by this name."
+    },
+    {
+      "text": "orca.yaml",
+      "reason": "The app looks for a file with this name."
+    },
+    {
+      "text": "orca-plugin.json",
+      "reason": "The app looks for a file with this name."
+    },
+    {
+      "text": "orca-catalog.json",
+      "reason": "The app looks for a file with this name."
+    },
+    {
+      "text": ".orca/issue-command",
+      "reason": "The app looks for a file with this name."
+    },
+    {
+      "text": "/etc/orca/managed-policy.json",
+      "reason": "The app looks for it there on Linux, also in Ikarus."
+    },
+    {
+      "text": ".orca-skill-backups",
+      "reason": "The app keeps these copies in a folder with this name."
+    },
+    {
+      "text": "_orca-global-",
+      "reason": "The app gives its copies this name."
+    },
+    {
+      "match": "(?<![\\w/])\\$?orca-(?:cli|linear|computer-use|emulator(?:-android)?|per-workspace-env|plugin-authoring)\\b",
+      "reason": "The name of a skill, and agents load it by that name."
+    },
+    {
+      "match": "\\borcad\\b",
+      "reason": "The program of the server has this name."
+    },
+    {
+      "text": "orca_session_id",
+      "reason": "Programs look for this name."
+    },
+    {
+      "text": "orcaTabId",
+      "reason": "Programs look for this name."
+    },
+    {
+      "text": "links.openInOrca",
+      "reason": "Programs look for this name."
+    },
+    {
+      "text": "minimumOrca",
+      "reason": "Programs look for this name."
+    },
+    {
+      "text": "::orca-visual",
+      "reason": "Programs look for this name."
+    },
+    {
+      "text": "Orca account",
+      "reason": "The sign-in at the makers. Ikarus has no account of its own."
+    },
+    {
+      "text": "Orca app",
+      "pages": [
+        "bots/connectors",
+        "bots/index",
+        "bots/security",
+        "bots/use-cases"
+      ],
+      "reason": "The makers' app inside GitHub, Linear and Discord."
+    },
+    {
+      "match": "Orca (?:Midnight|Official Plugins|Community Plugins)",
+      "reason": "The names of plugins and lists of the makers."
+    },
+    {
+      "match": "https://(?:github\\.com|raw\\.githubusercontent\\.com)/stablyai/(?:orca-(?:community-)?plugins|orca/(?:blob/)?main/docs|orca(?= --skill))[^\\s)`\"]*",
+      "reason": "The makers' texts, plugins and skills. Their downloads and their list of faults are not on this list."
+    },
+    {
+      "match": "(?:acme/|%2F)orca-plugins",
+      "reason": "An invented repository as an example."
+    },
+    {
+      "match": "`?\\bstablyai\\b`?|`orca-`|`orca-plugin`",
+      "pages": [
+        "plugins/overview",
+        "plugins/publish"
+      ],
+      "reason": "The app and GitHub look for the makers and their plugins by these names."
+    },
+    {
+      "text": "assets/home/orca/bots/lead.md",
+      "pages": [
+        "ikarus/session-walkthrough"
+      ],
+      "reason": "A file of our repository."
+    },
+    {
+      "match": "\\bOrca\\b|\\$?\\borca(?:_cli)?\\b",
+      "pages": [
+        "ikarus/permissions"
+      ],
+      "reason": "This page tells the two apps apart."
+    }
+  ],
+  "together": [
+    "Browser",
+    "CLI",
+    "Computer",
+    "Desktop",
+    "Mobile",
+    "Model",
+    "OAuth",
+    "PR",
+    "Run",
+    "Server",
+    "Servers",
+    "Session",
+    "Settings",
+    "VPS"
+  ]
+}
