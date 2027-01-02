@@ -33,7 +33,7 @@ tasks:
     desc: Check the working tree, outgoing history, renders and sandbox
     cmds:
       - cargo build --locked -p slop
-      # It does all that `slop quality` does, so the commits are read once.
+      # It does all that `ikarus quality` does, so the commits are read once.
       - target/debug/slop check
       - target/debug/slop fork check
 
