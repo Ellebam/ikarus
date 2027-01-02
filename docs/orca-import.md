@@ -272,7 +272,7 @@ After a stop the folder holds a part of the work. Throw it away and begin with a
 
 ## Build without a network
 
-A release is somebody else's code, and its build runs hundreds of programs. They get no network and no secret, so a bad release can neither fetch more nor send anything away. The Linux server and the part that is the same for every computer are built this way. **The build of the Mac app still has a network.**
+A release is somebody else's code, and its build runs hundreds of programs. They get no network and no secret, so a bad release can neither fetch more nor send anything away. The Linux server and the part that is the same for every computer are built this way. **The build of the Mac app still has a network, and so has the common part that GitHub builds for it.**
 
 1. `fork/load.sh <release> <folder>` downloads the packages with the network open. It runs no program of the release. pnpm and cargo see only the lists of the packages, because other files of the release, such as `config/pnpmfile.cjs`, can name a program that they would start. Each list holds the checksum of each package. With a Rust target behind the folder it also gets Rust and the crates.
 2. For the server, `fork/linux/pins.mjs` downloads the version of Node and the one package that the build would otherwise fetch itself, by the checksums in the release.
