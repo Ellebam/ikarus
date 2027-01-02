@@ -181,12 +181,16 @@ pub(super) fn job(
     }
     for plot in &plots {
         if !bots::planet(&overlay, root, plot) {
-            let make = Paths::declare_shown(
-                &Paths::new(home)?.config_shown(),
-                &crate::update::shell_arg(Path::new(plot)),
-            );
+            // The command goes into a shell, so it takes no other name over.
+            let word = if slop_core::api::validate::is_slug(plot, 64) {
+                plot
+            } else {
+                "NAME"
+            };
+            let make = Paths::declare_shown(&Paths::new(home)?.config_shown(), word);
             return Err(io::Error::other(format!(
-                "There is no planet {plot}. A planet is a project that Ikarus knows. Make it with the next line and write in `plots/{plot}/target.md` what it is about. Then set up the bot again.\n{make}"
+                "There is no planet {}. A planet is a project that Ikarus knows. Make it with the next line and write in `plots/{word}/target.md` what it is about. Then set up the bot again.\n{make}",
+                plot.escape_debug()
             )));
         }
     }

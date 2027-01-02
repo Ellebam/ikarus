@@ -179,6 +179,22 @@ fn only_a_clear_answer_is_saved() {
     assert_eq!(out.matches("Which bot should").count(), 1, "{out}");
 }
 
+/// Somebody copies the command of the hint into a shell, so only a plain name stands in it.
+#[test]
+fn a_planet_name_that_is_not_plain_stays_out_of_the_command() {
+    let t = onboard::empty();
+    let make = "overlay && ikarus plots declare NAME";
+    for name in ["x\u{1b}[31m';touch PWN #", "My Project", "$(id)"] {
+        let step = ["onboard", "--headless", "--step", "bots"];
+        let mut cmd = t.cmd(&t.slop);
+        let out = cmd.args(step).args(["--bot", "Dispatcher", name]).output();
+        let said = String::from_utf8(out.unwrap().stderr).unwrap();
+        assert!(said.trim_end().ends_with(make), "{said}");
+        assert!(said.contains("`plots/NAME/target.md`"), "{said}");
+        assert!(!said.contains('\u{1b}'), "{said}");
+    }
+}
+
 /// A planet that is not there is named with the way to one, and a step that fails gives the computer no name.
 #[test]
 fn a_bot_step_that_fails_changes_nothing() {
