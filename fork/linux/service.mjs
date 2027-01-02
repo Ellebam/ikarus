@@ -206,6 +206,8 @@ async function killed(step, moments, seconds) {
   }
   return who
 }
+/** When this container started, as its first process knows it. */
+const boots = () => fs.readFileSync('/proc/1/stat', 'utf8').split(') ')[1].split(' ')[19]
 const shoot = (who, whom = 'all') => systemctl(who, 'kill', '--signal=KILL', `--kill-whom=${whom}`, UNIT.ikarus)
 
 /** A kill in the middle of a start and of a restart, once of every process and once of the first one alone. */
