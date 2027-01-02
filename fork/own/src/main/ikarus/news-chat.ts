@@ -1,23 +1,27 @@
 // A chat that news from GitHub started only reads and writes its answer. It stays that way for good, also when the owner
 // writes in it. The app itself notes who started a chat when it opens, so nothing more is stored here.
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
-import { newsMayCall } from '#shared/ikarus/news-may-call'
+import { NEWS_MARK, newsMayCall, ONLY_READS } from '#shared/ikarus/news-may-call'
 import type { memberTurnRefuses } from '../runtime/rpc/methods/bots/access/member-turn'
 import { readBotConversationActsFor } from '../bots/access/bot-conversation-acts-for'
 import { requireStructuredHost } from '../bots/hosts/bot-structured-host'
+import type { SessionEnvResolver } from '../runtime/agent-session/launch/structured-session-env-resolver'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { orchestrationDbClassLoading } from '../runtime/orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 
-const ONLY_READS = 'News from GitHub started this chat, so it can only read and write its answer here.'
 const NOT_SEEN = 'Ikarus cannot see right now what started this chat, so it changes nothing. Try again in a moment.'
 
 /** Whether news started this chat, the one before it was cleared, or the one that it is a copy of. Fails when nobody
  *  can tell. */
 export async function startedByNews(runtime: OrcaRuntimeService, chat: string): Promise<boolean> {
   await requireStructuredHost(runtime)
+  return recordedAsNews(runtime, chat)
+}
+
+async function recordedAsNews(runtime: OrcaRuntimeService, chat: string): Promise<boolean> {
   await orchestrationDbClassLoading()
   const records = readAgentSessionRecordStore()
   const db = runtime.parts.orchestration.getOrchestrationDb()
@@ -35,6 +39,16 @@ export async function startedByNews(runtime: OrcaRuntimeService, chat: string): 
   }
   return false
 }
+
+/** Marks the agent of a chat of news when it starts. When nobody can tell, each command still asks the app. */
+export const withNewsMark = <Chats extends { resolveSessionEnv: SessionEnvResolver }>(runtime: OrcaRuntimeService, chats: Chats): Chats => ({
+  ...chats,
+  resolveSessionEnv: async (record, launch) => {
+    const env = await chats.resolveSessionEnv(record, launch)
+    const news = await recordedAsNews(runtime, record.sessionId).catch(() => false)
+    return news ? { ...env, [NEWS_MARK]: '1' } : env
+  }
+})
 
 /** What a chat of news says stays in it, so the other chats of its bot do not hear of it by themselves. */
 export async function withoutNews<Chat extends { id: string }>(runtime: OrcaRuntimeService, chats: Chat[]): Promise<Chat[]> {

@@ -1,8 +1,10 @@
 // A chat that news from GitHub started only reads and writes its answer: IKARUS_TREE=<changed tree> node --test fork/test/news-only-reads.test.mjs
 // The gate, the command line and the start of a run are the real files of the app. Chats and the agent are made up.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { builtinModules, registerHooks, stripTypeScriptTypes } from 'node:module'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -17,6 +19,12 @@ const STAND_INS = {
   'bot-conversation-acts-for': 'export const readBotConversationActsFor = (_, id, db) => { if (!db) throw new Error("not open yet"); if (madeUp.broken) throw new Error("cannot be read"); return madeUp.started[id] }; export const botHomeOfChat = () => "owner"; export const automationHome = botHomeOfChat',
   'canonical-orca-session-id': 'export const canonicalOrcaSessionId = (id) => madeUp.cleared[id] ?? id; export const createCanonicalOrcaSessionResolver = () => canonicalOrcaSessionId; export const createChatOrcaSessionIdResolver = createCanonicalOrcaSessionResolver',
   'structured-session-lineage': 'export const readAgentSessionRecordStore = () => ({ getRecord: (id) => madeUp.records[id] ?? null }); export const clearedInto = () => null',
+  'structured-worker-authority': 'export const resolveStructuredWorkerIdentityForSession = () => null',
+  'runtime-structured-agent-session-bootstrap': 'export const ensureRuntimeStructuredAgentSessionHost = async (host) => { madeUp.hostDeps = host }',
+  'bot-chat-host-deps': 'export const botChatHostDeps = () => madeUp.chatDeps',
+  'structured-agent-launch-record-admission': 'export const admittedRecord = (_, __, sessionId) => ({ sessionId })',
+  'agent-session-launch-directory': 'export const resolveAgentSessionLaunchDirectory = async () => "/"',
+  'structured-chat-codex-home-env': 'export const withSelectedCodexHomeForOtherAgent = async ({ env, inheritedEnvToDelete }) => ({ env, inheritedEnvToDelete })',
   'bot-structured-host': 'export const requireStructuredHost = async () => ({})',
   'orchestration-db-class': 'export const orchestrationDbClassLoading = () => madeUp.loading',
   'member-turn': 'export const memberTurnRefuses = (...given) => { madeUp.given = given.slice(1); return madeUp.member }',
@@ -39,7 +47,7 @@ const STAND_INS = {
   'bot-run-target': 'export const botForFreshRun = ({ bot }) => bot',
   'automation-run-message-capture': 'export const captureAutomationRunMessage = () => ({ runId: "r" })'
 }
-const REAL = /\/(rpc-request-admission-prologue|news-chat|news-run|plain-words|declared-rpc-callers\.generated|rpc-caller-identity|rpc-response|automation-event-prompt|bot-automation-launch|automation-rerun|automation-run-operation|bot-turn-source|bot-recent-chats|bot-run-results|bot-run-result-note)$/
+const REAL = /\/(rpc-request-admission-prologue|news-chat|news-run|plain-words|declared-rpc-callers\.generated|rpc-caller-identity|rpc-response|automation-event-prompt|bot-automation-launch|automation-rerun|automation-run-operation|bot-turn-source|bot-recent-chats|bot-run-results|bot-run-result-note|start-structured-chat-host|structured-agent-launch-composition|structured-session-child-env|shared-tool-process-session-env|inherited-orca-identity-env|spawn-env-keys)$/
 const code = (text) => `data:text/javascript,${encodeURIComponent(text)}`
 function yes(name, file) {
   const text = readFileSync(new URL(file), 'utf8')
@@ -56,7 +64,7 @@ if (!skip) {
       const from = context.parentURL ?? ''
       if (!from.endsWith('.ts')) return next(name, context)
       // The command asks the real gate, without a running app.
-      if (from.endsWith('/cli/ikarus/ask-here-first.ts') && name.endsWith('/client.js')) return next(code('export class RuntimeClient { constructor(...to) { madeUp.to = to } call(method) { return madeUp.ask(method) } }'), context)
+      if (from.endsWith('/cli/ikarus/ask-here-first.ts') && name.endsWith('/client.js')) return next(code('export class RuntimeClient { constructor(...to) { madeUp.to = to } call(method) { return madeUp.ask(method, this) } }'), context)
       const stand = STAND_INS[path.basename(name)]
       if (stand && from.includes('/src/main/')) return next(code(stand), context)
       if (name.startsWith('#shared/')) return next(pathToFileURL(path.join(TREE, 'src/shared', `${name.slice(8)}.ts`)).href, context)
@@ -159,22 +167,24 @@ test('the check of the app for teams stays, with its own words', { skip }, async
   assert.equal(world.given[0], 'bots.update')
 })
 
-/** Runs `use` as a command of this chat. */
-async function inChat(chat, use) {
-  const before = process.env.ORCA_AGENT_SESSION_ID
+/** Runs `use` as a command of this chat, with `env` as its agent got it. */
+async function inChat(chat, use, env = {}) {
+  const home = mkdtempSync(path.join(tmpdir(), 'news-'))
+  const names = ['ORCA_AGENT_SESSION_ID', 'ORCA_USER_DATA_PATH', 'IKARUS_NEWS_CHAT']
+  const before = names.map((name) => process.env[name])
+  const set = (name, value) => (value === undefined ? delete process.env[name] : (process.env[name] = value))
   world.asked = []
   world.ask = async (method) => {
     world.asked.push(method)
     const answer = await call(process.env.ORCA_AGENT_SESSION_ID, method)
     if (answer !== 'goes on') throw new Error(answer)
   }
-  if (chat) process.env.ORCA_AGENT_SESSION_ID = chat
-  else delete process.env.ORCA_AGENT_SESSION_ID
+  names.forEach((name, at) => set(name, [chat ?? undefined, home, env.IKARUS_NEWS_CHAT][at]))
   try {
-    return await use()
+    return await use(home)
   } finally {
-    if (before === undefined) delete process.env.ORCA_AGENT_SESSION_ID
-    else process.env.ORCA_AGENT_SESSION_ID = before
+    names.forEach((name, at) => set(name, before[at]))
+    rmSync(home, { recursive: true })
   }
 }
 
@@ -183,7 +193,7 @@ test('nothing goes to another computer from a chat of news, also not a question'
   const { askBeforeOtherComputer } = await from('cli/ikarus/ask-here-first.ts')
   await inChat(NEWS, async () => {
     await assert.rejects(askBeforeOtherComputer(true), { message: CLOSED })
-    assert.deepEqual(world.to, [undefined, undefined, null, null], 'asks the app on this computer')
+    assert.deepEqual(world.to, [undefined, 2000, null, null], 'asks the app on this computer, and not for long')
     await askBeforeOtherComputer(false)
   })
   assert.deepEqual(world.asked, ['host.platform'])
@@ -225,15 +235,92 @@ test('a normal chat and a shell run each command as before, also without the app
   assert.deepEqual(world.asked, ['host.platform'])
   await inChat(null, () => askBeforeCommand('environment rm', here))
   assert.deepEqual(world.asked, [])
-  await inChat(NORMAL, async () => {
-    // The app is closed, or the chat belongs to another app.
-    for (const why of ['runtime_unavailable', 'runtime_source_mismatch']) {
-      world.ask = async () => { throw new RuntimeClientError(why, why) }
-      await askBeforeCommand('open', here)
+})
+
+const SILENT = ['runtime_unavailable', 'runtime_timeout', 'runtime_source_mismatch', 'runtime_source_unverifiable']
+
+test('without an answer of the app a normal chat goes on, and a chat of news stays closed', { skip }, async () => {
+  fresh()
+  const { askBeforeCommand, askBeforeOtherComputer } = await from('cli/ikarus/ask-here-first.ts')
+  const { RuntimeClientError } = await from('cli/runtime/connection/types.ts')
+  const ways = [() => askBeforeCommand('skills install', { client: { isRemote: false } }), () => askBeforeCommand('bot list', { client: { isRemote: true } }), () => askBeforeOtherComputer(true)]
+  const fails = (code) => (world.ask = async () => { throw new RuntimeClientError(code, code) })
+  for (const way of ways) {
+    for (const code of SILENT) {
+      await inChat(randomUUID(), async () => {
+        fails(code)
+        await way()
+        world.ask = () => assert.fail('asks a silent app again')
+        await way()
+      })
     }
-    world.ask = async () => { throw new RuntimeClientError('runtime_timeout', 'no answer') }
-    await assert.rejects(askBeforeCommand('open', here), { message: 'no answer' })
+    await inChat(randomUUID(), async () => {
+      fails('forbidden')
+      await assert.rejects(way(), { message: 'forbidden' }, 'an answer counts')
+    })
+  }
+  await inChat(NEWS, async () => {
+    for (const way of ways) {
+      for (const code of SILENT) {
+        fails(code)
+        await assert.rejects(way(), { message: CLOSED, code: 'forbidden' })
+      }
+    }
+    await askBeforeCommand('bot list', { client: { isRemote: false } })
+  }, { IKARUS_NEWS_CHAT: '1' })
+})
+
+test('while the app starts again, a command of a normal chat does not wait for it', { skip }, async () => {
+  fresh()
+  const { askBeforeCommand } = await from('cli/ikarus/ask-here-first.ts')
+  const { getRuntimeRestartMarkerPath } = await from('shared/remote-runtime/bootstrap/runtime-restart-marker.ts')
+  await inChat(NORMAL, async (home) => {
+    writeFileSync(getRuntimeRestartMarkerPath(home), JSON.stringify({ reason: 'update', pid: process.pid, writtenAt: Date.now() }))
+    await askBeforeCommand('skills install', { client: { isRemote: false } })
+    assert.deepEqual(world.asked, [])
   })
+})
+
+/** What the agent of this chat gets, from the real parts that start the host and put a launch together. */
+async function launched(chat, { agent = 'claude', own = {} } = {}) {
+  const { startStructuredChatHost } = await from('main/runtime/session-tabs/chat/start-structured-chat-host.ts')
+  const { composeStructuredLaunch } = await from('main/runtime/agent-session/launch/structured-agent-launch-composition.ts')
+  world.chatDeps = { resolveSessionEnv: async () => world.project ?? null, other: 'stays' }
+  const any = () => new Proxy(function () {}, { get: () => any(), apply: () => any() })
+  await startStructuredChatHost({ host: { service: runtime, inputs: {}, agentSessionClaimSigner: {} }, chats: any(), commands: any(), orchestration: {}, events: {}, bots: {}, mail: {}, workers: any(), threads: any(), agents: {}, usageLimits: any() }, { chatWorkerEvents: {} })
+  const deps = world.hostDeps.botStructuredSessionHostDeps()
+  assert.equal(deps.other, 'stays')
+  const sources = { store: {}, resolveSessionEnv: deps.resolveSessionEnv, resolveWorkspacePath: async () => '/' }
+  const launch = composeStructuredLaunch({ agent }, sources, async () => ({ launch: {}, env: { A: 'a', ...own }, inheritedEnvToDelete: [] }))
+  return launch({ identity: { sessionId: chat }, spawnToken: 's' })
+}
+
+test('the agent of a chat of news is told so when it starts, and no other agent', { skip }, async () => {
+  fresh()
+  const news = await launched(NEWS)
+  assert.equal(news.env.IKARUS_NEWS_CHAT, '1')
+  assert.equal(news.commandEnv.IKARUS_NEWS_CHAT, '1', 'also where the agent makes the environment of its commands anew')
+  assert.ok(!news.envToDelete.includes('IKARUS_NEWS_CHAT'))
+  world.cleared[LATER] = NEWS
+  assert.equal((await launched(LATER)).env.IKARUS_NEWS_CHAT, '1', 'after it was cleared')
+  world.project = { B: 'b' }
+  assert.deepEqual([(await launched(NEWS)).env.B, (await launched(NORMAL)).env.B], ['b', 'b'])
+  world.project = null
+  for (const normal of [await launched(NORMAL), ((world.broken = true), await launched(NEWS))]) {
+    assert.ok(!('IKARUS_NEWS_CHAT' in normal.env) && !('IKARUS_NEWS_CHAT' in normal.commandEnv))
+  }
+})
+
+test('a process that several chats share keeps no mark, and each of them gets its own', { skip }, async () => {
+  const { CALLER_IDENTITY_ENV } = await from('shared/agent-session/lifecycle/launch/agent-session-caller-env.ts')
+  const { withoutCallerIdentity } = await from('main/runtime/agent-session/environment/structured-session-child-env.ts')
+  const { sharedToolProcessSessionEnv } = await from('main/runtime/agent-session/environment/shared-tool-process-session-env.ts')
+  const { stripInheritedOrcaIdentityEnv } = await from('main/pty/host-env/inherited-orca-identity-env.ts')
+  const env = { IKARUS_NEWS_CHAT: '1', A: 'a' }
+  assert.ok(CALLER_IDENTITY_ENV.includes('IKARUS_NEWS_CHAT'))
+  assert.deepEqual(withoutCallerIdentity(env, []).env, { A: 'a' })
+  assert.equal(sharedToolProcessSessionEnv(env, 't').caller.IKARUS_NEWS_CHAT, '1')
+  assert.deepEqual(stripInheritedOrcaIdentityEnv(env, 'darwin'), { A: 'a' }, 'the app itself never has it')
 })
 
 const EVENT = { triggerId: 't', source: 'github', event: 'issue_opened', key: 'issue:1:opened', subject: 'acme/tool#5', occurredAt: Date.UTC(2027, 0, 1), actor: 'guest', place: 'acme/tool', text: 'The login breaks\n\nSince today.' }

@@ -158,7 +158,7 @@ In the Ikarus app a rule of a bot can start it when an issue, a pull request, a 
 
 News start a bot only when the rule opens a new chat (`--runs-in new`), sends its result nowhere (`--results-to none`) and names a private project. A public project is open to strangers, so nothing starts there. When GitHub does not say who can write, nothing starts either. The list names the reason each time.
 
-The bot writes its answer in that new chat. You find the chat in the activity list of the bot, under the plain title of the news. There the bot can read, and Ikarus refuses each of its commands that sends, starts, closes, hands over or changes something or that goes to another computer. When the bot fails or is stopped, its words stay in that chat too. It stays that way for good, also when you write in this chat. To let the bot act, tell it in another chat. This block is no lock, because the bot has a shell.
+The bot writes its answer in that new chat. You find the chat in the activity list of the bot, under the plain title of the news. There the bot can read, and Ikarus refuses each of its commands that sends, starts, closes, hands over or changes something or that goes to another computer, also while the app is closed or slow. When the bot fails or is stopped, its words stay in that chat too. It stays that way for good, also when you write in this chat. To let the bot act, tell it in another chat. This block is no lock, because the bot has a shell.
 
 ### The bare `orca` command
 

@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/session-tabs/chat/start-structured-chat-host.ts",
+  "line": "botChatHostDeps(deps, requireStore, wire),",
+  "text": "withNewsMark(deps.host.service, botChatHostDeps(deps, requireStore, wire)),",
+  "reason": "The app can be closed or slow. So the agent of a chat of news is told at its start what its chat is, and its commands stay refused.",
+  "test": "fork/test/news-only-reads.test.mjs"
+}
