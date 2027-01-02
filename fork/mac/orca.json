@@ -1,0 +1,7 @@
+{
+  "about": "Orca's own file for the Mac of the release in fork/brand.json, for the try beside it. It is fetched only on a throwaway Mac.",
+  "file": "Orca-1.4.329-arm64-mac.zip",
+  "sha256": "ea299b631a7a090de2b4a646d329a282aa1737e44a20d597cfe3719f2a3534f1",
+  "id": "com.stablyai.orca",
+  "team": "6CX3WHS9HZ"
+}
