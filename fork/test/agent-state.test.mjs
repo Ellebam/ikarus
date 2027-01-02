@@ -279,3 +279,18 @@ test('the switch says on for Codex with our start, and off with the reason when 
   fs.unlinkSync(path.join(own, 'codex-start', 'arguments'))
   assert.deepEqual(switchRow('codex', await trueState(status('', 'codex', { ...refused, configPath })), false), { agent: 'codex', present: false }, 'off needs no reason')
 })
+
+test('a person who keeps chat in the first set-up gets the hooks switched on too', async () => {
+  const { startAgentHookBirthProof } = await import(at('main/agent-hooks/installation/agent-hook-birth-proof.ts'))
+  for (const agentDefaultSurface of ['terminal', 'chat']) {
+    const settings = { agentDefaultSurface }
+    const store = {
+      profileBornThisLoad: true,
+      getSettings: () => settings,
+      parts: { preferences: { getOnboarding: () => ({ closedAt: 1 }) } },
+      updateSettingsAndFlush: async (patch, { shouldUpdate, onCommitted }) => shouldUpdate(settings) && (Object.assign(settings, patch), onCommitted())
+    }
+    await startAgentHookBirthProof(store, { rootTrace: 'absent', isServeMode: false, readFootprint: async () => 'absent' })
+    assert.deepEqual([settings.agentStatusHooksEnabled, settings.agentHookAdmission], [true, { version: 3, phase: 'awaiting_launch' }], agentDefaultSurface)
+  }
+})
