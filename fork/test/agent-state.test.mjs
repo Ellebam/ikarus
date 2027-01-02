@@ -218,7 +218,9 @@ test('Codex gets no hook of ours while the one of Orca tells the same, when hook
   for (const shell of all) {
     put('.codex/hooks.json', '{"command":"/bin/sh \\"${HOME-}/.orca/agent-hooks/codex-hook.sh\\""}')
     assert.deepEqual(args(shell, 'exec'), withStart(start, ['exec']), `${shell[0]}: Orca was removed`)
-    put('.orca/agent-hooks/codex-hook.sh', '#!/bin/sh\n')
+    const script = put('.orca/agent-hooks/codex-hook.sh', '#!/bin/sh\n')
+    assert.deepEqual(args(shell, 'exec'), withStart(start, ['exec']), `${shell[0]}: the hook of Orca cannot run its script`)
+    fs.chmodSync(script, 0o755)
     assert.deepEqual(args(shell, 'exec'), ['exec'], `${shell[0]}: Orca tells`)
     assert.deepEqual(args(shell, 'exec', { CODEX_HOME: path.join(home, 'other') }), withStart(start, ['exec']), `${shell[0]}: another folder of Codex without the hook of Orca`)
     fs.rmSync(path.join(home, '.codex'), { recursive: true })
@@ -240,9 +242,11 @@ test('a terminal gets no start of Codex when Codex is switched off or runs in Li
     applyCodexStartEnv(env, { userDataPath: own, agentStatusHooksEnabled: true, ...more })
     assert.deepEqual(env, {})
   }
-  const env = {}
-  applyCodexStartEnv(env, { userDataPath: own, agentStatusHooksEnabled: false })
-  assert.equal(fs.existsSync(env.IKARUS_CODEX_START), false, 'hooks are off')
+  for (const more of [{ agentStatusHooksEnabled: false }, { agentStatusHooksEnabled: true, allowLocalHook: (agent) => agent !== 'codex' }]) {
+    const env = {}
+    applyCodexStartEnv(env, { userDataPath: own, ...more })
+    assert.equal(fs.existsSync(env.IKARUS_CODEX_START), false, 'hooks are off, for all or for Codex alone')
+  }
 })
 
 test('the hook of Codex runs only the script that its hash stands for', (t) => {

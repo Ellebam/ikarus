@@ -69,14 +69,14 @@ export function hasCodexStart(): boolean {
   return existsSync(startFile(ownFolder()))
 }
 
-type Terminal = { userDataPath: string; isWsl?: boolean; agentStatusHooksEnabled?: boolean; disabledTuiAgents?: Iterable<unknown> | null }
+type Terminal = { userDataPath: string; isWsl?: boolean; agentStatusHooksEnabled?: boolean; allowLocalHook?: (agent: 'codex') => boolean; disabledTuiAgents?: Iterable<unknown> | null }
 
 /** A terminal knows the place of the file also while it is not there, so switching on later reaches it. */
 export function applyCodexStartEnv(env: Record<string, string>, opts: Terminal): void {
   delete env[CODEX_START]
   if (process.platform === 'win32' || opts.isWsl || !isTuiAgentEnabled('codex', opts.disabledTuiAgents)) return
   env[CODEX_START] = startFile(opts.userDataPath)
-  if (opts.agentStatusHooksEnabled) publishCodexStart(opts.userDataPath)
+  if (opts.agentStatusHooksEnabled && opts.allowLocalHook?.('codex') !== false) publishCodexStart(opts.userDataPath)
 }
 
 /** At the start of the app and after the first set-up, so the switch is right before the first terminal. */

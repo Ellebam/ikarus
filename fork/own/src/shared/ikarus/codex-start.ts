@@ -2,7 +2,7 @@
 export const CODEX_START = 'IKARUS_CODEX_START'
 
 // True while a hook of Orca tells the same, so its entry is there and the script that it names too.
-const SCRIPT_OF_ORCA = `test -f "$HOME/.orca/agent-hooks/codex-hook.sh"`
+const SCRIPT_OF_ORCA = `test -r "$HOME/.orca/agent-hooks/codex-hook.sh" -a -x "$HOME/.orca/agent-hooks/codex-hook.sh"`
 const ENTRY_OF_ORCA = `grep -qs 'agent-hooks/codex-hook[.]'`
 
 /** Ours go first, so a hook or a ban that the person gives on the command line wins. For bash and zsh. */
