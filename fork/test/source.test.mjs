@@ -94,6 +94,16 @@ test('a change of ours gives another value, and the release keeps its own', () =
   assert.equal(now.tree, before.tree)
 })
 
+test('a file that Git ignores is named too, because it goes into the build like the others', () => {
+  const w = world()
+  w.put('.gitignore', '.DS_Store\ntmp/\n')
+  w.commit('ignore')
+  w.put('fork/own/.DS_Store', 'x')
+  w.put('fork/own/src/tmp/left.ts', 'x')
+  w.put('tmp/outside.ts', 'x')
+  assert.deepEqual(w.values().open, ['fork/own/.DS_Store', 'fork/own/src/tmp/left.ts'])
+})
+
 test('open changes of ours are named, and nothing outside fork/', () => {
   const w = world()
   w.put('fork/brand.json', `${readFileSync(join(w.root, 'fork/brand.json'), 'utf8')}\n`)

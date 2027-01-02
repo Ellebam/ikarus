@@ -98,7 +98,7 @@ A worker's checkout lacks the instruction files of other tools, such as `.claude
 | `tree` | The Git tree of `orca/`, one number for all its files |
 | `commit` | Our commit |
 | `changes` | The Git tree of `fork/`, one number for all our changes |
-| `open` | Files in `fork/` that were changed and not committed. An official build has none |
+| `open` | Files in `fork/` that were changed or are new and not committed, also those that Git ignores. An official build has none |
 
 | Build | Where it says so |
 |---|---|

@@ -41,8 +41,8 @@ function release() {
 
 function values() {
   const lock = release()
-  // One name for each line, as it is, also with a space or an umlaut.
-  const open = git(root, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--', 'fork'])
+  // One name for each line, as it is, also with a space or an umlaut. Ignored files count, because apply.mjs puts them in too.
+  const open = git(root, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all', '--ignored', '--', 'fork'])
   return {
     release: lock.release,
     releaseCommit: lock.commit,
