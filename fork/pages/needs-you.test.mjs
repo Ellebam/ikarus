@@ -17,7 +17,7 @@ const titles = (page, part) => page.getByRole('region', { name: part, exact: tru
 const SUGGESTIONS = 'Suggestions, nobody waits for these'
 
 test('the list', { timeout: 600_000 }, async (t) => {
-  const show = await openPages(t)
+  const show = await openPages(t, '/src/ikarus/door/PageContent.tsx')
   const enter = (page) => page.getByRole('button', { name: 'Needs you' }).click()
   const row = (page, name) => page.getByRole('listitem').filter({ hasText: name }).getByRole('button')
 
