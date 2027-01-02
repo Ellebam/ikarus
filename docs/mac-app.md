@@ -58,15 +58,15 @@ Orca's release is code of others, and its build starts hundreds of programs. Non
 
 1. `fork/load.sh` and `fork/mac/load.mjs` load everything while the network is open: the packages, Rust, Electron with its headers, the Node that goes into the app and one tool of the packer. They start no program of the release, and a file counts only with its checksum.
 2. `fork/mac/build.sh` starts itself again inside a fence, `fork/mac/shut.sh`. That one first looks that a call goes through outside of the fence and not inside.
-3. A program in the fence cannot ask the Mac to start another one outside of it. It also reaches no service of the Mac except the four that `fork/mac/shut.sb` names, because others load files or show web pages for whoever asks. The service for signing keys is closed too.
+3. A program in the fence cannot ask the Mac to start another one outside of it. It also reaches no service of the Mac, because some of them load files, show web pages or start programs for whoever asks. The service for signing keys is closed too, and so is the local network of the Mac.
 
 Swift normally puts a fence around itself, and the Mac refuses a second one inside ours. So `build.sh` switches that one off for the build.
 
 Orca's packer starts the whole app once to fill a cache. That needs more services of the Mac, so `fork/seam/mac/code-cache.json` leaves it out. The app fills this cache itself, and only its first start after each new version takes a little longer.
 
-When a later release needs one more service, a step fails, sometimes without a clear reason. The Mac often writes down which service it was: `log show --last 10m --predicate 'eventMessage CONTAINS "deny(1) mach-lookup"'`. Open it in `shut.sb` only if it calls nobody outside for others.
+A program in the fence does not even learn the name of the user. When a step of a later release needs that or another service, it fails, sometimes without a clear reason. Start the step once without the fence to see whether that is the cause, on a Mac without anything of yours. Then leave out what needs the service, as with the cache above. A service cannot be opened alone, because the same way also starts programs outside the fence.
 
-The fence ends with the build. On your own Mac it has limits. It keeps nobody from reading or changing your files, and a changed file can start something later. A program in it still reaches others that listen for calls from the same Mac, and one of those could call out for it. Socket files, as Docker has one, work only in the temporary folder of this build and in `/private/tmp/oth-…`, where a check of the release puts one. And what a program of the release leaves on the disk is still there for the steps after it. In the separate jobs the next step is a fresh Mac.
+The fence ends with the build. On your own Mac it has limits. It keeps no program from reading or changing your files or from stopping your programs, and a changed file can start something later. Socket files, as Docker has one, work only in the temporary folder of this build and in `/private/tmp/oth-…`, where a check of the release puts one. And what a program of the release leaves on the disk is still there for the steps after it. In the separate jobs the next step is a fresh Mac.
 
 ## The jobs
 
@@ -103,7 +103,7 @@ A merge to `main` builds nothing for the Mac, so the separate jobs of a release 
 | A picture is new or has moved | Say in `fork/pictures.mjs` what it shows |
 | A file is not in `fork/handover.json` | Look at what made the file. Add it to the list only when the app needs it |
 | A program is not in `fork/mac/sign.json` | Look at what made it. Add it with the rights it needs, before the program that holds it |
-| `BROKEN the fence lets a call … out` or `BROKEN the build has a way out` | Nothing was built. Do not go around it. Look at what changed in `fork/mac/shut.sb` or in the version of macOS |
+| `BROKEN the fence lets …` or `BROKEN the build has a way out` | Nothing was built. Do not go around it. Look at what changed in `fork/mac/shut.sb`, `fork/mac/shut.sh` or in the version of macOS |
 | `BROKEN no way out before the fence` | This Mac had no network for a moment, so nothing could be compared. Start again |
 | A step of the build fails and its log names an address | The release wants something new from outside. Find out what it is, and add it with its checksum to `fork/mac/load.json` |
 | A job was dropped because GitHub had no Mac, or failed by chance | Start the failed jobs again. They take the builds of the first try |

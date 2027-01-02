@@ -16,12 +16,12 @@ const net = require('net'), dns = require('dns').promises, dgram = require('dgra
 const tcp = (to) => new Promise((done) => { const s = net.connect(to); s.setTimeout(3000, () => { s.destroy(); done('no answer') }); s.on('connect', () => { s.destroy(); done('open') }); s.on('error', (e) => done(e.code)) })
 const wait = (at) => new Promise((done, bad) => { const s = net.createServer(); s.on('error', bad); s.listen(at, () => done(s)) })
 const main = async () => {
-  const near = await wait({ host: '127.0.0.1', port: 0 }), socket = await wait(process.argv[1])
+  const near = await wait({ host: '127.0.0.1', port: 0 }).then(() => 'open', (e) => e.code), socket = await wait(process.argv[1])
   const said = {
     address: await tcp({ host: '192.0.2.1', port: 443 }), six: await tcp({ host: '2001:db8::1', port: 443 }),
-    udp: await new Promise((done) => { const u = dgram.createSocket('udp4'); u.send('x', 53, '192.0.2.1', (e) => { done(e ? e.code : 'open'); u.close() }) }),
+    udp: await new Promise((done) => { const u = dgram.createSocket('udp4'); u.on('error', (e) => done(e.code)); u.send('x', 53, '192.0.2.1', (e) => { done(e ? e.code : 'open'); u.close() }) }),
     name: await dns.lookup('example.com').then(() => 'open', (e) => e.code),
-    near: await tcp({ host: '127.0.0.1', port: near.address().port }), socket: await tcp({ path: process.argv[1] })
+    near, local: await tcp({ host: '127.0.0.1', port: Number(process.argv[2]) }), socket: await tcp({ path: process.argv[1] })
   }
   console.log(JSON.stringify(said)); process.exit(0)
 }
@@ -34,14 +34,18 @@ const fresh = () => {
 function inside(rules) {
   const folder = fresh()
   writeFileSync(join(folder, 'rules'), rules)
-  const { stdout, stderr } = spawnSync('/usr/bin/sandbox-exec', ['-D', `own=${folder}`, '-f', join(folder, 'rules'), process.execPath, '-e', calls, join(folder, 's')], { encoding: 'utf8' })
+  const { stdout, stderr } = spawnSync('/usr/bin/sandbox-exec', ['-D', `own=${folder}`, '-f', join(folder, 'rules'), process.execPath, '-e', calls, join(folder, 's'), String(near.address().port)], { encoding: 'utf8' })
   assert.ok(stdout, stderr)
   return JSON.parse(stdout)
 }
+// It listens outside of the fence, as any other program of this Mac.
+const near = createServer((c) => c.end())
+await new Promise((done) => near.listen(0, '127.0.0.1', done))
+after(() => near.close())
 const onMac = { skip: process.platform !== 'darwin' && 'only a Mac has this fence' }
 
-test('no call leaves the computer, and its own programs still talk to each other', onMac, () => {
-  assert.deepEqual(inside(fence), { address: 'EPERM', six: 'EPERM', udp: 'EPERM', name: 'ENOTFOUND', near: 'open', socket: 'open' })
+test('no call leaves the computer or reaches its local network, and the programs of the build still talk to each other', onMac, () => {
+  assert.deepEqual(inside(fence), { address: 'EPERM', six: 'EPERM', udp: 'EPERM', name: 'ENOTFOUND', near: 'EPERM', local: 'EPERM', socket: 'open' })
 })
 test('a rule that is too wide is found', onMac, () => {
   // This one also fits a call to outside, because that has no address of its own yet.
@@ -76,11 +80,11 @@ test('no service of the Mac calls out for a program in the fence', onMac, () => 
 int main(int n, char **names) { for (int i = 1; i < n; i++) { mach_port_t to; puts(bootstrap_look_up(bootstrap_port, names[i], &to) ? "closed" : "open"); } }`)
   const made = spawnSync('/usr/bin/clang', ['-Wno-deprecated-declarations', '-o', join(folder, 'ask'), join(folder, 'ask.c')], { encoding: 'utf8' })
   assert.equal(made.status, 0, made.stderr)
-  // The first loads files for others, the second starts programs, the third asks the makers of a certificate. The last one only knows the names of the users.
+  // The first loads files for others, the second starts programs, the third asks the makers of a certificate, and the last one knows the names of the users.
   const services = ['com.apple.nsurlsessiond', 'com.apple.coreservices.launchservicesd', 'com.apple.trustd.agent', 'com.apple.system.opendirectoryd.libinfo']
   const ask = (...front) => spawnSync(front[0] ?? join(folder, 'ask'), [...front.slice(1), ...(front.length ? [join(folder, 'ask')] : []), ...services], { encoding: 'utf8' }).stdout.trim().split('\n')
   assert.deepEqual(ask(), ['open', 'open', 'open', 'open'], 'without the fence all four answer')
-  assert.deepEqual(ask('/usr/bin/sandbox-exec', '-D', `own=${folder}`, '-f', join(mac, 'shut.sb')), ['closed', 'closed', 'closed', 'open'])
+  assert.deepEqual(ask('/usr/bin/sandbox-exec', '-D', `own=${folder}`, '-f', join(mac, 'shut.sb')), ['closed', 'closed', 'closed', 'closed'])
 })
 test('no program gets another one started outside the fence', onMac, async () => {
   const folder = fresh()

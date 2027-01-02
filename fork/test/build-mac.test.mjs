@@ -71,6 +71,26 @@ test('a build that somebody takes out of the fence stops before the first progra
   })
   assert.deepEqual({ status, calls }, { status: 3, calls: [] }, stdout)
 })
+test('the word of the fence alone opens nothing, also on a Mac without a network', onMac, () => {
+  const { calls, status, stderr } = build((text) => {
+    const open = text.replace(/^\[ "\$\{IKARUS_SHUT.*\n/m, '').replace('/usr/bin/curl', '/usr/bin/false')
+    assert.ok(open.includes('/usr/bin/false'))
+    return open
+  })
+  assert.deepEqual({ status, calls }, { status: 3, calls: [] }, stderr)
+})
+test('no program in the fence has the Mac start a service, and no word opens the fence', onMac, () => {
+  // No such service is there, so nothing starts here. What differs is whether the Mac is asked at all.
+  const ask = ['/bin/launchctl', 'kickstart', `gui/${process.getuid()}/ikarus.not.there`]
+  const run = (...words) => spawnSync(words[0], words.slice(1), { encoding: 'utf8' })
+  assert.match(run(...ask).stderr, /Could not find/)
+  const shut = join(fork, 'mac/shut.sh')
+  const closed = run(shut, ...ask)
+  assert.ok(closed.status !== 0 && !closed.stderr.includes('Could not find'), closed.stderr)
+  assert.equal(run(shut, '/bin/echo', 'hi').stdout, 'hi\n')
+  assert.notEqual(run(shut, '-D', 'own=/', '/usr/bin/true').status, 0)
+  assert.equal(run(shut).status, 2)
+})
 test('the Swift of the Mac builds inside the fence', onMac, () => {
   const folder = mkdtempSync(join(tmpdir(), 'ikarus-swift-'))
   after(() => rmSync(folder, { recursive: true }))

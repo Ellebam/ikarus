@@ -4,7 +4,8 @@
 # The release is code of others, so the whole build runs without a way out of this computer.
 set -euo pipefail
 [ "${IKARUS_SHUT:-}" = yes ] || IKARUS_SHUT=yes exec "$(dirname "$0")/shut.sh" "$0" "$@"
-if /usr/bin/curl -sS -o /dev/null --max-time 10 https://1.1.1.1 2>/dev/null; then echo "BROKEN the build has a way out"; exit 3; fi
+# The word alone proves nothing. Inside a fence the Mac refuses a second one.
+if /usr/bin/curl -sS -o /dev/null --max-time 10 https://1.1.1.1 2>/dev/null || /usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true 2>/dev/null; then echo "BROKEN the build has a way out" >&2; exit 3; fi
 tree=$(cd "$1" && pwd)
 common=$(cd "$2" 2>/dev/null && pwd) || common=$2
 files=$3
