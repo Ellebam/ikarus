@@ -1185,6 +1185,8 @@ pub(super) fn execute(
         let home = PathBuf::from(std::env::var_os("HOME").ok_or("missing home")?);
         clients::stop(ws, &home, name, Some(handle))?;
         if stop {
+            // The workspace stays, and only a restart may start a worker there again.
+            clients::retract(ws)?;
             return Ok(json!({"stopped":true}));
         }
     }

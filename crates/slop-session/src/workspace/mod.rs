@@ -75,15 +75,7 @@ pub(crate) fn born(pid: u32) -> Result<Option<String>, String> {
     }
     let row = match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
         Ok(row) => row,
-        // A hidden process belongs to somebody else, and an ended one is not there.
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
-            ) || e.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error()) =>
-        {
-            return Ok(None);
-        }
+        Err(e) if away(&e) => return Ok(None),
         Err(_) => return Err("cannot read a process".into()),
     };
     // The name stands in brackets and can hold anything. The state comes right after it, the start 19 fields later.
@@ -96,6 +88,14 @@ pub(crate) fn born(pid: u32) -> Result<Option<String>, String> {
     let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
         .map_err(|_| "cannot read the start of this computer")?;
     Ok(Some(format!("{} {start}", boot.trim())))
+}
+
+/// Whether this error says that no process of this user has the number. A hidden process belongs to somebody else, and
+/// an ended one is not there or ends during the look. Any other error says nothing about the process.
+fn away(e: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{NotFound, PermissionDenied};
+    let ends = Some(rustix::io::Errno::SRCH.raw_os_error());
+    matches!(e.kind(), NotFound | PermissionDenied) || e.raw_os_error() == ends
 }
 
 fn shown(pid: u32, fields: &str, env: &[(&str, &str)]) -> Result<Option<String>, String> {
