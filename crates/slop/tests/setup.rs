@@ -239,5 +239,7 @@ mod drive;
 mod fork;
 #[path = "setup/fork_check.rs"]
 mod fork_check;
+#[path = "setup/fork_newer.rs"]
+mod fork_newer;
 #[path = "setup/history.rs"]
 mod history;
