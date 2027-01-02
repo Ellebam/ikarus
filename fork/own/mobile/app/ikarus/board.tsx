@@ -32,6 +32,7 @@ export default function BoardScreen() {
   const insets = useSafeAreaInsets()
   const frame = useThemedStyles(settingsScreenStylesSheet)
   const [address, setAddress] = useState<string | null>(null)
+  const [changing, setChanging] = useState(false)
   const [typed, setTyped] = useState('')
   const [wrong, setWrong] = useState(false)
   const [round, setRound] = useState(0)
@@ -60,7 +61,14 @@ export default function BoardScreen() {
     if (next !== null) {
       void keepBoard(next).catch(() => undefined)
       setAddress(next)
+      setChanging(false)
     }
+  }
+  const change = () => {
+    setSaid(null)
+    setTyped('')
+    setWrong(false)
+    setChanging(true)
   }
   const askAgain = (words: string | null) => {
     setPicked(null)
@@ -75,12 +83,14 @@ export default function BoardScreen() {
         value={typed}
         onChangeText={setTyped}
         error={wrong ? 'Type an address that starts with https:// and ends after the name.' : undefined}
+        placeholder="https://"
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
         onSubmitEditing={save}
       />
       <Button variant="primary" label="Use this board" onPress={save} />
+      {address !== null ? <Button variant="tertiary" label="Cancel" onPress={() => setChanging(false)} /> : null}
     </View>
   )
   const openQuestions = (
@@ -92,13 +102,13 @@ export default function BoardScreen() {
             <ListRow key={question.number} title={question.title} subtitle={`Number ${question.number}`} wrapTitle navigates onPress={() => setPicked(question)} />
           ))
         ) : (
-          <SettingsEmptyRow>{list === null ? 'Asking the board' : list.state === 'ready' ? 'No open question' : 'No answer'}</SettingsEmptyRow>
+          <SettingsEmptyRow>{list === null ? 'Asking the board' : list.state === 'ready' ? 'No open question' : 'Could not be read'}</SettingsEmptyRow>
         )}
       </SettingsSection>
       {list !== null && list.state !== 'ready' ? <SettingsNote error>{SAYS[list.state]}</SettingsNote> : null}
       <SettingsSection title={address ?? undefined}>
         <ListRow title="Ask again" onPress={() => askAgain(null)} />
-        <ListRow title="Use another board" onPress={() => { setSaid(null); setAddress(null) }} />
+        <ListRow title="Use another board" onPress={change} />
       </SettingsSection>
     </>
   )
@@ -109,10 +119,11 @@ export default function BoardScreen() {
       {/* Not the frame of the settings, because there the first tap on a button only closes the keyboard. */}
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={[frame.scrollContent, { paddingBottom: insets.bottom + spacing.xl }]}
       >
-        {address === null ? typeAddress : picked === null ? openQuestions : (
+        {address === null || changing ? typeAddress : picked === null ? openQuestions : (
           <BoardQuestionForm key={picked.number} question={picked} page={address} answer={board.answer} onClosed={(outcome) => askAgain(OUTCOME_SAYS[outcome])} />
         )}
       </ScrollView>

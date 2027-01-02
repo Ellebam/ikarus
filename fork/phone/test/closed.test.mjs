@@ -67,6 +67,7 @@ test('no report leaves the phone', skip, async () => {
 test('screens ask the switches before they offer notices or a report', skip, () => {
   for (const [file, line] of [
     ['settings/settings-menu-screen.tsx', "items={looks.filter(({ id }) => noticesOn || id !== 'notifications')}"],
+    ['diagnostics/troubleshoot-view.tsx', "filter(({ id }) => noticesOn || id !== 'notifications')"],
     ['diagnostics/connection-diagnostics-view.tsx', 'const canSend = reportsOn && '],
     ['diagnostics/crash/MobileCrashReportPrompt.tsx', 'if (!reportsOn || ']
   ]) assert.ok(readFileSync(path.join(tree, 'mobile/src', file), 'utf8').includes(line), file)

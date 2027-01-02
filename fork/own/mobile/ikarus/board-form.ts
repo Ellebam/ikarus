@@ -70,6 +70,26 @@ export function typedNumber(text: string): number | undefined {
   return bare === '' ? undefined : /^-?\d+$/.test(bare) ? Number(bare) : Number.NaN
 }
 
+/** Why this draft was not sent, in words that say what to do. */
+export function whatIsWrong({ input }: BoardQuestion, draft: BoardDraft): string {
+  const { type, min, max } = input ?? { type: 'single' }
+  const typed = type === 'number' ? [draft.value] : type === 'range' ? [draft.from, draft.to] : []
+  if (typed.some((value) => value !== undefined)) {
+    if (typed.includes(undefined)) {
+      return 'Type both numbers. Nothing was sent.'
+    }
+    if (typed.every((value) => Number(value) >= Number(min) && Number(value) <= Number(max))) {
+      return 'The first number is larger than the second. Nothing was sent.'
+    }
+    return `Type ${type === 'range' ? 'two whole numbers' : 'a whole number'} from ${min} to ${max}. Nothing was sent.`
+  }
+  return type === 'rank' && draft.picks?.length ? 'Tap all of them in your order. Nothing was sent.' : OUTCOME_SAYS.incomplete
+}
+
+/** The text field is the answer itself when a question has nothing to tap and no number. */
+export const noteLabel = ({ options, actions, input }: BoardQuestion): string =>
+  actions || options.length > 0 || input?.type === 'number' || input?.type === 'range' ? 'Note' : 'Your answer'
+
 export const OUTCOME_SAYS: Record<BoardOutcome, string> = {
   stored: 'The board has saved your answer.',
   taken: 'This question already had an answer. Yours was not saved.',
@@ -78,7 +98,7 @@ export const OUTCOME_SAYS: Record<BoardOutcome, string> = {
   invalid: 'The board did not take this answer. Nothing was saved.',
   refused: 'The board does not let this app answer. Nothing was saved.',
   unclear: 'Your answer was sent, but no clear reply came back. Go back and look at the list before you send it again.',
-  incomplete: 'Something is missing or does not fit. Nothing was sent.',
+  incomplete: 'Choose or write an answer first. Nothing was sent.',
   'too-long': 'The note is too long. Nothing was sent.'
 }
 

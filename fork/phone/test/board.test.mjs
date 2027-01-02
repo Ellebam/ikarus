@@ -66,6 +66,30 @@ test('a tap picks, a second tap takes back, and the form of the board fits each 
   assert.equal(sends(number, { value: typedNumber('four'), note: 'see here' }), 'incomplete', 'a typo is never dropped beside a note')
   assert.equal(sends(number, { value: typedNumber(''), note: 'see here' }), 'token=t&value=1&note=see+here')
 })
+test('the app says what is wrong with an answer and names the field for it', skip, async () => {
+  const load = open('prod')
+  const { noteLabel, whatIsWrong } = await load('ikarus/board-form.ts')
+  const { answerForm } = await load('../src/shared/ikarus/board-answer.ts')
+  const kind = (type, more) => ({ ...QUESTION, input: { type, ...more } })
+  const number = kind('number', { min: 1, max: 9 })
+  const range = kind('range', { min: 7, max: 19 })
+  for (const [question, draft, words] of [
+    [number, { value: 99 }, /a whole number from 1 to 9/],
+    [number, { value: Number.NaN }, /a whole number from 1 to 9/],
+    [range, { from: 15, to: 10 }, /first number is larger than the second/],
+    [range, { from: 15 }, /both numbers/],
+    [range, { from: 1, to: 9 }, /two whole numbers from 7 to 19/],
+    [kind('rank'), { picks: [2] }, /all of them/],
+    [QUESTION, {}, /Choose or write/]
+  ]) {
+    assert.deepEqual(answerForm(question, draft, 't'), { problem: 'incomplete' })
+    assert.match(whatIsWrong(question, draft), words)
+    assert.match(whatIsWrong(question, draft), /Nothing was sent\.$/)
+  }
+  const empty = { ...QUESTION, options: [] }
+  assert.equal(noteLabel(empty), 'Your answer')
+  for (const more of [QUESTION, number, range, kind('multiple'), { ...empty, actions: [{}] }]) assert.equal(noteLabel(more), 'Note')
+})
 test('a press shows all that it approves, and what the app cannot show is not answered here', skip, async () => {
   const { closesForm, notHere, OUTCOME_SAYS, rowsOf, tableLines, tapped } = await open('prod')('ikarus/board-form.ts')
   const push = { kind: 'push', text: '', command: 'ikarus deliver --push-only', target: { branch: 'task-1', head: 'aaaa' } }
@@ -100,6 +124,12 @@ test('a page that asks for the board is refused', skip, async () => {
 test('the screen is drawn by the app, stands in the settings and takes nothing from its address', skip, () => {
   const screen = code('app/ikarus/board.tsx')
   assert.doesNotMatch(screen, /SearchParams|useURL|usePathname|useSegments|WebView|MobileWebShell/)
+  // A keyboard lies over the button and over the sentence that says what is wrong.
+  assert.match(screen, /keyboardDismissMode="on-drag"/)
+  assert.match(code('ikarus/board-question.tsx'), /const send = async \(\) => \{\s+Keyboard\.dismiss\(\)/)
+  // The board of before stays until another one is saved.
+  assert.match(screen, /const change = \(\) => \{\s+setSaid\(null\)\s+setTyped\(''\)\s+setWrong\(false\)\s+setChanging\(true\)\s+\}/)
+  assert.match(screen, /label="Cancel" onPress=\{\(\) => setChanging\(false\)\}/)
   assert.match(code('src/settings/mobile-settings-menu-items.ts'), /\.\.\.boardRow\(push\)/)
   assert.match(code('ikarus/board-row.ts'), /push\('\/ikarus\/board'\)/)
 })

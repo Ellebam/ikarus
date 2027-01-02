@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import type { BoardBridge, BoardDraft, BoardOutcome, BoardQuestion } from '../../src/shared/ikarus/board-answer'
 import { ListRow } from '../src/components/list/ListGroup'
 import { openExternalLink } from '../src/platform/external-links/external-link'
@@ -7,7 +7,7 @@ import { SettingsNote, SettingsSection } from '../src/settings/settings-screen-f
 import { spacing } from '../src/theme/mobile-theme'
 import { Button } from '../src/ui/components/Button'
 import { TextField } from '../src/ui/components/TextField'
-import { closesForm, notHere, OUTCOME_SAYS, rowsOf, tableLines, tapped, typedNumber } from './board-form'
+import { closesForm, noteLabel, notHere, OUTCOME_SAYS, rowsOf, tableLines, tapped, typedNumber, whatIsWrong } from './board-form'
 
 const HINTS: Record<string, string> = { multiple: 'Tap all that fit.', rank: 'Tap them in your order, the first one first.' }
 
@@ -22,7 +22,7 @@ export function BoardQuestionForm({ question, page, answer, onClosed }: {
   const [draft, setDraft] = useState<BoardDraft>({})
   const [low, setLow] = useState('')
   const [high, setHigh] = useState('')
-  const [outcome, setOutcome] = useState<BoardOutcome | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const sent = useRef(false)
   const elsewhere = notHere(question)
@@ -31,6 +31,7 @@ export function BoardQuestionForm({ question, page, answer, onClosed }: {
   const numbers = !question.actions && (type === 'number' || type === 'range')
 
   const send = async () => {
+    Keyboard.dismiss()
     // A second tap comes before the button is drawn grey.
     if (sent.current) {
       return
@@ -38,12 +39,14 @@ export function BoardQuestionForm({ question, page, answer, onClosed }: {
     sent.current = true
     setSending(true)
     const value = type === 'number' ? { value: typedNumber(low) } : type === 'range' ? { from: typedNumber(low), to: typedNumber(high) } : {}
-    const said = await answer(question.number, { ...draft, ...value })
+    const whole = { ...draft, ...value }
+    const said = await answer(question.number, whole)
     sent.current = false
     setSending(false)
-    setOutcome(said)
     if (closesForm(said)) {
       onClosed(said)
+    } else {
+      setProblem(said === 'incomplete' ? whatIsWrong(question, whole) : OUTCOME_SAYS[said])
     }
   }
 
@@ -85,10 +88,10 @@ export function BoardQuestionForm({ question, page, answer, onClosed }: {
             {numbers && type === 'range' ? (
               <TextField label={`To, at most ${max}`} value={high} onChangeText={setHigh} keyboardType="numbers-and-punctuation" />
             ) : null}
-            <TextField label="Note" value={draft.note ?? ''} onChangeText={(note) => setDraft({ ...draft, note })} multiline />
+            <TextField label={noteLabel(question)} value={draft.note ?? ''} onChangeText={(note) => setDraft({ ...draft, note })} multiline />
             <Button variant="primary" label={sending ? 'Sending' : 'Send answer'} loading={sending} disabled={sending} onPress={() => void send()} />
           </View>
-          {outcome !== null && !closesForm(outcome) ? <SettingsNote error>{OUTCOME_SAYS[outcome]}</SettingsNote> : null}
+          {problem !== null ? <SettingsNote error>{problem}</SettingsNote> : null}
         </>
       )}
     </>
