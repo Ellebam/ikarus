@@ -55,11 +55,19 @@ export class GitHubQuestions {
     if (!end || !/^HTTP\/\S+ 200\b/.test(text)) {
       throw new Error('GitHub gave an answer that Ikarus cannot read')
     }
-    const body: unknown = JSON.parse(text.slice(end.index + end[0].length))
+    let body: unknown
+    try {
+      body = JSON.parse(text.slice(end.index + end[0].length))
+    } catch {
+      // The error of the parser would quote the answer.
+      throw new Error('GitHub gave an answer that Ikarus cannot read')
+    }
     const mark = /^etag:\s*(\S.*?)\s*$/im.exec(text.slice(0, end.index))?.[1]
     // A single pull request is asked once, so its answer is not kept.
     if (mark && !/\/pulls\/\d+$/.test(path)) {
       this.keep(path, { mark, body })
+    } else {
+      this.last.delete(path)
     }
     return body
   }

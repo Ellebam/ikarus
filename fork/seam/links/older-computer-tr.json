@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/i18n/locales/tr.json",
+  "line": "\"serverTooOld\": \"Bu uygulama için {{host}} üzerinde Orca {{version}} veya daha yenisi gerekiyor. O bilgisayarda orca.dev/download adresini açın, Orca’yı eski sürümün üzerine kurun ve yeniden başlatın. O zamana kadar orada çalışan her şey çalışmaya devam eder.\",",
+  "text": "\"serverTooOld\": \"Bu uygulama için {{host}} üzerinde daha yeni bir Orca sürümü gerekiyor. O bilgisayarda Orca’yı güncelleyin ve yeniden başlatın. O zamana kadar orada çalışan her şey çalışmaya devam eder.\",",
+  "reason": "The sentence sent a person to the download of the makers.",
+  "test": "fork/test/links.test.mjs"
+}

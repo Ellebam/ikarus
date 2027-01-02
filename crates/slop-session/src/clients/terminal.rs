@@ -162,10 +162,28 @@ fn last(ws: &Path) -> Result<(Value, &'static App), String> {
     let named = ws.as_os_str().is_empty();
     let dir = (!named).then(|| workspace::location(ws).ok()).flatten();
     let start = dir.and_then(|dir| state::load::<Value>(&dir.join("pending.json")).ok());
-    match start {
+    // Anything else than an object is a damaged record.
+    match start.filter(Value::is_object) {
         Some(start) => opener(&start).map(|app| (start, app)),
         None => Ok((Value::Null, app::current())),
     }
+}
+
+/// The other apps where the tab of a worker can be when nobody can read which one opened it.
+fn elsewhere(ws: &Path) -> String {
+    if last(ws).is_ok_and(|(start, _)| !start.is_null()) {
+        return String::new();
+    }
+    let here = app::current();
+    let others = app::all().iter().filter(|app| app.name != here.name);
+    let others: Vec<_> = others.map(|app| app.name.as_str()).collect();
+    if others.is_empty() {
+        return String::new();
+    }
+    format!(
+        ". The record of its start cannot be read, so its tab can also be in {}",
+        others.join(" or ")
+    )
 }
 
 /// Whether the launcher ended before it knew the tab of this start. Then the tab names itself. Older releases wrote no
@@ -185,7 +203,34 @@ fn arriving(start: &Value) -> bool {
 }
 
 /// The command that starts the worker of this state again.
-pub(super) fn restart(ws: &Path, state: &Value) -> String {
+pub(crate) fn restart(ws: &Path, state: &Value) -> String {
+    let tool = safe_arg(state["tool"].as_str().unwrap_or_default());
+    let way = format!("--redispatch --tool {tool} < <kickoff-file>");
+    launch(ws, state, &way)
+}
+
+/// Why a workspace has no identity. A start can only be confirmed while its tab begins a worker, runs it or can still
+/// come. A stop takes the identity away too, and then the worker has ended.
+pub(crate) fn nameless(ws: &Path) -> String {
+    let load = |file: &str| state::load::<Value>(&workspace::location(ws).ok()?.join(file)).ok();
+    let lives = |start: &Value| match sheet::runs(start) {
+        Ok(Some(lives)) => lives,
+        // An older release does not write whether the tab began.
+        Ok(None) => start["number"].is_string(),
+        Err(_) => false,
+    };
+    let open = load("pending.json")
+        .filter(|s| s["workspace"] == json!(ws) && !sheet::ended(s) && lives(s));
+    match open.and_then(|_| load("state.json")) {
+        Some(state) => format!(
+            "the start of this worker is not confirmed yet. Run {}",
+            launch(ws, &state, "--confirm")
+        ),
+        None => "unknown launch identity".into(),
+    }
+}
+
+fn launch(ws: &Path, state: &Value, way: &str) -> String {
     let word = |key: &str| safe_arg(state[key].as_str().unwrap_or_default());
     let repo = ws
         .ancestors()
@@ -194,10 +239,9 @@ pub(super) fn restart(ws: &Path, state: &Value) -> String {
     let repo = repo.map_or(String::new(), |r| safe_arg(&r.to_string_lossy()) + " ");
     let folder = ["--directory ", ""][usize::from(!repo.is_empty())];
     format!(
-        "ikarus launch {repo}{} {} {folder}--redispatch --tool {} < <kickoff-file>",
+        "ikarus launch {repo}{} {} {folder}{way}",
         word("plot"),
-        word("task"),
-        word("tool")
+        word("task")
     )
 }
 
@@ -603,13 +647,13 @@ pub(crate) fn preflight_start(
     Ok(())
 }
 
-/// Ends a start that can still get its tab. The last look of that tab finds no sheet then.
+/// Ends the last start, so that no tab of it can begin a worker any more. Nothing when it has ended already.
 pub(crate) fn retract(ws: &Path) -> Result<bool, String> {
-    if !open(&last(ws)?.0) {
-        return Ok(false);
-    }
     let _held = sheet::hold(ws)?;
     let (mut start, _) = last(ws)?;
+    if start.is_null() || sheet::ended(&start) {
+        return Ok(false);
+    }
     start["sheet"] = Value::Null;
     let file = workspace::location(ws)?.join("pending.json");
     state::save(&file, &start).map_err(|_| "cannot end the pending launch")?;
@@ -703,15 +747,16 @@ pub(crate) fn settle(ws: &Path, home: &Path, name: &str, closed: bool) -> Result
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while known(ws, home, name)?.is_some() || !workspace::occupants(ws)?.is_empty() {
             if std::time::Instant::now() >= deadline {
-                return Err("terminal closure not confirmed".into());
+                return Err(format!("terminal closure not confirmed{}", elsewhere(ws)));
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
     }
     if !workspace::occupants(ws)?.is_empty() {
         return Err(format!(
-            "workspace still occupied by an agent. Find it with ikarus workspace occupants {}, end it, then repeat this command",
-            safe_arg(&ws.to_string_lossy())
+            "workspace still occupied by an agent. Find it with ikarus workspace occupants {}, end it, then repeat this command{}",
+            safe_arg(&ws.to_string_lossy()),
+            elsewhere(ws)
         ));
     }
     let id = identity(ws)?;
@@ -1175,6 +1220,12 @@ pub(crate) fn start(
     let mut output = json!({"workspace":ws,"task":o.name,"tool":o.tool(),"session":proof["session"],"orca_session":proof["orca_session"],"terminal":start["terminal"],"release":s["release"],"pid":proof["pid"],"evidence":proof["evidence"],"confirmed":true});
     if create_retries > 0 {
         output["terminal_create_retries"] = json!(create_retries);
+    }
+    if let Err(e) = super::inbox::found(ws, &file("run"), &start) {
+        output["inbox"] = json!(format!(
+            "The inbox of this worker is not saved: {e}. Nothing restarts it by itself until you run {}",
+            restart(ws, s)
+        ));
     }
     Ok((output, proof))
 }

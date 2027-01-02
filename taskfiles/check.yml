@@ -88,3 +88,12 @@ tasks:
       - cargo test --locked -p slop --test session_clients dispatcher_permission_modes -- --show-output
       - cargo test --locked -p slop --test session_launch permission_modes -- --show-output
       - cargo test --locked -p slop --test session_launch live_sow -- --ignored --test-threads=1
+
+  test:job:
+    desc: Cut a whole job with stand-ins once at every call, and on Linux at every saved and deleted file
+    cmds:
+      - cargo test --locked -p slop --test session_launch after_every_cut -- --ignored --show-output
+      # Each of these system calls gives a file its name or takes it away.
+      - for: [rename, renameat, renameat2, unlink, unlinkat]
+        cmd: JOB_SAVES={{.ITEM}} cargo test --locked -p slop --test session_launch after_every_cut -- --ignored --show-output
+        platforms: [linux/amd64]

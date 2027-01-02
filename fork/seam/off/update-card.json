@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/components/maintenance/update-card/update-card-error-model.ts",
+  "line": "if (isHttp2ProtocolError(status.message)) {",
+  "text": [
+    "if (!cachedVersion) return { title: t('updates.releaseNotReady.title', 'No update yet'), summary: 'Updates of %name% do not come through the app yet.' }",
+    "if (isHttp2ProtocolError(status.message)) {"
+  ],
+  "reason": "A look for updates always fails, because nothing asks for the releases of Orca. The card says so and does not offer to try again.",
+  "test": "fork/test/off.test.mjs"
+}

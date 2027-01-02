@@ -35,9 +35,11 @@ The build runs `fork/names.mjs` and `fork/pictures.mjs` over the phone app too, 
 
 ## The board
 
-Under Settings, Board the app shows the open questions of your board and sends your answers. Enter the address of the board once. It has to start with `https://`, only the dev build also takes a board on the same computer. The address stays on the phone. The screen belongs to the app itself, and a page that a computer brings can neither read that address nor ask for the board.
+Under Settings, Board the app shows the open questions of your board and sends your answers. Enter the address of the board once. It has to start with `https://`, only the dev build also takes a board on the same computer. The address stays on the phone until you remove it there. The screen belongs to the app itself, and a page that a computer brings can neither read that address nor ask for the board.
 
-The app reads and answers with the same two files as the app on the Mac, `board-answer.ts` and `board-client.ts` in `fork/own/src/shared/ikarus/`. It names itself `https://app.ikarus.invalid`, so the board has to know that name before it answers, see [board data routes](board-data.md#allowed-origins). Only the board says that an answer is saved. When no clear reply comes back, the app says so and keeps what was typed. A question with a drawing or pictures is listed, but the app does not answer it, because it cannot show them yet. It opens the page of the board instead.
+The app reads and answers with the same two files as the app on the Mac, `board-answer.ts` and `board-client.ts` in `fork/own/src/shared/ikarus/`. It names itself `https://app.ikarus.invalid`, so the board has to know that name before it answers, see [board data routes](board-data.md#allowed-origins). Only the board says that an answer is saved. Before it sends, the app looks whether the board answers. When it does not, nothing was sent and the app says so. When no clear reply comes back after sending, the app says that too. Both times it keeps what was typed. A question with a drawing or pictures is listed, but the app does not answer it, because it cannot show them yet. It opens the page of the board instead.
+
+A tap on a notice about a question opens that question. The notice names it in its data, under `orca.notificationId`, as `ikarus-question:<number>:<key>`, and `fork/own/mobile/ikarus/question-notice.ts` is the only place that reads it. The app first asks the board. When no open question has the number, nothing opens. When the board does not answer, the board screen says why and opens the question once the board answers. The number gives no right to anything, because the question and its answer still go only through the board. No notices arrive yet, see below.
 
 ## What stays closed
 
@@ -51,12 +53,14 @@ The page about privacy and the words at the first pairing stand in `fork/own/mob
 ## Still owed
 
 - The owner reads the two texts about privacy before the first upload to Apple.
+- With the first upload, the computers write `ikarus://pair` into codes for phones, in `src/shared/remote-runtime/pairing/pairing.ts`. Codes between computers keep `orca://pair`, because older computers read nothing else. A test has to show that only codes for phones change. Until then, scan or paste the code inside the app, because a tapped link opens the app of Orca.
+- On the same day, the phone page of the Mac app leads to our test app instead of our releases, and "Not available yet" goes away. Both stand in `fork/seam/links`.
 - "We get nothing" and "Ikarus has no relay today" on that page change on the day a relay or an account of ours comes.
 - The texts of our own pages are only in English.
 
 ## Change the picture
 
-Replace `fork/icon/icon.svg` and run `fork/phone/icon.sh`. Keep the background on one line with `id="background"`. The phone leaves it out, because each build has a colour of its own in its `icon.json`.
+Replace `fork/icon/icon.svg` and run `fork/icon/render.sh` and `fork/phone/icon.sh`. Both need Chrome. Keep the background on one line with `id="background"`. The phone leaves it out, because each build has a colour of its own in its `icon.json`.
 
 ## Tests
 

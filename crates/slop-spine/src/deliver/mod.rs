@@ -47,10 +47,11 @@ fn records(s: &Session, id: &str, base: &str, head: &str) -> Result<Value> {
             s.settings.profile.stability == "high" && s.dir.join("needs-recheck.json").exists(),
         ),
     ] {
-        if s.dir
-            .join(format!("{kind}.json"))
-            .symlink_metadata()
-            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        if kind != "gate"
+            && s.dir
+                .join(format!("{kind}.json"))
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
         {
             if required {
                 return Err(format!("{kind} not run: missing {kind}.json"));
