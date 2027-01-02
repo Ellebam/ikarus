@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/rpc/methods/preflight/preflight.ts",
+  "line": "runPreflightCheck(params.force)",
+  "text": "withPrograms(params.programs, runPreflightCheck(params.force))",
+  "reason": "The answer of a computer holds the state of its programs.",
+  "test": "fork/test/ready.test.mjs"
+}

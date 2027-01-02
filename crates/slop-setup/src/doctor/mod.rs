@@ -11,6 +11,7 @@ pub(crate) mod bots;
 mod host;
 pub(crate) use host::orca_runs;
 mod planets;
+mod ready;
 mod services;
 use crate::{api::Module, config, install, quality::read};
 use slop_core::{app, doctor::Status, paths::Paths, process};
@@ -191,6 +192,7 @@ fn tools(home: &Path, secrets: bool) -> io::Result<Vec<String>> {
     let spec: toml::Table =
         toml::from_str(include_str!("../../../../assets/workstation-tools.toml"))
             .map_err(io::Error::other)?;
+    let programs = ready::read(home);
     let mut rows = vec![];
     let platform = if cfg!(target_os = "macos") {
         "darwin"
@@ -254,7 +256,8 @@ fn tools(home: &Path, secrets: bool) -> io::Result<Vec<String>> {
         if let Some(login) = tool.get("login_check").and_then(|v| v.as_str())
             && !login.starts_with("external:")
         {
-            rows.push(host::login(home, login, required, ok));
+            let program = programs.iter().find(|p| p.id == login);
+            rows.push(host::login(home, login, required, ok, program));
         }
         let install = if platform == "darwin" {
             "install_macos"
@@ -274,6 +277,7 @@ fn tools(home: &Path, secrets: bool) -> io::Result<Vec<String>> {
         };
         rows.push(format!("tool:{id}: {status}"));
     }
+    rows.extend(programs.iter().map(ready::Ready::row));
     Ok(rows)
 }
 

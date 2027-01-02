@@ -1,0 +1,48 @@
+{
+  "about": [
+    "Made-up programs and the state that Ikarus reads from them. The command and the app run the same list, so both say the same.",
+    "script is the program as a shell text, null means that it is not there. The words are those of the real programs, recorded in a closed container with made-up sign-ins."
+  ],
+  "cases": [
+    { "program": "claude", "what": "is not there", "script": null, "state": "missing" },
+    { "program": "claude", "what": "has no sign-in", "script": "echo '{ \"loggedIn\": false }'; exit 1", "state": "signed-out" },
+    { "program": "claude", "what": "has a sign-in and cannot say whether it still counts", "script": "echo '{ \"loggedIn\": true, \"loginExpiresAt\": null }'", "state": "ready", "checked": false },
+    { "program": "claude", "what": "is asked with its way out closed, because it would renew the sign-in", "script": "[ \"$HTTPS_PROXY\" = http://127.0.0.1:1 ] && [ -z \"$NO_PROXY\" ] && echo '{\"loggedIn\":true}' || echo '{\"loggedIn\":false}'", "state": "ready", "checked": false },
+    { "program": "claude", "what": "has settings that open the way out again, so it is asked without them", "script": "case \"$*\" in '--setting-sources  auth status --json') echo '{\"loggedIn\":true}';; *) echo 'renewed' ;; esac", "state": "ready", "checked": false },
+    { "program": "claude", "what": "has a key in its settings and no sign-in", "script": "case \"$*\" in --setting-sources*) echo '{\"loggedIn\":false}'; exit 1;; *) echo '{\"loggedIn\":true}';; esac", "state": "ready", "checked": false },
+    { "program": "claude", "what": "answers something else", "script": "echo 'made@example.invalid is busy'; exit 3", "state": "no-answer" },
+
+    { "program": "codex", "what": "is not there", "script": null, "state": "missing" },
+    { "program": "codex", "what": "has no sign-in", "script": "echo 'Not logged in' >&2; exit 1", "state": "signed-out" },
+    { "program": "codex", "what": "has a sign-in", "script": "echo 'Logged in using ChatGPT' >&2", "state": "ready", "checked": false },
+    { "program": "codex", "what": "has a key", "script": "echo 'API key configured - ***'", "state": "ready", "checked": false },
+    { "program": "codex", "what": "cannot read its file", "script": "echo 'Error checking login status: failed to deserialize' >&2; exit 1", "state": "no-answer" },
+
+    { "program": "agy", "what": "is not there", "script": null, "state": "missing" },
+    { "program": "agy", "what": "has no sign-in", "script": "echo \"Error: not signed in; run 'agy login' to sign in\" >&2; exit 1", "state": "signed-out" },
+    { "program": "agy", "what": "has a sign-in that ended", "script": "echo \"Error: not signed in (saved credentials are expired or revoked); run 'agy login' to sign in\" >&2; exit 1", "state": "expired" },
+    { "program": "agy", "what": "has a sign-in", "script": "echo 'Signed in (Google OAuth).'", "state": "ready", "checked": true },
+    { "program": "agy", "what": "has no network", "script": "echo 'Error: could not verify saved credentials: dial tcp: network is unreachable' >&2; exit 1", "state": "no-answer" },
+
+    { "program": "gh", "what": "is not there", "script": null, "state": "missing" },
+    { "program": "gh", "what": "has no sign-in", "script": "echo '{\"hosts\":{}}'; echo 'You are not logged into any GitHub hosts. To log in, run: gh auth login' >&2", "state": "signed-out" },
+    { "program": "gh", "what": "has a token that GitHub refuses", "script": "echo '{\"hosts\":{\"github.com\":[{\"state\":\"error\",\"error\":\"HTTP 401: Bad credentials (https://api.github.com/)\",\"active\":true,\"login\":\"made\"}]}}'", "state": "expired" },
+    { "program": "gh", "what": "has a sign-in", "script": "echo '{\"hosts\":{\"github.com\":[{\"state\":\"success\",\"active\":true,\"login\":\"made\"}]}}'", "state": "ready", "checked": true },
+    { "program": "gh", "what": "has no network, which older words call an invalid token", "script": "case \"$*\" in *--json*) echo '{\"hosts\":{\"github.com\":[{\"state\":\"error\",\"error\":\"Get https://api.github.com/: dial tcp: network is unreachable\",\"active\":true}]}}';; *) echo '  - The token in /made/hosts.yml is invalid.' >&2; exit 1;; esac", "state": "no-answer" },
+    { "program": "gh", "what": "met the limit of GitHub", "script": "case \"$*\" in *--json*) echo '{\"hosts\":{\"github.com\":[{\"state\":\"error\",\"error\":\"HTTP 403: API rate limit exceeded\",\"active\":true}]}}';; *) echo '  - The token in /made/hosts.yml is invalid.' >&2; exit 1;; esac", "state": "no-answer" },
+    { "program": "gh", "what": "is an older one with a sign-in", "script": "case \"$*\" in *--json*) echo 'unknown flag: --json' >&2; exit 1;; *) echo '  Logged in to github.com account made';; esac", "state": "ready", "checked": true },
+
+    { "program": "glab", "what": "is not there", "script": null, "state": "missing" },
+    { "program": "glab", "what": "has no sign-in", "script": "printf 'gitlab.com\\n  ! No token found (checked config file, keyring, and environment variables).\\n' >&2; exit 1", "state": "signed-out" },
+    { "program": "glab", "what": "has a token that GitLab refuses", "script": "case \"$*$HTTPS_PROXY\" in *is_oauth2*) ;; *127.0.0.1*) printf 'gitlab.example\\n  x gitlab.example: API call failed: proxyconnect tcp\\n  Token found in configuration file\\n' >&2; exit 1;; *) printf 'gitlab.example\\n  x gitlab.example: API call failed: GET https://gitlab.example/api/v4/user: 401 {message: 401 Unauthorized}\\n  Token found in configuration file\\n' >&2; exit 1;; esac", "state": "expired" },
+    { "program": "glab", "what": "has a token", "script": "case \"$*$HTTPS_PROXY\" in *is_oauth2*) ;; *127.0.0.1*) printf 'gitlab.example\\n  x API call failed: proxyconnect tcp\\n  Token found in keyring\\n' >&2; exit 1;; *) printf 'gitlab.example\\n  Logged in to gitlab.example as made\\n  Token found in keyring\\n' >&2;; esac", "state": "ready", "checked": true },
+    { "program": "glab", "what": "signed in through the browser, so an open question would renew it", "script": "case \"$*$HTTPS_PROXY\" in *'--host two.example'*) echo true;; *is_oauth2*) ;; *127.0.0.1*) printf 'one.example\\n  x API call failed: proxyconnect tcp\\n  Token found in keyring\\ntwo.example\\n  x API call failed: proxyconnect tcp\\n  Token found in keyring\\n' >&2; exit 1;; *) echo '401 the question went out' >&2; exit 1;; esac", "state": "ready", "checked": false },
+    { "program": "glab", "what": "cannot say how it signed in, so the open question is not asked", "script": "case \"$*$HTTPS_PROXY\" in *is_oauth2*) exit 1;; *127.0.0.1*) printf 'gitlab.example\\n  Token found in keyring\\n' >&2; exit 1;; *) echo 'Logged in to gitlab.example' >&2;; esac", "state": "no-answer" },
+    { "program": "glab", "what": "met a server with a fault on port 4010", "script": "case \"$*\" in *is_oauth2*) ;; *) printf 'gitlab.example:4010\\n  x gitlab.example:4010: API call failed: GET https://gitlab.example:4010/api/v4/user: 500 {message: 500}\\n  Token found in keyring\\n' >&2; exit 1;; esac", "state": "no-answer" },
+    { "program": "glab", "what": "has no network", "script": "case \"$*\" in *is_oauth2*) ;; *) printf 'gitlab.example\\n  x gitlab.example: API call failed: dial tcp: network is unreachable\\n  Token found in keyring\\n' >&2; exit 1;; esac", "state": "no-answer" },
+    { "program": "glab", "what": "looks for no update and counts no use, because that renews too", "script": "[ \"$GLAB_CHECK_UPDATE$GLAB_SEND_TELEMETRY\" = falsefalse ] && echo 'No token found' || echo 'Token found'", "state": "signed-out" },
+
+    { "program": "opencode", "what": "is not there", "script": null, "state": "missing" },
+    { "program": "opencode", "what": "works without a sign-in", "script": "echo 2.4.5", "state": "ready", "checked": false }
+  ]
+}
