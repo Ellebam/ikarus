@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,9 +24,9 @@ function world(seams, own = {}) {
     put(`fork/seam/${name}.json`, JSON.stringify({ reason: 'r', test: 't', ...seam }))
   }
   for (const [path, text] of Object.entries(own)) put(`fork/own/${path}`, text)
-  const run = () =>
-    spawnSync(process.execPath, [join(root, 'fork/apply.mjs'), join(root, 'tree')], { encoding: 'utf8' })
-  return { run, read: (path) => readFileSync(join(root, 'tree', path), 'utf8') }
+  const run = (tree = 'tree', cwd = root) =>
+    spawnSync(process.execPath, [join(root, 'fork/apply.mjs'), tree], { cwd, encoding: 'utf8' })
+  return { root, run, read: (path) => readFileSync(join(root, 'tree', path), 'utf8') }
 }
 
 test('one line is replaced with its indentation, and a second run changes nothing', () => {
@@ -87,4 +87,21 @@ test('own files and the names arrive in the tree', () => {
   assert.equal(w.read('src/shared/ikarus/x.ts'), 'export const x = 1\n')
   assert.match(w.read('src/shared/ikarus/brand.ts'), /"id": "ae\.ikarus\.desktop"/)
   assert.match(w.read('src/shared/ikarus/calls.ts'), /OFF = \[\s+"\*\.orca\.dev"/)
+})
+
+test('the untouched release in this repository is never changed', () => {
+  const w = world({ id: { file: 'src/a.ts', line: "const id = 'theirs'", text: 'ours()' } })
+  cpSync(join(w.root, 'tree'), join(w.root, 'orca'), { recursive: true })
+  cpSync(join(w.root, 'tree'), join(w.root, 'other/orca'), { recursive: true })
+  symlinkSync('orca', join(w.root, 'link'))
+  const before = w.read('../orca/src/a.ts')
+  for (const [tree, cwd] of [['orca'], ['./orca/'], ['link'], [join(w.root, 'orca')], ['.', join(w.root, 'orca')]]) {
+    const result = w.run(tree, cwd)
+    assert.equal(result.status, 1, tree)
+    assert.match(result.stderr, /orca\/ holds the release as its makers ship it, give a copy outside this repository/)
+    assert.equal(w.read('../orca/src/a.ts'), before)
+  }
+  // Another folder of that name is fine.
+  assert.equal(w.run('other/orca').status, 0)
+  assert.match(w.read('../other/orca/src/a.ts'), /ours\(\)/)
 })
