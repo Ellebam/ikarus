@@ -55,6 +55,8 @@ export async function openPages(t) {
     })
     await page.goto(`${base}?worker=1`, { timeout: 90_000 })
     await ready(page, 'the empty page')
+    // Our page loads at the first click. On a slow machine that takes longer than a click may, so it is loaded here once.
+    await page.waitForFunction(() => import('/src/ikarus/door/PageContent.tsx').then(() => true), undefined, { timeout: 90_000 })
     return held
   }
   // The first page keeps this process busy for seconds. A board that starts meanwhile would lose its connection.
