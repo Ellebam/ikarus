@@ -42,7 +42,8 @@ const broken = (why) => {
 export function account(kind) {
   const name = `${kind}r${RUN}`
   spawnSync('pkill', ['-KILL', '-u', name])
-  if (spawnSync('id', [name]).status !== 0) execFileSync('useradd', ['-M', '-s', '/bin/bash', name])
+  // On a busy computer useradd gives up after 15 s behind the accounts of the other runs, so they queue up here.
+  if (spawnSync('id', [name]).status !== 0) execFileSync('flock', ['-w', '120', '/run/accounts', 'useradd', '-M', '-s', '/bin/bash', name])
   const home = `/home/${name}`
   const uid = Number(execFileSync('id', ['-u', name], { encoding: 'utf8' }))
   for (const folder of [home, `/tmp/.ikarus-daemon-${uid}`, `/tmp/.orca-daemon-${uid}`, `/tmp/ikarus-clipboard-files-${uid}`]) fs.rmSync(folder, { recursive: true, force: true })
@@ -253,7 +254,8 @@ export function judge(who, kind, byRight) {
     }
   }
   if (programs < 5) broken(`${kind}: only ${programs} programs were watched`)
-  const some = (places) => [...new Set(places)].slice(0, 12).join(', ')
+  // The order follows the processes and changes on a busy computer, so a short list would leave out another place each time.
+  const some = (places) => [...new Set(places)].slice(0, 200).join(', ')
   check(`watch, ${kind}: no link into a folder of Orca`, leading.length === 0, some(leading))
   check(`watch, ${kind}: no folder of Orca touched`, by.orca.length === 0, some(by.orca))
   check(`watch, ${kind}: no file touched that Orca and the agents share`, by.shared.length === 0, some(by.shared))
@@ -344,7 +346,7 @@ async function watch() {
       // Orca worked here before and is closed, so any changed file is the work of Ikarus.
       const who = account('watch1')
       start(who, 'orca', [command(ORCA), 'serve', '--port', '6771', '--bind', HERE, '--json'])
-      if (!(await ready(who, ORCA))) broken('Orca did not start')
+      if (!(await ready(who, ORCA, 120))) broken('Orca did not start')
       await cli(who, ORCA, 'repo', 'add', '--path', `${who.home}/work/demo`)
       await stop(who)
       // Its user also keeps a second Orca in a folder of his own, and Ikarus is started from a terminal of that one.
@@ -362,7 +364,7 @@ async function watch() {
       // Here Orca runs the whole time beside the window of Ikarus.
       const who = account('watch2')
       start(who, 'orca', [command(ORCA), 'serve', '--port', '6768', '--bind', HERE, '--json'])
-      if (!(await ready(who, ORCA))) broken('Orca did not start')
+      if (!(await ready(who, ORCA, 120))) broken('Orca did not start')
       // Both apps clean up by name in the folder for all programs. What Orca left there a month ago is not ours to delete.
       const left = [`/tmp/orca-clipboard-file-1700000000000-${randomUUID()}`, `/tmp/orca-launch-${randomUUID().slice(0, 8)}.sh`]
       as(who, ['sh', '-c', 'mkdir -m 700 "$0" && echo keep > "$0/a" && echo keep > "$1" && touch -d "30 days ago" "$0/a" "$0" "$1"', ...left])
@@ -593,7 +595,7 @@ async function port() {
   async function comes(name, n, line, more, host) {
     const who = account(`port${n}`)
     start(who, 'orca', [command(ORCA), 'serve', '--json', '--bind', at.own(n)])
-    if (!(await ready(who, ORCA))) broken('Orca did not start')
+    if (!(await ready(who, ORCA, 120))) broken('Orca did not start')
     const theirs = sockets(who).filter(ofOrca)
     if (!theirs.length) broken('Orca does not listen')
     const begin = async () => {
