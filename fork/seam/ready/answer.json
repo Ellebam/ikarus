@@ -1,0 +1,11 @@
+{
+  "file": "src/shared/rpc-contract/preflight/preflight-rpc-results.ts",
+  "line": "export type PreflightStatus = {",
+  "text": [
+    "export type PreflightStatus = {",
+    "  /** Only for a caller that asked for it. Without it the state of the programs is not known. */",
+    "  programs?: ReadyProgram[]"
+  ],
+  "reason": "The answer of a computer holds the state of its programs.",
+  "test": "fork/test/ready.test.mjs"
+}

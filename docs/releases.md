@@ -1,6 +1,6 @@
 # Releases
 
-This guide describes one person's setup for publishing Ikarus, with a Mac, a Linux computer and signing keys. To use Ikarus, read only [Install or update from a release](#install-or-update-from-a-release).
+This guide describes one person's setup for publishing Ikarus, with a Mac, a Linux computer and signing keys. To use Ikarus, read only [Install or update from a release](#install-or-update-from-a-release). The app for the Mac has [steps of its own before each release](mac-app.md#before-each-release).
 
 ## Try a fix before release
 

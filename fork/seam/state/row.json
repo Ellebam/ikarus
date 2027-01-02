@@ -1,0 +1,7 @@
+{
+  "file": "src/main/agent-hooks/installation/agent-hook-enable-result.ts",
+  "line": "return { agent, present: status ? hasAgentHooksOnDisk(status) : null }",
+  "text": "return switchRow(agent, status, status !== undefined && hasAgentHooksOnDisk(status), isAgentStatusHooksEnabledForAgent(settings, agent))",
+  "reason": "The switch says on only for a program whose state comes.",
+  "test": "fork/test/agent-state.test.mjs"
+}

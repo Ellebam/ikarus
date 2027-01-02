@@ -1,0 +1,7 @@
+{
+  "file": "src/main/claude/hooks/claude-hook-plugin-guard.ts",
+  "line": "`  */${CLAUDE_HOOK_PLUGIN_NAME}) ! LC_ALL=C grep -qsE '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' \"\\${CLAUDE_CONFIG_DIR:-\\${HOME-}/.claude}/settings.json\" || exit 0 ;;`,",
+  "text": "`  */${CLAUDE_HOOK_PLUGIN_NAME}) ${nobodyElseTells(CLAUDE_MANAGED_HOOK_COMMAND_PATTERN)} || exit 0 ;;`,",
+  "reason": "Our hook is silent only while another one really tells the same.",
+  "test": "fork/test/agent-state.test.mjs"
+}

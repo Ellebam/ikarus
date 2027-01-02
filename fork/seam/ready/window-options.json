@@ -1,0 +1,10 @@
+{
+  "file": "src/preload/api/preflight/preflight-api.ts",
+  "line": "export type PreflightCheckOptions = {",
+  "text": [
+    "export type PreflightCheckOptions = {",
+    "  programs?: boolean"
+  ],
+  "reason": "A caller that wants to know which programs are ready says so, every other caller starts none.",
+  "test": "fork/test/ready.test.mjs"
+}
