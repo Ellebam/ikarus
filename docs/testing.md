@@ -13,7 +13,7 @@ From a complete checkout with a current `origin/HEAD`, follow [developer setup](
 | `task check` | All four groups above |
 | `task check:all` | The same gate plus the reviewed backup, push and escape mutations |
 | `task test:live` | Three paid openings per host from an exact commit in a [private test home](testing-sessions.md#run-real-session-qa) after approval |
-| `task test:job` | One whole job from start to clean-up with stand-ins for the app, the agents and GitHub. Each round ends every command at its next outside call and repeats it, until no call is left. On Linux with an x86-64 processor and `strace` it also ends each command before every file that it saves or deletes. That takes about half an hour there. `JOB_THREADS=8` plays 8 rounds at the same time instead of 4. The full tests play six of these rounds |
+| `task test:job` | One whole job in a workspace of a repository, from start to clean-up, with stand-ins for the app, the agents and GitHub. Each round ends every command at its next outside call and repeats it, until no call is left. On Linux with an x86-64 processor and `strace` it also ends each command before every file that it deletes or puts in place by a rename. Git and the other programs that a command calls run to their end. That takes about half an hour there. `JOB_THREADS=8` plays 8 rounds at the same time instead of 4. The full tests play six of these rounds |
 
 For a quick check run `cargo test --locked -p slop --test session`. Use the [Rust drills](testing-rust.md) to check update, rollback, private overlays, sandbox faults and individual mutations. A passing mutation run prints `intact passed, caught backup, push and escape`.
 

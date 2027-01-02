@@ -302,16 +302,19 @@ fn whole_job(at: usize) -> Vec<String> {
     let close = ["claims", "close", "--workspace", path(&ws)];
     job.step(&home, "ticket", &close, &[&close]);
     assert!(!job.world.state.join("claimed").exists());
+    // A gate that failed once leaves its log.
+    put(home.join(format!(".slop-gate-{NAME}/failure-1.log")), "red");
     let remove = ["workspace", "remove", path(&ws)];
     job.step(&home, "clean-up", &remove, &[&remove]);
 
-    // A write that was cut leaves a file with such a name, which nothing reads as a record.
+    // A write that was cut before its rename leaves a file with such a name, which nothing reads.
+    let writes = std::env::var_os("JOB_SAVES").is_some();
     let names = |dir: PathBuf| {
         let mut names: Vec<_> = dir
             .read_dir()
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|name| !name.starts_with(".tmp"))
+            .filter(|name| !(writes && name.starts_with(".tmp")))
             .collect();
         names.sort();
         names
@@ -327,8 +330,9 @@ fn whole_job(at: usize) -> Vec<String> {
     ] {
         assert_eq!(names(dir.clone()), left, "{dir:?} {:#?}", job.ended);
     }
-    let copies = |name: &String| name.starts_with(".slop-gate");
-    assert!(!names(home.clone()).iter().any(copies), "a copy of a gate");
+    let mut hidden = names(home.clone());
+    hidden.retain(|name| name.starts_with('.'));
+    assert_eq!(hidden, [".config", ".gitconfig", ".local"]);
     let trees = t.git(&repo, &["worktree", "list", "--porcelain"]);
     assert_eq!(trees.matches("worktree ").count(), 1, "{trees}");
     assert_eq!(t.git(&repo, &["rev-parse", NAME]), head, "the work stays");
@@ -356,42 +360,47 @@ fn whole_job(at: usize) -> Vec<String> {
     job.ended
 }
 
-/// Plays these rounds, several at the same time, until one of them cuts nothing any more. Returns the
-/// most commands that one round cut.
-fn rounds(all: impl Iterator<Item = usize> + Send, threads: usize) -> usize {
+/// Plays these rounds, several at the same time, until one cuts nothing any more or ten have failed.
+/// Returns how many commands each round cut.
+fn rounds(all: impl Iterator<Item = usize> + Send, threads: usize) -> BTreeMap<usize, usize> {
     let all = std::sync::Mutex::new(all.fuse());
-    let wrong = std::sync::Mutex::new(vec![]);
-    let done = std::sync::atomic::AtomicBool::new(false);
-    let most = std::sync::atomic::AtomicUsize::new(0);
+    let ended = std::sync::Mutex::new((BTreeMap::new(), vec![]));
     std::thread::scope(|s| {
         for _ in 0..threads {
             s.spawn(|| {
-                while !done.load(Ordering::Relaxed) {
+                loop {
                     let Some(at) = all.lock().unwrap().next() else {
                         break;
                     };
-                    match std::panic::catch_unwind(|| whole_job(at)) {
-                        Ok(cut) => {
-                            println!("{at} cut {}: {}", cut.len(), cut.join(" | "));
-                            most.fetch_max(cut.len(), Ordering::Relaxed);
-                            done.fetch_or(cut.is_empty(), Ordering::Relaxed);
-                        }
-                        Err(_) => wrong.lock().unwrap().push(at),
+                    let cut = std::panic::catch_unwind(|| whole_job(at));
+                    let (good, wrong) = &mut *ended.lock().unwrap();
+                    if let Ok(cut) = cut {
+                        println!("{at} cut {}: {}", cut.len(), cut.join(" | "));
+                        good.insert(at, cut.len());
+                    } else {
+                        wrong.push(at);
+                    }
+                    if wrong.len() > 9 || good.values().any(|cut| *cut == 0) {
+                        break;
                     }
                 }
             });
         }
     });
-    let wrong = wrong.into_inner().unwrap();
+    let (good, wrong) = ended.into_inner().unwrap();
     assert!(wrong.is_empty(), "these rounds do not end well: {wrong:?}");
-    most.into_inner()
+    good
 }
 
 #[test]
 fn a_whole_job_goes_on_after_a_cut() {
     // Round 1 cuts all eight commands. On 2 January 2027 the others cut the label of the ticket, the
     // push, the pull request and the tabs of start and restart.
-    assert_eq!(rounds([1, 8, 30, 56, 61, 91].into_iter(), 4), 8);
+    let cut = rounds([1, 8, 30, 56, 61, 91].into_iter(), 4);
+    assert!(
+        cut.len() == 6 && cut[&1] == 8 && !cut.values().any(|n| *n == 0),
+        "choose rounds that cut something: {cut:?}"
+    );
 }
 
 #[test]
@@ -400,5 +409,6 @@ fn a_whole_job_goes_on_after_every_cut() {
     let number =
         |name: &str, other: usize| std::env::var(name).map_or(other, |v| v.parse().unwrap());
     let (from, to) = (number("JOB_FROM", 1), number("JOB_TO", usize::MAX));
-    assert_ne!(rounds(from..=to, number("JOB_THREADS", 4)), 0);
+    let cut = rounds(from..=to, number("JOB_THREADS", 4));
+    assert_ne!(cut[&from], 0, "the first round cuts nothing");
 }
