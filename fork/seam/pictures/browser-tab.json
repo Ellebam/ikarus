@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/web-index.html",
+  "line": "<link rel=\"icon\" type=\"image/webp\" href=\"./src/assets/app-icons/orca-blue-preview.webp\" />",
+  "text": "<link rel=\"icon\" type=\"image/png\" href=\"../../resources/icon.png\" />",
+  "reason": "The page for a browser shows our icon in its tab.",
+  "test": "fork/test/pictures.test.mjs"
+}
