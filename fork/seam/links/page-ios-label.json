@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/mobile/mobile-platform-copy.ts",
+  "line": "ctaLabel: t('auto.components.mobile.mobile.platform.copy.openAppStore', 'Open App Store'),",
+  "text": "ctaLabel: t('auto.components.UpdateCard.c9ff9b9ec2', 'Check official releases'),",
+  "reason": "The button says where it leads, with words that the app has in each language.",
+  "test": "fork/test/links.test.mjs"
+}
