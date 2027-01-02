@@ -1277,13 +1277,42 @@ fn a_cut_start_is_confirmed_by_the_named_command_and_restarts_normally() {
         "is not confirmed yet. Run ikarus launch {repo} slopmeister slopmeister-named --confirm"
     );
     let reason = || t.reply(&t.ws, &inspect)["result"]["reason"].to_string();
+    let unknown = r#""unknown launch identity""#;
+    // Its worker has ended by now, so a restart is the way.
+    assert_eq!(reason(), unknown);
+    let codex = t.home.join(".local/bin/codex");
+    let quick = text(&codex);
+    let agent = "#!/bin/sh\n: >\"$HOME/lives\"\nexec sleep 60 >/dev/null 2>&1\n";
+    executable(codex.clone(), agent);
+    let command = format!(
+        "exec '{}'",
+        path(&t.state.join("slopmeister-named.command"))
+    );
+    let mut cmd = t.cmd(&t.ws, "/bin/sh");
+    cmd.args(["-c", &command])
+        .env("ORCA_TERMINAL_HANDLE", "term_fixture");
+    let living = Ends(cmd.spawn().unwrap());
+    let begin = Instant::now();
+    while !t.home.join("lives").exists() {
+        assert!(begin.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert!(reason().contains(&way), "{}", reason());
     let start = record(&t);
     for none in ["", "{}", r#"{"sheet":null}"#] {
         put(t.config(&t.ws).join("pending.json"), none);
-        assert_eq!(reason(), r#""unknown launch identity""#, "{none}");
+        assert_eq!(reason(), unknown, "{none}");
     }
     put(t.config(&t.ws).join("pending.json"), start.to_string());
+    // The tab of a start that did not begin yet can still come. An older release gives no number, so nobody knows.
+    rewrite(&t, &[("begun", Value::Null)]);
+    assert!(reason().contains(&way), "{}", reason());
+    rewrite(&t, &[("number", Value::Null)]);
+    assert_eq!(reason(), unknown);
+    put(t.config(&t.ws).join("pending.json"), start.to_string());
+    drop(living);
+    assert_eq!(reason(), unknown);
+    executable(codex, quick);
     let reply = t.launch(&["--confirm"]);
     assert_eq!(reply["ok"], true, "{reply}");
     let refused = t.reply(&t.ws, &inspect);
@@ -1360,6 +1389,12 @@ fn confirm_brings_a_lost_inbox_back_or_says_so() {
         said.contains("another start came") && !file.exists(),
         "{reply}"
     );
+    // The tab writes the file itself while the app answers.
+    let own = format!("(umask 077; echo run_tab >'{}')", path(&file));
+    during(&t, "orchestration run-list", &own, false);
+    let reply = t.launch(&["--confirm"]);
+    assert!(reply["result"]["inbox"].is_null(), "{reply}");
+    assert_eq!(text(&file), "run_tab\n");
     plain(&t);
     // A file that is there stays, and nobody asks.
     put(&file, &good);
@@ -1369,6 +1404,74 @@ fn confirm_brings_a_lost_inbox_back_or_says_so() {
     assert_eq!(
         (text(&file), calls(&t, "orchestration run-list")),
         (good, asked)
+    );
+}
+
+/// The worker stopped itself and its workspace stays. Its old command starts nothing, and only a restart goes on.
+#[test]
+fn a_worker_that_stopped_itself_starts_again_only_by_a_restart() {
+    let (mut t, _) = finished("slopmeister-itself");
+    let inspect = ["redispatch", "inspect"];
+    t.env.insert("ORCA_TERMINAL_HANDLE", "term_fixture".into());
+    let reply = super::notes::leave(&t, "Not done.", &["--stop-only"]);
+    super::notes::ends(&reply, "workspace kept");
+    t.env.remove("ORCA_TERMINAL_HANDLE");
+    let seen = t.reply(&t.ws, &inspect);
+    assert_eq!(
+        seen["result"]["reason"], "unknown launch identity",
+        "{seen}"
+    );
+    // Another worker of the app, or a person, can have the handle of the closed tab.
+    put(t.state.join("live"), r#"{"handle":"term_fixture"}"#);
+    let (ran, error) = rerun(&t, "term_fixture");
+    assert!(!ran && error.contains("starts no worker then"), "{error}");
+    fs::remove_file(t.state.join("live")).unwrap();
+    restart_open(&t);
+    let (ran, error) = rerun(&t, "term_fixture");
+    assert!(ran, "{error}");
+}
+
+/// Only the stop of an account switch leaves a session that can go on. A worker that stopped itself left none, and a
+/// restart without that option works.
+#[test]
+fn a_claude_worker_that_stopped_itself_has_no_session_to_resume() {
+    let mut t = world("slopmeister-switch");
+    let tool = ["--tool", "claude", "--model", "fixture-model"];
+    t.env.insert("TEST_TOOL", "claude".into());
+    private_dir(&t.root.join("claude/projects"));
+    executable(
+        t.tools.join("claude"),
+        "#!/bin/sh\n[ \"$1\" = agents ] && echo '[]'\nexit 0\n",
+    );
+    let first = t.launch(&tool);
+    assert_eq!(first["ok"], true, "{first}");
+    let session = first["result"]["session"].as_str().unwrap();
+    t.env.insert("ORCA_TERMINAL_HANDLE", "term_fixture".into());
+    let reply = super::notes::leave(&t, "Not done.", &["--stop-only"]);
+    super::notes::ends(&reply, "workspace kept");
+    t.env.remove("ORCA_TERMINAL_HANDLE");
+    let again = [&["--redispatch"], &tool[..]].concat();
+    let resume = t.launch(&[&again[..], &["--resume", session]].concat());
+    assert_eq!(resume["error"], "unknown launch identity", "{resume}");
+    let reply = patient(&t, &again);
+    assert_eq!(reply["ok"], true, "{reply}");
+}
+
+/// A restart stopped the worker and then failed. Nothing is there to confirm.
+#[test]
+fn a_restart_that_failed_after_the_stop_has_nothing_to_confirm() {
+    let (t, _) = finished("slopmeister-half");
+    let refs = t.home.join(".local/state/slop/launch-refs");
+    fs::set_permissions(&refs, fs::Permissions::from_mode(0o755)).unwrap();
+    let failed = t.launch(&[&TOOL[..], &["--redispatch"]].concat());
+    assert!(
+        failed.to_string().contains("previous worker stopped"),
+        "{failed}"
+    );
+    let seen = t.reply(&t.ws, &["redispatch", "inspect"]);
+    assert_eq!(
+        seen["result"]["reason"], "unknown launch identity",
+        "{seen}"
     );
 }
 

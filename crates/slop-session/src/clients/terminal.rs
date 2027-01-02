@@ -208,10 +208,18 @@ pub(crate) fn restart(ws: &Path, state: &Value) -> String {
     launch(ws, state, &way)
 }
 
-/// Why a workspace has no identity. A start that nobody gave up can still be confirmed.
+/// Why a workspace has no identity. A start can only be confirmed while its tab begins a worker, runs it or can still
+/// come. A stop takes the identity away too, and then the worker has ended.
 pub(crate) fn nameless(ws: &Path) -> String {
     let load = |file: &str| state::load::<Value>(&workspace::location(ws).ok()?.join(file)).ok();
-    let open = load("pending.json").filter(|s| s["workspace"] == json!(ws) && !sheet::ended(s));
+    let lives = |start: &Value| match sheet::runs(start) {
+        Ok(Some(lives)) => lives,
+        // An older release does not write whether the tab began.
+        Ok(None) => start["number"].is_string(),
+        Err(_) => false,
+    };
+    let open = load("pending.json")
+        .filter(|s| s["workspace"] == json!(ws) && !sheet::ended(s) && lives(s));
     match open.and_then(|_| load("state.json")) {
         Some(state) => format!(
             "the start of this worker is not confirmed yet. Run {}",

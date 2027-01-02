@@ -330,6 +330,10 @@ pub(super) fn found(ws: &Path, file: &Path, start: &Value) -> Result<(), String>
     if !sheet::last(ws, start) {
         return Err("another start came".into());
     }
+    // The tab can have written it since the first look.
+    if saved(file)?.is_some() {
+        return Ok(());
+    }
     write(file, &format!("{id}\n"), 0o600)
 }
 
