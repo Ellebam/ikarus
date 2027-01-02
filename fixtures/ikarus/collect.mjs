@@ -141,6 +141,15 @@ assert.deepEqual(turns(), []);
 save(signal, waiting);
 chmodSync(signal, 0o644);
 assert.deepEqual(turns(), []);
+// The worker is ended while it waits. Its private file still says so, and when that is cleared it asks for nobody.
+const ended = {...agent('term_6', 'done', 'claude'), hasLivePty: false, address: `orca_session_id:${asking}`, orcaSessionId: asking};
+const open = readFileSync(file);
+save(file, {worktrees: [{path: shed, agents: [ended]}]});
+chmodSync(signal, 0o600);
+assert.deepEqual(turns(), [['approval', 'freeform']]);
+save(signal, {...waiting, state: 'clear'});
+assert.deepEqual(turns(), []);
+writeFileSync(file, open);
 // Without a question the done session is gone. An open question for one more review keeps it, because the question stands on its card.
 const recorded = JSON.parse(readFileSync(file));
 save(file, {...recorded, reviews: ['term_6']});
