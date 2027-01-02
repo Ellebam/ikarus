@@ -13,12 +13,15 @@ const fork = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const { cases } = JSON.parse(fs.readFileSync(path.join(fork, 'test/ready-cases.json'), 'utf8'))
 const tree = process.env.IKARUS_TREE ?? '/src/ikarus'
 const { programs } = JSON.parse(fs.readFileSync(path.join(fork, 'own/src/shared/ikarus/programs.json'), 'utf8'))
+/** Stands for the settings of a company, which no test may write at their real place. */
+const door = path.join(tmpdir(), `ikarus-door-${process.pid}`)
+test.after(() => fs.rmSync(door, { force: true }))
 /** What the files of the release take from others. Only the search and the start of a program do something here. */
 const answers = (globalThis.answers = {})
 const standIn = (names) => `data:text/javascript,${encodeURIComponent(names.map((name) => `export const ${name} = (...words) => globalThis.answers.${name}?.(...words)`).join('\n'))}`
 registerHooks({
   resolve: (name, context, next) => {
-    if (name === '../../shared/ikarus/programs.json') return { url: `data:text/javascript,${encodeURIComponent(`export default ${JSON.stringify({ programs })}`)}`, shortCircuit: true }
+    if (name === '../../shared/ikarus/programs.json') return { url: `data:text/javascript,${encodeURIComponent(`export default ${JSON.stringify({ programs: programs.map((one) => (one.doors ? { ...one, doors: [...one.doors, door] } : one)) })}`)}`, shortCircuit: true }
     if (!context.parentURL?.startsWith(pathToFileURL(tree).href) || /^(node|file|data):/.test(name)) return next(name, context)
     if (/(^|\/)ready(-here)?$/.test(name)) return next(pathToFileURL(path.join(tree, 'src/main/ikarus', `${path.basename(name)}.ts`)).href, context)
     const source = fs.readFileSync(fileURLToPath(context.parentURL), 'utf8')
@@ -108,6 +111,10 @@ test('the window and another computer get the state when they ask for it, and no
     assert.deepEqual(one.programs.map(({ id, state }) => [id, state]), [['claude', 'ready'], ['codex', 'signed-out'], ...['agy', 'opencode', 'gh', 'glab'].map((id) => [id, 'missing'])])
     assert.deepEqual(started.sort(), ['claude', 'codex'], 'two who ask at the same time share one round')
   }
+  fs.writeFileSync(door, '{}')
+  started.length = 0
+  assert.equal((await window({ programs: true })).programs[0].state, 'no-answer')
+  assert.deepEqual(started, ['codex'], 'a program with an open door is not asked')
 })
 
 test('the question of another computer may hold the wish for the programs', () => {

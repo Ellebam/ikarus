@@ -4,6 +4,7 @@
     "The questions of a program are asked one after the other. The first rule whose text stands in the answer gives the state, blanks do not count. When no rule fits, the next question is asked, and after the last one the state is no-answer. Nobody guesses from that.",
     "seconds: the time that a program gets for all its questions together.",
     "closed: the program is asked with its way out closed. Claude and glab renew a sign-in when they are asked, and a renewal pass works only once, so two programs that ask at the same time could end it.",
+    "doors: settings of a company, which count more than ours and can open the way out again. When one of them is there, the program is not asked and the state is no-answer.",
     "unless: asked for each host that the question before named. When one says true, the open question is not asked, because it would renew the sign-in, and the state is ready without a check.",
     "checked false: the program has a sign-in, but it cannot say whether the service still takes it."
   ],
@@ -12,14 +13,17 @@
       "id": "claude",
       "name": "Claude Code",
       "seconds": 5,
+      "doors": [
+        "/etc/claude-code/managed-settings.json",
+        "/etc/claude-code/managed-settings.d",
+        "/Library/Application Support/ClaudeCode/managed-settings.json",
+        "/Library/Application Support/ClaudeCode/managed-settings.d",
+        "/Library/Managed Preferences/com.anthropic.claudecode.plist"
+      ],
       "asks": [
         {
-          "about": "The settings of a person can open the way out again, so they are left out first. A key can stand in them, so they are asked when nothing else is saved, and then there is nothing to renew.",
-          "args": ["--setting-sources", "", "auth", "status", "--json"], "closed": true,
-          "rules": [{ "text": "\"loggedIn\":false", "state": "next" }, { "text": "\"loggedIn\":true", "state": "ready", "checked": false }]
-        },
-        {
-          "args": ["auth", "status", "--json"], "closed": true,
+          "about": "A file of the person can open the way out again. Settings on the command line count more, so they close it once more.",
+          "args": ["--settings", "{\"env\":{\"HTTPS_PROXY\":\"http://127.0.0.1:1\",\"HTTP_PROXY\":\"http://127.0.0.1:1\",\"ALL_PROXY\":\"http://127.0.0.1:1\",\"https_proxy\":\"http://127.0.0.1:1\",\"http_proxy\":\"http://127.0.0.1:1\",\"all_proxy\":\"http://127.0.0.1:1\",\"NO_PROXY\":\"\",\"no_proxy\":\"\"}}", "auth", "status", "--json"], "closed": true,
           "rules": [{ "text": "\"loggedIn\":false", "state": "signed-out" }, { "text": "\"loggedIn\":true", "state": "ready", "checked": false }]
         }
       ]

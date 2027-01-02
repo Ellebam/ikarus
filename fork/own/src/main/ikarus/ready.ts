@@ -4,10 +4,10 @@ import type { ProgramState, ReadyProgram } from '#shared/ikarus/ready'
 
 type Rule = { text: string; state: ProgramState | 'next'; checked?: boolean }
 type Question = { args: readonly string[]; closed?: boolean; unless?: readonly string[]; rules: readonly Rule[] }
-type Program = { id: string; name: string; seconds: number; env?: Record<string, string>; asks: readonly Question[] }
+type Program = { id: string; name: string; seconds: number; doors?: readonly string[]; env?: Record<string, string>; asks: readonly Question[] }
 type Answer = { code: number | null; stdout: string; stderr: string }
-/** Runs a program of this computer. null: it is not there. */
-export type Ask = (program: string, args: readonly string[], options: { env: Record<string, string>; seconds: number }) => Promise<Answer | null>
+/** Runs a program of this computer, or not when one of its doors is there. null: the program is not there. */
+export type Ask = (program: string, args: readonly string[], options: { env: Record<string, string>; seconds: number; doors: readonly string[] }) => Promise<Answer | null>
 
 /** Nothing listens on port 1, so a program answers from what it has saved. */
 const SHUT = 'http://127.0.0.1:1'
@@ -17,20 +17,20 @@ const CLOSED = Object.fromEntries([
 ])
 const plain = (text: string): string => text.replace(/\s/g, '')
 
-async function stateOf({ id, seconds: time, env = {}, asks }: Program, ask: Ask): Promise<Omit<ReadyProgram, 'id' | 'name'>> {
+async function stateOf({ id, seconds: time, doors = [], env = {}, asks }: Program, ask: Ask): Promise<Omit<ReadyProgram, 'id' | 'name'>> {
   const end = Date.now() + time * 1000
   const left = () => Math.max(0, end - Date.now()) / 1000
   let before = ''
   for (const { args, closed, unless, rules } of asks) {
     if (unless) {
       const hosts = before.split('\n').filter((line) => /^[a-z0-9][\w.:-]*$/i.test(line))
-      const answers = await Promise.all(hosts.map((host) => ask(id, [...unless, host], { env: { ...env, ...CLOSED }, seconds: left() })))
+      const answers = await Promise.all(hosts.map((host) => ask(id, [...unless, host], { env: { ...env, ...CLOSED }, seconds: left(), doors })))
       if (hosts.length === 0) return { state: 'no-answer' }
       if (answers.some((answer) => answer?.stdout.trim() === 'true')) return { state: 'ready', checked: false }
       // A host that does not answer may have a sign-in that the open question would renew.
       if (answers.some((answer) => answer?.code !== 0)) return { state: 'no-answer' }
     }
-    const answer = await ask(id, args, { env: { ...env, ...(closed ? CLOSED : {}) }, seconds: left() })
+    const answer = await ask(id, args, { env: { ...env, ...(closed ? CLOSED : {}) }, seconds: left(), doors })
     if (!answer) return { state: 'missing' }
     if (answer.code === null) return { state: 'no-answer' }
     before = `${answer.stdout}\n${answer.stderr}`.replaceAll('\r', '')

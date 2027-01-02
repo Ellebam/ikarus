@@ -8,8 +8,7 @@
     { "program": "claude", "what": "has no sign-in", "script": "echo '{ \"loggedIn\": false }'; exit 1", "state": "signed-out" },
     { "program": "claude", "what": "is asked with its way out closed, because it would renew the sign-in", "script": "[ \"$HTTPS_PROXY\" = http://127.0.0.1:1 ] && [ -z \"$NO_PROXY\" ] && echo '{\"loggedIn\":true}' || echo '{\"loggedIn\":false}'", "state": "ready", "checked": false },
     { "program": "claude", "what": "has a sign-in and cannot say whether it still counts", "script": "echo '{ \"loggedIn\": true, \"loginExpiresAt\": null }'", "state": "ready", "checked": false },
-    { "program": "claude", "what": "has settings that open the way out again, so it is asked without them", "script": "case \"$*\" in '--setting-sources  auth status --json') echo '{\"loggedIn\":true}';; *) echo 'renewed' ;; esac", "state": "ready", "checked": false },
-    { "program": "claude", "what": "has a key in its settings and no sign-in", "script": "case \"$*\" in --setting-sources*) echo '{\"loggedIn\":false}'; exit 1;; *) echo '{\"loggedIn\":true}';; esac", "state": "ready", "checked": false },
+    { "program": "claude", "what": "has settings that open the way out again, so the command line closes it once more", "script": "case \"$*\" in '--settings {\"env\":{\"HTTPS_PROXY\":\"http://127.0.0.1:1\",'*',\"NO_PROXY\":\"\",\"no_proxy\":\"\"}} auth status --json') echo '{\"loggedIn\":true}';; *) echo 'renewed' ;; esac", "state": "ready", "checked": false },
     { "program": "claude", "what": "answers something else", "script": "echo 'made@example.invalid is busy'; exit 3", "state": "no-answer" },
 
     { "program": "codex", "what": "is not there", "script": null, "state": "missing" },

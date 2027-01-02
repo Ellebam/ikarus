@@ -101,6 +101,10 @@ fn state(home: &Path, program: &Value) -> io::Result<(String, bool, bool)> {
     let Some(file) = find(home, program["id"].as_str().unwrap_or_default()) else {
         return Ok(("missing".into(), false, false));
     };
+    let doors = words(&program["doors"]);
+    if doors.iter().any(|door| !super::missing(Path::new(door))) {
+        return silent(false);
+    }
     let seconds = program["seconds"].as_u64().unwrap_or(5);
     let asker = Asker {
         file,
@@ -175,6 +179,26 @@ pub(super) fn read(home: &Path) -> Vec<Ready> {
             })
             .collect()
     })
+}
+
+#[test]
+fn a_program_with_an_open_door_is_not_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let (door, asked) = (dir.path().join("door"), dir.path().join("asked"));
+    let program = serde_json::json!({
+        "id": "sh",
+        "doors": ["/made/up/door", door],
+        "asks": [{
+            "args": ["-c", format!(": > '{}'; echo signed in", asked.display())],
+            "rules": [{ "text": "signed in", "state": "ready" }]
+        }]
+    });
+    std::fs::write(&door, "{}").unwrap();
+    assert_eq!(state(dir.path(), &program).unwrap().0, "no-answer");
+    assert!(!asked.exists());
+    std::fs::remove_file(&door).unwrap();
+    assert_eq!(state(dir.path(), &program).unwrap().0, "ready");
+    assert!(asked.exists());
 }
 
 #[test]

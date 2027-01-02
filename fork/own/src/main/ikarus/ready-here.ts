@@ -1,4 +1,5 @@
 // Asks the real programs of this computer. Only the one who wants to know waits for it, every other caller of preflight.check starts no program.
+import { lstat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -9,12 +10,16 @@ import { withConfiguredProxyEnv } from '../network/configured-proxy-child-env'
 import { buildLocalPreflightEnv } from '../preflight/preflight-local-env'
 import { readPrograms, type Ask } from './ready'
 
-const ask: Ask = async (program, args, { env, seconds }) => {
+const isThere = (place: string): Promise<boolean> =>
+  lstat(place).then(() => true, (error: NodeJS.ErrnoException) => error.code !== 'ENOENT' && error.code !== 'ENOTDIR')
+
+const ask: Ask = async (program, args, { env, seconds, doors }) => {
   const own = (await buildLocalPreflightEnv()) ?? process.env
   // An app that the desktop starts has a short search path, so the usual places count too.
   const places = [own.PATH ?? '', ...getSystemCliInstallDirectories(process.platform, homedir())].join(path.delimiter)
   const [file] = await listLocalCommandPaths(program, { env: { ...own, PATH: places }, maxResults: 1 })
   if (!file) return null
+  if ((await Promise.all(doors.map(isThere))).includes(true)) return { code: null, stdout: '', stderr: '' }
   const result = await runProcess({
     program: file,
     args,

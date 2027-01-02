@@ -35,7 +35,7 @@ The last lines of `ikarus doctor` start with `state:` and say one thing about ea
 | `ready, not checked` | A sign-in is saved, and the program cannot say whether the service still takes it. OpenCode works without one. | Nothing. If the program asks for a sign-in later, sign in again. |
 | `no answer` | The program is there and did not say it in time, for example without a network. | Look again when the network is back. |
 
-Claude Code and Codex never say that a sign-in has expired. Claude Code would renew its sign-in when it is asked with a network, and two programs that do so at the same time can end it. So Ikarus asks it without a way out, and asks GitLab's `glab` the same way when you signed in through the browser. Settings that a company puts on a computer can open that way again. When `glab` or `gh` knows several servers, one that works is enough for `ready`.
+Claude Code and Codex never say that a sign-in has expired. Claude Code would renew its sign-in when it is asked with a network, and two programs that do so at the same time can end it. So Ikarus asks it without a way out, and asks GitLab's `glab` the same way when you signed in through the browser. Settings that a company puts on a computer can open that way again, so there Claude Code is not asked and reads `no answer`. Ikarus looks for the files of a company in the folders of the system, not for settings that a company gives only to one user of a Mac. When `glab` or `gh` knows several servers, one that works is enough for `ready`.
 
 | Requirement | Why |
 |---|---|
