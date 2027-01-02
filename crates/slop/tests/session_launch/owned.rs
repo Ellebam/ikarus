@@ -978,11 +978,17 @@ fn a_tab_that_the_app_opens_again_runs_its_own_worker() {
     rewrite(&t, &[("begun", Value::Null)]);
     refused(&t, "another tab has this start");
     // The app shows only a part of its tabs, so the old one can be among the rest.
-    let part = json!({"ok":true,"result":{"truncated":true,"terminals":[rows[0]]}});
+    // Without a clear word that the list is complete it counts as a part too.
     let full = text(t.tools.join("orca"));
-    let cut = full.replace(&list.to_string(), &part.to_string());
-    executable(t.tools.join("orca"), cut);
-    refused(&t, "nobody knows whether another tab has this start");
+    for part in [
+        json!({"truncated":true,"terminals":[rows[0]]}),
+        json!({"terminals":[rows[0]]}),
+    ] {
+        let part = json!({"ok":true,"result":part});
+        let cut = full.replace(&list.to_string(), &part.to_string());
+        executable(t.tools.join("orca"), cut);
+        refused(&t, "nobody knows whether another tab has this start");
+    }
     executable(t.tools.join("orca"), full);
     rewrite(&t, &[("begun", begun)]);
     let (ran, error) = rerun(&t, "term_new");
@@ -1018,6 +1024,48 @@ fn a_tab_that_the_app_opens_again_runs_its_own_worker() {
     assert!(!reply.to_string().contains("unowned"), "{reply}");
     assert_eq!(calls(&t, "terminal close"), 1);
     assert_eq!(text(&run), "run_kept\n");
+}
+
+/// The app loses a tab that still waits for its inbox, and a new tab in the same pane takes the start over. The old tab
+/// then reaches its last step first. Only the new one may begin, because the record names it by now.
+#[test]
+fn a_tab_that_lost_its_start_while_it_waited_starts_no_agent() {
+    std::thread::scope(|s| {
+        for known in [true, false] {
+            s.spawn(move || {
+                let (t, tab) = noted(&format!("slopmeister-lost-{known}"));
+                put(t.home.join("tab"), tab);
+                if !known {
+                    rewrite(&t, &[("terminal", Value::Null)]);
+                }
+                let first = r#"wait_for() { n=0; while [ ! -e "$1" ] && [ $n -lt 300 ]; do n=$((n + 1)); sleep 0.1; done; }
+case "${TAB-} $1 $2" in
+"old orchestration run-current")
+    echo '{"handle":"term_new"}' >"$PLOT_SESSION_STATE_DIR/live"
+    (TAB=new ORCA_TERMINAL_HANDLE=term_new /bin/sh "$HOME/tab" >"$HOME/new" 2>&1; : >"$HOME/end") >/dev/null 2>&1 &
+    wait_for "$HOME/took" ;;
+"new orchestration run-current") : >"$HOME/took"; wait_for "$HOME/go" ;;
+esac"#;
+                inboxes(&t, first, "");
+                let mut cmd = t.cmd(&t.ws, "/bin/sh");
+                cmd.args([path(&t.home.join("tab"))]).env("TAB", "old");
+                let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_fixture").output();
+                put(t.home.join("go"), "");
+                let start = Instant::now();
+                while !t.home.join("end").exists() {
+                    assert!(start.elapsed() < Duration::from_secs(40));
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                let error = String::from_utf8(out.unwrap().stderr).unwrap();
+                let agents = text(t.home.join("agents"));
+                let new = text(t.home.join("new"));
+                assert_eq!(agents, "term_new\n", "{known} {error} {new}");
+                assert!(error.contains("another tab has this start"), "{error}");
+                assert_eq!(handle(&t), "term_new", "{known}");
+                assert_eq!(record(&t)["begun"]["terminal"], "term_new", "{known}");
+            });
+        }
+    });
 }
 
 /// The launcher ended before it knew the tab, and then the whole app crashed.

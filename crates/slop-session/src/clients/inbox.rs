@@ -49,6 +49,8 @@ pub(super) fn saved(path: &Path) -> Result<Option<String>, String> {
 /// or 2 without an inbox, and then the worker starts with a notice.
 pub(super) const REFUSED: u8 = 76;
 
+const OTHER: &str = "another tab has this start";
+
 // This runs in the new pane. Only that process inherits the new terminal handle.
 pub fn bootstrap() -> Result<(), (u8, String)> {
     let here = || -> Result<_, String> {
@@ -68,14 +70,14 @@ pub fn bootstrap() -> Result<(), (u8, String)> {
     // The look comes last, because the inbox can take seconds.
     if let (Some(kickoff), Some(first)) = (kickoff, &first) {
         sheet::pane(&ws, &kickoff, first).map_err(|e| (REFUSED, e))?;
-        begin(&ws, first, place).map_err(refuse)?;
+        begin(&ws, &records, first, place).map_err(refuse)?;
     }
     inbox.map_err(|e| (1, format!("task inbox unavailable: {e}")))
 }
 
 /// The last step of a tab. The next start finds this note and closes the tab first, so it does not matter how long the
 /// agent takes to come. The shell that waits for this program becomes the agent, so both have one number.
-fn begin(ws: &Path, first: &Value, place: Option<String>) -> Result<(), String> {
+fn begin(ws: &Path, records: &Path, first: &Value, place: Option<String>) -> Result<(), String> {
     let _held = sheet::hold(ws)?;
     let file = workspace::location(ws)?.join("pending.json");
     // An older release replaces the record without the lock, so this look comes as late as it can.
@@ -91,10 +93,21 @@ fn begin(ws: &Path, first: &Value, place: Option<String>) -> Result<(), String> 
     if start["sheet"] != first["sheet"] {
         return Err(sheet::changed("the record of this start", ""));
     }
+    let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
+    // The app can lose this tab while it waits, and then a new one in its pane has the start.
+    let has = if open(&start) {
+        let task = start["task"].as_str().ok_or("missing task")?;
+        owner(&records.join(format!("{task}.orca")))?
+    } else {
+        start["terminal"].as_str().map(str::to_owned)
+    };
+    // An older release wrote no app and lets each tab run its start.
+    if start["app"].is_string() && has.as_ref() != Some(&handle) {
+        return Err(OTHER.into());
+    }
     let shell = rustix::process::getppid().ok_or("this tab has no shell")?;
     let pid = shell.as_raw_nonzero().get() as u32;
     let born = workspace::born(pid)?.ok_or("the shell of this tab ended")?;
-    let handle = std::env::var("ORCA_TERMINAL_HANDLE").unwrap_or_default();
     start["begun"] = json!({"pid": pid, "born": born, "terminal": handle});
     if let Some(place) = place {
         start["pane"] = json!(place);
@@ -145,13 +158,17 @@ fn own(ws: &Path, records: &Path) -> Result<Value, String> {
 /// After a crash the app opens a tab again with a new handle in the same pane. Only the list of the app says so, because
 /// a tab gives its variables to each program in it. Without an answer this tab waits a while and then starts nothing.
 fn again(ws: &Path, start: &Value, file: &Path, has: &str, handle: &str) -> Result<(), String> {
-    const OTHER: &str = "another tab has this start";
     if start["pane"].is_null() {
         return Err(OTHER.into());
     }
     let deadline = Instant::now() + REOPENED;
     let rows = loop {
         let list = ask(app::current(), &["terminal", "list", "--limit", "1000"]);
+        let list = list.and_then(|list| {
+            let all = list["truncated"] == false;
+            all.then_some(list)
+                .ok_or("the app does not show all its tabs".into())
+        });
         let late = Instant::now() >= deadline;
         match list {
             Ok(list) => {
