@@ -1,10 +1,15 @@
 // Says which red tests count. A test counts when it is red with our changes and green without them.
-import { relative } from 'node:path'
+import { existsSync } from 'node:fs'
+import { join, relative } from 'node:path'
 
 const WHOLE = '(the whole file)'
+const OUTSIDE = '(outside of its tests) '
 
-/** The result that Vitest writes as JSON, as file -> test -> { status, message }. */
-export function read(result, tree) {
+/**
+ * The result that Vitest writes as JSON, as file -> test -> { status, message }.
+ * outside is what outside.mjs wrote: errors that no test caught. Each stands as a red test in the file that ran then.
+ */
+export function read(result, tree, outside = []) {
   const files = new Map()
   for (const { name, status, message, assertionResults } of result.testResults) {
     const tests = new Map()
@@ -14,6 +19,7 @@ export function read(result, tree) {
     if (status === 'failed' && ![...tests.values()].some((one) => one.status === 'failed')) tests.set(WHOLE, { status: 'failed', message })
     files.set(relative(tree, name), tests)
   }
+  for (const { file, message } of outside) files.get(relative(tree, file)).set(OUTSIDE + message.split('\n')[0].slice(0, 200), { status: 'failed', message })
   return files
 }
 
@@ -24,6 +30,8 @@ export const red = (files) => [...files].flatMap(([file, tests]) => [...tests]
 const status = (files, { file, test }) => {
   const tests = files.get(file)
   if (tests?.get(WHOLE)?.status === 'failed') return 'failed'
+  // Only a file without any such error is green there. Another error may be the same one with another text.
+  if (test.startsWith(OUTSIDE) && tests && ![...tests.keys()].some((one) => one.startsWith(OUTSIDE))) return 'passed'
   // A file that loads has no entry of its own, so it is green as a whole.
   return test === WHOLE && tests ? 'passed' : tests?.get(test)?.status
 }
@@ -47,7 +55,7 @@ export function verdict({ ours, base, again, wanted }) {
 }
 
 /** wanted.json as a list with one entry for each test. */
-export const entries = (wanted) => wanted.flatMap(({ changes, reason, tests }) => Object.entries(tests)
+export const entries = (wanted) => wanted.flatMap(({ changes, reason, tests = {} }) => Object.entries(tests)
   .flatMap(([file, names]) => names.map((test) => ({ file, test, reason, changes }))))
 
 /** files is a run without the changes that these wanted entries name. So a wanted red test still finds every other fault. */
@@ -57,4 +65,24 @@ export function proven(some, files) {
     wanted: some.filter(green),
     counts: some.filter((one) => !green(one)).map((one) => ({ ...one, message: `red also without the changes that wanted.json names: ${one.message ?? ''}` }))
   }
+}
+
+/** files is a run with only this change out of all that the entry names. A test that is not red there does not need the change. */
+export const belongs = (some, change, files) => some.filter((one) => status(files, one) !== 'failed')
+  .map((one) => ({ ...one, message: `${change} does not belong to its entry in wanted.json, the test is not red with it alone` }))
+
+/** What is wrong with the list itself. root holds our changes, tree the release. */
+export function faults(wanted, root, tree) {
+  const all = entries(wanted).map(({ file, test }) => `${file} > ${test}`)
+  return [
+    ...all.filter((one, index) => all.indexOf(one) !== index).map((one) => `${one} stands there twice`),
+    ...wanted.flatMap(({ changes = [], reason = '', guard = 'not guarded yet', tests = {} }, index) => [
+      reason.length > 20 ? '' : 'has no reason',
+      changes.length ? '' : 'names no change',
+      Object.values(tests).flat().length ? '' : 'names no test',
+      ...changes.filter((path) => !path.startsWith('fork/seam/') || !existsSync(join(root, path))).map((path) => `names ${path}, which is no change of ours`),
+      guard === 'not guarded yet' || existsSync(join(root, guard)) ? '' : `names the guard ${guard}, which does not exist`,
+      ...Object.keys(tests).filter((file) => tree && !existsSync(join(tree, file))).map((file) => `names ${file}, which the release does not have`)
+    ].filter(Boolean).map((fault) => `entry ${index + 1} ${fault}`))
+  ]
 }

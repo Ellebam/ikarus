@@ -8,7 +8,7 @@ You need Docker. The container has no network while the tests run. Of your compu
 
 | I want to… | Command |
 |---|---|
-| Run what my branch reaches | `app-tests/run.sh unit --since=origin/main` |
+| Run what my branch reaches, with files that are not committed yet | `app-tests/run.sh unit --since=origin/main` |
 | Run one test file or folder of the release | `app-tests/run.sh unit src/main/keybindings/` |
 | Run one of six parts | `app-tests/run.sh unit --shard=1/6` |
 | Run all | `app-tests/run.sh unit` |
@@ -28,7 +28,11 @@ Each red file runs again on the untouched release and once more with our changes
 | `changed on purpose` | It stands in `app-tests/wanted.json`, and it was green in one more run without the changes that its entry names |
 | `BROKEN` | The run itself failed and proves nothing. Read the log it names |
 
-The command ends with 0 for green, 1 for a red that counts, 2 for a wrong option and 3 for a broken run.
+An error that no test caught, such as one in a timer, stands there as `(outside of its tests)` with the file that ran at that time. It counts like a red test.
+
+The command ends with 0 for green, 1 for a red that counts, 2 for a wrong option or commit and 3 for a broken run, also when the build fails. With `--only` nothing is compared, so each red test ends with 1, also a known one.
+
+Green means that no test found a fault. A test that reaches a changed file does not have to check the changed line, so try what you changed in the app too.
 
 ## When a test is red
 
@@ -40,12 +44,12 @@ Each entry of `app-tests/wanted.json` has these fields:
 
 | Field | What stands there |
 |---|---|
-| `changes` | The paths below `fork/seam/` that turn the test red, no more and no fewer |
-| `reason` | One or two sentences: what the test expects, and what Ikarus does on purpose |
+| `changes` | The paths below `fork/seam/` that turn the test red. Without all of them it must be green, and with each one alone it must be red |
+| `reason` | Never empty. One or two sentences: what the test expects, and what Ikarus does on purpose |
 | `guard` | Only when the test protects something, such as data, rights or secrets: the test of ours that guards our own version, or `not guarded yet`. Ask before you add such an entry |
 | `tests` | The test files with the full names of their tests, as the run prints them |
 
-An entry does not switch its test off. Each run tries the test once more without the named changes, and there it must be green. So it still finds every other fault, but not one inside the named changes. When a test is green again with all our changes, the run is red and names the entry as out of date. Take it off then.
+An entry does not switch its test off. Each run tries the test once more without the named changes, and there it must be green. With several changes it also tries each one alone, and a change that does not turn the test red has to go. So the test still finds every other fault, but not one inside the named changes. A list with an empty reason, or with a change or test file that does not exist, ends the run with `BROKEN`. When a test is green again with all our changes, the run is red and names the entry as out of date. Take it off then.
 
 ## Names of ours in the tests of Orca
 
@@ -57,7 +61,7 @@ Inside the container Ikarus gets the address 127.0.0.1 for other computers. With
 
 ## At GitHub
 
-The job [app-tests](../.github/workflows/app-tests.yml) runs when something changes below `fork/`, `orca/` or `app-tests/`. It runs the tests that are at most four imports away from a changed file. When it is not clear what a change reaches, for example after a change of `fork/apply.mjs`, it runs all tests in six parts. Start it by hand for all tests.
+The job [app-tests](../.github/workflows/app-tests.yml) runs when something changes below `fork/`, `orca/` or `app-tests/`. It runs the tests that are at most four imports away from a changed file, and those that `app-tests/wanted.json` names for it. A test that only starts a changed program is not found when it does not stand there. When it is not clear what a change reaches, for example after a change of `fork/apply.mjs`, it runs all tests in six parts. Start it by hand for all tests.
 
 Green says nothing about a change that no test reaches. The summary of the job names these files, so try them in the app.
 

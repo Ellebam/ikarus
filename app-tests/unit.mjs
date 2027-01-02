@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { rename } from './names.mjs'
 import { changedInRelease, imports, near, untested, warning } from './reach.mjs'
-import { entries, proven, red, read, verdict } from './verdict.mjs'
+import { belongs, entries, faults, proven, red, read, verdict } from './verdict.mjs'
 
 const TREE = '/work/orca'
 /** How many imports a test may be away from a changed file. */
@@ -23,8 +23,7 @@ if (unknown.length || !(part <= parts)) {
   console.log(`BROKEN cannot use ${unknown.join(' ') || `part ${shard}`}`)
   process.exit(2)
 }
-const wanted = entries(JSON.parse(readFileSync(new URL('wanted.json', import.meta.url), 'utf8')))
-const names = JSON.parse(readFileSync(new URL('names.json', import.meta.url), 'utf8'))
+const list = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'))
 const cache = mkdtempSync('/tmp/transforms-')
 
 /** For the log, and for the page of the job at GitHub. */
@@ -34,6 +33,7 @@ function say(text) {
 }
 const git = (...rest) => execFileSync('git', ['-C', TREE, ...rest], { encoding: 'utf8', maxBuffer: 1 << 26 })
 function ours(without = []) {
+  const names = list('names.json')
   const copy = mkdtempSync('/tmp/ours-')
   cpSync('/app/fork', `${copy}/fork`, { recursive: true })
   for (const change of without) rmSync(`${copy}/${change}`)
@@ -55,18 +55,22 @@ function run(label, files) {
   const started = Date.now()
   const result = `${OUT}/${label}.json`
   const manifest = `${OUT}/${label}-files.json`
+  const outside = `${OUT}/${label}-outside.json`
   const log = openSync(`${OUT}/${label}.log`, 'w')
   const split = shard && !files.length ? [`--shard=${shard}`] : []
   const { status, signal } = spawnSync('node', [
     'config/scripts/test-runtime/execution-policy/run-vitest.mjs', 'run', '--config', 'config/vitest.config.ts',
-    '--reporter=default', '--reporter=json', `--outputFile.json=${result}`, `--maxWorkers=${process.env.WORKERS ?? 2}`, ...split, ...files
+    '--reporter=default', '--reporter=json', '--reporter=/app/app-tests/outside.mjs', `--outputFile.json=${result}`, `--maxWorkers=${process.env.WORKERS ?? 2}`, ...split, ...files
   ], {
     cwd: TREE, stdio: ['ignore', log, log],
-    env: { ...process.env, ORCA_BALANCE_UNIT_SHARDS: '1', ORCA_SHARD_MANIFEST: manifest, ORCA_UNIT_MODULE_CACHE_PATH: cache }
+    env: { ...process.env, OUTSIDE: outside, ORCA_BALANCE_UNIT_SHARDS: '1', ORCA_SHARD_MANIFEST: manifest, ORCA_UNIT_MODULE_CACHE_PATH: cache }
   })
   closeSync(log)
-  if (!existsSync(result)) throw new Error(`${label}: no result, exit ${status ?? signal}, see ${label}.log`)
-  const found = read(JSON.parse(readFileSync(result, 'utf8')), TREE)
+  if (!existsSync(result) || !existsSync(outside)) throw new Error(`${label}: no result, exit ${status ?? signal}, see ${label}.log`)
+  const errors = JSON.parse(readFileSync(outside, 'utf8'))
+  const nowhere = errors.find(({ file }) => !file)
+  if (nowhere) throw new Error(`${label}: an error belongs to no test file: ${nowhere.message}`)
+  const found = read(JSON.parse(readFileSync(result, 'utf8')), TREE, errors)
   const expected = split.length ? JSON.parse(readFileSync(manifest, 'utf8')).shards[part - 1].files : files
   const lost = expected.filter((file) => ![...found.keys()].some((one) => one === file || (!split.length && one.includes(file))))
   const tests = [...found.values()].reduce((sum, one) => sum + one.size, 0)
@@ -84,6 +88,9 @@ const TITLES = {
   without: 'red without our changes too'
 }
 function main() {
+  const entry = list('wanted.json')
+  const wrong = faults(entry, '/app', TREE)
+  if (wrong.length) throw new Error(`app-tests/wanted.json: ${wrong.join(', ')}`)
   if (only !== 'base') ours()
   let picked = chosen
   const paths = process.env.CHANGED?.split('\n').filter(Boolean)
@@ -104,7 +111,7 @@ function main() {
     const base = files.length ? run('base', files) : new Map()
     ours()
     const again = files.length ? run('again', files) : new Map()
-    found = verdict({ ours: first, base, again, wanted })
+    found = verdict({ ours: first, base, again, wanted: entries(entry) })
     const sets = Object.entries(Object.groupBy(found.wanted, ({ changes }) => changes.join(' ')))
     found.wanted = []
     for (const [index, [, some]] of sets.entries()) {
@@ -113,6 +120,13 @@ function main() {
       const one = proven(some, run(`wanted-${index + 1}`, [...new Set(some.map(({ file }) => file))]))
       found.wanted.push(...one.wanted)
       found.counts.push(...one.counts)
+      const { changes } = some[0]
+      for (const change of changes.length > 1 ? changes : []) {
+        untouched()
+        ours(changes.filter((other) => other !== change))
+        const name = `wanted-${index + 1}-${changes.indexOf(change) + 1}`
+        found.counts.push(...belongs(one.wanted, change, run(name, [...new Set(one.wanted.map(({ file }) => file))])))
+      }
     }
   }
   for (const [kind, title] of Object.entries(TITLES)) {
@@ -121,7 +135,7 @@ function main() {
     for (const { file, test, message, reason } of found[kind]) say(`- ${file} > ${test}\n  ${(kind === 'counts' ? message : reason ?? message) ?? ''}`)
   }
   writeFileSync(`${OUT}/verdict.json`, `${JSON.stringify({ shard, only, ...found }, null, 1)}\n`)
-  if (!only && found.counts.length + found.old.length) process.exitCode = 1
+  if (found.counts.length + found.old.length) process.exitCode = 1
 }
 
 try {

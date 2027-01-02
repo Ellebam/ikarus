@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { proven, read, red, verdict } from './verdict.mjs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { belongs, faults, proven, read, red, verdict } from './verdict.mjs'
 
 /** A result as Vitest writes it: { file: { test: status } }, or a text for a file that did not load. */
-const result = (files) => read({
+const result = (files, outside) => read({
   testResults: Object.entries(files).map(([name, tests]) => typeof tests === 'string'
     ? { name: `/work/orca/${name}`, status: 'failed', message: tests, assertionResults: [] }
     : { name: `/work/orca/${name}`, status: 'passed', message: '', assertionResults: Object.entries(tests).map(([fullName, status]) => ({ fullName, status, failureMessages: status === 'failed' ? [`no ${fullName}\n at x`] : [] })) })
-}, '/work/orca')
+}, '/work/orca', outside)
 const names = (list) => list.map((one) => `${one.file} > ${one.test}`)
 
 test('red with our changes and green without them counts', () => {
@@ -69,4 +72,42 @@ test('a wanted red test stays one only when it is green without the changes that
   const found = proven(wanted, result({ 'a.test.ts': { one: 'passed', two: 'failed' } }))
   assert.deepEqual([names(found.wanted), names(found.counts)], [['a.test.ts > one'], ['a.test.ts > two', 'a.test.ts > three']])
   assert.match(found.counts[0].message, /also without the changes/)
+})
+
+test('an error outside of the tests counts when the release does not have the same one', () => {
+  const error = (message) => result({ 'a.test.ts': { one: 'passed' } }, [{ file: '/work/orca/a.test.ts', message }])
+  const [ours, other, green] = [error('x is not defined\n at y'), error('socket closed'), result({ 'a.test.ts': { one: 'passed' } })]
+  const lists = (base, again) => {
+    const found = verdict({ ours, base, again, wanted: [] })
+    return [found.counts, found.without, found.chance].map((list) => list.length)
+  }
+  assert.match(red(ours)[0].test, /outside of its tests.*x is not defined$/)
+  assert.deepEqual(lists(green, ours), [1, 0, 0])
+  assert.deepEqual(lists(other, ours), [1, 0, 0], 'another error of the release hides nothing')
+  assert.deepEqual(lists(ours, ours), [0, 1, 0])
+  assert.deepEqual(lists(green, green), [0, 0, 1])
+  assert.deepEqual(lists(green, other), [1, 0, 0], 'a text that differs each time is no chance')
+})
+
+test('a change belongs to an entry only when it alone keeps the test red', () => {
+  const some = ['one', 'two', 'three'].map((name) => ({ file: 'a.test.ts', test: name, reason: 'our name' }))
+  const found = belongs(some, 'fork/seam/a.json', result({ 'a.test.ts': { one: 'failed', two: 'passed' } }))
+  assert.deepEqual(names(found), ['a.test.ts > two', 'a.test.ts > three'])
+  assert.match(found[0].message, /fork\/seam\/a\.json does not belong/)
+})
+
+test('an entry without a reason, or with a change or a test file that does not exist, is refused', () => {
+  const root = mkdtempSync(join(tmpdir(), 'wanted-'))
+  mkdirSync(join(root, 'fork/seam'), { recursive: true })
+  for (const file of ['a.test.ts', 'fork/seam/a.json']) writeFileSync(join(root, file), '')
+  const good = { changes: ['fork/seam/a.json'], reason: 'The test expects the old name.', tests: { 'a.test.ts': ['one'] } }
+  const wrong = (change) => faults([{ ...good, ...change }], root, root)
+  assert.deepEqual(wrong({}), [])
+  assert.match(wrong({ reason: undefined }).join(), /no reason/)
+  assert.match(wrong({ changes: [] }).join(), /names no change/)
+  assert.match(wrong({ changes: ['fork/seam/gone.json'] }).join(), /fork\/seam\/gone\.json/)
+  assert.match(wrong({ tests: { 'gone.test.ts': ['one'] } }).join(), /gone\.test\.ts/)
+  assert.match(wrong({ tests: undefined }).join(), /names no test/)
+  assert.match(wrong({ guard: 'fork/test/gone.mjs' }).join(), /fork\/test\/gone\.mjs/)
+  assert.match(faults([good, good], root, root).join(), /twice/)
 })

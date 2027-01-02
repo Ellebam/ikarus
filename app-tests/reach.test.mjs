@@ -17,12 +17,16 @@ const folder = (files) => {
 const root = folder({
   'fork/seam/port/one.json': '{"file":"src/a.ts"}',
   'fork/own/src/main/ikarus/b.ts': '',
-  'app-tests/wanted.json': '[{"changes":[],"reason":"y","tests":{"src/w.test.ts":["x"]}}]'
+  'fork/seam/port/started.json': '{"file":"config/start.sh"}',
+  'app-tests/wanted.json': '[{"changes":["fork/seam/port/started.json"],"reason":"y","tests":{"src/w.test.ts":["x"]}}]'
 })
 
 test('a change of ours names its file in the release', () => {
   assert.deepEqual(changedInRelease(root, ['fork/seam/port/one.json', 'fork/own/src/main/ikarus/b.ts', 'fork/calls.json', 'app-tests/wanted.json']),
     ['src/a.ts', 'src/main/ikarus/b.ts', 'src/shared/ikarus/calls.ts', 'src/w.test.ts'])
+})
+test('a change brings the tests that wanted.json names for it, also when they only start the changed program', () => {
+  assert.deepEqual(changedInRelease(root, ['fork/seam/port/started.json']), ['config/start.sh', 'src/w.test.ts'])
 })
 test('what the tests never see reaches nothing', () => {
   assert.deepEqual(changedInRelease(root, ['fork/mac/build.sh', 'fork/test/a.test.mjs', 'docs/x.md', 'app-tests/reach.test.mjs']), [])
@@ -70,6 +74,10 @@ test('the list of changed files names both ends of a rename, and a change that w
   renameSync(join(repository, 'fork/seam/b.json'), join(repository, 'fork/seam/c.json'))
   git('add', '.')
   assert.deepEqual(list(), ['fork/seam/b.json', 'fork/seam/c.json'])
+  // Git does not know these yet. The container gets the first one, and never the notes of a worker.
+  writeFileSync(join(repository, 'fork/seam/new.json'), seam('src/n.ts', '1'))
+  writeFileSync(join(repository, 'notes.md'), '')
+  assert.deepEqual(list(), ['fork/seam/b.json', 'fork/seam/c.json', 'fork/seam/new.json'])
 })
 test('our changed files that reach no test are named, and only ours', () => {
   const paths = ['fork/seam/port/one.json', 'fork/own/src/main/ikarus/b.ts', 'fork/mac/build.sh', 'docs/x.md']

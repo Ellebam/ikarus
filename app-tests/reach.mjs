@@ -11,11 +11,14 @@ const UNSEEN = /^(fork\/(linux|mac|phone|icon|test)\/|fork\/(names\.mjs|names\.s
 /** The files of the release that change with these files of ours, or null when that is not clear. */
 export function changedInRelease(root, paths) {
   const files = new Set()
+  const wanted = JSON.parse(readFileSync(join(root, 'app-tests/wanted.json'), 'utf8'))
   for (const path of paths) {
     if (UNSEEN.test(path)) continue
     const here = existsSync(join(root, path))
+    // Some tests start a program and import nothing of it. The list knows which ones a change turned red before.
+    for (const { changes, tests } of wanted) if (path === 'app-tests/wanted.json' || changes.includes(path)) for (const file of Object.keys(tests)) files.add(file)
     if (path === 'fork/calls.json') files.add('src/shared/ikarus/calls.ts')
-    else if (path === 'app-tests/wanted.json') for (const { tests } of JSON.parse(readFileSync(join(root, path), 'utf8'))) for (const file of Object.keys(tests)) files.add(file)
+    else if (path === 'app-tests/wanted.json') continue
     else if (here && /^fork\/seam\/.*\.json$/.test(path)) files.add(JSON.parse(readFileSync(join(root, path), 'utf8')).file)
     else if (here && path.startsWith('fork/own/')) files.add(path.slice('fork/own/'.length))
     else return null

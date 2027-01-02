@@ -15,7 +15,10 @@ shift
 changed=()
 case ${1:-} in
     --since=*)
-        list=$("$here/app-tests/changed.sh" "${1#--since=}")
+        if ! list=$("$here/app-tests/changed.sh" "${1#--since=}"); then
+            echo "BROKEN cannot use $1"
+            exit 2
+        fi
         changed=(-e "CHANGED=$list")
         shift
         ;;
@@ -28,7 +31,8 @@ trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 started=$SECONDS
 if ! docker build --progress plain -t ikarus-app-tests -f "$here/app-tests/Dockerfile" "$here" >"$results/build.log" 2>&1; then
     tail -n 60 "$results/build.log"
-    exit 1
+    echo "BROKEN the build failed, see $results/build.log"
+    exit 3
 fi
 echo "build: $((SECONDS - started)) s"
 left=$((${MINUTES:-35} * 60 - SECONDS + started))
