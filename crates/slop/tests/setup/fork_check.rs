@@ -679,3 +679,145 @@ fn a_branch_is_checked_in_all_that_it_brings_and_quality_agrees() {
     t.git(&["update-index", "--add", "--cacheinfo", &module]);
     assert!(refusal(&t, &check).contains("a part of another repository"));
 }
+
+/// Three branches from before the release, where `one` and `two` each take it in and the candidate takes both.
+/// Returns the commit that all of them start from.
+fn merges(t: &Setup) -> String {
+    let start = t.git(&["rev-parse", "HEAD"]);
+    t.git(&["switch", "-q", "main"]);
+    fill(&t.cwd.join("orca"));
+    t.git(&["add", "-A"]);
+    t.git(&["commit", "-qm", "Bring the release in"]);
+    t.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    for name in ["one", "two"] {
+        t.git(&["switch", "-qc", name, &start]);
+        // The same bytes as in the release, at a path of ours.
+        put(t.cwd.join(name), MIT);
+        t.git(&["add", "-A"]);
+        t.git(&["commit", "-qm", name]);
+        t.git(&["merge", "-q", "--no-edit", "main"]);
+    }
+    t.git(&["switch", "-q", "candidate"]);
+    for name in ["one", "two"] {
+        t.git(&["merge", "-q", "--no-ff", "--no-edit", name]);
+    }
+    start
+}
+
+#[test]
+fn merges_that_bring_the_same_files_read_each_path_and_content_once() {
+    let (t, _) = start();
+    let start = merges(&t);
+    let reads = t.root.join("reads");
+    let git = format!(
+        "#!/bin/sh\ncase \"$*\" in *'cat-file --batch') tee -a '{}' | /usr/bin/git \"$@\"; exit;; esac\nexec /usr/bin/git \"$@\"\n",
+        reads.display()
+    );
+    write_program(&t.root.join("tools/git"), git, 0o700);
+    let all = t.git(&[
+        "diff-tree",
+        "-r",
+        "--no-renames",
+        "--no-abbrev",
+        &start,
+        "HEAD",
+    ]);
+    // Git is asked by the ID alone, so the same bytes at two paths stand there twice.
+    let ids = |folder: &str| {
+        let rows = all.lines().filter_map(|l| l.split_once('\t'));
+        let rows = rows.filter(|(_, path)| path.starts_with(folder));
+        let mut ids: Vec<_> = rows
+            .map(|(row, _)| row.split(' ').nth(3).unwrap())
+            .collect();
+        ids.sort();
+        ids.join("\n")
+    };
+    for (args, folder, count) in [
+        (["quality", "--inventory"], "", 7),
+        (["fork", "check"], "orca/", 5),
+    ] {
+        put(&reads, "");
+        t.ok(&args);
+        let asked = text(&reads);
+        let mut asked: Vec<_> = asked.lines().collect();
+        asked.sort();
+        assert_eq!(asked.len(), count, "{args:?}");
+        assert_eq!(asked.join("\n"), ids(folder), "{args:?}");
+    }
+}
+
+#[test]
+fn a_private_word_is_found_wherever_a_branch_with_merges_holds_it() {
+    let (t, _) = start();
+    merges(&t);
+    let clean = t.git(&["rev-parse", "HEAD"]);
+    let quality = ["quality", "--inventory"];
+    t.ok(&quality);
+    let commit = |files: &[&str], data: &str| {
+        for file in files {
+            put(t.cwd.join(file), data);
+        }
+        t.git(&["add", "-A"]);
+        t.git(&["commit", "-qm", "Write"]);
+    };
+    let remove = |file: &str| {
+        t.git(&["rm", "-q", file]);
+        t.git(&["commit", "-qm", "Take it out"]);
+    };
+    // The finding names a commit that holds the file at this path.
+    let found = |path: &str, line: usize| {
+        let out = refusal(&t, &quality);
+        let (short, rest) = out
+            .split_once("commit:")
+            .unwrap()
+            .1
+            .split_once(':')
+            .unwrap();
+        assert!(rest.starts_with(&format!("{line}: private")), "{out}");
+        t.git(&["cat-file", "-e", &format!("{short}:{path}")]);
+        t.git(&["reset", "-q", "--hard", &clean]);
+    };
+    let word = "fine\nSYNTHETIC_99\n";
+
+    commit(&["word"], word);
+    remove("word");
+    found("word", 2);
+
+    // Only one side of a merge holds it.
+    t.git(&["switch", "-q", "two"]);
+    commit(&["word"], word);
+    remove("word");
+    t.git(&["switch", "-q", "candidate"]);
+    t.git(&["merge", "-q", "--no-ff", "--no-edit", "two"]);
+    found("word", 2);
+
+    // No side of the merge holds it, only the merge itself.
+    let merge = |message: &str| {
+        t.git(&["branch", "-qf", "side", "main"]);
+        t.git(&["switch", "-q", "side"]);
+        commit(&["side"], "side\n");
+        t.git(&["switch", "-q", "candidate"]);
+        t.git(&["merge", "-q", "--no-ff", "-m", message, "side"]);
+    };
+    merge("Join");
+    put(t.cwd.join("word"), word);
+    t.git(&["add", "-A"]);
+    t.git(&["commit", "-q", "--amend", "--no-edit"]);
+    remove("word");
+    found("word", 2);
+    merge("Join\n\nSYNTHETIC_99");
+    let out = refusal(&t, &quality);
+    let short = t.git(&["rev-parse", "--short", "HEAD"]);
+    assert!(out.contains(&format!("commit:{short}:")), "{out}");
+    t.git(&["reset", "-q", "--hard", &clean]);
+
+    // The entry lets the file of the release through and says nothing about the same bytes at another path.
+    put(t.root.join(OWN), entry("a.txt", word, "\"private\""));
+    commit(&["orca/a.txt"], word);
+    t.ok(&quality);
+    t.git(&["reset", "-q", "--hard", &clean]);
+    // In one commit Git names the file of the release first, so the other one comes when the bytes are known.
+    commit(&["orca/a.txt", "z.txt"], word);
+    remove("z.txt");
+    found("z.txt", 2);
+}

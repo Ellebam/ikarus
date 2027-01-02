@@ -33,9 +33,9 @@ tasks:
     desc: Check the working tree, outgoing history, renders and sandbox
     cmds:
       - cargo build --locked -p slop
-      - target/debug/slop quality
-      - target/debug/slop fork check
+      # It does all that `slop quality` does, so the commits are read once.
       - target/debug/slop check
+      - target/debug/slop fork check
 
   test:portable:
     desc: Run all offline workspace tests, on Linux in the queue of the full tests
