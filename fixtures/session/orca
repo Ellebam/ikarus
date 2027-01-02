@@ -29,10 +29,16 @@ case "$1 $2" in
     "worktree show") result='{"worktree":{"comment":"'"$(cat "$TEST_CALLS.card" 2>/dev/null || :)"'"}}' ;;
     "worktree set")
         [ ! -e "$TEST_CALLS.closed" ] || { echo '{"ok":false,"error":{"code":"runtime_unavailable"}}'; exit 1; }
-        case "$*" in *" --comment "*)
-            card=${args#* --comment }
-            printf %s "${card% --json}" | tr '\n' ' ' >"$TEST_CALLS.card" ;;
-        esac
+        for word; do
+            # As the real one: a word with two dashes in front is a switch, never the value of the one before it.
+            case "${before-} $word" in
+                "--comment --"*) echo '{"ok":false,"error":{"code":"invalid_argument"}}'; exit 1 ;;
+                "--comment "*) value=$word ;;
+                *" --comment="*) value=${word#*=} ;;
+            esac
+            before=$word
+        done
+        [ -z "${value+x}" ] || printf %s "$value" | tr '\n' ' ' >"$TEST_CALLS.card"
         result='{"worktree":{}}' ;;
     "account list") result=${TEST_LIMITS:-null} ;;
     "terminal list")

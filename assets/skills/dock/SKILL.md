@@ -71,13 +71,13 @@ Workspace removal in step 6 deletes this workspace's check runs that have no liv
 
 First confirm that every result and handoff reached its upstream, the remote branch, tracker, vault, Drive or target service, by reading it back. After a refused save or a failed read-back name the error and keep the worktree.
 
-For a finished task, a fresh read-only helper, not the author, compares each vault note this session edited with the merged change. It answers right or wrong per note, with line and proof for wrong. A dated record, an untouched fact or a missing detail is right, finished work still called open is wrong. Correct, `filter` and commit a wrong note. The report names every checked path. If you disagree, your manager or `bot:Dispatcher` decides, never the operator. If the first removal call refuses over notes, check those the same way, then repeat it.
+For a finished task, a fresh read-only helper, not the author, compares each vault note this session edited with the merged change. It answers right or wrong per note, wrong with line and proof. A dated record, an untouched fact or a missing detail is right, finished work still called open is wrong. Correct, `filter` and commit a wrong note. The report names every checked path. If you disagree, your manager or `bot:Dispatcher` decides, without bots the operator. If the first removal refuses over notes, check those too, then repeat.
 
 Then clean up.
 
 1. Remove the temporary files this session made outside its workspace. Scratch repositories inside go with it, unless removal names one that holds the only copy of work.
-2. Shut down the containers, simulators, servers, browsers and other processes this session started, and only those. Record each in the notes at its start, a PID with its `ps -o lstart= -p <pid>` time, a container name or a device ID, or reuse a receipt such as a slot record. Stop a PID only while that time matches, and a device only through the planet's cleanup route while it shows this session's boot. Confirm each is gone, report one that stays.
-3. [Mail](../launch-agent/communicate.md#exchange-and-check) the result and cleanup command to your manager, or `bot:Dispatcher` if unmanaged.
+2. Shut down only the containers, simulators, servers, browsers and other processes this session started. Record each in the notes at its start, a PID with its `ps -o lstart= -p <pid>` time, a container name or a device ID, or reuse a receipt such as a slot record. Stop a PID only while that time matches, and a device only through the planet's cleanup route while it shows this session's boot. Confirm each is gone, report one that stays.
+3. [Mail](../launch-agent/communicate.md#exchange-and-check) the result and cleanup command to your manager, else `bot:Dispatcher`, without bots into your last message.
 4. Run the removal yourself.
 
 For every command, replace the placeholder with the full report. Quote paths and use a delimiter absent from the report. Run outside the sandbox as the last action.
@@ -90,7 +90,7 @@ ikarus workspace remove --self --stop-only -- <absolute-worktree> <<'HARVEST_REP
 HARVEST_REPORT
 ```
 
-It stops only the verified calling worker and its descendants. With uncommitted work or after a failed step everything stays for redispatch. Otherwise the manager or dispatcher checks the [result log](#result-log) and the stopped worker, then runs on that host `ikarus claims release --workspace <absolute-worktree>` and `ikarus workspace remove <absolute-worktree>` from outside, or `ikarus slot down <repo> <plot> <name>` for a slot. A closed issue needs close reconciliation. If it refuses before shutdown, report its exact error and retry. A failed detached shutdown stays incomplete, with its log as recovery evidence. Never substitute another worker or a direct kill.
+It stops only the verified calling worker and its descendants. With uncommitted work or after a failed step everything stays for redispatch. Otherwise the manager, dispatcher or operator checks the [result log](#result-log) and the stopped worker, then runs on that host `ikarus claims release --workspace <absolute-worktree>` and `ikarus workspace remove <absolute-worktree>` from outside, or `ikarus slot down <repo> <plot> <name>` for a slot. A closed issue needs close reconciliation. If it refuses before shutdown, report its exact error and retry. A failed detached shutdown stays incomplete, with its log as recovery evidence. Never substitute another worker or a direct kill.
 
 For every other worktree run:
 
@@ -100,7 +100,7 @@ cd <main-checkout> && ikarus workspace remove --self -- <absolute-worktree> <<'H
 HARVEST_REPORT
 ```
 
-The final `--` prevents force. Check the [result log](#result-log). After a failure your bot retries on the same host, first the outstanding claims command, then removal from outside without `--self`. See `docs/workspace-removal.md`.
+The final `--` prevents force. Check the [result log](#result-log). After a failure retry on the same host, first the outstanding claims command, then removal from outside without `--self`. See `docs/workspace-removal.md`.
 
 A multi-repository session follows [multi-repository removal](multi-repository.md).
 

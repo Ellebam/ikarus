@@ -61,7 +61,7 @@ const GUIDE: &str = "support-guide.md";
 const REPAIR: &str = "repair.diff";
 /// How many plan checks, support reviews and end reviews a pull request gets, each.
 const LIMIT: usize = 2;
-const NEXT: &str = "This review is used up for the task. No reviewer started, and this is no approval. If lost data, a leaked secret or an opened permission is still open, do not ship, mail your manager. Otherwise repair once, run the affected tests, list what stays open as known limits and go on to deliver. Only the operator can allow one more review, then add --allowed-by with the words of the operator.";
+const NEXT: &str = "This review is used up for the task. No reviewer started, and this is no approval. If lost data, a leaked secret or an opened permission is still open, do not ship, mail your manager or tell the operator. Otherwise repair once, run the affected tests, list what stays open as known limits and go on to deliver. Only the operator can allow one more review, then add --allowed-by with the words of the operator.";
 const EXEMPT: &str = "The plan says that this change has no observable behavior. If the diff does change something a user sees or an AI reply, report that as a finding.";
 
 const RUN: &str = "review-run.json";

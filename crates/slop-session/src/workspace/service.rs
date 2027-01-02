@@ -125,7 +125,7 @@ pub(super) fn agreement(s: &Value) -> Option<String> {
         ""
     };
     Some(format!(
-        "Jira and Confluence work through Ikarus in this session. {} The option `--help` after a command lists every form.{writes} Use the browser only for a job that no form offers, such as files, history or inline comments. When a command or tool of this list is missing or does not start, do not use the browser instead. Mail your manager and go on with the work that does not need it.",
+        "Jira and Confluence work through Ikarus in this session. {} The option `--help` after a command lists every form.{writes} Use the browser only for a job that no form offers, such as files, history or inline comments. When a command or tool of this list is missing or does not start, do not use the browser instead. Mail your manager, or without one tell the operator, and go on with the rest.",
         jobs.join(" ")
     ))
 }

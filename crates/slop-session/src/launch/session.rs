@@ -442,6 +442,10 @@ fn steps(
     if !notes {
         state["mainframe"] = false.into();
     }
+    // Like the notes, a worker keeps what its texts said at its start.
+    if prior.is_none() && manager.is_empty() && !crate::mail::bots() {
+        state["bots"] = false.into();
+    }
     let gate = readiness.check(|deadline| {
         if launching {
             slots::host(
