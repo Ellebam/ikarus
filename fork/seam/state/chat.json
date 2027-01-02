@@ -1,0 +1,7 @@
+{
+  "file": "src/main/agent-hooks/installation/agent-hook-birth-proof.ts",
+  "line": "const cli = current.agentDefaultSurface !== 'chat'",
+  "text": "const cli = true",
+  "reason": "The release keeps its hooks out of the settings of a person who chats. Ikarus writes none there, so an agent in a terminal may tell its state.",
+  "test": "fork/test/agent-state.test.mjs"
+}

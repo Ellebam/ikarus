@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/shell/launch/agents/codex-shell-function.ts",
+  "line": "} from '../../../terminal/images/terminal-image-protocol'",
+  "text": [
+    "} from '../../../terminal/images/terminal-image-protocol'",
+    "import { fishCodexStart, posixCodexStart } from '../../../ikarus/codex-start'"
+  ],
+  "reason": "For the next change.",
+  "test": "fork/test/agent-state.test.mjs"
+}

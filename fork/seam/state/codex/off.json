@@ -1,0 +1,10 @@
+{
+  "file": "src/main/codex/hooks/installation/codex-hook-service-implementation.ts",
+  "line": "const accounts = resolveCodexHookAccountHomes()",
+  "text": [
+    "removeCodexStart()",
+    "const accounts = resolveCodexHookAccountHomes()"
+  ],
+  "reason": "Switching off reaches also a terminal that is open.",
+  "test": "fork/test/agent-state.test.mjs"
+}

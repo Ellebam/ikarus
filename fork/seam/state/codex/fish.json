@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/shell/launch/agents/codex-shell-function.ts",
+  "line": "# A top-level and-chain keeps -l scoped to this function on fish before 3.5.",
+  "text": [
+    "${fishCodexStart(CODEX_SHARED_SERVER_ARG_PATTERN)}",
+    "# A top-level and-chain keeps -l scoped to this function on fish before 3.5."
+  ],
+  "reason": "The same for fish.",
+  "test": "fork/test/agent-state.test.mjs"
+}

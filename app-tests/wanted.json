@@ -75,6 +75,18 @@
   },
   {
     "changes": [
+      "fork/seam/state/chat.json"
+    ],
+    "reason": "The test expects the hooks to be off for a person who chooses Chat, so that no hook stays in the settings. Ikarus writes none there, so it keeps them on and an agent in a terminal tells its state.",
+    "guard": "fork/test/agent-state.test.mjs",
+    "tests": {
+      "src/main/agent-hooks/installation/agent-hook-settings-transition.test.ts": [
+        "holds setup when hooks are found and removes them after choosing Chat"
+      ]
+    }
+  },
+  {
+    "changes": [
       "fork/seam/calls/runtime.json"
     ],
     "reason": "The test fetches the faster runtime of Orca, and Ikarus does not use it.",
