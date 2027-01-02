@@ -315,13 +315,15 @@ const cases = {
     const who = await commanded()
     await setUp(who)
     const [HANG, END] = ['hang on', 'systemctl --user stop ikarus.slice']
-    const agents = () => groups(who).filter((one) => one.line.startsWith(`node ${who.home}/bin/claude`)).length
+    // Without the words of a chat it is the server that asks the program for its version, a moment after each start.
+    const agents = () => groups(who).filter((one) => one.line.startsWith(`node ${who.home}/bin/claude`) && one.line.includes('stream-json')).length
     const state = () => `${main(who)} ${agents()} ${as(who, ['sh', '-c', `find ${OURS} .config/systemd -printf '%p %T@ %l\\n' | grep -v '/versions ' | sort`]).stdout}`
     /** A refusal says which chat, what to do and what gets lost, and it changes nothing. */
     const refuses = (name, args, words) => {
       const before = state()
       const answer = onboard(who, ...args)
-      check(name, !answer.ok && words.every((word) => answer.text.includes(word)) && answer.text.endsWith('Nothing was changed.') && state() === before, answer.text)
+      const after = state()
+      check(name, !answer.ok && words.every((word) => answer.text.includes(word)) && answer.text.endsWith('Nothing was changed.') && after === before, `${answer.text}\nbefore: ${before}\nafter: ${after}`)
     }
     const next = changed('ikarus', `next-${who.name}`, [[SERVER, ' does not listen for other computers, because ', ' does not listen for other computers now, because ']])
 
