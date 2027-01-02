@@ -1,5 +1,4 @@
-//! The queue of the full tests of all repositories of this user on a Linux host. It has two places.
-//! A gate that says so takes one, every other full test takes both.
+//! Full gates share one place on a Mac. Linux has two, and a gate can ask for just one.
 use crate::{Result, gate::sanitize, lock::Session, profile::Hook, review};
 use rustix::process::{Pid, getpid, test_kill_process_group};
 use serde::Deserialize;
@@ -17,6 +16,7 @@ const ONE: [&str; 2] = ["env", "SLOP_FULL_TEST_PLACES=1"];
 #[derive(Default, Deserialize)]
 struct Holder {
     test: String,
+    boot: Option<String>,
     gate: Option<(i32, String)>,
     group: Option<(i32, String)>,
     session: Option<i32>,
@@ -37,9 +37,11 @@ fn stat(pid: i32) -> Option<Vec<String>> {
     (fields.get(6)?.parse::<u32>().ok()? & 4 == 0).then_some(fields)
 }
 
-/// The number of a running process and its start in ticks since the boot. It is read at once, because
-/// a test that is not recorded yet outlives its gate.
+/// Linux's portable task also reads the start in ticks since boot. macOS reports wall time.
 fn started(pid: Pid) -> Option<(i32, String)> {
+    if cfg!(target_os = "macos") {
+        return Some((pid.as_raw_nonzero().get(), review::started(pid)?));
+    }
     let pid = pid.as_raw_nonzero().get();
     Some((pid, stat(pid)?.get(19)?.clone()))
 }
@@ -48,6 +50,64 @@ fn started(pid: Pid) -> Option<(i32, String)> {
 fn alive(process: &Option<(i32, String)>) -> Option<Pid> {
     let pid = Pid::from_raw(process.as_ref()?.0)?;
     (started(pid) == *process).then_some(pid)
+}
+
+// A missing ps answer alone never authorizes a signal. If the leader has gone, identify
+// a surviving member by both group and session before stopping the group.
+fn mac_leftover(old: &Holder) -> Result<Option<Pid>> {
+    use rustix::process::{getsid, test_kill_process};
+    let gone = Err(rustix::io::Errno::SRCH);
+    let (Some((gate, _)), Some((group, start)), Some(session)) =
+        (&old.gate, &old.group, old.session)
+    else {
+        return Ok(None);
+    };
+    let Some(pid) = Pid::from_raw(*group).filter(|_| *group > 1) else {
+        return Ok(None);
+    };
+    if test_kill_process_group(pid) == gone {
+        return Ok(None);
+    }
+    let unknown = "cannot verify the holder of the full test place";
+    // Both the group and its session number can be reused after a restart.
+    let boot = review::started(Pid::INIT).ok_or(unknown)?;
+    if old.boot.as_ref() != Some(&boot) {
+        return Ok(None);
+    }
+    let gate = Pid::from_raw(*gate).ok_or(unknown)?;
+    if test_kill_process(gate) != gone && Some(started(gate).ok_or(unknown)?) == old.gate {
+        return Ok(None);
+    }
+    let same_session = |p| getsid(Some(p)).is_ok_and(|s| s.as_raw_nonzero().get() == session);
+    if let Some(current) = review::started(pid) {
+        return Ok((current == *start && same_session(pid)).then_some(pid));
+    }
+    if test_kill_process(pid) != gone {
+        return Err(unknown.into());
+    }
+    let mut ps = std::process::Command::new("/bin/ps");
+    ps.args(["-g", &pid.to_string(), "-o", "pid=,pgid="]);
+    let rows = slop_core::api::process::run(&mut ps, Duration::from_secs(10), 1024 * 1024)
+        .map_err(no_place)?;
+    if test_kill_process_group(pid) == gone {
+        return Ok(None);
+    }
+    if rows.code != 0 {
+        return Err(unknown.into());
+    }
+    for row in String::from_utf8_lossy(&rows.stdout).lines() {
+        let mut fields = row.split_whitespace();
+        if let Some(member) = fields
+            .next()
+            .and_then(|v| v.parse().ok())
+            .and_then(Pid::from_raw)
+            && fields.next().and_then(|v| v.parse().ok()) == Some(*group)
+            && same_session(member)
+        {
+            return Ok(Some(pid));
+        }
+    }
+    Ok(None)
 }
 
 /// The recorded group when only its first process has ended. No new process gets the number of a group
@@ -93,13 +153,16 @@ impl Places {
         let free = ["SLOP_FULL_TEST", "GITHUB_ACTIONS"]
             .iter()
             .any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
-        if hook.timeout_s <= SHORT || free || !cfg!(target_os = "linux") {
+        if hook.timeout_s <= SHORT || free || !cfg!(any(target_os = "linux", target_os = "macos")) {
             return Ok(None);
         }
         let state = crate::home()?.state();
         // The gate runs with umask 077.
         fs::create_dir_all(&state).map_err(no_place)?;
-        let places = [1, 2].map(|n| state.join(format!("full-test-{n}.lock")));
+        let count = if cfg!(target_os = "macos") { 1 } else { 2 };
+        let places: Vec<_> = (1..=count)
+            .map(|n| state.join(format!("full-test-{n}.lock")))
+            .collect();
         let mut told = false;
         let mut tell = || {
             if std::mem::replace(&mut told, true) {
@@ -115,7 +178,7 @@ impl Places {
             let tests = sanitize(&tests.join(" and "));
             eprintln!("Waiting for a place. Running now: {tests}. The time limit starts later.");
         };
-        let one = one(&hook.command).is_some();
+        let one = count > 1 && one(&hook.command).is_some();
         // Only the front of the queue collects places, so no two gates wait for each other.
         let path = state.join("full-test.lock");
         if take(&path)?.is_none() {
@@ -135,9 +198,14 @@ impl Places {
             };
             // A killed gate leaves its test running.
             let old = holder(lock.read());
-            let ended = old.gate.is_some() && alive(&old.gate).is_none();
-            let left = alive(&old.group).or_else(|| orphans(&old));
-            if let (true, Some(group)) = (ended, left) {
+            let left = if cfg!(target_os = "macos") {
+                mac_leftover(&old)?
+            } else if old.gate.is_some() && alive(&old.gate).is_none() {
+                alive(&old.group).or_else(|| orphans(&old))
+            } else {
+                None
+            };
+            if let Some(group) = left {
                 review::runner::stop(group, || ());
                 // The record stays, so nothing starts beside this test as long as it runs.
                 // Only this answer says that it is gone. Without the right to ask it can still run.
@@ -164,10 +232,25 @@ impl Places {
     /// Names the test and lets the next gate end it. Without this record no test may run.
     pub(crate) fn save(&self, group: Option<Pid>) -> io::Result<()> {
         let (gate, group) = (started(getpid()), group.and_then(started));
-        let session = group
-            .as_ref()
-            .and_then(|g| stat(g.0)?[3].parse::<i32>().ok());
-        let text = serde_json::json!({"test": self.test, "gate": gate, "group": group, "session": session});
+        let session = if cfg!(target_os = "macos") {
+            if gate.is_none() {
+                return Err(io::Error::other("cannot identify the running gate"));
+            }
+            group
+                .as_ref()
+                .and_then(|g| rustix::process::getsid(Pid::from_raw(g.0)).ok())
+                .map(|sid| sid.as_raw_nonzero().get())
+        } else {
+            group
+                .as_ref()
+                .and_then(|g| stat(g.0)?[3].parse::<i32>().ok())
+        };
+        let mut text = serde_json::json!({"test": self.test, "gate": gate, "group": group, "session": session});
+        if cfg!(target_os = "macos") {
+            text["boot"] = review::started(Pid::INIT)
+                .ok_or_else(|| io::Error::other("cannot identify the current boot"))?
+                .into();
+        }
         let text = text.to_string();
         self.held.iter().try_for_each(|p| p.write(text.as_bytes()))
     }

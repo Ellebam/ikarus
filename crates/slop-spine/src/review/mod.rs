@@ -101,7 +101,7 @@ impl Running {
 }
 
 // The start time tells a process from a later one with the same number.
-fn started(pid: Pid) -> Option<String> {
+pub(crate) fn started(pid: Pid) -> Option<String> {
     let mut cmd = std::process::Command::new("/bin/ps");
     cmd.env("LC_ALL", "C").env("TZ", "UTC0");
     cmd.args(["-p", &pid.to_string(), "-o", "stat=,lstart="]);

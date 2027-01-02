@@ -1,6 +1,6 @@
 use super::*;
 use rustix::process::{Pid, Signal, kill_process, test_kill_process_group};
-use std::{fs::File, os::unix::process::CommandExt, process::Child, time::Duration};
+use std::{fs::File, process::Child, time::Duration};
 
 // Every repository here belongs to the same user, so all share the home of the first one.
 const BOTH: &str = "";
@@ -112,6 +112,33 @@ fn full_tests_of_two_repositories_run_one_after_the_other_and_the_wait_is_not_co
     assert!(rows[2]["start"].as_i64() >= rows[1]["end"].as_i64());
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_serializes_even_one_place_gates_after_a_restart() {
+    let a = repository("a", ONE, 601, None);
+    let b = repository("b", ONE, 601, Some(&a));
+    let place = a.home.join(".local/state/slop/full-test-1.lock");
+    fs::create_dir_all(place.parent().unwrap()).unwrap();
+    // The old holder's number is now in use by this test process.
+    let pid = std::process::id();
+    let row = json!({"test":"old","gate":[pid,"old"],"group":[pid,"old"]});
+    fs::write(&place, row.to_string()).unwrap();
+    fs::set_permissions(&place, fs::Permissions::from_mode(0o600)).unwrap();
+    hold(&a, "a");
+    let first = gate(&a, "a");
+    until("first gate", || has(&a, "start a"));
+    let second = gate(&b, "b");
+    until("second gate", || waits(&a, "b") || has(&a, "start b"));
+    let before = log(&a);
+    release(&a, "a");
+    passes(&a, "a", first);
+    passes(&a, "b", second);
+    assert_eq!(before, ["start a"]);
+    assert!(told(&a, "b").contains("the full test of work"));
+    assert_eq!(log(&a), ["start a", "end a", "start b", "end b"]);
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 fn two_gates_for_one_place_run_together_and_none_passes_a_waiting_gate_for_both() {
     let a = repository("a", ONE, 601, None);
@@ -140,6 +167,7 @@ fn two_gates_for_one_place_run_together_and_none_passes_a_waiting_gate_for_both(
     assert_eq!(log(&a)[3..], end);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn gates_of_both_kinds_started_together_all_end() {
     let first = repository("both1", BOTH, 601, None);
@@ -197,6 +225,7 @@ fn a_killed_gate_blocks_nobody_and_its_test_ends_before_the_next_one_starts() {
     assert_eq!(log(&a), ["start a", "start c", "end c"]);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn only_the_leftover_of_an_ended_gate_is_ended() {
     let w = repository("a", BOTH, 601, None);
@@ -241,6 +270,13 @@ fn a_leftover_whose_first_process_is_gone_is_ended_too() {
     let w = repository("a", BOTH, 601, None);
     let place = w.home.join(".local/state/slop/full-test-1.lock");
     fs::create_dir_all(place.parent().unwrap()).unwrap();
+    let boot = if cfg!(target_os = "macos") {
+        w.slop(&["spine", "gate"]);
+        let current: Value = state::load(&place).unwrap();
+        current["boot"].clone()
+    } else {
+        Value::Null
+    };
     let mut test = Command::new("sh")
         .args(["-c", "sleep 300 >/dev/null 2>&1 & echo $!; wait"])
         .stdout(std::process::Stdio::piped())
@@ -254,16 +290,35 @@ fn a_leftover_whose_first_process_is_gone_is_ended_too() {
     )
     .unwrap();
     let id = test.id();
-    let stat = fs::read_to_string(format!("/proc/{id}/stat")).unwrap();
-    let fields: Vec<_> = stat.rsplit_once(") ").unwrap().1.split(' ').collect();
-    let (session, start): (i32, _) = (fields[3].parse().unwrap(), fields[19]);
+    let session = rustix::process::getsid(Some(Pid::from_child(&test)))
+        .unwrap()
+        .as_raw_nonzero()
+        .get();
+    let start = if cfg!(target_os = "macos") {
+        "old".to_owned()
+    } else {
+        let stat = fs::read_to_string(format!("/proc/{id}/stat")).unwrap();
+        stat.rsplit_once(") ")
+            .unwrap()
+            .1
+            .split(' ')
+            .nth(19)
+            .unwrap()
+            .to_owned()
+    };
     kill_process(Pid::from_child(&test), Signal::KILL).unwrap();
     test.wait().unwrap();
     let left = Pid::from_raw(id.try_into().unwrap()).unwrap();
+    if cfg!(target_os = "macos") {
+        let row = json!({"test":"x","boot":"earlier","gate":[std::process::id(), "1"],"group":[id, start],"session":session});
+        state::save(&place, &row).unwrap();
+        w.slop(&["spine", "gate"]);
+        assert!(running(left), "stale record from before a restart");
+    }
     // The number could belong to a later group of another session, and an older gate records no session.
     for session in [json!(session + 1), Value::Null, json!(session)] {
         assert!(running(left), "{session}");
-        let row = json!({"test":"x","gate":[std::process::id(), "1"],"group":[id, start],"session":session});
+        let row = json!({"test":"x","boot":boot,"gate":[std::process::id(), "1"],"group":[id, start],"session":session});
         fs::write(&place, row.to_string()).unwrap();
         fs::set_permissions(&place, fs::Permissions::from_mode(0o600)).unwrap();
         w.slop(&["spine", "gate"]);
@@ -287,6 +342,7 @@ fn a_place_file_open_to_others_stops_the_gate_instead_of_a_wait_without_end() {
     assert!(log(&w).is_empty());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn a_test_that_cannot_be_ended_keeps_the_next_one_away() {
     let w = repository("a", BOTH, 601, None);
@@ -311,6 +367,7 @@ fn a_test_that_cannot_be_ended_keeps_the_next_one_away() {
     passes(&w, "a", gate(&w, "a"));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn a_link_in_place_of_a_queue_file_is_refused_and_not_written() {
     let w = repository("a", BOTH, 601, None);
@@ -380,6 +437,7 @@ fn a_version_that_changed_during_the_wait_is_not_tested() {
     assert_eq!(log(&a), ["start a", "end a"]);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_portable_task_takes_the_same_places_but_never_inside_a_gate_or_on_github() {
     let tasks = include_str!("../../../../taskfiles/check.yml");
