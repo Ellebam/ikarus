@@ -10,8 +10,30 @@ use std::{
 
 /// The next start looks at the list of tabs this many times before the late tab takes its first step.
 const LOOKS: &str = r#"looks() { grep -c '^terminal list' "$PLOT_SESSION_STATE_DIR/calls"; }
-first=$(looks); n=0
+n=0
 while [ $(($(looks) - first)) -lt $wait ] && [ $n -lt 200 ]; do n=$((n + 1)); sleep 0.1; done"#;
+
+/// Runs the tab in a process group of its own, so that `CLOSE` can end all of it, and then ends the launcher.
+const GROUP: &str = "const tab = require('child_process').spawn(process.argv[1], process.argv.slice(2), \
+    {detached: true, stdio: 'inherit'}); require('fs').writeFileSync(process.env.HOME + '/tab', '' + tab.pid); \
+    process.kill(+process.env.LAUNCHER, 'SIGKILL')";
+
+/// Orca ends the processes of a tab that it closes.
+const CLOSE: &str = r#"[ ! -s "$HOME/tab" ] || kill -9 "-$(cat "$HOME/tab")""#;
+
+/// What Orca does when the launcher ends right after the order for a tab. The tab takes its first step after this many
+/// looks of the next start.
+fn late(t: &World, wait: &str) -> String {
+    let tab = t.tools.join("tab");
+    let step = "exec node \"$TEST_ORCA\" \"$@\"";
+    executable(&tab, format!("#!/bin/sh\nwait={wait}\n{LOOKS}\n{step}\n"));
+    format!(
+        "export LAUNCHER=$PPID first=$(grep -c '^terminal list' \"$PLOT_SESSION_STATE_DIR/calls\")\n\
+         node -e \"{GROUP}\" '{}' \"$@\" >\"$HOME/pane\" 2>&1\n\
+         rm -f \"$HOME/tab\"\necho ended >>\"$HOME/pane\"\nexit",
+        path(&tab)
+    )
+}
 
 /// The launcher ended just now. A busy computer otherwise uses up the time in which its tab can still come.
 fn just_now(t: &World) {
@@ -29,19 +51,15 @@ fn cut(t: &World, wait: &str) {
 }
 
 fn cut_with(t: &World, wait: &str, args: &[&str]) {
-    let node = "node \"$TEST_ORCA\" \"$@\"";
-    let text = format!(
-        "#!/bin/sh\nif [ \"$1 $2\" = \"terminal create\" ]; then\n\
-         : >\"$PLOT_SESSION_STATE_DIR/live\"\nwait={wait}\nkill -9 $PPID\n{LOOKS}\n{node} >\"$HOME/pane\" 2>&1\n\
-         echo ended >>\"$HOME/pane\"\nexit\nfi\nexec {node}\n"
-    );
-    executable(t.tools.join("orca"), text);
+    let listed = ": >\"$PLOT_SESSION_STATE_DIR/live\"";
+    let script = format!("{listed}\n{}", late(t, wait));
+    during(t, "terminal create", &script, false);
     let name = t.ws.file_name().unwrap().to_str().unwrap();
     let command = ["launch", path(&t.repo), "slopmeister", name];
     let out = run_with_input(t.cmd(&t.home, SLOP).args(command).args(args), t.kickoff);
     assert_eq!(out.status.code(), None, "{out:?}");
     just_now(t);
-    plain(t);
+    during(t, "terminal close", CLOSE, false);
 }
 
 /// Waits for the end of the tab that `cut` opened.
@@ -498,16 +516,12 @@ fn a_tab_of_an_abandoned_start_starts_no_agent() {
 #[test]
 fn a_restart_waits_for_a_tab_that_nobody_sees_yet() {
     let t = world("slopmeister-unseen");
-    let node = "node \"$TEST_ORCA\" \"$@\"";
-    let late = format!(
-        "wait=2; kill -9 $PPID\n{LOOKS}\n{node} >\"$HOME/pane\" 2>&1; echo ended >>\"$HOME/pane\"; exit"
-    );
-    during(&t, "terminal create", &late, false);
+    during(&t, "terminal create", &late(&t, "2"), false);
     let name = ["launch", path(&t.repo), "slopmeister", "slopmeister-unseen"];
     let out = run_with_input(t.cmd(&t.home, SLOP).args(name).args(TOOL), t.kickoff);
     assert_eq!(out.status.code(), None, "{out:?}");
     just_now(&t);
-    plain(&t);
+    during(&t, "terminal close", CLOSE, false);
     restart_open(&t);
     tab(&t);
     assert_eq!(calls(&t, "terminal create"), 2);
