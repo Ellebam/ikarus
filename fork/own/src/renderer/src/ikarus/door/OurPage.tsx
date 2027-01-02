@@ -1,11 +1,8 @@
-import { NeedsYouPage } from '../questions/NeedsYouPage'
-import { SilentComputers, WaitingRows } from '../waiting/WaitingRows'
-import { closeIkarus, followLinks, ikarus, showQuestion, useShownQuestion } from './door'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { followLinks } from './door'
 
+// Links are followed from the start of the app. The page itself loads when somebody opens it.
 followLinks()
 
 /** The one place in the app where our pages stand. */
-export function OurPage() {
-  const shown = useShownQuestion()
-  return <NeedsYouPage board={ikarus()?.board} links={ikarus()?.links} shown={shown} show={showQuestion} onClose={closeIkarus} waiting={<><SilentComputers /><WaitingRows /></>} />
-}
+export const OurPage = lazyWithRetry(() => import('./PageContent'))

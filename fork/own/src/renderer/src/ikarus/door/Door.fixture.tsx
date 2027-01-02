@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { stubBots } from '@/component-fixtures/fixture-bots'
@@ -16,7 +17,7 @@ function App() {
   return (
     <div className="flex h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col">
       <div className="w-60 shrink-0"><NeedsYouButton active={view === 'ikarus'} /></div>
-      <div className="min-h-0 flex-1">{view === 'ikarus' ? <OurPage /> : <p>The page before</p>}</div>
+      <div className="min-h-0 flex-1">{view === 'ikarus' ? <Suspense><OurPage /></Suspense> : <p>The page before</p>}</div>
     </div>
   )
 }
