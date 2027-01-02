@@ -1,6 +1,7 @@
 // Runs the built server as a service in a closed container with systemd, as root: node fork/linux/service.mjs groups|memory
 // Expects the packages /srv/packages/orca.tar.gz and ikarus.tar.gz. Orca runs beside it as a service of the same account.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { connect } from 'node:net'
 import path from 'node:path'
@@ -287,6 +288,80 @@ const cases = {
     check('taken away again changes nothing', onboard(who, 'service-off').text === 'no service is set up, nothing changed')
     check('files outside of both apps are as before', others(who).replace(/.*work\/demo\/after\n/, '') === before)
     check('Orca and its terminal never stopped', main(who, 'orca') === orca && alive(theirs.pid))
+  },
+
+  /** What a person wrote into the file of the service is never lost, and a wrong file or a missing program gets a sentence. */
+  async changed() {
+    const who = await commanded()
+    await setUp(who)
+    const unit = `${who.home}/.config/systemd/user/${UNIT.ikarus}`
+    const stock = fs.readFileSync(unit, 'utf8')
+    const state = () => `${main(who)} ${show(who, UNIT.ikarus, 'ActiveState')} ${as(who, ['sh', '-c', `find ${OURS} .config/systemd -printf '%p %T@ %l\\n' | sort`]).stdout}`
+    const next = changed('ikarus', `next-${who.name}`, [[SERVER, ' does not listen for other computers, because ', ' does not listen for other computers now, because ']])
+    const ways = { 'one more line': `${stock}TasksMax=99\n`, 'another first line': stock.replace(/^.*\n/, '# mine\n'), 'an empty file': '' }
+    for (const [name, text] of Object.entries(ways)) {
+      fs.writeFileSync(unit, text)
+      const before = state()
+      for (const [what, args] of [['taken away', ['service-off']], ['updated', from(next)], ['looked after', ['service']]]) {
+        const answer = onboard(who, ...args)
+        check(`${name}: nothing is ${what} and the command names the file`, !answer.ok && answer.text.startsWith(`You changed ${unit}.`) && answer.text.includes('below the heading of its part such as [Service]') && state() === before && fs.readFileSync(unit, 'utf8') === text, answer.text)
+      }
+    }
+    const own = `${unit}.d/override.conf`
+    as(who, ['sh', '-c', `mkdir -p ${unit}.d && printf '[Service]\\nTasksMax=99\\n' > ${own} && rm ${unit}`])
+    const moved = onboard(who, 'service')
+    check('after the advice the command works and the own line holds', moved.ok && fs.readFileSync(unit, 'utf8') === stock && show(who, UNIT.ikarus, 'TasksMax') === '99', moved.text)
+    const body = `${stock.slice(stock.indexOf('\n') + 1)}# an older text\n`
+    fs.writeFileSync(unit, `${stock.slice(0, stock.indexOf('sha256='))}sha256=${createHash('sha256').update(body).digest('hex')}\n${body}`)
+    const older = onboard(who, 'service')
+    check('a file of an older version does not count as changed', older.ok && fs.readFileSync(unit, 'utf8') === stock, older.text)
+    const wrong = `${who.home}/wrong.tar.gz`
+    as(who, ['tar', '-czf', wrong, '-C', who.home, '.config/systemd'])
+    const settled = state().replace(/.*\/versions .*\n/, '')
+    const refused = onboard(who, ...from(wrong))
+    check('an archive that is no package is named so', !refused.ok && refused.text.startsWith('The file is no package of the server. Nothing was changed.') && state().replace(/.*\/versions .*\n/, '') === settled, refused.text)
+    const losses = { 'its start program': `${OURS}/current/bin/orca-ide`, 'its whole folder': OURS }
+    for (const [name, lost] of Object.entries(losses)) {
+      as(who, ['rm', '-r', `${who.home}/${lost}`])
+      const gone = onboard(who, 'service-off')
+      check(`without ${name} the service stays and the command says what to do`, !gone.ok && gone.text.includes('Set it up again with ikarus onboard --step service --from FILE') && fs.existsSync(unit) && main(who) !== '0', gone.text)
+      const back = onboard(who, ...from(PACKAGES.ikarus))
+      const off = onboard(who, 'service-off')
+      check(`without ${name}, set up again it can be taken away and the own settings stay`, back.ok && off.ok && !fs.existsSync(unit) && fs.existsSync(own), `${back.text} | ${off.text}`)
+      await setUp(who)
+    }
+    const good = fs.readFileSync(own, 'utf8')
+    fs.writeFileSync(own, '[Service]\nExecStart=/bin/true\n')
+    const [hidden, running] = [onboard(who, 'service'), main(who)]
+    check('own lines that systemd refuses are named while the server still runs', !hidden.ok && hidden.text.startsWith(`systemd refuses your lines in ${unit}.d`) && running !== '0', hidden.text)
+    fs.writeFileSync(own, good)
+    const ends = {
+      'a person deleted the file': `rm ${unit}`,
+      'a person deleted the file, and systemd looked again': `rm ${unit}; systemctl --user daemon-reload`,
+      'a person deleted the file and the program': `rm -r ${unit} ${OURS}; systemctl --user daemon-reload`,
+      'systemd may not read the own settings': `chmod 000 ${own}; systemctl --user daemon-reload`,
+      'systemd may not read the folder of the own settings': `chmod 000 ${unit}.d; systemctl --user daemon-reload`
+    }
+    for (const [name, way] of Object.entries(ends)) {
+      await setUp(who)
+      as(who, ['sh', '-c', way])
+      const last = onboard(who, 'service-off')
+      const links = as(who, ['sh', '-c', `find .config/systemd -name '${UNIT.ikarus}'`]).stdout.trim()
+      const left = groups(who).filter((one) => one.line.includes(`/${OURS}/`))
+      check(`${name}: taken away, nothing of the service is left or runs`, last.ok && last.text.startsWith('service and program taken away') && main(who) === '0' && left.length === 0 && links === '' && !fs.existsSync(`${who.home}/${OURS}`) && fs.readFileSync(own, 'utf8') === good, `${last.text} ${links} ${some(left)}`)
+      as(who, ['sh', '-c', `chmod 755 ${unit}.d; chmod 644 ${own}`])
+    }
+    for (const [name, way] of Object.entries({ 'the file': `rm ${unit}`, 'the file and the program': `rm -r ${unit} ${OURS}` })) {
+      await setUp(who)
+      fs.writeFileSync(own, '[Unit]\nStartLimitIntervalSec=0\n[Service]\nExecStartPre=/bin/false\nRestart=always\nRestartSec=3\n')
+      as(who, ['sh', '-c', `systemctl --user daemon-reload; systemctl --user restart ${UNIT.ikarus}; ${way}`])
+      const state = () => show(who, UNIT.ikarus, 'ActiveState')
+      if (!(await until(() => state() === 'activating', 20))) broken(`the service does not try again: ${state()}`)
+      const last = onboard(who, 'service-off')
+      const still = await until(() => state() === 'activating', 8)
+      check(`a person deleted ${name} of a service that keeps failing: taken away, it does not try again`, last.ok && last.text.startsWith('service and program taken away') && !still, `${last.text} ${state()}`)
+      fs.writeFileSync(own, good)
+    }
   },
 
   /** A taken port is named in one sentence, no other one is taken, and the service comes to it later. */
