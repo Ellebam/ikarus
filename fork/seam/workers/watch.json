@@ -1,0 +1,10 @@
+{
+  "file": "src/main/startup/runtime-startup/main-process-runtime-service.ts",
+  "line": "  runtime.attachAgentStatusStore(agentHookServer)",
+  "text": [
+    "  runtime.attachAgentStatusStore(agentHookServer)",
+    "  deps.registerCleanup(watchWorkersOf(agentHookServer, userDataPath))"
+  ],
+  "reason": "Each hour the app holds the states it heard against the watch of today and writes the differences down.",
+  "test": "fork/test/workers-compared.test.mjs"
+}
