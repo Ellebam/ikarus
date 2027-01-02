@@ -1,6 +1,7 @@
 use super::*;
 use crate::{config::bots, quality::read};
 use serde::Serialize;
+use slop_core::hosts;
 
 #[derive(Serialize)]
 struct Entry<'a> {
@@ -34,6 +35,79 @@ fn prompt(interactive: bool, label: &str, default: &str) -> io::Result<String> {
         }
     }
     Ok(default.to_string())
+}
+
+const QUESTION: &str = "Do you want bots? A bot is an agent that stays, hands out work and reports to you. Everything works without one too. [y/N]";
+pub(super) const LATER: &str = "none. To add one later, run ikarus onboard --bot NAME PLANETS";
+
+/// What the set-up does about bots.
+pub(super) enum Choice {
+    /// Work with the ones that are there or wanted.
+    Have,
+    /// Ask for their names.
+    Name,
+    /// Go on without, with the line for the person.
+    Without(String),
+}
+
+/// A bot of the list, a bot of the app or a computer for bots beside this one.
+fn known(home: &Path, paths: &Paths) -> io::Result<bool> {
+    let list = bots::path(&bots::overlay(home)?)?;
+    if list.try_exists()? {
+        // A list that cannot be read counts, and its own step names the fault.
+        let text = String::from_utf8_lossy(&read(&list, false)?).into_owned();
+        let empty = text.parse::<toml::Table>().is_ok_and(|table| {
+            table
+                .get("bots")
+                .is_none_or(|rows| rows.as_array().is_some_and(Vec::is_empty))
+        });
+        if !empty {
+            return Ok(true);
+        }
+    }
+    let (homes, refused) = install::skills::bots(home)?;
+    if !homes.is_empty() || !refused.is_empty() {
+        return Ok(true);
+    }
+    let own = bots::local(home).ok();
+    let hosts = hosts::read(&paths.config().join("hosts.json"), hosts::Part::Bots)?;
+    Ok(hosts.iter().any(|host| Some(host) != own.as_ref()))
+}
+
+/// Asks once, and only while nothing says whether there are bots.
+pub(super) fn choice(home: &Path, wanted: bool, interactive: bool) -> io::Result<Choice> {
+    let paths = Paths::new(home)?;
+    let config = crate::config::load(home)?;
+    if wanted || known(home, &paths)? {
+        return Ok(Choice::Have);
+    }
+    if !config.bots() {
+        return Ok(Choice::Without(LATER.into()));
+    }
+    if interactive {
+        let answer = ask(QUESTION)?.to_lowercase();
+        return match answer.as_str() {
+            "y" | "yes" => Ok(Choice::Name),
+            _ => without(&paths).map(Choice::Without),
+        };
+    }
+    // Nobody agreed to a new line in the settings of a person.
+    if computer::ours(&paths) {
+        set(&paths, false)?;
+    }
+    Ok(Choice::Without(format!(
+        "{LATER}\n  No bot was chosen without a question, nobody was asked"
+    )))
+}
+
+pub(super) fn without(paths: &Paths) -> io::Result<String> {
+    set(paths, false)?;
+    Ok(LATER.into())
+}
+
+pub(super) fn set(paths: &Paths, on: bool) -> io::Result<()> {
+    install::sweep(&paths.config(), false)?;
+    slop_core::config::set(paths, "features", "bots", on.into())
 }
 
 pub(super) fn host(home: &Path, interactive: bool) -> io::Result<String> {

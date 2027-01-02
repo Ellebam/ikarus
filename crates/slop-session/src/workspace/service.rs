@@ -24,7 +24,7 @@ const SESSION: &str = "SLOPMEISTER_SESSION_WORKSPACE";
 const UNKNOWN_CHECK: &str = "NATIVE_APPROVAL_REQUIRED";
 const START: Duration = Duration::from_secs(30);
 /// What a worker does without the action.
-pub(crate) const WITHOUT: &str = "Mail your manager about it and go on with the work that does not need it. Do not use the browser instead.";
+pub(crate) const WITHOUT: &str = "Mail your manager, or without one tell the operator, and go on with the rest. Do not use the browser instead.";
 
 fn on(home: &Path) -> bool {
     let config = Paths::new(home).and_then(|paths| Config::load(&paths, []));

@@ -58,6 +58,10 @@ fn told(t: &World, reply: &Value) -> String {
     let message = first_message(t);
     assert!(message.contains(&line), "{message}");
     assert!(message.contains("Mail your manager"), "{message}");
+    assert!(
+        message.contains("without one tell the operator"),
+        "{message}"
+    );
     assert!(message.contains("Do not use the browser"), "{message}");
     line
 }
