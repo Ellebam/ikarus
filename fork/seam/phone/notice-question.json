@@ -1,0 +1,7 @@
+{
+  "file": "mobile/app/_layout.tsx",
+  "line": "const target = await getNavigationTarget(response.notification)",
+  "text": "const target = isQuestionNotice(response.notification.request) ? null : await getNavigationTarget(response.notification)",
+  "reason": "A tap on a notice about a question opens it on the board, and not the page of the computer that sent it.",
+  "test": "fork/phone/test/board.test.mjs"
+}

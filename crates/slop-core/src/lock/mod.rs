@@ -98,7 +98,7 @@ impl Lock {
         Self::verify_identity(&file, path)
     }
 
-    fn acquire_mode(path: &Path, shared: bool) -> io::Result<Self> {
+    fn open(path: &Path) -> io::Result<File> {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -109,6 +109,26 @@ impl Lock {
             .open(path)?;
         check_file(&file, path, 0o077)?;
         Self::verify_identity(&file, path)?;
+        Ok(file)
+    }
+
+    /// Wait on the same checked descriptor that reported contention.
+    pub fn wait(path: &Path, on_busy: impl FnOnce(&File)) -> io::Result<Self> {
+        let file = Self::open(path)?;
+        match file.try_lock() {
+            Ok(()) => (),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                on_busy(&file);
+                file.lock()?;
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(e),
+        }
+        Self::verify_identity(&file, path)?;
+        Ok(Self { file })
+    }
+
+    fn acquire_mode(path: &Path, shared: bool) -> io::Result<Self> {
+        let file = Self::open(path)?;
         if shared {
             file.try_lock_shared()?;
         } else {
@@ -124,6 +144,20 @@ impl Drop for Lock {
         // A concurrent fork can still hold this file description until exec.
         let _ = self.file.unlock();
     }
+}
+
+#[test]
+fn wait_announces_contention_and_rechecks_the_locked_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("place");
+    let first = Lock::wait(&path, |_| panic!("free place")).unwrap();
+    let result = Lock::wait(&path, |_| {
+        std::fs::rename(&path, dir.path().join("old")).unwrap();
+        std::fs::write(&path, "other").unwrap();
+        drop(first);
+    });
+    assert_eq!(result.err().unwrap().kind(), ErrorKind::InvalidData);
+    assert_eq!(std::fs::read(&path).unwrap(), b"other");
 }
 
 #[test]
