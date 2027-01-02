@@ -3,7 +3,7 @@
 name: fork-linux
 on:
   pull_request:
-    paths: ["fork/**", ".github/workflows/fork-linux.yml"]
+    paths: ["fork/**", ".github/workflows/fork-linux.yml", "crates/slop-setup/src/onboard/**"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,4 +19,5 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - run: CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p slop
       - run: fork/linux/run.sh

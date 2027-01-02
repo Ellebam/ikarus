@@ -22,7 +22,7 @@ Make small, recoverable filing batches with a minimal old/new move list. Verify 
 
 The operator installs Google Drive for desktop and signs in. Choose mirroring for My Drive, let it finish downloading, and select a dedicated `obsidian` folder for the vault. Shared drives remain streamed. Keep credentials in the sync client's own protected store.
 
-If a local vault already exists, preserve it and reconcile its contents before selecting a synced replacement. Create `~/.slopmeister/vault` as a link to the verified local mirror only when that path is absent. Discover the account-specific path in Finder instead of copying another machine's path. Follow [vault move and history rules](vault-version-control.md#where-the-vault-lives), then verify `vault-local` and the dataless check. A cloud icon is not proof that the file is local.
+Then run `ikarus onboard` and answer `drive`, or name the folder. To move notes that you already have into the mirror run `ikarus mainframe place <folder>`. Find the path of your account in Finder instead of copying another machine's path. The [rules for a move](vault-version-control.md#move-the-notes) apply. Then check `vault-local` and the dataless line in `ikarus doctor`. A cloud icon is not proof that the file is local.
 
 ## Sync on Linux
 
@@ -31,7 +31,7 @@ If a local vault already exists, preserve it and reconcile its contents before s
 1. Install rclone through the workstation procedure. The operator runs interactive `rclone config`, names the Drive remote `drive`, and completes browser authorization. Enter OAuth values in its prompts, never command arguments or repository files.
 2. Use an operator-owned OAuth client following rclone's [client ID instructions](https://rclone.org/drive/#making-your-own-client-id). A Desktop app avoids depending on a shared client. Use an appropriate published audience; a consent screen left in Testing can expire the login. Keep `~/.config/rclone/rclone.conf` at mode `0600`.
 3. Put the intended notes in Drive's `obsidian` folder. Preserve any existing local vault outside the sync target and reconcile differences before proceeding. The first sync requires an empty local target.
-4. Configure the approved remote, documents and vault paths. Use [mainframe setup](vault-version-control.md#test-mainframe) for initial sync and history. Verify both sides before enabling any scheduled job.
+4. Configure the approved remote, documents and vault paths. Use [mainframe setup](vault-version-control.md#test-mainframe) for the initial sync. Then run `ikarus mainframe place <folder>` with the synced folder, which starts its history and shows it to agents. Verify both sides before enabling any scheduled job.
 5. Check the managed service with `ikarus node units --check`. The optional [two-folder helper](../assets/home/drive/drive-sync.sh) supports separate vault and documents operations for existing installations. A person installs it and its four units by hand, and `ikarus doctor` names each of them that is not as in this version. It changes none.
 
 Before you replace an installed helper, run `systemctl --user stop drive-sync-documents.timer drive-sync-vault.timer`. Then wait until `systemctl --user is-active drive-sync-documents.service drive-sync-vault.service` says `inactive` or `failed` for both. Never stop a running service for it, because a run of an older helper can bring deleted files back or lose a change when it is stopped. Replace the files, run `systemctl --user daemon-reload` and start the timers again.

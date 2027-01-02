@@ -1,0 +1,304 @@
+# Commands of a session at work: questions, mail, checks, delivery and reviews.
+
+["board list"]
+args = ['--run', 'run_abcdef']
+exit = 1
+err = 'board: board unreachable'
+
+["board pickup"]
+args = ['--run', 'run_abcdef', '--number', '1', '--board', 'local']
+exit = 1
+err = 'board: board unreachable'
+
+["board post"]
+args = ['--run', 'run_abcdef']
+input = '{"title":"Demo?","options":["Yes","No"]}'
+exit = 1
+err = 'board: board unreachable'
+
+["board start"]
+files = { ".config/ikarus/board.json" = '[]' }
+shallow = 'a good file would start the server, so the settings are refused'
+exit = 1
+err = 'board: invalid board settings'
+
+["board status"]
+exit = 0
+out = '{"board": "local", "running": false}'
+
+["board stop"]
+exit = 0
+out = '{"board": "local", "running": false}'
+
+["board withdraw"]
+args = ['--run', 'run_abcdef', '--number', '1', '--board', 'local']
+exit = 1
+err = 'board: board unreachable'
+
+["candidate freeze"]
+home = 'session'
+exit = 0
+out = '{"base": "<hex>", "id": "<hex>", "owner": "<hex>", "tree": "<hex>"}'
+
+["candidate status"]
+home = 'session'
+exit = 1
+err = 'missing or invalid candidate.json'
+
+["candidate verify-commit"]
+args = ['--commit', '0000000000000000000000000000000000000000']
+home = 'session'
+exit = 1
+err = 'missing or invalid candidate.json'
+
+["ci rerun"]
+args = ['--run', '1']
+home = 'session'
+exit = 1
+err = 'CI RERUN BLOCKED: invalid or unconfirmed session'
+
+["ci watch"]
+args = ['--repo', 'example/demo']
+answers = { "gh api --method GET" = 'demo', "gh issue list" = '[]', "gh pr list" = '[]' }
+exit = 1
+calls = [
+    'gh api --method GET user --jq .login',
+    'gh issue list -R example/demo --state all --search involves:@me sort:updated-desc --json number,state,updatedAt,comments',
+    'gh pr list -R example/demo --state all --search involves:@me sort:updated-desc --json number,state,updatedAt,comments,headRefOid,reviews,statusCheckRollup',
+]
+
+["claims backlog"]
+args = ['--plot', 'demo', '--repo', '<home>/work', '--issue-id', '1']
+home = 'session'
+cwd = '<home>'
+exit = 1
+err = 'requires GitHub planet'
+
+["claims close"]
+args = ['--workspace', '<home>/work']
+home = 'session'
+exit = 1
+err = 'missing claim receipt'
+
+["claims inspect"]
+args = ['--workspace', '<home>/work']
+home = 'session'
+exit = 1
+err = 'missing claim receipt'
+
+["claims reconcile"]
+args = ['--workspace', '<home>/work']
+home = 'session'
+exit = 1
+err = 'missing claim receipt'
+
+["claims release"]
+args = ['--workspace', '<home>/work']
+home = 'session'
+exit = 1
+err = 'missing claim receipt'
+
+["deliver"]
+args = ['--check']
+home = 'session'
+files = { "work/.claude/access-settings.json" = '{"permissions":{"allow":["Bash(ikarus deliver)"]}}' }
+shallow = 'a session that may ship would reach the host of the repository'
+exit = 1
+err = 'work: shipping not allowed'
+
+["improve run"]
+args = ['case', '--run', 'run_abcdef']
+exit = 1
+err = 'cannot read case/case.json: No such file or directory (os error 2)'
+
+["improve settle"]
+exit = 0
+out = '{"next": "case"}'
+
+["improve status"]
+exit = 0
+out = '''
+{
+  "enabled": true,
+  "max_minutes": 20,
+  "max_tokens": 1500000,
+  "open": null,
+  "past": [],
+  "settings": "<home>/.config/ikarus/improve.json"
+}'''
+
+["improve suite"]
+args = ['cases', '--setup', 'x']
+exit = 1
+err = 'cannot read cases: No such file or directory (os error 2)'
+
+["kickoff check"]
+args = ['-']
+input = "Mode: freeform\n\nRead the example.\n"
+exit = 0
+out = 'kickoff adheres: stdin (33 bytes, 2 paragraphs)'
+
+["kickoff rules"]
+exit = 0
+out = '''
+read-first	read .?agents\.md.? (in full )?first	the agreement loads automatically
+[...]'''
+
+["mail bot-clear-push"]
+args = [
+    '--workspace',
+    '<home>/work',
+    '--host',
+    'local',
+    '--to',
+    'term_x',
+    '--subject',
+    'Hello',
+    '--body',
+    'Text',
+    '--head',
+    '0000000000000000000000000000000000000000',
+]
+home = 'session'
+exit = 1
+out = '''
+{
+  "cleared": false,
+  "error": "push-gate clearance subject or body must name --head",
+  "ok": false,
+  "sent": false
+}'''
+
+["mail bot-reply"]
+args = [
+    '--workspace',
+    '<home>/work',
+    '--host',
+    'local',
+    '--to',
+    'term_x',
+    '--subject',
+    'Hello',
+    '--body',
+    'Text',
+]
+home = 'session'
+answers = { "orca-ide orchestration send" = '{"ok":true,"result":{"messageId":"msg_x"}}' }
+exit = 0
+out = '''
+{
+  "message_id": "msg_x",
+  "note_updated": false,
+  "ok": true,
+  "request_id": "<uuid>",
+  "sent": true
+}'''
+calls = [
+    'orca-ide orchestration send --to term_x --type handoff --subject Hello --body-file - --json --full --retry-request <uuid>',
+]
+
+["mail send"]
+args = ['--to', 'bot:demo', '--subject', 'Hello', '--body', 'Text', '--wait-ms', '0']
+answers = { "orca-ide orchestration send" = '{"ok":true,"result":{"messageId":"msg_x"}}' }
+only = 'terminal'
+exit = 0
+out = '''
+{
+  "check_request_id": null,
+  "message_id": "msg_x",
+  "ok": true,
+  "received": [],
+  "send_request_id": "<uuid>",
+  "sent": true,
+  "timed_out": false,
+  "to": "bot:demo"
+}'''
+calls = [
+    'git rev-parse --absolute-git-dir',
+    'orca-ide orchestration send --from term_x --to bot:demo --type status --subject Hello --body-file - --json --full --retry-request <uuid>',
+]
+
+["review council"]
+args = ['--prompt-file', 'gone.txt']
+home = 'session'
+exit = 1
+err = 'No such file or directory (os error 2)'
+
+["review run"]
+args = ['--mode', 'plan', '--direction', 'demo-to-demo', '--prompt', 'Hello']
+home = 'session'
+shallow = 'a good call would ask a model'
+exit = 1
+err = 'direction differs from pinned review route'
+
+["spine bench"]
+home = 'session'
+exit = 0
+out = '{"bench": "skipped"}'
+
+["spine explain"]
+home = 'session'
+exit = 0
+out = '''
+{
+  "end_review": "independent",
+  "gate": null,
+  "plot": "demo",
+  "repins": [],
+  "shipping": "deny",
+  "sources": {
+    "performance": "built-in",
+    "security": "built-in",
+    "speed": "built-in",
+    "stability": "built-in"
+  },
+  "[...]": "[...]"
+}'''
+
+["spine gate"]
+home = 'session'
+exit = 1
+err = '''
+Missing standard gate. In ~/.config/ikarus/spine.toml set the reviewed executable and arguments with a positive timeout in seconds.
+[plot.demo.gate]
+command = ["PROGRAM", "ARG"]
+timeout_s = 1800
+Replace PROGRAM and ARG. Check ikarus spine resolve --plot demo and repeat the original ikarus launch with --preflight before starting a new session. An existing workspace keeps its old settings until a launch with --redispatch --repin. Add --upgrade when it runs an older release.'''
+
+["spine receipt"]
+args = ['tester', '--run', 'run_abcdef']
+home = 'session'
+exit = 1
+err = 'foreign proof Run, launch an independent tester with --proof-for'
+
+["spine resolve"]
+args = ['--plot', 'demo', '--json']
+home = 'planet'
+exit = 0
+out = '''
+{
+  "exit_code": 0,
+  "ok": true,
+  "result": {
+    "end_review": "independent",
+    "gate": null,
+    "plot": "demo",
+    "sources": {
+      "performance": "built-in",
+      "security": "built-in",
+      "speed": "built-in",
+      "stability": "built-in"
+    },
+    "[...]": "[...]"
+  },
+  "v": 1
+}'''
+
+["spine timing"]
+home = 'session'
+exit = 1
+err = 'missing or invalid stages.json'
+
+["spine-timing"]
+exit = 1
+err = 'Local collection unavailable'

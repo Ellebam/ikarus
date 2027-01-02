@@ -32,8 +32,8 @@ fn vault(home: &Path, history: bool) -> Vec<String> {
             if meta.is_dir() {
                 queue.push(entry.path())
             }
+            notes = true;
             if meta.is_file() && entry.path().extension().is_some_and(|s| s == "md") {
-                notes = true;
                 #[cfg(target_os = "macos")]
                 {
                     use std::os::macos::fs::MetadataExt;
@@ -46,11 +46,7 @@ fn vault(home: &Path, history: bool) -> Vec<String> {
             break;
         }
     }
-    let mut rows = vec![row(
-        "vault",
-        notes && vault.join("_system").is_dir(),
-        "check vault link and notes",
-    )];
+    let mut rows = vec![row("vault", notes, "check vault link and notes")];
     if history {
         rows.push(row(
             "vault-repository",

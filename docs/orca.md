@@ -94,9 +94,11 @@ Claude's `AskUserQuestion` is denied in launched sessions, and global rules forb
 
 ## Which app a command reaches
 
-Every call from `ikarus` to the app goes through [one place in the code](../crates/slop-core/src/app/mod.rs). Programs and folders of each known app are in [`host/ikarus/apps.json`](../host/ikarus/apps.json), and today that is only Orca. When a second app is added there, the launcher, mail and the watch over workers speak to the app whose terminal they run in. A command from a plain terminal or from a service speaks to Orca. So do the permission prompt, the install and the doctor, except that `PLOT_SESSION_ORCA` can replace the program for the doctor.
+Every call from `ikarus` to the app goes through [one place in the code](../crates/slop-core/src/app/mod.rs). Programs and folders of each known app are in [`host/ikarus/apps.json`](../host/ikarus/apps.json), Orca first and then Ikarus. The launcher, mail and the watch over workers speak to the app whose terminal they run in. A command from a plain terminal or from a service speaks to Orca. So do the permission prompt, the install and the doctor, except that `PLOT_SESSION_ORCA` can replace the program for the doctor.
 
-An app marks its terminals with `ORCA_CLI_BIN_DIR`. That mark only picks an app from the list and never names a program to run. Add an app to the list only after the rules for denied commands know its program.
+An app marks its terminals with `ORCA_CLI_BIN_DIR`. A server without a window can have its command in any folder, so its data folder in `ORCA_USER_DATA_PATH` counts too. These marks only pick an app from the list and never name a program to run.
+
+A worker that starts in Ikarus gets each [rule about a command of Orca](permissions.md) under its new names too. A worker in Orca gets the same rules as before.
 
 When the app is too old for something that `ikarus` needs, the command stops with one sentence, for example ``Orca 1.4.290 does not know `bot chats --all`, which Ikarus needs, so update Orca and repeat the command``. Steps that can go on without the answer go on as before. Mail names it only when the refused word cannot be part of your subject.
 

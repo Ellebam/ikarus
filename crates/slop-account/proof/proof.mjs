@@ -5,13 +5,19 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import https from 'node:https'
+import net from 'node:net'
 
 const RUN = '/t/run'
 const HERE = '/t/proof'
-const DATA = process.argv[2] === 'full' ? '/t/small/data' : `${RUN}/data`
+// A plus sign before a part sets the project, so the sign-in needs the second proof too.
+const SECOND = ['accounts', 'second', 'passes', 'away', 'push', 'attack', 'calls-out']
+const part = process.argv[2].replace('+', '')
+let withProject = process.argv[2] !== part || SECOND.includes(part)
+const DATA = part === 'full' ? '/t/small/data' : `${RUN}/data`
 const ORCA = `${execFileSync('sh', ['-c', 'echo /t/srv/*/bin/orca-ide']).toString().trim()}`
 const LOGIN = 'https://login.ikarus.test'
 const PAGE = 'https://private.ikarus.test'
+const PROJECT = 'https://project.ikarus.test'
 const MINUTE = 60
 const DAY = 24 * 60 * MINUTE
 const people = { ann: '127.0.0.21', ben: '127.0.0.22', eve: '127.0.0.23' }
@@ -63,20 +69,37 @@ async function stop(name) {
 }
 
 const service = (args) => `/t/ikarus-account --data ${DATA} ${args}`
-const serve = service(`serve --sockets ${RUN}/sockets --issuer ${LOGIN} --page ${PAGE}`)
+const serve = () => service(`serve --sockets ${RUN}/sockets --issuer ${LOGIN} --page ${PAGE}${withProject ? ` --project ${PROJECT} --project-key sb_publishable_made_up --project-ca ${RUN}/ca.crt` : ''}`)
 const manage = (args) => spawnSync('setpriv', ['--reuid', 'acct', '--regid', 'acct', '--init-groups', 'bash', '-c', service(args)], { encoding: 'utf8' })
 const alive = () => spawnSync('curl', ['-sf', '--max-time', '2', '--unix-socket', `${RUN}/sockets/relay/socket`, 'http://x/jwks']).status === 0
-const startService = async () => { start('service', 'acct', serve); await until('the service', alive) }
+const startService = async () => { mailed.clear(); start('service', 'acct', serve()); await until('the service', alive) }
+
+// The project knows three people by their numbers. Their mail addresses are not their names here.
+const numbers = { ann: '11111111-aaaa-4aaa-8aaa-111111111111', ben: '22222222-bbbb-4bbb-8bbb-222222222222', eve: '33333333-eeee-4eee-8eee-333333333333' }
+const mailOf = (person) => `${person}@mail.ikarus.test`
+const mailed = new Map()
+const asked = () => (existsSync(`${RUN}/project.jsonl`) ? readFileSync(`${RUN}/project.jsonl`, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [])
+const wrong = (fault) => writeFileSync(`${RUN}/fault`, fault)
+const startProject = async () => {
+  start('project', 'project', `node ${HERE}/project.mjs`)
+  await until('the project', () => ask(`${PROJECT}/`, { method: 'GET' }).then(() => true, () => false))
+}
+const nobodyThere = () => until('the sign-out at the project', () => asked().filter((call) => call.status === 200 || call.status === 204).at(-1)?.left === 0)
 
 async function world(pcs = ['pc1']) {
   for (const name of [...running.keys()]) await stop(name)
-  sh(`pkill -KILL -u pc1,pc2,pc3,fopen,fprivate,frelay,acct || true
-    cd ${RUN}; rm -rf ${DATA} calls.jsonl clock-* lose-* *.log offer-* sockets /home/pc?/* /home/pc?/.[a-z]*
+  sh(`pkill -KILL -u pc1,pc2,pc3,fopen,fprivate,frelay,acct,project || true
+    cd ${RUN}; rm -rf ${DATA} calls.jsonl project.jsonl fault mail-* clock-* lose-* *.log offer-* sockets /home/pc?/* /home/pc?/.[a-z]*
     for side in open private relay; do install -d -o acct -g f$side -m 2750 sockets/$side; done
     install -d -o acct -g acct -m 700 ${DATA}; touch calls.jsonl service.log; chown fopen calls.jsonl; chown acct service.log; chmod 1777 .
     su postgres -c "psql -qc 'DROP DATABASE IF EXISTS relay' -c 'CREATE DATABASE relay'"`)
   clocks(0)
-  for (const person of ['ann', 'ben']) assert.equal(manage(`allow ${person}@example.invalid`).status, 0)
+  for (const person of ['ann', 'ben']) for (const word of ['connect', 'allow']) assert.equal(manage(`${word} ${person}@example.invalid`).status, 0)
+  if (withProject) {
+    writeFileSync(`${RUN}/people.json`, JSON.stringify(Object.fromEntries(Object.entries(numbers).map(([person, id]) => [mailOf(person), id]))))
+    for (const person of ['ann', 'ben']) assert.equal(manage(`connect ${numbers[person]} --issuer ${PROJECT}/auth/v1 --account ${person}@example.invalid`).status, 0)
+    await startProject()
+  }
   await startService()
   for (const side of ['open', 'private', 'relay']) start(`front-${side}`, `f${side}`, `node ${HERE}/front.mjs ${side}`)
   await startRelay()
@@ -120,17 +143,17 @@ const calls = (path) => readFileSync(`${RUN}/calls.jsonl`, 'utf8').trim().split(
 const last = (path) => calls(path).at(-1)
 
 /** Starts a sign-in on a computer and lets a person answer on the private page. */
-async function login(pc, { person = owners[pc], answer = 'yes' } = {}) {
+async function login(pc, { person = owners[pc], answer = 'yes', mail } = {}) {
   let tapped
   const result = await orca(pc, 'auth login', (text) => {
     const code = text.match(/code: {2}([A-Z0-9]{4}-[A-Z0-9]{4})/)?.[1]
-    if (code && !tapped) tapped = tap(person, code, answer)
+    if (code && !tapped) tapped = tap(person, code, answer, mail)
   })
   return { ...result, page: await tapped, session: last('/auth/session')?.answer }
 }
 
 /** Sets the clocks of these programs to the same time. */
-const clocks = (seconds, names = ['pc1', 'pc2', 'pc3', 'service', 'relay', 'phone']) => names.forEach((name) => clock(name, seconds))
+const clocks = (seconds, names = ['pc1', 'pc2', 'pc3', 'service', 'relay', 'phone', 'project']) => names.forEach((name) => clock(name, seconds))
 
 /** Drops the relay for a moment. Each computer comes back and asks for a new relay pass at once. */
 async function wake(path = '/auth/refresh', more = 1, seconds = 40) {
@@ -174,7 +197,7 @@ const answers = async (pc) => {
 function ask(url, { method = 'POST', from = '127.0.0.31', headers = {}, body = '' } = {}) {
   const { hostname, pathname, search } = new URL(url)
   return new Promise((done, fail) => {
-    const host = hostname === 'private.ikarus.test' ? '127.0.0.2' : '127.0.0.1'
+    const host = { [PAGE]: '127.0.0.2', [PROJECT]: '127.0.0.3' }[`https://${hostname}`] ?? '127.0.0.1'
     const call = https.request({ host, servername: hostname, path: pathname + search, method, localAddress: from, ca: readFileSync(`${RUN}/ca.crt`), headers: { host: hostname, 'content-length': Buffer.byteLength(body), ...headers }, agent: false }, async (back) => {
       let text = ''
       for await (const part of back) text += part
@@ -183,6 +206,8 @@ function ask(url, { method = 'POST', from = '127.0.0.31', headers = {}, body = '
       done({ status: back.statusCode, text, json })
     })
     call.on('error', fail)
+    // The service ends every call far sooner. Without this a page that hangs would hang the proof.
+    call.setTimeout(40_000, () => call.destroy(new Error(`no answer for 40 s: ${method} ${url}`)))
     call.end(body)
   })
 }
@@ -190,14 +215,34 @@ const post = (path, body, pass, from) => ask(`${LOGIN}${path}`, { from, body: JS
 const AUTH = '/v1/desktop/auth'
 const REQUESTS = '/v1/server-sign-in/requests'
 
-async function tap(person, code, answer) {
-  const from = people[person]
-  const send = (path, fields) => ask(`${PAGE}${path}`, { from, body: new URLSearchParams(fields).toString(), headers: { origin: PAGE, 'sec-fetch-site': 'same-origin' } })
-  const form = (page) => page.text.match(/name="form" value="([^"]+)"/)?.[1]
-  const opened = await ask(`${PAGE}/`, { method: 'GET', from })
+const formOf = (page) => page.text.match(/name="form" value="([^"]+)"/)?.[1]
+const send = (person, path, fields) => ask(`${PAGE}${path}`, { from: people[person], body: new URLSearchParams(fields).toString(), headers: { origin: PAGE, 'sec-fetch-site': 'same-origin' } })
+
+/** The page after a yes or no of a person to this code of a terminal. */
+async function decide(person, code, answer) {
+  const opened = await ask(`${PAGE}/`, { method: 'GET', from: people[person] })
   if (opened.status !== 200) return opened
-  const found = await send('/look', { code, form: form(opened) })
-  return found.status === 200 ? await send('/answer', { answer, form: form(found) }) : found
+  const found = await send(person, '/look', { code, form: formOf(opened) })
+  return found.status === 200 ? await send(person, '/answer', { answer, form: formOf(found) }) : found
+}
+/** Gives a mail address on the page and reads the code from that mailbox. */
+async function getCode(person, page, mail = mailOf(person)) {
+  const box = `${RUN}/mail-${mail}`
+  rmSync(box, { force: true })
+  const next = await send(person, '/mail', { mail, form: formOf(page) })
+  return { ...next, code: existsSync(box) ? readFileSync(box, 'utf8') : '' }
+}
+const prove = (person, page, code = page.code) => send(person, '/prove', { code, form: formOf(page) })
+
+async function tap(person, code, answer, mail) {
+  // The service lets a person have two mails an hour and forgets that with a restart.
+  if (withProject && answer === 'yes' && mailed.get(person) >= 2) { await stop('service'); await startService() }
+  const page = await decide(person, code, answer)
+  if (!withProject || answer !== 'yes' || page.status !== 200) return page
+  assert.match(page.text, /name="mail"/)
+  mailed.set(person, (mailed.get(person) ?? 0) + 1)
+  const sent = await getCode(person, page, mail)
+  return sent.status === 200 ? prove(person, sent) : sent
 }
 
 const VERIFIER = 'made-up-verifier-of-an-attacker-or-a-killed-step'
@@ -207,7 +252,7 @@ const startBody = { clientId: 'orca-server', codeChallenge: createHash('sha256')
 const sessionBody = (code, machine = 'machine-of-the-proof') => ({ ...code, codeVerifier: VERIFIER, state: startBody.state, nonce: startBody.nonce, localProfileId: 'local', machineId: machine, computerKey: keyOf(machine).toString('base64') })
 const claim = ({ requestId, claimToken }) => ({ requestId, claimToken })
 const relayBody = (machine = 'machine-of-the-proof') => ({ relayHostId: number(keyOf(machine)), hostPublicKeyB64: keyOf(machine).toString('base64') })
-const live = () => manage('show').stdout.split('\n').filter((line) => line.startsWith('  ')).length
+const live = () => manage('show').stdout.split('\n').filter((line) => line.startsWith('  computer ')).length
 
 // ---- the parts -------------------------------------------------------------------------------
 
@@ -427,7 +472,7 @@ const parts = {
   async doors() {
     await world()
     const may = (user, side) => spawnSync('setpriv', ['--reuid', user, '--regid', user, '--init-groups', 'curl', '-s', '--max-time', '3', '-H', 'Tailscale-User-Login: ann@example.invalid', '-H', 'Host: private.ikarus.test', '--unix-socket', `${RUN}/sockets/${side}/socket`, 'http://x/']).status === 0
-    for (const user of ['fopen', 'fprivate', 'frelay', 'pc1']) for (const side of ['open', 'private', 'relay']) assert.equal(may(user, side), user === `f${side}`, `${user} at ${side}`)
+    for (const user of ['fopen', 'fprivate', 'frelay', 'project', 'pc1']) for (const side of ['open', 'private', 'relay']) assert.equal(may(user, side), user === `f${side}`, `${user} at ${side}`)
     say('each front reaches its own socket only, so the open front and the relay cannot tap')
     const files = sh(`find ${DATA} -type f -printf '%m %u %f\\n'`).trim().split('\n')
     assert(files.length > 1 && files.every((line) => line.startsWith('600 acct')), files.join())
@@ -467,7 +512,7 @@ const parts = {
   },
 
   /** Kills the service at every write of every step and starts it again. */
-  async kill(chosen) {
+  async kill(chosen, only) {
     await world([])
     const relayPass = (session) => post(`${AUTH}/relay-token`, relayBody(), session.accessToken)
     const signIn = async () => {
@@ -520,11 +565,13 @@ const parts = {
       sh(`rm -rf ${RUN}/saved; cp -a ${DATA} ${RUN}/saved`)
       const kills = {}
       for (const [kind, point] of Object.entries({ writes: 'pwrite64', syncs: 'fsync,fdatasync', sends: 'sendto,writev,write' })) {
+        if (only && kind !== only) continue
         for (let n = 1; ; n++) {
           assert(n < 60, `${name}: no end at ${point}`)
           await stop('service')
           sh(`rm -rf ${DATA}; cp -a ${RUN}/saved ${DATA}`)
-          start('service', 'acct', `strace -f -qq -o /dev/null -e trace=${point} -e inject=${point}:signal=KILL:when=${n} ${serve}`)
+          start('service', 'acct', `strace -f -qq -o /dev/null -e trace=${point} -e inject=${point}:signal=KILL:when=${n} ${serve()}`)
+          mailed.clear()
           const up = await until('a start or a kill', () => (running.has('service') ? alive() && 'up' : 'killed'))
           const answer = up === 'up' ? await step.act(state).catch(() => null) : null
           const survived = running.has('service') && answer && answer.status < 500
@@ -535,8 +582,8 @@ const parts = {
           await step.then(state)
         }
       }
-      assert(kills.writes && kills.syncs && kills.sends, `${name}: ${JSON.stringify(kills)}`)
-      say(`${name}: killed at ${kills.writes} writes, ${kills.syncs} syncs and ${kills.sends} sends, and all went on`)
+      assert(only ? kills[only] : kills.writes && kills.syncs && kills.sends, `${name}: ${JSON.stringify(kills)}`)
+      say(only ? `${name}: killed at ${kills[only]} ${only}, and all went on` : `${name}: killed at ${kills.writes} writes, ${kills.syncs} syncs and ${kills.sends} sends, and all went on`)
       await stop('service')
       await startService()
     }
@@ -573,6 +620,240 @@ const parts = {
     say(`a pass of the old key is refused, and a phone is back after ${Math.round((Date.now() - began) / 1000)} s without a new sign-in`)
   },
 
+  /** An account gets in with two names, and a new one only after a word on the server. */
+  async accounts() {
+    await world([])
+    const request = async () => (await post(REQUESTS, startBody)).json
+    const state = async (mine) => (await post(`${REQUESTS}/poll`, claim(mine))).json.status
+    const mine = await request()
+    assert.equal((await decide('eve', mine.userCode, 'yes')).status, 403)
+    const made = manage('connect eve@example.invalid').stdout.trim()
+    assert.match(made, /^[0-9a-f]{16}$/)
+    assert.equal((await decide('eve', mine.userCode, 'yes')).status, 403)
+    assert.equal(manage(`allow ${made}`).status, 0)
+    say('a new account may do nothing until it is allowed')
+    const alone = await tap('eve', mine.userCode, 'yes')
+    assert.equal(alone.status, 403)
+    assert(alone.text.includes(numbers.eve), 'the page names the number that is not connected')
+    assert.equal(await state(mine), 'pending')
+    await nobodyThere()
+    assert.equal(manage(`connect ${numbers.eve} --issuer ${PROJECT}/auth/v1 --account ${made}`).stdout.trim(), made)
+    assert.equal((await tap('eve', mine.userCode, 'yes')).status, 200)
+    const session = (await post(`${AUTH}/session`, sessionBody((await post(`${REQUESTS}/poll`, claim(mine))).json))).json
+    assert.equal(session.cloud.userId, `user-${made}`)
+    say('the number at the project is connected on the server, and then both proofs let in')
+    const shown = manage('show').stdout
+    assert(shown.includes(made) && shown.includes(`sign-in ${numbers.eve} at ${PROJECT}/auth/v1`), shown)
+    assert.equal(manage(`disconnect ${numbers.eve} --issuer ${PROJECT}/auth/v1`).status, 0)
+    const again = await request()
+    assert.equal((await tap('eve', again.userCode, 'yes')).status, 403)
+    assert.equal(await state(again), 'pending')
+    say('show lists the name, and without it the second proof leads nowhere')
+  },
+
+  /** The unchanged command of Orca with both proofs, and with proofs of two people. */
+  async second() {
+    await world()
+    const state = async (mine) => (await post(`${REQUESTS}/poll`, claim(mine))).json.status
+    const mine = (await post(REQUESTS, startBody)).json
+    const page = await tap('ann', mine.userCode, 'yes', mailOf('ben'))
+    assert.equal(page.status, 403)
+    assert.match(page.text, /somebody else/)
+    assert.equal(await state(mine), 'pending')
+    await nobodyThere()
+    say('the private network says ann and the project says ben, so the page refuses and says so')
+    const before = asked().length
+    assert.match((await login('pc1', { answer: 'no' })).text, /declined/)
+    assert.equal(asked().length, before)
+    say('a no needs no second proof')
+    const done = await login('pc1')
+    assert.equal(done.code, 0, done.text)
+    await answers('pc1')
+    await nobodyThere()
+    assert.equal(asked().at(-1).call, 'POST /auth/v1/logout?scope=global')
+    say('both proofs of ann let the computer in, a phone works, and ann is signed out at the project')
+  },
+
+  async passes() {
+    await world([])
+    const faults = ['issuer', 'audience', 'key', 'unknown-key', 'old', 'endless', 'nobody', 'unsigned', 'public-key-as-secret', 'changed']
+    for (const fault of ['', ...faults]) {
+      const mine = (await post(REQUESTS, startBody, null, `127.1.0.${1 + faults.indexOf(fault) + 1}`)).json
+      wrong(fault)
+      const page = await tap('ann', mine.userCode, 'yes')
+      const { status } = (await post(`${REQUESTS}/poll`, claim(mine))).json
+      assert.deepEqual([page.status, status], fault ? [403, 'pending'] : [200, 'approved'], `${fault}: ${page.text}`)
+      if (fault) assert.match(page.text, /does not hold/)
+      await nobodyThere()
+    }
+    say(`a good pass counts, and ${faults.length} others are refused: ${faults.join(', ')}`)
+  },
+
+  /** The project breaks, says nothing or is gone. Computers that are signed in do not notice. */
+  async away() {
+    await world()
+    assert.equal((await login('pc1')).code, 0)
+    await answers('pc1')
+    let hours = 0
+    for (const fault of ['broken', 'silent', 'elsewhere', 'gone', 'gone at the start']) {
+      if (fault.startsWith('gone')) await stop('project')
+      else wrong(fault)
+      if (fault === 'gone at the start') await stop('service')
+      if (!running.has('service')) await startService()
+      clocks(++hours * 61 * MINUTE)
+      const mine = (await post(REQUESTS, startBody, null, `127.1.0.${10 + hours}`)).json
+      const waiting = tap('ben', mine.userCode, 'yes')
+      assert.equal((await wake()).status, 200)
+      await answers('pc1')
+      const page = await waiting
+      assert.equal(page.status, 503, fault)
+      assert.match(page.text, /Try later/)
+      const redirected = calls().some((call) => call.call.includes('/auth/v1/'))
+      assert(!redirected, 'a redirect was followed')
+      say(`${fault}: nobody new gets in, pc1 renews and its phone gets an answer`)
+    }
+    wrong('')
+    await startProject()
+    const mine = (await post(REQUESTS, startBody, null, '127.1.0.30')).json
+    assert.equal((await tap('ben', mine.userCode, 'yes')).status, 200)
+    say('the project is back, and ben gets in without a word on the server')
+  },
+
+  /** Somebody tries to bring an own sign-in, code or form into the browser of another person. */
+  async push() {
+    await world([])
+    const [anns, bens] = [(await post(REQUESTS, startBody)).json, (await post(REQUESTS, startBody)).json]
+    const state = async (mine) => (await post(`${REQUESTS}/poll`, claim(mine))).json.status
+    const ben = await getCode('ben', await decide('ben', bens.userCode, 'yes'))
+    const ann = await getCode('ann', await decide('ann', anns.userCode, 'yes'))
+    assert(ben.code && ann.code)
+    const evil = { body: new URLSearchParams({ code: ben.code, form: formOf(ben) }).toString(), from: people.ann }
+    for (const headers of [{ origin: 'https://evil.ikarus.test' }, { origin: 'null' }, { origin: PAGE, 'sec-fetch-site': 'cross-site' }, {}]) {
+      assert.equal((await ask(`${PAGE}/prove`, { ...evil, headers })).status, 403)
+    }
+    assert.equal((await ask(`${PAGE}/prove?${evil.body}`, { method: 'GET', from: people.ann })).status, 404)
+    assert.equal((await prove('ann', ben)).status, 403)
+    say('the form and code of ben do nothing in the browser of ann')
+    const mixed = await prove('ann', ann, ben.code)
+    assert.equal(mixed.status, 403)
+    assert.equal((await prove('eve', mixed, ann.code)).status, 403)
+    assert.deepEqual([await state(anns), await state(bens)], ['pending', 'pending'])
+    say('the code of ben does nothing in the form of ann, and her code nothing for somebody else')
+    for (const answer of [ann, ben]) assert(!/set-cookie/i.test(JSON.stringify(answer)), 'the page keeps no sign-in')
+    assert(!asked().some((call) => call.answer?.access_token), 'nobody was signed in at the project')
+  },
+
+  /** What else a stranger, a person with an account or a broken project can try. */
+  async attack() {
+    await world()
+    assert.equal((await login('pc1')).code, 0)
+    await answers('pc1')
+    const state = async (mine) => (await post(`${REQUESTS}/poll`, claim(mine))).json.status
+    const verified = () => asked().filter((call) => call.call.endsWith('/verify')).length
+    const request = async (n) => (await post(REQUESTS, startBody, null, `127.1.0.${n}`)).json
+
+    const [mine, others] = [await request(1), await request(2)]
+    const page = await getCode('ann', await decide('ann', mine.userCode, 'yes'))
+    const before = verified()
+    const tries = await Promise.all(Array.from({ length: 8 }, () => prove('ann', page)))
+    assert.deepEqual(tries.map((each) => each.status).sort(), [200, ...Array(7).fill(403)])
+    assert.equal(verified(), before + 1)
+    assert.equal((await prove('ann', page)).status, 403)
+    say('a form with its code is sent nine times, and it counts once')
+
+    const pass = asked().findLast((call) => call.answer?.access_token).answer.access_token
+    for (const call of ['relay-token', 'capabilities']) assert.equal((await post(`${AUTH}/${call}`, relayBody(), pass)).status, 401, call)
+    assert.equal((await post(`${AUTH}/refresh`, { refreshToken: pass })).status, 401)
+    say('a pass of the project opens nothing at the service itself')
+
+    await stop('service')
+    await startService()
+    const inside = { origin: PAGE, 'sec-fetch-site': 'same-origin' }
+    const claims = { 'tailscale-user-login': ['ben@example.invalid', 'ben@example.invalid'] }
+    assert.equal((await ask(`${PAGE}/`, { method: 'GET', from: people.eve, headers: claims })).status, 403)
+    const opened = await ask(`${PAGE}/`, { method: 'GET', from: people.ann, headers: claims })
+    assert(opened.text.includes('ann@example.invalid') && !opened.text.includes('ben@example.invalid'))
+    for (const path of ['/', '/look', '/answer', '/mail', '/prove']) assert.equal((await ask(`${LOGIN}${path}`, { headers: { ...inside, ...claims } })).status, 404, path)
+    say('a name that a browser brings along counts for nothing, and the open address has none of these pages')
+
+    const waiting = await decide('ann', others.userCode, 'yes')
+    const spot = asked().length
+    const good = ['host: private.ikarus.test', 'tailscale-user-login: ann@example.invalid', `origin: ${PAGE}`]
+    /** Past the front, word for word, so nobody tidies up what comes twice. */
+    const straight = (headers, body) => new Promise((done, fail) => {
+      const socket = net.connect(`${RUN}/sockets/private/socket`, () => socket.write(`POST /mail HTTP/1.1\r\n${[...headers, `content-length: ${body.length}`, 'connection: close'].join('\r\n')}\r\n\r\n${body}`))
+      let text = ''
+      socket.on('data', (data) => { text += data }).on('end', () => done(Number(text.split(' ')[1]))).on('error', fail)
+    })
+    const fields = `mail=ann%40mail.ikarus.test&form=${formOf(waiting)}`
+    for (const double of ['host: private.ikarus.test', 'tailscale-user-login: ben@example.invalid', 'origin: https://evil.ikarus.test', 'sec-fetch-site: same-origin\r\nsec-fetch-site: cross-site', 'content-length: 3', 'transfer-encoding: chunked']) {
+      assert([400, 403].includes(await straight([...good, double], fields)), double)
+    }
+    assert.equal(asked().length, spot)
+    for (const double of ['mail=ben%40mail.ikarus.test', `form=${formOf(waiting)}`]) {
+      const fresh = await decide('ann', others.userCode, 'yes')
+      assert([400, 403].includes(await straight(good, `mail=ann%40mail.ikarus.test&form=${formOf(fresh)}&${double}`)), double)
+      assert.equal(asked().length, spot, double)
+    }
+    // The same call without anything twice is fine, so the refusals above say something.
+    assert.equal(await straight(good, fields), 200)
+    assert.equal(asked().length, spot + 1)
+    mailed.set('ann', 2)
+    say('a header or a field that comes twice stops the call before the project hears of it')
+
+    let n = 10
+    const faults = [...readFileSync(`${HERE}/project.mjs`, 'utf8').matchAll(/^  '([^']+)': \(response\)/gm)].map(([, fault]) => fault)
+    assert(faults.length > 14)
+    for (const fault of faults) {
+      const asks = await request(++n)
+      wrong(fault)
+      const began = Date.now()
+      const answer = await tap('ann', asks.userCode, 'yes')
+      assert([403, 503].includes(answer.status), `${fault}: ${answer.status}`)
+      assert(Date.now() - began < 20_000, `${fault}: ${Date.now() - began} ms`)
+      assert.equal(await state(asks), 'pending', fault)
+      assert(running.has('service'), `${fault}: the service stopped`)
+      if (fault.startsWith('keys')) await nobodyThere()
+      wrong('')
+    }
+    assert(!/evil|aaa/.test(readFileSync(`${RUN}/service.log`, 'utf8')), 'a word of the project is in the log')
+    clocks(61 * MINUTE)
+    assert.equal((await wake()).status, 200)
+    await answers('pc1')
+    say(`${faults.length} odd answers let nobody in, and pc1 goes on: ${faults.join(', ')}`)
+  },
+
+  /** Every address that the service calls in a whole round, with and without a project. */
+  async 'calls-out'() {
+    for (const project of [true, false]) {
+      withProject = project
+      await world()
+      await stop('service')
+      const proxies = ['HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'HTTP_PROXY'].map((name) => `${name}=http://127.0.0.9:3128`).join(' ')
+      const trace = `${RUN}/trace.log`
+      rmSync(trace, { force: true })
+      start('service', 'acct', `${proxies} strace -f -qq -o ${trace} -e trace=connect,sendto,sendmsg,sendmmsg,bind,listen ${serve()}`)
+      await until('the service', alive)
+      assert.equal((await login('pc1')).code, 0)
+      await answers('pc1')
+      clocks(61 * MINUTE)
+      assert.equal((await wake()).status, 200)
+      if (project) {
+        await nobodyThere()
+        wrong('elsewhere')
+        const mine = (await post(REQUESTS, startBody)).json
+        assert.equal((await tap('ann', mine.userCode, 'yes')).status, 503)
+      }
+      const lines = readFileSync(trace, 'utf8').split('\n')
+      assert(lines.some((line) => line.includes('listen(')), 'the trace works')
+      const net = lines.filter((line) => /AF_INET|sin_addr/.test(line))
+      const to = new Set(net.map((line) => line.match(/inet_addr\("([^"]+)"\)/)?.[1] ?? line))
+      assert.deepEqual([...to], project ? ['127.0.0.3'] : [], net.join('\n'))
+      say(project ? `with a project: ${net.length} calls out, all to its one address, past a proxy and a redirect` : 'without a project: no call out at all')
+    }
+    withProject = true
+  },
+
   /**
    * How long an open connection of a phone lives after the sign-in ended at the service.
    * `deaf` is a computer that does not hear of it. By the real clock, so it takes minutes.
@@ -605,6 +886,13 @@ function cleanLog() {
     else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) walk(inner, key)
   }
   for (const call of calls()) walk(call)
+  const second = new Set()
+  for (const { ask: sent, answer } of asked()) for (const secret of [sent.email, sent.token, answer?.access_token, answer?.refresh_token]) if (secret) second.add(secret)
+  const kept = sh(`cat ${DATA}/account.db* | base64 -w0`)
+  const store = Buffer.from(kept, 'base64')
+  for (const secret of second) assert(!store.includes(secret), 'the database holds a word of the second proof')
+  if (second.size) say(`${second.size} mail addresses, codes and passes of the second proof are not in the database`)
+  for (const secret of second) secrets.add(secret)
   const key = readFileSync(`${DATA}/signing-key.der`)
   const spelled = [...secrets].flatMap((secret) => [secret, Buffer.from(secret).toString('base64').replace(/=+$/, ''), Buffer.from(secret).toString('hex'), createHash('sha256').update(secret).digest('hex'), createHash('sha256').update(secret).digest('base64url')])
   spelled.push(key.toString('hex').slice(0, 64), key.toString('base64').slice(0, 64), key.subarray(-32).toString('hex'))
@@ -612,11 +900,11 @@ function cleanLog() {
   if (secrets.size) say(`${secrets.size} passes, codes and keys went over the wires, none is in the ${log.trim().split('\n').length} lines of the log`)
 }
 
-const [name, chosen] = process.argv[2].split(':')
+const [name, chosen, only] = part.split(':')
 const began = Date.now()
 console.log(`== ${process.argv[2]}`)
 try {
-  await parts[name](chosen)
+  await parts[name](chosen, only)
   cleanLog()
   console.log(`PASS ${process.argv[2]} in ${Math.round((Date.now() - began) / 1000)} s`)
 } catch (error) {

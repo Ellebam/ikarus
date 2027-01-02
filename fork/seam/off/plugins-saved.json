@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/plugins/plugin-system-settings.ts",
+  "line": "settings?.pluginSystemDefaultedOn === true ? settings.pluginSystemEnabled !== false : true,",
+  "text": "settings?.pluginSystemEnabled === true,",
+  "reason": "Only a saved yes counts. Orca switched a saved no on once more.",
+  "test": "fork/test/off.test.mjs"
+}

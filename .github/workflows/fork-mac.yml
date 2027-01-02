@@ -3,12 +3,16 @@
 name: fork-mac
 on:
   pull_request:
-    paths: ["fork/**", ".github/workflows/fork-mac.yml"]
+    paths: &ours ["fork/**", ".github/workflows/fork-mac.yml"]
+  # Two changes that are fine alone can break each other, so main is checked after each merge.
+  push:
+    branches: [main]
+    paths: *ours
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: fork-mac-${{ github.ref }}
+  group: fork-mac-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,6 +45,7 @@ jobs:
           fork/names.sh "$RUNNER_TEMP/orca"
 
   terminal:
+    if: github.event_name != 'push'
     needs: names
     runs-on: macos-15
     timeout-minutes: 75

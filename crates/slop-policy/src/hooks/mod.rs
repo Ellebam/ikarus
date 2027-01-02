@@ -98,7 +98,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         path: &["hook", "notice"],
-        help: "Tell the manager that a worker waits for an approval.",
+        help: "Tell the manager, if there is one, that a worker waits for an approval.",
         on: On::Any,
         flags: &[],
     },
@@ -302,10 +302,7 @@ fn guard(
     session: Option<&str>,
     folders: &[String],
 ) -> (u8, Option<Value>) {
-    let policy = home
-        .is_absolute()
-        .then(|| rules::parse(rules::SOURCE).ok())
-        .flatten();
+    let policy = home.is_absolute().then(|| rules::here(home).ok()).flatten();
     if agy {
         let answer = policy
             .and_then(|p| agy::decision(event, home, session, &p))
