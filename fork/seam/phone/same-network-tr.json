@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/i18n/locales/tr.json",
+  "line": "\"sameNetworkOnly\": \"Yalnızca aynı Wi-Fi ağında veya Tailscale üzerinden bağlanır. Her yerden bağlanmak için bilgisayarınızdaki Orca'da oturum açıp yeniden eşleştirin.\"",
+  "text": "\"sameNetworkOnly\": \"Yalnızca aynı Wi-Fi ağında veya Tailscale üzerinden bağlanır.\"",
+  "reason": "We have no relay, so an account of the makers does not help.",
+  "test": "fork/phone/test/links.test.mjs"
+}

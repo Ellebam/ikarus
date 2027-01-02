@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/diagnostics/troubleshoot-common-issues.tsx",
+  "line": "'diagnostics.troubleshootCommonIssues.getRelay',",
+  "text": "'diagnostics.troubleshootCommonIssues.restrictedNetwork',",
+  "reason": "We have no relay, so the help names the ways that exist.",
+  "test": "fork/phone/test/links.test.mjs"
+}
