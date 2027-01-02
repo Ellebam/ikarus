@@ -1,0 +1,10 @@
+{
+  "file": "src/main/daemon/launch/daemon-out-of-process-launcher.ts",
+  "line": "import { moveChatDaemonBack } from './daemon-move-aside'",
+  "text": [
+    "import { moveChatDaemonBack } from './daemon-move-aside'",
+    "import { finishMove } from '../../ikarus/finish-move'"
+  ],
+  "reason": "A server that dies in an update can leave the open terminals where the next start does not look.",
+  "test": "fork/test/finish-move.test.mjs"
+}
