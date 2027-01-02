@@ -1,4 +1,5 @@
-# A closed Linux with systemd, the official server of Orca and the server of Ikarus, built from Orca's public release and our changes.
+# A closed Linux with systemd, the official server of Orca and the server of Ikarus, built from the release in orca/ and our changes.
+# run.sh hands the release and the values of this build in as the folders `release` and `made`.
 # Nobody gets the image. The steps up to COPY do not depend on our changes, so a second build is quick.
 FROM node:24.24.0-trixie AS build
 SHELL ["/bin/bash", "-c"]
@@ -6,11 +7,11 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends rustup 
  && rustup toolchain install 1.101.0 --profile minimal --component clippy --target x86_64-unknown-linux-musl >/dev/null 2>&1 \
  && npm install -g --silent pnpm@12.18.0 bun@1.5.0
 ENV CI=1 DO_NOT_TRACK=1
-COPY brand.json /src/brand.json
-RUN read -r url tag commit <<<"$(node -p 'const b=require("/src/brand.json").base; [b.repository,b.tag,b.commit].join(" ")')" \
- && git init -q /src/orca && cd /src/orca && git fetch -q --depth 1 "$url" "refs/tags/$tag" \
- && test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$commit" && git checkout -q --detach FETCH_HEAD
+COPY --from=release . /src/orca
 WORKDIR /src/orca
+ARG TREE
+# Some steps of Orca ask Git for its files. The tree shows that nothing got lost on the way in.
+RUN git init -q && git add -Af && git -c user.name=build -c user.email=build commit -qm release && test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
 COPY steps.sh /usr/local/lib/steps.sh
 COPY linux/step.sh /usr/local/bin/step
 RUN step dependencies pnpm install --frozen-lockfile
@@ -18,7 +19,8 @@ RUN step phone-dependencies pnpm -C mobile install --frozen-lockfile
 RUN step packages pnpm run build:packages && step phone-page pnpm run build:mobile-web \
  && step native node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=linux-x64-glibc
 COPY . /src/fork
-RUN node /src/fork/apply.mjs /src/orca && step names node /src/fork/names.mjs /src/orca \
+COPY --from=made source.json /src/source.json
+RUN node /src/fork/apply.mjs /src/orca && cp /src/source.json src/shared/ikarus/source.json && step names node /src/fork/names.mjs /src/orca \
  && step command sh -c 'node config/scripts/cli-build/build-cli.mjs && pnpm run prepare:cli-output' \
  && step app node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs \
  && step web-pages node config/scripts/development/web-client/project-renderer-web-client.mjs --manifest-only \
@@ -41,4 +43,5 @@ COPY --from=build /usr/local/bin/node /usr/local/bin/node
 # Only for the tests: how a changed package gets its version, and how a paired computer talks.
 COPY --from=build /srv/version /srv/version
 COPY . /src/fork
+COPY --from=made source.json /srv/source.json
 CMD ["/sbin/init"]

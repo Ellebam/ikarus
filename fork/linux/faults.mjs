@@ -14,6 +14,7 @@ const faults = {
   'the service stands beside the group': { run: 'groups', ikarus: [[COMMAND, 'Slice=ikarus.slice', 'Slice=app.slice']], red: [BELOW] },
   'the service has the title of Orca': { run: 'groups', ikarus: [[COMMAND, 'Description=Ikarus server\n', 'Description=Orca server (orca serve --supervise)\n']], red: ['a list of services tells both servers apart'] },
   'the file of the service still names Orca': { run: 'groups', ikarus: [[COMMAND, '# Managed by Ikarus (ikarus-serve.service)', '# Managed by Orca (orca-serve.service)']], red: ['the file of the service names its owner'] },
+  'the server does not name the release': { run: 'groups', ikarus: [[SERVER, 'Made from Orca ', 'Made from ']], red: ['the log of the server says what it was made of'] },
   'the helper of the terminals stands beside the group': { run: 'groups', ikarus: [[SERVER, '--slice=ikarus.slice', '--slice=app.slice']], red: [BELOW] },
   'the host of a terminal stands beside the group': { run: 'groups', ikarus: [[HELPER, '--slice=ikarus.slice', '--slice=app.slice']], red: [BELOW] },
   'the terminals keep the group of Orca': { run: 'groups', ikarus: both('ikarus-ptys_', 'orca_ptys_'), red: [BELOW, 'the terminal has a group of its own'] },
