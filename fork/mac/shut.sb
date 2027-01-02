@@ -18,6 +18,6 @@
 (allow network-bind network-inbound (local ip "localhost:*"))
 (allow network-outbound (remote ip "localhost:*"))
 (allow network-bind network-inbound (local unix-socket))
-(allow network-outbound (remote unix-socket))
-; The system looks up names for a program through this socket, and a name can carry data.
-(deny network-outbound (literal "/private/var/run/mDNSResponder"))
+; A program behind a socket file can call out for others too, such as Docker. So only those in the temporary folder of this build, and none gets in there from elsewhere.
+(allow network-outbound (remote unix-socket (subpath (param "own"))))
+(deny file-link file-write-unlink (require-all (vnode-type SOCKET) (require-not (subpath (param "own")))))

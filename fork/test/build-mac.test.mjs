@@ -73,7 +73,7 @@ test('the Swift of the Mac builds inside the fence', onMac, () => {
   mkdirSync(join(folder, 'Sources/tiny'), { recursive: true })
   writeFileSync(join(folder, 'Package.swift'), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "tiny", targets: [.executableTarget(name: "tiny")])\n')
   writeFileSync(join(folder, 'Sources/tiny/main.swift'), 'print("hi")\n')
-  const swift = (program) => spawnSync('/usr/bin/sandbox-exec', ['-f', join(fork, 'mac/shut.sb'), program, 'build', '--package-path', folder], { encoding: 'utf8' })
+  const swift = (program) => spawnSync('/usr/bin/sandbox-exec', ['-D', `own=${folder}`, '-f', join(fork, 'mac/shut.sb'), program, 'build', '--package-path', folder], { encoding: 'utf8' })
   const plain = swift('/usr/bin/swift')
   assert.ok(plain.status !== 0 && (plain.stdout + plain.stderr).includes('sandbox_apply'), 'Swift does without our own file fork/mac/tools/swift now')
   const ours = swift(join(fork, 'mac/tools/swift'))

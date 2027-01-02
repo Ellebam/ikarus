@@ -1,8 +1,9 @@
 // The fence around the build for the Mac: node --test fork/test/shut.test.mjs
 // A closed call ends with EPERM on this computer, so the test needs no way out itself.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,11 +26,15 @@ const main = async () => {
   console.log(JSON.stringify(said)); process.exit(0)
 }
 main()`
-function inside(rules) {
-  const folder = mkdtempSync(join(tmpdir(), 'ik-'))
+const fresh = () => {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ik-')))
   after(() => rmSync(folder, { recursive: true }))
+  return folder
+}
+function inside(rules) {
+  const folder = fresh()
   writeFileSync(join(folder, 'rules'), rules)
-  const { stdout, stderr } = spawnSync('/usr/bin/sandbox-exec', ['-f', join(folder, 'rules'), process.execPath, '-e', calls, join(folder, 's')], { encoding: 'utf8' })
+  const { stdout, stderr } = spawnSync('/usr/bin/sandbox-exec', ['-D', `own=${folder}`, '-f', join(folder, 'rules'), process.execPath, '-e', calls, join(folder, 's')], { encoding: 'utf8' })
   assert.ok(stdout, stderr)
   return JSON.parse(stdout)
 }
@@ -42,9 +47,22 @@ test('a rule that is too wide is found', onMac, () => {
   // This one also fits a call to outside, because that has no address of its own yet.
   assert.notEqual(inside(`${fence}\n(allow network* (local ip "localhost:*"))\n`).address, 'EPERM')
 })
+test('a program reaches only the socket files of its own build', onMac, async () => {
+  const [own, other] = [fresh(), fresh()]
+  const servers = await Promise.all([join(own, 's'), join(other, 's')].map((path) => new Promise((done) => { const s = createServer((c) => c.end()); s.listen(path, () => done(s)) })))
+  after(() => servers.forEach((s) => s.close()))
+  const shut = (...words) => new Promise((done) => execFile('/usr/bin/sandbox-exec', ['-D', `own=${own}`, '-f', join(mac, 'shut.sb'), ...words], (_, out) => done(out.trim())))
+  const call = (path) => shut(process.execPath, '-e', "const s = require('net').connect(process.argv[1]); s.on('connect', () => { console.log('open'); process.exit() }); s.on('error', (e) => { console.log(e.code); process.exit() })", path)
+  assert.equal(await call(join(own, 's')), 'open')
+  assert.equal(await call(join(other, 's')), 'EPERM')
+  await shut('/bin/ln', '-s', join(other, 's'), join(own, 'soft'))
+  assert.equal(await call(join(own, 'soft')), 'EPERM')
+  await shut('/bin/ln', join(other, 's'), join(own, 'hard'))
+  await shut('/bin/mv', join(other, 's'), join(own, 'moved'))
+  assert.deepEqual([existsSync(join(own, 'hard')), existsSync(join(own, 'moved'))], [false, false])
+})
 test('no service of the Mac calls out for a program in the fence', onMac, () => {
-  const folder = mkdtempSync(join(tmpdir(), 'ik-'))
-  after(() => rmSync(folder, { recursive: true }))
+  const folder = fresh()
   // Says for each name whether the Mac hands out a way to the service.
   writeFileSync(join(folder, 'ask.c'), `#include <servers/bootstrap.h>
 #include <mach/mach.h>
@@ -56,11 +74,10 @@ int main(int n, char **names) { for (int i = 1; i < n; i++) { mach_port_t to; pu
   const services = ['com.apple.nsurlsessiond', 'com.apple.coreservices.launchservicesd', 'com.apple.trustd.agent', 'com.apple.system.opendirectoryd.libinfo']
   const ask = (...front) => spawnSync(front[0] ?? join(folder, 'ask'), [...front.slice(1), ...(front.length ? [join(folder, 'ask')] : []), ...services], { encoding: 'utf8' }).stdout.trim().split('\n')
   assert.deepEqual(ask(), ['open', 'open', 'open', 'open'], 'without the fence all four answer')
-  assert.deepEqual(ask('/usr/bin/sandbox-exec', '-f', join(mac, 'shut.sb')), ['closed', 'closed', 'closed', 'open'])
+  assert.deepEqual(ask('/usr/bin/sandbox-exec', '-D', `own=${folder}`, '-f', join(mac, 'shut.sb')), ['closed', 'closed', 'closed', 'open'])
 })
 test('no program gets another one started outside the fence', onMac, async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'ik-'))
-  after(() => rmSync(folder, { recursive: true }))
+  const folder = fresh()
   const app = join(folder, 'A.app/Contents')
   mkdirSync(join(app, 'MacOS'), { recursive: true })
   // An app without a window. It leaves a file where it stands.
@@ -68,7 +85,7 @@ test('no program gets another one started outside the fence', onMac, async () =>
   writeFileSync(join(app, 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>ikarus.fence.try</string><key>CFBundleExecutable</key><string>A</string><key>CFBundlePackageType</key><string>APPL</string><key>LSBackgroundOnly</key><true/></dict></plist>')
   const open = async (rules) => {
     writeFileSync(join(folder, 'rules'), rules)
-    const { status } = spawnSync('/usr/bin/sandbox-exec', ['-f', join(folder, 'rules'), '/usr/bin/open', '-g', join(folder, 'A.app')])
+    const { status } = spawnSync('/usr/bin/sandbox-exec', ['-D', `own=${folder}`, '-f', join(folder, 'rules'), '/usr/bin/open', '-g', join(folder, 'A.app')])
     // A busy Mac takes seconds to start it. A refused call starts nothing later, so it gets a short look only.
     for (let turn = 0; turn < (status === 0 ? 300 : 20) && !existsSync(join(folder, 'started')); turn += 1) await new Promise((done) => setTimeout(done, 100))
     return { refused: status !== 0, started: existsSync(join(folder, 'started')) }
