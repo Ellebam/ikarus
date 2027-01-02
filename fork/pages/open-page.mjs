@@ -50,6 +50,8 @@ export async function openPages(t) {
     await ready(page, 'the empty page')
     return held
   }
+  // The first page keeps this process busy for seconds. A board that starts meanwhile would lose its connection.
+  idle.push(await fresh())
   /** Shows one example to the work. A page is used again for the next one, because loading it takes long. */
   return async ({ id, theme = 'light', width = 1440, query = {}, bridge = {} }, work) => {
     const held = idle.pop() ?? (await fresh())
