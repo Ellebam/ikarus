@@ -1,3 +1,4 @@
+use slop_core::api::app::words::{self, Owner};
 use std::{
     collections::{BTreeSet, HashMap},
     fs,
@@ -100,6 +101,32 @@ fn check(example: &str, known: &HashMap<String, BTreeSet<String>>) -> Result<(),
         let start =
             |w: &&str| w.starts_with(|c: char| c.is_ascii_lowercase()) || w.starts_with("--");
         if !tokens.get(i + 1).is_some_and(start) {
+            continue;
+        }
+        let word = |at: usize| tokens.get(at).map_or("", |word| word.trim_matches(quotes));
+        let named = usize::from(word(i + 1) == "app");
+        let (first, second) = (word(i + 1 + named), word(i + 2 + named));
+        if named > 0 || words::owner(first, Some(second)) == Owner::App {
+            // The app has its own list. Which options its commands take is not in there.
+            let names: Vec<_> = if named > 0 {
+                words::commands().map(str::to_owned).collect()
+            } else {
+                words::of_app().collect()
+            };
+            let call = tokens[i + 1 + named..]
+                .iter()
+                .map(|word| word.trim_matches(quotes));
+            let call = call.collect::<Vec<_>>().join(" ") + " ";
+            if !(names
+                .iter()
+                .any(|name| call.starts_with(&format!("{name} ")))
+                || named > 0 && ["--help", "<words>"].contains(&first))
+            {
+                return Err(format!(
+                    "unknown command of the app: ikarus {}",
+                    call.trim()
+                ));
+            }
             continue;
         }
         let mut name = String::new();
@@ -209,6 +236,11 @@ fn every_command_in_a_text_is_in_the_list() {
         "ikarus help install drift",
         "ikarus help op run",
         "ikarus commands --json >list.json",
+        "ikarus terminal list --json",
+        "ikarus app terminal list",
+        "ikarus app --help",
+        "ikarus mail check --run <own Run>",
+        "ikarus worker start",
     ] {
         assert_eq!(check(good, &known), Ok(()), "{good}");
     }
@@ -227,6 +259,11 @@ fn every_command_in_a_text_is_in_the_list() {
         "ikarus commands mail",
         "ikarus browser close <state>",
         "repository add /demo",
+        "ikarus terminal lst",
+        "ikarus app terminal",
+        "ikarus app deliver",
+        "ikarus mail chek",
+        "ikarus worker begin",
     ] {
         assert!(check(bad, &known).is_err(), "{bad}");
     }

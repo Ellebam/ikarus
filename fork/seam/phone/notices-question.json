@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/notifications/delivery-policy/notification-opt-in-gate.ts",
+  "line": "return preference.loaded && preference.value === null",
+  "text": "return noticesOn && preference.loaded && preference.value === null",
+  "reason": "Nobody is asked for a right that the app does not use yet.",
+  "test": "fork/phone/test/closed.test.mjs"
+}

@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/cli/orca-cli-invocations.ts",
+  "line": "return typeof command === 'string' && command.includes('orchestration')",
+  "text": "return typeof command === 'string' && /orchestration|ikarus/.test(command)",
+  "reason": "A wait for workers or their start behind `ikarus` shows as such, also by its short name.",
+  "test": "fork/test/one-command.test.mjs"
+}

@@ -503,6 +503,34 @@ fn refused_mail_names_the_reason_and_the_long_bot_address() {
         assert!(error.contains(reason), "{error}");
         assert_eq!(error.contains("<host>:bot:Sample"), long, "{error}");
         assert!(!error.contains("--private") && !error.contains("orca-down"));
+        // The text of the mail stands nowhere in the answer, also where Orca repeats the command.
+        assert!(!receipt.to_string().contains("ping"), "{receipt}");
+    }
+}
+
+#[test]
+fn each_address_that_the_error_names_is_taken() {
+    for wrong in ["Sample", "term_other", "bot:"] {
+        let w = World::new();
+        let mut cmd = w.slop(&["mail", "send", "--to", wrong, "--subject", "test"]);
+        cmd.args(["--body", "ping"])
+            .env("ORCA_TERMINAL_HANDLE", "term_test");
+        let refused = result(&mut cmd, 1);
+        assert!(!w.home.join("calls").exists());
+        let error = refused["error"].as_str().unwrap();
+        let (_, forms) = error.split_once(", use ").expect(error);
+        let forms: Vec<_> = forms.split(", ").flat_map(|s| s.split(" or ")).collect();
+        assert_eq!(forms.len(), 4, "{error}");
+        for form in forms {
+            let to = form.replace("<name>", "Demo").replace("<id>", "other");
+            let to = to.replace("<host>", "paired");
+            assert!(!to.contains('<'), "{to}");
+            let (receipt, calls, _) = settle("test", &["--to", &to], 0);
+            assert_eq!(receipt["sent"], true, "{to} {receipt}");
+            let own = to.strip_prefix("paired:").unwrap_or(&to);
+            assert!(calls[0].contains(&format!("--to {own} ")), "{calls:?}");
+            assert_eq!(calls[0].contains("--on paired "), own != to, "{calls:?}");
+        }
     }
 }
 

@@ -10,6 +10,8 @@ A command works on a Mac and on Linux when nothing else stands there. Every comm
 
 Print this list of all commands, options and hooks.
 
+- `--table` Print one table with these and the commands of the app instead
+
 ### `ikarus launch`
 
 Start or recover a session.
