@@ -7,6 +7,7 @@ import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configu
 import { BRAND } from '#shared/ikarus/brand'
 import { HOOK_OF_ORCA } from '#shared/ikarus/hook-of-orca'
 import { claudeHookPluginSettled, getClaudeHookPluginDir } from '../claude/hooks/claude-hook-plugin'
+import { hasCodexStart } from './codex-start'
 
 type Agent = AgentHookInstallStatus['agent']
 
@@ -16,8 +17,12 @@ const LEFT = `${BRAND.name} does not change settings that other apps use too`
 const reasonFor = (agent: Agent): string =>
   SAYS_ITSELF.has(agent) ? `Shows only what it reports in the terminal itself, because ${LEFT}.` : `Shows no state, because it reports none itself and ${LEFT}.`
 const GONE = 'The hook in its settings does nothing, because the script of Orca is gone.'
+const FORBIDDEN = 'Shows only what it reports in the terminal itself, because its own settings forbid hooks.'
+const THEIRS_WIN = 'Hooks that you give Codex on its command line, or forbid there, win over this one.'
 
-async function ourHook(): Promise<boolean> {
+async function ourHook(agent: Agent): Promise<boolean> {
+  if (agent === 'codex') return hasCodexStart()
+  if (agent !== 'claude') return false
   await claudeHookPluginSettled
   return existsSync(join(getClaudeHookPluginDir(getAppEnvironment().getPath('userData')), 'hooks', 'hooks.json'))
 }
@@ -29,15 +34,25 @@ function runs(script: string): boolean {
     return false
   }
 }
+function read(file: string): string {
+  try {
+    return readFileSync(file, 'utf8')
+  } catch {
+    return ''
+  }
+}
+/** Codex runs no hook at all when its settings say so, also none from its command line. */
+function forbidsHooks(config: string): boolean {
+  let table = ''
+  return read(config).split('\n').some((line) => {
+    table = line.match(/^\s*\[+\s*([^\]]+?)\s*\]/)?.[1] ?? table
+    if (table === 'features') return /^\s*(codex_)?hooks\s*=\s*false\b/.test(line)
+    return table === '' && /^\s*features\s*(\.\s*|=\s*\{.*\b)(codex_)?hooks\s*=\s*false\b/.test(line)
+  })
+}
 /** The hook of Orca in a settings file: null without one, and whether the script that it names is there. */
 function hookOfOrca(settings: string): { works: boolean } | null {
-  let text = ''
-  try {
-    text = readFileSync(settings, 'utf8')
-  } catch {
-    return null
-  }
-  const scripts = [...text.matchAll(/\.orca[\\/]{1,2}agent-hooks[\\/]{1,2}([\w-]*hook\.\w+)/g)].map(([, script]) => join(homedir(), dirname(HOOK_OF_ORCA), script))
+  const scripts = [...read(settings).matchAll(/\.orca[\\/]{1,2}agent-hooks[\\/]{1,2}([\w-]*hook\.\w+)/g)].map(([, script]) => join(homedir(), dirname(HOOK_OF_ORCA), script))
   return scripts.length > 0 ? { works: scripts.some(runs) } : null
 }
 
@@ -48,8 +63,10 @@ export async function trueState(status: AgentHookInstallStatus): Promise<AgentHo
   // The check of the release calls a hook of Orca partly installed, also when its script is gone.
   if (!isLeft(status) && status.state !== 'partial') return status
   const configPath = status.configPath || (status.agent === 'claude' ? join(homedir(), '.claude', 'settings.json') : '')
+  if (status.agent === 'codex' && forbidsHooks(join(dirname(configPath), 'config.toml'))) return { agent: status.agent, state: 'error', configPath, managedHooksPresent: false, detail: FORBIDDEN }
   const orca = hookOfOrca(configPath)
-  if (orca?.works || (status.agent === 'claude' && (await ourHook()))) return isLeft(status) ? { agent: status.agent, state: 'installed', configPath, managedHooksPresent: true, detail: null } : status
+  if (orca?.works && !isLeft(status)) return status
+  if (orca?.works || (await ourHook(status.agent))) return { agent: status.agent, state: 'installed', configPath, managedHooksPresent: true, detail: status.agent === 'codex' && !orca?.works ? THEIRS_WIN : null }
   return orca ? { agent: status.agent, state: 'error', configPath, managedHooksPresent: false, detail: GONE } : status
 }
 
@@ -62,6 +79,7 @@ export function withReason(status: AgentHookInstallStatus): AgentHookInstallStat
 export function switchRow(agent: Agent, status: AgentHookInstallStatus | undefined, onDisk: boolean, enabled: boolean): { agent: Agent; present: boolean; reason?: string } {
   // Our hook goes away in the background, so the choice counts. A hook of Orca goes on telling also when this is off.
   const present = onDisk && (enabled || hookOfOrca(status?.configPath ?? '')?.works === true)
-  if (present || (agent === 'claude' && !enabled)) return { agent, present }
+  if (present && status?.state === 'installed' && status.detail) return { agent, present, reason: status.detail }
+  if (present || (!enabled && (agent === 'claude' || agent === 'codex'))) return { agent, present }
   return { agent, present, reason: status && !isLeft(status) && status.detail ? status.detail : reasonFor(agent) }
 }

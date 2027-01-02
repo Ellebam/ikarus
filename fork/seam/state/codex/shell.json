@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/shell/launch/agents/codex-shell-function.ts",
+  "line": "command codex \"$@\"",
+  "text": [
+    "${posixCodexStart}",
+    "command codex \"$@\""
+  ],
+  "reason": "Codex gets our hook at its start, because Ikarus does not change its settings.",
+  "test": "fork/test/agent-state.test.mjs"
+}

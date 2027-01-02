@@ -185,3 +185,97 @@ test('the switch waits until our hook is written or gone', async (t) => {
   removeClaudeHookPlugin('claude')
   assert.equal((await trueState(status(home, 'claude'))).state, 'not_installed')
 })
+
+const { applyCodexStartEnv, publishCodexStart, removeCodexStart } = await import(at('main/ikarus/codex-start.ts'))
+const codexShells = await import(at('shared/shell/launch/agents/codex-shell-function.ts'))
+
+/** A person whose `codex` prints each argument on its own line, and the shells of this computer with our function for it. */
+function codexPerson(t) {
+  const one = person(t)
+  one.put('bin/codex', '#!/bin/sh\n[ "$1" = --help ] || printf "%s\\n" "$@"\n', 0o755)
+  const env = { HOME: one.home, PATH: one.env.PATH }
+  applyCodexStartEnv(env, { userDataPath: one.own, agentStatusHooksEnabled: true })
+  const start = fs.readFileSync(env.IKARUS_CODEX_START, 'utf8').trimEnd().split('\n')
+  const shells = [['bash', codexShells.getPosixCodexShellLaunchPreflight()], ['zsh', codexShells.getPosixCodexShellLaunchPreflight()], ['fish', codexShells.getFishCodexShellLaunchPreflight()]].filter(([shell]) => spawnSync(shell, ['-c', 'true']).status === 0)
+  const args = ([shell, text], words, more = {}) => {
+    const ran = spawnSync(shell, ['-c', `${text}\ncodex ${words}`], { env: { ...env, ...more }, encoding: 'utf8' })
+    assert.equal(ran.stderr, '', shell)
+    return ran.stdout.trimEnd().split('\n')
+  }
+  return { ...one, env, start, shells, args }
+}
+const withStart = (start, words) => [...start.flatMap((line) => ['-c', line]), ...words]
+
+test('Codex gets our hook at its start in each shell, before the words of the person', (t) => {
+  const { start, shells: all, args } = codexPerson(t)
+  assert.equal(start.length, 10)
+  for (const shell of all) assert.deepEqual(args(shell, `-c "hooks.Stop=[]" exec 'two words'`), withStart(start, ['-c', 'hooks.Stop=[]', 'exec', 'two words']), shell[0])
+})
+
+test('Codex gets no hook of ours while the one of Orca tells the same, when hooks are off or when it shares its server', async (t) => {
+  const { home, own, put, env, start, shells: all, args } = codexPerson(t)
+  for (const shell of all) {
+    put('.codex/hooks.json', '{"command":"/bin/sh \\"${HOME-}/.orca/agent-hooks/codex-hook.sh\\""}')
+    assert.deepEqual(args(shell, 'exec'), withStart(start, ['exec']), `${shell[0]}: Orca was removed`)
+    put('.orca/agent-hooks/codex-hook.sh', '#!/bin/sh\n')
+    assert.deepEqual(args(shell, 'exec'), ['exec'], `${shell[0]}: Orca tells`)
+    assert.deepEqual(args(shell, 'exec', { CODEX_HOME: path.join(home, 'other') }), withStart(start, ['exec']), `${shell[0]}: another folder of Codex without the hook of Orca`)
+    fs.rmSync(path.join(home, '.codex'), { recursive: true })
+    fs.rmSync(path.join(home, '.orca'), { recursive: true })
+    assert.deepEqual(args(shell, 'agents'), ['agents'], `${shell[0]}: a shared server`)
+  }
+  globalThis.ownData = own
+  removeCodexStart()
+  for (const shell of all) assert.deepEqual(args(shell, 'exec'), ['exec'], `${shell[0]}: off reaches an open terminal`)
+  publishCodexStart()
+  for (const shell of all) assert.deepEqual(args(shell, 'exec'), withStart(start, ['exec']), `${shell[0]}: on again too`)
+  assert.ok(env.IKARUS_CODEX_START.startsWith(own))
+})
+
+test('a terminal gets no start of Codex when Codex is switched off or runs in Linux on Windows', (t) => {
+  const { own } = person(t)
+  for (const more of [{ disabledTuiAgents: ['codex'] }, { isWsl: true }]) {
+    const env = { IKARUS_CODEX_START: '/of/another/app' }
+    applyCodexStartEnv(env, { userDataPath: own, agentStatusHooksEnabled: true, ...more })
+    assert.deepEqual(env, {})
+  }
+  const env = {}
+  applyCodexStartEnv(env, { userDataPath: own, agentStatusHooksEnabled: false })
+  assert.equal(fs.existsSync(env.IKARUS_CODEX_START), false, 'hooks are off')
+})
+
+test('the hook of Codex runs only the script that its hash stands for', (t) => {
+  const { env, home, start } = codexPerson(t)
+  const command = JSON.parse(start.find((line) => line.startsWith('hooks.Stop=')).match(/command=("(?:[^"\\]|\\.)*")/)[1])
+  const [script] = fs.readdirSync(path.dirname(env.IKARUS_CODEX_START)).filter((name) => name.endsWith('.sh'))
+  const file = path.join(path.dirname(env.IKARUS_CODEX_START), script)
+  const run = () => spawnSync('/bin/sh', ['-c', command], { env: { HOME: home, PATH: '/usr/bin:/bin' }, input: '{}', encoding: 'utf8' })
+  // The script of the release ends early without a terminal. Words of the shell show whether it ran.
+  const traced = spawnSync('/bin/sh', ['-xc', command], { env: { HOME: home, PATH: '/usr/bin:/bin' }, input: '{}', encoding: 'utf8' })
+  assert.match(traced.stderr, /\/bin\/sh -c/)
+  fs.appendFileSync(file, `touch "$HOME/changed"\n`)
+  assert.equal(run().status, 0)
+  assert.equal(fs.existsSync(path.join(home, 'changed')), false)
+  assert.doesNotMatch(spawnSync('/bin/sh', ['-xc', command], { env: { HOME: home, PATH: '/usr/bin:/bin' }, input: '{}', encoding: 'utf8' }).stderr, /\/bin\/sh -c/)
+  fs.unlinkSync(file)
+  assert.equal(run().status, 0, 'without its script it says nothing')
+})
+
+test('the switch says on for Codex with our start, and off with the reason when its settings forbid hooks', async (t) => {
+  const { own, put, switchRow, trueState } = await ours(t)
+  const configPath = put('.codex/hooks.json', '{}')
+  const row = async () => switchRow('codex', await trueState(status('', 'codex', { ...refused, configPath })), true)
+  assert.equal((await row()).present, false)
+  publishCodexStart(own)
+  for (const [config, on] of [['', true], ['[features]\nhooks = true\n', true], ['[tui]\nhooks = false\n', true], ['[features]\nhooks = false\n', false], ['features.hooks = false\n', false], ['features = { hooks = false }\n', false], ['model = "a"\n[features] # mine\ncodex_hooks=false\n', false]]) {
+    put('.codex/config.toml', config)
+    const said = await row()
+    assert.equal(said.present, on, config)
+    assert.match(said.reason, on ? /command line, or forbid there, win/ : /its own settings forbid hooks/, config)
+  }
+  put('.codex/config.toml', '')
+  const partial = await trueState(status('', 'codex', { state: 'partial', managedHooksPresent: true, detail: 'Managed hook differs', configPath: put('.codex/hooks.json', '"~/.orca/agent-hooks/codex-hook.sh"') }))
+  assert.match(switchRow('codex', partial, true).reason, /win over this one/, 'Orca was removed and ours tells')
+  fs.unlinkSync(path.join(own, 'codex-start', 'arguments'))
+  assert.deepEqual(switchRow('codex', await trueState(status('', 'codex', { ...refused, configPath })), false), { agent: 'codex', present: false }, 'off needs no reason')
+})

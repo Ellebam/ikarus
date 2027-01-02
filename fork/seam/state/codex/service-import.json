@@ -1,0 +1,10 @@
+{
+  "file": "src/main/codex/hooks/installation/codex-hook-service-implementation.ts",
+  "line": "import { getManagedScript } from '../definitions/codex-hook-script'",
+  "text": [
+    "import { getManagedScript } from '../definitions/codex-hook-script'",
+    "import { publishCodexStart, removeCodexStart } from '../../../ikarus/codex-start'"
+  ],
+  "reason": "For the next change.",
+  "test": "fork/test/agent-state.test.mjs"
+}
