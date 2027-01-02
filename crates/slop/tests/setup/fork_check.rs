@@ -709,8 +709,9 @@ fn merges_that_bring_the_same_files_read_each_path_and_content_once() {
     let (t, _) = start();
     let start = merges(&t);
     let reads = t.root.join("reads");
+    // Each ID is written down before Git gets it, because the program ends this script right after the last answer.
     let git = format!(
-        "#!/bin/sh\ncase \"$*\" in *'cat-file --batch') tee -a '{}' | /usr/bin/git \"$@\"; exit;; esac\nexec /usr/bin/git \"$@\"\n",
+        "#!/bin/sh\ncase \"$*\" in *'cat-file --batch') while read -r id; do echo \"$id\" >> '{}'; echo \"$id\"; done | /usr/bin/git \"$@\"; exit;; esac\nexec /usr/bin/git \"$@\"\n",
         reads.display()
     );
     write_program(&t.root.join("tools/git"), git, 0o700);
