@@ -52,10 +52,11 @@ test('no program gets another one started outside the fence', onMac, async () =>
   writeFileSync(join(app, 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>ikarus.fence.try</string><key>CFBundleExecutable</key><string>A</string><key>CFBundlePackageType</key><string>APPL</string><key>LSBackgroundOnly</key><true/></dict></plist>')
   const open = async (rules) => {
     writeFileSync(join(folder, 'rules'), rules)
-    spawnSync('/usr/bin/sandbox-exec', ['-f', join(folder, 'rules'), '/usr/bin/open', '-g', join(folder, 'A.app')])
-    for (let turn = 0; turn < 30 && !existsSync(join(folder, 'started')); turn += 1) await new Promise((done) => setTimeout(done, 100))
-    return existsSync(join(folder, 'started'))
+    const { status } = spawnSync('/usr/bin/sandbox-exec', ['-f', join(folder, 'rules'), '/usr/bin/open', '-g', join(folder, 'A.app')])
+    // A busy Mac takes seconds to start it. A refused call starts nothing later, so it gets a short look only.
+    for (let turn = 0; turn < (status === 0 ? 300 : 20) && !existsSync(join(folder, 'started')); turn += 1) await new Promise((done) => setTimeout(done, 100))
+    return { refused: status !== 0, started: existsSync(join(folder, 'started')) }
   }
-  assert.equal(await open(fence), false)
-  assert.equal(await open(fence.replace('(deny lsopen)\n', '')), true, 'without the rule it starts, so the rule is what holds it')
+  assert.deepEqual(await open(fence), { refused: true, started: false })
+  assert.deepEqual(await open(fence.replace('(deny lsopen)\n', '')), { refused: false, started: true }, 'without the rule it starts, so the rule is what holds it')
 })

@@ -79,3 +79,11 @@ test('the Swift of the Mac builds inside the fence', onMac, () => {
   const ours = swift(join(fork, 'mac/tools/swift'))
   assert.equal(ours.status, 0, ours.stdout + ours.stderr)
 })
+test('GitHub starts each half of the build only through the script that closes it', () => {
+  const flow = readFileSync(join(dirname(fork), '.github/workflows/fork-mac.yml'), 'utf8')
+  const lines = flow.split('\n').map((line) => line.trim()).filter((line) => !line.startsWith('#'))
+  assert.deepEqual(lines.filter((line) => line.includes('fork/common.sh')), [])
+  assert.equal(lines.filter((line) => line.includes('fork/closed.sh "$RUNNER_TEMP/orca" box/common')).length, 1)
+  assert.ok(lines.some((line) => line.includes('fork/mac/build.sh')))
+  assert.ok(!lines.some((line) => line.includes('IKARUS_SHUT')), 'the workflow tells build.sh that it is closed already')
+})

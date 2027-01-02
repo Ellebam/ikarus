@@ -118,9 +118,7 @@ jobs:
       - *fetch
       - name: Build the common part
         id: build
-        run: |
-          corepack enable
-          fork/common.sh "$RUNNER_TEMP/orca" box/common
+        run: fork/closed.sh "$RUNNER_TEMP/orca" box/common
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: box/common

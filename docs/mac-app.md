@@ -21,7 +21,7 @@ A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with 
 You need a Mac with an Apple chip, Xcode with its command line tools, [Node](https://nodejs.org) 24, Rust from [rustup](https://rustup.rs), 30 GB of free space and a clone with the folder `orca/`. No key and no account.
 
 > [!WARNING]
-> The packages of Orca run programs of other makers while they install. GitHub does this on throwaway machines. On your own Mac they run with your rights. The half for the Mac has no network meanwhile, but it can read your files. The common half runs with a network.
+> The packages of Orca run programs of other makers while they install. GitHub does this on throwaway machines. On your own Mac they run with your rights. The half for the Mac has no network meanwhile, but it can read your files. The common half runs with a network. With Docker, take `fork/closed.sh` in the place of `fork/common.sh` below, and it has none either.
 
 Run this at the top of the repository, in one terminal. The folder in `work` must be new.
 
@@ -70,7 +70,7 @@ The fence ends with the build. It keeps nobody from reading files of this Mac, a
 |---|---|
 | `scope` | Says whether the change needs a Mac, and stops a start by hand that would do nothing |
 | `names` | Puts our name and our pictures in and runs the checks of the release |
-| `common` | Builds the part that is the same on every computer, on Linux |
+| `common` | Builds the part that is the same on every computer, on Linux in a container without a network |
 | `mac-app` | Loads what the build needs, then builds the helpers for the Mac and packs the app without a network and without a signature |
 | `sign-trial` | Signs the app with a certificate that it makes and throws away, and looks at each signature |
 | `sign-real` | Signs with the real key and lets Apple check the app. Only for a start by hand from `main`, and a person says yes each time |
