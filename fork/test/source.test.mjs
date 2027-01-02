@@ -178,9 +178,10 @@ test('a wrong call says how it goes', () => {
 test('no build of ours fetches the source of the release from its makers', () => {
   const builds = [
     ...readdirSync(join(fork, '../.github/workflows')).map((name) => join('../.github/workflows', name)),
+    ...readdirSync(join(fork, '../app-tests')).map((name) => join('../app-tests', name)),
     ...readdirSync(fork, { recursive: true }).filter((name) => /(\.sh|Dockerfile)$/.test(name))
   ]
-  assert.ok(builds.includes('linux/Dockerfile') && builds.includes(join('../.github/workflows', 'fork-mac.yml')))
+  assert.ok(builds.includes('linux/Dockerfile') && builds.includes(join('../app-tests', 'Dockerfile')) && builds.includes(join('../.github/workflows', 'fork-mac.yml')))
   const { repository } = JSON.parse(readFileSync(join(fork, 'brand.json'), 'utf8')).base
   const fetches = builds.filter((name) => {
     const text = readFileSync(join(fork, name), 'utf8')

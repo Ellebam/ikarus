@@ -6,7 +6,7 @@ import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** No unit test of the release reads these. */
-const UNSEEN = /^(fork\/(linux|mac|pages|phone|icon|test)\/|fork\/(words\.json|pictures\.mjs|(handover|release)\.(mjs|json)|names\.mjs|(common|fetch|names|scope|steps)\.sh)$|docs\/|app-tests\/[\w-]+\.(test\.mjs|md)$|\.github\/)/
+const UNSEEN = /^(fork\/(linux|mac|pages|phone|icon|test)\/|fork\/(words\.json|pictures\.mjs|(handover|release|source)\.(mjs|json)|WORKER\.md|names\.mjs|(common|fetch|names|scope|steps)\.sh)$|docs\/|app-tests\/[\w-]+\.(test\.mjs|md)$|\.github\/)/
 
 /** The files of the release that change with these files of ours, or null when that is not clear. */
 export function changedInRelease(root, paths) {

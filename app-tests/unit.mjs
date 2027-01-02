@@ -38,6 +38,10 @@ function ours(without = []) {
   cpSync('/app/fork', `${copy}/fork`, { recursive: true })
   for (const change of without) rmSync(`${copy}/${change}`)
   process.stdout.write(execFileSync('node', [`${copy}/fork/apply.mjs`, TREE], { encoding: 'utf8' }))
+  // A real build writes here what it was made of (fork/source.mjs). The container has no history, so our commit is an invented one.
+  const lock = readFileSync('/app/orca.lock', 'utf8')
+  const [release, releaseCommit, tree] = ['release', 'commit', 'tree'].map((key) => new RegExp(`^${key} = "(.*)"$`, 'm').exec(lock)[1])
+  writeFileSync(`${TREE}/src/shared/ikarus/source.json`, JSON.stringify({ release, releaseCommit, tree, commit: '0'.repeat(40), changes: '0'.repeat(40), open: [] }))
   const tests = git('grep', '-lF', ...names.flatMap(({ from }) => ['-e', from]), '--', 'src/*.test.ts', 'src/*/testing/*.ts').trim().split('\n')
   const changed = rename(names, Object.fromEntries(tests.map((file) => [file, readFileSync(`${TREE}/${file}`, 'utf8')])))
   for (const [file, text] of Object.entries(changed)) writeFileSync(`${TREE}/${file}`, text)

@@ -4,7 +4,7 @@ Ikarus is built from a public release of Orca and our changes below `fork/`. Orc
 
 ## Run them
 
-You need Docker. The container has no network while the tests run. Of your computer it sees only the folders `fork/` and `app-tests/` of this checkout.
+You need Docker. The container has no network while the tests run. Of your computer it sees only the folders `orca/`, `fork/` and `app-tests/` of this checkout, and `orca.lock`. When `orca/` is not exactly the release that `orca.lock` names, the build fails.
 
 | I want to… | Command |
 |---|---|
@@ -14,7 +14,7 @@ You need Docker. The container has no network while the tests run. Of your compu
 | Run all | `app-tests/run.sh unit` |
 | See only the untouched release, or only ours | add `--only=base` or `--only=ours` |
 
-Write the options in this order: `--since`, then the others. The first build loads the release and takes some minutes, later ones take seconds. `WORKERS` says how many tests run at the same time, 2 by default. After `MINUTES`, 35 by default, the run stops. The last line names the folder with the full logs.
+Write the options in this order: `--since`, then the others. The first build loads the packages of the release and takes some minutes, later ones take seconds. `WORKERS` says how many tests run at the same time, 2 by default. After `MINUTES`, 35 by default, the run stops. The last line names the folder with the full logs.
 
 ## What counts
 

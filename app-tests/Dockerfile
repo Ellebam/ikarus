@@ -1,4 +1,4 @@
-# Orca's public release with everything its own tests need, and our changes beside it. Nobody gets the image.
+# The release of Orca from orca/ with everything its own tests need, and our changes beside it. Nobody gets the image.
 # The steps up to COPY fork do not depend on our changes, so a second build is quick.
 FROM node:24.24.0-trixie
 SHELL ["/bin/bash", "-c"]
@@ -7,13 +7,13 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends fish gi
  && rm -rf /tmp/* && mkdir /work /out && chown node: /work /out
 # Without an address of its own Ikarus listens nowhere, and no test of pairing could run.
 ENV IKARUS_BIND_ADDRESS=127.0.0.1 CI=1 DO_NOT_TRACK=1 npm_config_node_gyp=/usr/local/lib/node_modules/node-gyp/bin/node-gyp.js
-COPY fork/brand.json /app/fork/brand.json
 COPY app-tests/step.sh /usr/local/bin/step
+COPY orca.lock /app/orca.lock
+COPY --chown=node:node orca /work/orca
 USER node
-RUN read -r url tag commit <<<"$(node -p 'const b=require("/app/fork/brand.json").base; [b.repository,b.tag,b.commit].join(" ")')" \
- && git init -q /work/orca && cd /work/orca && git fetch -q --depth 1 "$url" "refs/tags/$tag" \
- && test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$commit" && git checkout -q --detach FETCH_HEAD
 WORKDIR /work/orca
+RUN git init -q && git add -Af && git -c user.name=build -c user.email=build commit -qm release \
+ && { test "$(git rev-parse 'HEAD^{tree}')" = "$(sed -n 's/^tree = "\(.*\)"$/\1/p' /app/orca.lock)" || { echo "the folder orca/ here is not the release that orca.lock names"; exit 1; }; }
 RUN step dependencies pnpm install --frozen-lockfile --ignore-scripts && step bun pnpm rebuild bun
 RUN step packages pnpm run build:packages \
  && step native node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node \
