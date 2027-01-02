@@ -2,6 +2,10 @@
 (version 1)
 (allow default)
 (deny network*)
+; The Mac starts these outside the fence, and there they could call out.
+(deny job-creation)
+(deny lsopen)
+(deny appleevent-send)
 ; Only to wait for calls. With more, a call to outside goes through too, because it has no address of its own yet.
 (allow network-bind network-inbound (local ip "localhost:*"))
 (allow network-outbound (remote ip "localhost:*"))

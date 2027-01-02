@@ -2,7 +2,7 @@
 // A closed call ends with EPERM on this computer, so the test needs no way out itself.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,4 +41,21 @@ test('no call leaves the computer, and its own programs still talk to each other
 test('a rule that is too wide is found', onMac, () => {
   // This one also fits a call to outside, because that has no address of its own yet.
   assert.notEqual(inside(`${fence}\n(allow network* (local ip "localhost:*"))\n`).address, 'EPERM')
+})
+test('no program gets another one started outside the fence', onMac, async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ik-'))
+  after(() => rmSync(folder, { recursive: true }))
+  const app = join(folder, 'A.app/Contents')
+  mkdirSync(join(app, 'MacOS'), { recursive: true })
+  // An app without a window. It leaves a file where it stands.
+  writeFileSync(join(app, 'MacOS/A'), `#!/bin/sh\ntouch '${folder}/started'\n`, { mode: 0o755 })
+  writeFileSync(join(app, 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>ikarus.fence.try</string><key>CFBundleExecutable</key><string>A</string><key>CFBundlePackageType</key><string>APPL</string><key>LSBackgroundOnly</key><true/></dict></plist>')
+  const open = async (rules) => {
+    writeFileSync(join(folder, 'rules'), rules)
+    spawnSync('/usr/bin/sandbox-exec', ['-f', join(folder, 'rules'), '/usr/bin/open', '-g', join(folder, 'A.app')])
+    for (let turn = 0; turn < 30 && !existsSync(join(folder, 'started')); turn += 1) await new Promise((done) => setTimeout(done, 100))
+    return existsSync(join(folder, 'started'))
+  }
+  assert.equal(await open(fence), false)
+  assert.equal(await open(fence.replace('(deny lsopen)\n', '')), true, 'without the rule it starts, so the rule is what holds it')
 })

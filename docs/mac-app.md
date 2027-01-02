@@ -21,7 +21,7 @@ A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with 
 You need a Mac with an Apple chip, Xcode with its command line tools, [Node](https://nodejs.org) 24, Rust from [rustup](https://rustup.rs), 30 GB of free space and a clone with the folder `orca/`. No key and no account.
 
 > [!WARNING]
-> The packages of Orca run programs of other makers while they install. GitHub does this on throwaway machines. On your own Mac they run with your rights.
+> The packages of Orca run programs of other makers while they install. GitHub does this on throwaway machines. On your own Mac they run with your rights. The half for the Mac has no network meanwhile, but it can read your files. The common half runs with a network.
 
 Run this at the top of the repository, in one terminal. The folder in `work` must be new.
 
@@ -33,7 +33,9 @@ fork/fetch.sh "$work/common"
 fork/fetch.sh "$work/mac"
 GITHUB_OUTPUT="$work/common.sums" fork/common.sh "$work/common" "$work/box-common"
 . "$work/common.sums"
-GITHUB_OUTPUT="$work/app.sums" fork/mac/build.sh "$work/mac" "$work/box-common" "$files" "$list" "$work/box-app"
+fork/load.sh "$work/mac" "$work/load" aarch64-apple-darwin
+node fork/mac/load.mjs "$work/load"
+GITHUB_OUTPUT="$work/app.sums" fork/mac/build.sh "$work/mac" "$work/box-common" "$files" "$list" "$work/box-app" "$work/load"
 . "$work/app.sums"
 node fork/handover.mjs take app "$work/box-app" "$work/app" "$files" "$list"
 ```
@@ -50,6 +52,18 @@ cat "$work/app/Ikarus.app/Contents/Resources/ikarus-source.json"
 
 The app has a plain signature without a certificate, so it is for a try on this Mac and not for others.
 
+## The build has no network
+
+Orca's release is code of others, and its build starts hundreds of programs. None of them can call out, so a bad package cannot fetch more or send anything away.
+
+1. `fork/load.sh` and `fork/mac/load.mjs` load everything while the network is open: the packages, Rust, Electron with its headers and one tool of the packer. They start no program of the release, and a file counts only with its checksum.
+2. `fork/mac/build.sh` starts itself again inside a fence, `fork/mac/shut.sh`. That one first looks that a call goes through outside of the fence and not inside. Programs on the same Mac still reach each other.
+3. The fence also stops a program from asking the Mac to start another one outside of it.
+
+Electron and Swift normally put a fence around themselves, and the Mac refuses a second one inside ours. So `build.sh` switches theirs off for the build. The finished app has its own as always.
+
+The fence ends with the build. It keeps nobody from reading files of this Mac, and what a program of the release leaves on the disk is still there for the steps after it. In the separate jobs the next step is a fresh Mac.
+
 ## The jobs
 
 | Job | What it does |
@@ -57,7 +71,7 @@ The app has a plain signature without a certificate, so it is for a try on this 
 | `scope` | Says whether the change needs a Mac, and stops a start by hand that would do nothing |
 | `names` | Puts our name and our pictures in and runs the checks of the release |
 | `common` | Builds the part that is the same on every computer, on Linux |
-| `mac-app` | Builds the helpers for the Mac and packs the app, without a signature |
+| `mac-app` | Loads what the build needs, then builds the helpers for the Mac and packs the app without a network and without a signature |
 | `sign-trial` | Signs the app with a certificate that it makes and throws away, and looks at each signature |
 | `sign-real` | Signs with the real key and lets Apple check the app. Only for a start by hand from `main`, and a person says yes each time |
 | `try` | Starts the signed app with the outside closed, opens a terminal and calls the app from there with `ikarus` |
@@ -85,12 +99,15 @@ A merge to `main` builds nothing for the Mac, so the separate jobs of a release 
 | A picture is new or has moved | Say in `fork/pictures.mjs` what it shows |
 | A file is not in `fork/handover.json` | Look at what made the file. Add it to the list only when the app needs it |
 | A program is not in `fork/mac/sign.json` | Look at what made it. Add it with the rights it needs, before the program that holds it |
+| `BROKEN the fence lets a call … out` or `BROKEN the build has a way out` | Nothing was built. Do not go around it. Look at what changed in `fork/mac/shut.sb` or in the version of macOS |
+| `BROKEN no way out before the fence` | This Mac had no network for a moment, so nothing could be compared. Start again |
+| A step of the build fails and its log names an address | The release wants something new from outside. Find out what it is, and add it with its checksum to `fork/mac/load.json` |
 | A job was dropped because GitHub had no Mac, or failed by chance | Start the failed jobs again. They take the builds of the first try |
 | A build is gone or changed on its way | Start the whole run again. The builds are deleted after a green repeat, and always when the real key was used. A later run deletes what older runs of its branch left, and everything of more than a day. A run that is not over keeps its builds |
 
 ## When a new release of Orca comes in
 
-`fork/mac/orca.json` names Orca's own app for the Mac, its file and its checksum. It belongs to one release, so each new release changes it. `fork/mac/sign.json` changes only when a program of the app is new or gone, and a person looks at its rights.
+`fork/mac/orca.json` names Orca's own app for the Mac, its file and its checksum. It belongs to one release, so each new release changes it. `fork/mac/load.json` belongs to one version of Electron, and a test says when the release has another one. Take the checksums from the lists of the makers. `fork/mac/sign.json` changes only when a program of the app is new or gone, and a person looks at its rights.
 
 ## Change the icon
 

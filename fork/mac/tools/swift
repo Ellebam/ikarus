@@ -1,0 +1,4 @@
+#!/bin/bash
+# Stands before the Swift of the Mac while fork/mac/build.sh runs. Its own fence cannot start inside ours and would stop the build.
+[ "${1:-}" != build ] || set -- build --disable-sandbox "${@:2}"
+exec /usr/bin/swift "$@"
