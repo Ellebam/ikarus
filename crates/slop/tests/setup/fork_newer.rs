@@ -37,7 +37,14 @@ fn state(t: &Setup) -> String {
     let mut all = vec![
         t.git(&["ls-files", "-vs"]),
         t.git(&["for-each-ref"]),
-        t.git(&["status", "--porcelain", "--ignored"]),
+        // A rule of the release names other line ends than one file has. Git sees that only when it reads the file
+        // again, which depends on the time. Without the rules it compares the bytes.
+        t.git(&[
+            "--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+            "status",
+            "--porcelain",
+            "--ignored",
+        ]),
     ];
     let mut files = vec![t.cwd.clone()];
     while let Some(next) = files.pop() {
