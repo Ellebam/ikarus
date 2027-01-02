@@ -45,10 +45,11 @@ const isLeft = (status: AgentHookInstallStatus): boolean => status.state === 'no
 
 /** The status of a program by what really reports: the hook that we hand to Claude at its start, or a hook of Orca whose script is there. */
 export async function trueState(status: AgentHookInstallStatus): Promise<AgentHookInstallStatus> {
-  if (!isLeft(status)) return status
+  // The check of the release calls a hook of Orca partly installed, also when its script is gone.
+  if (!isLeft(status) && status.state !== 'partial') return status
   const configPath = status.configPath || (status.agent === 'claude' ? join(homedir(), '.claude', 'settings.json') : '')
   const orca = hookOfOrca(configPath)
-  if (orca?.works || (status.agent === 'claude' && (await ourHook()))) return { agent: status.agent, state: 'installed', configPath, managedHooksPresent: true, detail: null }
+  if (orca?.works || (status.agent === 'claude' && (await ourHook()))) return isLeft(status) ? { agent: status.agent, state: 'installed', configPath, managedHooksPresent: true, detail: null } : status
   return orca ? { agent: status.agent, state: 'error', configPath, managedHooksPresent: false, detail: GONE } : status
 }
 

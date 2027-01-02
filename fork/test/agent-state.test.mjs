@@ -136,9 +136,11 @@ test('the switch says on for Claude when its state comes, by our hook or by the 
 })
 
 test('a status that says more than a refused write stays as it is', async (t) => {
-  const { home, trueState } = await ours(t, { plugin: false })
-  for (const more of [{ state: 'skipped', skipReason: 'cli_not_found', detail: 'CLI not found' }, { state: 'error', failureKind: 'parse', detail: 'Could not parse' }]) {
-    for (const agent of ['claude', 'codex']) assert.deepEqual(await trueState(status(home, agent, more)), status(home, agent, more))
+  for (const files of [{ plugin: false }, { plugin: false, orcaHook: true }]) {
+    const { home, trueState } = await ours(t, files)
+    for (const more of [{ state: 'skipped', skipReason: 'cli_not_found', detail: 'CLI not found' }, { state: 'error', failureKind: 'parse', detail: 'Could not parse' }]) {
+      for (const agent of ['claude', 'codex']) assert.deepEqual(await trueState(status(home, agent, more)), status(home, agent, more))
+    }
   }
 })
 
@@ -158,8 +160,9 @@ test('the switch is off for a program without our hook, with the reason in one s
 test('a hook of Orca in the settings of another program counts only with its script', async (t) => {
   const { home, put, switchRow, trueState } = await ours(t)
   const configPath = put('.codex/hooks.json', '{"command":"/bin/sh \\"${HOME-}/.orca/agent-hooks/codex-hook.sh\\""}')
-  // The check of the release looks for our script, so it does not know the hook of Orca any more.
-  for (const given of [status(home, 'codex', { configPath }), status(home, 'codex', { ...refused, configPath })]) {
+  // The check of the release looks for our script. Seen in the app: it calls the hook of Orca for Codex and Antigravity partly installed.
+  const partial = { state: 'partial', managedHooksPresent: true, detail: "Managed hook differs from Ikarus's for events: Stop" }
+  for (const given of [{}, refused, partial].map((more) => status(home, 'codex', { ...more, configPath }))) {
     fs.rmSync(path.join(home, '.orca'), { recursive: true, force: true })
     put('.orca/agent-hooks/claude-hook.sh', '#!/bin/sh\n', 0o755)
     const gone = switchRow('codex', await trueState(given), true)
