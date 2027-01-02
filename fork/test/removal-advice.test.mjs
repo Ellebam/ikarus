@@ -14,8 +14,16 @@ const source = (name, context) => {
   const url = name.startsWith('#') ? pathToFileURL(path.join(tree, 'src/shared', name.slice(8))).href : new URL(name, context.parentURL).href
   return url.endsWith('.ts') ? url : `${url}.ts`
 }
+// The release may stand there without its packages, as in the workflow. Nothing here may start a program.
+const standIns = {
+  'windows-registered-install-directories': 'export const windowsRegisteredInstallDirectories = () => []',
+  '@orca/process-host': "const no = () => { throw new Error('this test starts no program') }; export { no as runProcess, no as windowsSystem32Binary, no as windowsPowerShellPath, no as parseWindowsCmdShim }"
+}
 registerHooks({
-  resolve: (name, context, next) => (name.includes('windows-registered-install-directories') ? { url: 'data:text/javascript,export const windowsRegisteredInstallDirectories = () => []', shortCircuit: true } : next(source(name, context), context)),
+  resolve: (name, context, next) => {
+    const standIn = Object.keys(standIns).find((one) => name.includes(one))
+    return standIn ? { url: `data:text/javascript,${encodeURIComponent(standIns[standIn])}`, shortCircuit: true } : next(source(name, context), context)
+  },
   load: (url, context, next) =>
     url.endsWith('.ts') ? { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(fs.readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) } : next(url, context)
 })
