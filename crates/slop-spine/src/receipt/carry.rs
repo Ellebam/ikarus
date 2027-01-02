@@ -20,7 +20,7 @@ pub(crate) fn gate(s: &Session, id: &str, base: &str, head: &str) -> Result<Stri
     Ok(format!("passed before the merge of {base}"))
 }
 
-fn paths(s: &Session, from: &str, to: &str) -> Result<Vec<String>> {
+pub(crate) fn paths(s: &Session, from: &str, to: &str) -> Result<Vec<String>> {
     // Without rename detection a renamed file counts under both names.
     let args = "diff-tree -r -z --no-renames --ignore-submodules=none --name-only";
     let args: Vec<_> = args.split(' ').chain([from, to]).collect();
