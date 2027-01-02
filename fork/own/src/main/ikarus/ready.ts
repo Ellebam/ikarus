@@ -26,9 +26,9 @@ async function stateOf({ id, seconds: time, doors = [], env = {}, asks }: Progra
       const hosts = before.split('\n').filter((line) => /^[a-z0-9][\w.:-]*$/i.test(line))
       const answers = await Promise.all(hosts.map((host) => ask(id, [...unless, host], { env: { ...env, ...CLOSED }, seconds: left(), doors })))
       if (hosts.length === 0) return { state: 'no-answer' }
-      if (answers.some((answer) => /^true\s*$/m.test(answer?.stdout ?? ''))) return { state: 'ready', checked: false }
       // A host that does not answer may have a sign-in that the open question would renew.
-      if (answers.some((answer) => answer?.code !== 0)) return { state: 'no-answer' }
+      const first = answers.map((answer) => (answer?.code !== 0 ? 'no-answer' : /^\s*true\s*$/m.test(answer.stdout) ? 'ready' : undefined)).find(Boolean)
+      if (first) return first === 'ready' ? { state: first, checked: false } : { state: first }
     }
     const answer = await ask(id, args, { env: { ...env, ...(closed ? CLOSED : {}) }, seconds: left(), doors })
     if (!answer) return { state: 'missing' }

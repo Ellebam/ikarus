@@ -39,7 +39,7 @@ Google Drive for desktop has no deletion guard, and the Linux sync guard cannot 
 
 ### Which programs are ready
 
-The last lines of `ikarus doctor` start with `state:` and say one thing about each program that needs a sign-in. The Ikarus app reads the same list, so both say the same. The phone app does not show it yet. The command can take 15 seconds when a program does not answer.
+The lines of `ikarus doctor` that start with `state:` say one thing about each program that needs a sign-in. The Ikarus app reads the same list, so both say the same. The phone app does not show it yet. The command can take 15 seconds when a program does not answer.
 
 | Line | What it means | What you do |
 |---|---|---|
