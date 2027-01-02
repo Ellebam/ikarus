@@ -18,7 +18,7 @@ A small fix goes straight into a pull request, and a text fix needs no build. Be
 
 `dist/`, `CLAUDE.md`, `AGENTS.md`, `.claude/skills` and `.agents/skills` come from `target/debug/ikarus render` or link to its output. Change the source in `assets/` instead, [build](#build), run that command and stay within the [size limits](docs/budgets.md).
 
-Do not change a file in `orca/`. `target/debug/ikarus fork verify` compares each one with the release, and a clone of your own fork may need [one more branch](docs/orca-import.md#verify) for it. Our changes to Orca go into `fork/`, and [Orca import](docs/orca-import.md) explains how a maintainer brings a release in. Agents do not start inside `orca/`, because it has instruction files of its own.
+Do not change a file in `orca/`. `target/debug/ikarus fork verify` compares each one with the release, and a clone of your own fork may need [one more branch](docs/orca-import.md#verify) for it. Our changes to Orca go into `fork/`. [Add something to Ikarus](fork/WORKER.md) shows how, and [Orca import](docs/orca-import.md) explains how a maintainer brings a release in. Agents do not start inside `orca/`, because it has instruction files of its own.
 
 ## Build
 
