@@ -50,13 +50,13 @@ impl Alone {
         self.w.home.join(".local/state/slop/alone.json")
     }
     /// One run of the two-minute job, which sees the worker in this state or without an agent.
-    fn look(&self, state: Option<&str>) {
+    fn look(&self, state: Option<&str>) -> String {
         let agent = |state| {
             json!({"agentType":self.tool,"orcaSessionId":self.session,"hasLivePty":true,"state":state,"agentWait":null,
             "lastAssistantMessage":"text","stateStartedAt":1,"updatedAt":10})
         };
         let agents: Vec<_> = state.map(agent).into_iter().collect();
-        self.run(json!([{"path":self.ws,"hostId":"local","agents":agents}]));
+        self.run(json!([{"path":self.ws,"hostId":"local","agents":agents}]))
     }
     /// One run with this list of the app. What it says to the person comes back.
     fn run(&self, trees: Value) -> String {
@@ -97,10 +97,10 @@ impl Alone {
     fn went_on(&self) {
         fs::write(self.ws.join("demo-NOTES.md"), "went on\n").unwrap();
     }
-    fn stalled(&self) {
+    fn stalled(&self) -> String {
         self.look(Some("working"));
         self.later(16);
-        self.look(Some("working"));
+        self.look(Some("working"))
     }
     fn marks(&self) -> usize {
         let calls = fs::read_to_string(self.w.home.join("calls")).unwrap_or_default();
@@ -356,7 +356,9 @@ fn what_the_person_writes_behind_the_line_stays() {
 #[test]
 fn a_damaged_memory_starts_anew_and_says_so() {
     use std::os::unix::fs::PermissionsExt;
-    for damage in ["empty", "cut", "mode", "row"] {
+    for damage in [
+        "empty", "cut", "mode", "row", "[]", "5", "\"x\"", "null", "{}", "folder",
+    ] {
         let a = Alone::new(false, Value::Null);
         a.look(Some("working"));
         let text = fs::read_to_string(a.file()).unwrap();
@@ -364,15 +366,19 @@ fn a_damaged_memory_starts_anew_and_says_so() {
             "empty" => fs::write(a.file(), "").unwrap(),
             "cut" => fs::write(a.file(), &text[..text.len() / 2]).unwrap(),
             "mode" => fs::set_permissions(a.file(), fs::Permissions::from_mode(0o644)).unwrap(),
-            _ => {
+            "row" => {
                 let mut data: Value = load(&a.file()).unwrap();
                 data["workers"][0]["stall"] = "no clock".into();
                 save(&a.file(), &data).unwrap();
             }
+            "folder" => {
+                fs::remove_file(a.file()).unwrap();
+                fs::create_dir(a.file()).unwrap();
+                fs::write(a.file().join("note"), "text").unwrap();
+            }
+            text => fs::write(a.file(), text).unwrap(),
         }
-        let agent = json!({"agentType":"codex","orcaSessionId":SESSION,"hasLivePty":true,"state":"working","agentWait":null,
-            "lastAssistantMessage":"text","stateStartedAt":1,"updatedAt":10});
-        let said = a.run(json!([{"path":a.ws,"hostId":"local","agents":[agent]}]));
+        let said = a.look(Some("working"));
         assert!(said.contains("alone.json"), "{damage}: {said}");
         a.stalled();
         assert_eq!(a.marks(), 1, "{damage}");

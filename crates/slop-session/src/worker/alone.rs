@@ -79,18 +79,19 @@ fn remembered(file: &Path) -> Result<Value, String> {
         let file = file.display();
         eprintln!("{file} was damaged, so the clocks of {what} start anew.");
     };
-    let mut data = match load(file) {
-        Ok(data) => data.unwrap_or_default(),
-        Err(_) => {
+    let mut rows = match load(file) {
+        Ok(None) => vec![],
+        Ok(Some(Value::Object(mut data))) if data.get("workers").is_some_and(Value::is_array) => {
+            serde_json::from_value(data["workers"].take()).unwrap_or_default()
+        }
+        _ => {
+            // A folder in its place can hold something of the person, so it moves aside.
             std::fs::remove_file(file)
+                .or_else(|_| std::fs::rename(file, file.with_extension("damaged")))
                 .map_err(|e| format!("{} is damaged and stays: {e}", file.display()))?;
             anew("all workers");
-            Value::Null
+            vec![]
         }
-    };
-    let mut rows = match data["workers"].take() {
-        Value::Array(rows) => rows,
-        _ => vec![],
     };
     let all = rows.len();
     rows.retain(|row| Progress::load_row(row).is_ok());
