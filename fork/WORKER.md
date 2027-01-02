@@ -85,7 +85,7 @@ IKARUS_TREE=/orca node --test "fork/test/*.test.mjs"
 - The last line runs our tests. Without `IKARUS_TREE` many of them cannot find their files.
 - After a change run `docker cp fork ikarus-try:/ikarus/` outside, and the last three commands again with another folder than `/orca`. A file that you deleted stays in the container until you delete it there too. `docker rm -f ikarus-try` takes the container away.
 - Two lists of Orca are generated from all calls. After the first call of ours the types are red until they are made again. The change that brings this call adds `step lists node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs` after the step `dependencies` in `names.sh`, and the same command to each other build.
-- A green type check is no proof. Use the new piece once in a built program. `linux/run.sh` builds the server in a container and runs each case of `linux/service.mjs` in it, so a call, a command, a setting of the host or a job gets a case there and its name in the list of `run.sh`. A page needs [the app](../docs/mac-app.md).
+- A green type check is no proof. Use the new piece once in a built program. `linux/run.sh` builds the server in a container and runs each case of `linux/service.mjs` in it, so a call, a command, a setting of the host or a job gets a case there and its name in the list of `run.sh`. A page gets examples and a test in `pages/`, which [opens it in a browser](../docs/testing.md#our-own-pages-in-the-desktop-app) without a window. Whether its button leads there shows only in [the app](../docs/mac-app.md).
 
 ## Before you hand over
 
