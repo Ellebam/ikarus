@@ -26,6 +26,14 @@ case "$1 $2" in
     "automations runs") result=$TEST_RUNS; result='{"runs":'"$result"'}' ;;
     "automations "*) result='{"automation":{"id":"wake"}}' ;;
     "worktree ps") result=$TEST_WORKERS ;;
+    "worktree show") result='{"worktree":{"comment":"'"$(cat "$TEST_CALLS.card" 2>/dev/null || :)"'"}}' ;;
+    "worktree set")
+        [ ! -e "$TEST_CALLS.closed" ] || { echo '{"ok":false,"error":{"code":"runtime_unavailable"}}'; exit 1; }
+        case "$*" in *" --comment "*)
+            card=${args#* --comment }
+            printf %s "${card% --json}" | tr '\n' ' ' >"$TEST_CALLS.card" ;;
+        esac
+        result='{"worktree":{}}' ;;
     "account list") result=${TEST_LIMITS:-null} ;;
     "terminal list")
         result='[{"handle":"term_demo","worktreePath":"'"$HOME"'/demo"}]'

@@ -54,12 +54,15 @@ pub const COMMANDS: &[Command] = &[
 ];
 
 pub(crate) mod activity;
+mod alone;
+pub(crate) mod card;
 mod ci;
 mod command;
 mod merged;
 mod progress;
 mod reminder;
 mod watch;
+pub(crate) use alone::look;
 use clap::ArgMatches;
 use serde_json::{Value, json};
 use slop_core::api::{app, envelope::Operation, hex};

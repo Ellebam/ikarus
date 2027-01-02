@@ -653,9 +653,9 @@ fn without_a_manager_and_bots_the_chat_is_the_place() {
     let dir = w.home.join(".config/ikarus");
     fs::create_dir_all(&dir).unwrap();
     let settings = dir.join("config.toml");
-    let send = || {
+    let send_to = |to: &[&str]| {
         let mut cmd = w.slop(&["mail", "send", "--subject", "done", "--body", "ping"]);
-        cmd.arg("--workspace").arg(&w.home);
+        cmd.arg("--workspace").arg(&w.home).args(to);
         cmd.env("ORCA_TERMINAL_HANDLE", "term_test");
         let start = std::time::Instant::now();
         let receipt = result(&mut cmd, 1);
@@ -664,6 +664,7 @@ fn without_a_manager_and_bots_the_chat_is_the_place() {
         assert!(!w.home.join("calls").exists());
         receipt["error"].as_str().unwrap().to_owned()
     };
+    let send = || send_to(&[]);
     // Without the setting the answer is the one of today.
     let today = "no manager_run in saved session state; pass --to explicitly";
     assert_eq!(send(), today);
@@ -678,4 +679,7 @@ fn without_a_manager_and_bots_the_chat_is_the_place() {
         );
         assert_eq!(error == today, !chat, "{error}");
     }
+    // A named bot is no way out either.
+    let error = send_to(&["--to", "bot:Dispatcher"]);
+    assert!(error.contains("the last message of your chat"), "{error}");
 }
