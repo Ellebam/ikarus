@@ -1,0 +1,7 @@
+{
+  "file": "src/main/claude/hooks/claude-hook-plugin.ts",
+  "line": "void (async () => {",
+  "text": "claudeHookPluginSettled = (async () => {",
+  "reason": "The switch must not read the folder while it changes.",
+  "test": "fork/test/agent-state.test.mjs"
+}

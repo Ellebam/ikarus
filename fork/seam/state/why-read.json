@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/components/settings/agents/behavior/AgentStatusHooksSetting.tsx",
+  "line": "const rows = await window.api.settings.getAgentHookRows?.(ids.split(' ')).catch(() => null)",
+  "text": [
+    "const rows = await window.api.settings.getAgentHookRows?.(ids.split(' ')).catch(() => null)",
+    "rememberReasons(rows)"
+  ],
+  "reason": "The reasons come with the rows.",
+  "test": "fork/test/agent-state.test.mjs"
+}

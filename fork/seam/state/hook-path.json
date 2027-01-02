@@ -1,0 +1,7 @@
+{
+  "file": "src/main/agent-hooks/installation/commands/runtime-home-hook-command.ts",
+  "line": "const posixScript = `\"\\${HOME-}/.orca/agent-hooks/${scriptBaseName}.sh\"`",
+  "text": "const posixScript = `\"\\${HOME-}/%user%/agent-hooks/${scriptBaseName}.sh\"`",
+  "reason": "The script of our hook lies in our own folder, and the hook must name it there.",
+  "test": "fork/test/agent-state.test.mjs"
+}
