@@ -1,7 +1,7 @@
 // An invented release with programs that make files, and an invented set of our changes.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -144,6 +144,127 @@ test('the untouched run leaves nothing behind for the run with our changes', (t)
     run()
     assert.equal(read('a.txt'), 'two', store)
   }
+})
+
+test('a folder given through a link is copied, and linked dependencies stop', (t) => {
+  const scripts = { 'sync:a': '[ -e node_modules/.cache ] || { mkdir -p node_modules/.cache; cat words.txt > a.txt; }' }
+  const { run, read, tree } = trial(t, { files: { 'a.txt': 'one' }, scripts, ours: "fs.writeFileSync('words.txt','two')" })
+  renameSync(tree, `${tree}-1`)
+  symlinkSync('release-1', tree)
+  run()
+  assert.equal(read('a.txt'), 'two')
+  const linked = trial(t, { files: { '.gitignore': 'node_modules' }, scripts, ours: '' })
+  symlinkSync(dirname(linked.tree), join(linked.tree, 'node_modules'))
+  assert.throws(linked.run, /node_modules is a link, install the dependencies in the folder itself/)
+})
+
+test('each run has its own home and its own temporary folder, and nothing of them stays', (t) => {
+  for (const place of ['$HOME', '$TMPDIR', '${XDG_CACHE_HOME:-$HOME}']) {
+    const scripts = { 'sync:a': `[ -e "${place}/made-store" ] || { cat words.txt > a.txt; mkdir "${place}/made-store"; }` }
+    const { run, read, tree } = trial(t, { files: { 'a.txt': 'one' }, scripts, ours: "fs.writeFileSync('words.txt','two')" })
+    const before = { ...process.env }
+    const own = join(dirname(tree), 'own')
+    mkdirSync(own)
+    Object.assign(process.env, { HOME: own, TMPDIR: own, XDG_CACHE_HOME: own })
+    try {
+      run()
+    } finally {
+      for (const name of ['HOME', 'TMPDIR', 'XDG_CACHE_HOME']) {
+        if (before[name] === undefined) delete process.env[name]
+        else process.env[name] = before[name]
+      }
+    }
+    assert.equal(read('a.txt'), 'two', place)
+    assert.deepEqual(readdirSync(own), [], place)
+  }
+})
+
+test('a file that Git leaves out is never taken back', (t) => {
+  const scripts = { 'sync:a': 'echo made > built.out; echo made > new.out' }
+  const { run, read, tree } = trial(t, { files: { '.gitignore': '*.out\n' }, scripts, ours: '' })
+  writeFileSync(join(tree, 'built.out'), 'before')
+  assert.deepEqual(run().old, [])
+  assert.deepEqual([read('built.out'), read('new.out')], ['made\n', 'made\n'])
+})
+
+test('a program that asks Git for its files sees ours', (t) => {
+  const scripts = { 'sync:all': "git ls-files '*.md' > all.txt" }
+  const files = { 'a.md': 'a', 'b.md': 'b', 'all.txt': 'a.md\nb.md\n' }
+  const { run, read, tree } = trial(t, { files, scripts, ours: "fs.rmSync('a.md');fs.writeFileSync('c.md','c')" })
+  assert.deepEqual(run().again, ['all.txt'])
+  assert.equal(read('all.txt'), 'b.md\nc.md\n')
+  const state = execFileSync('git', ['-C', tree, 'status', '--porcelain'], { encoding: 'utf8' })
+  assert.equal(state, ' D a.md\n M all.txt\n?? c.md\n')
+})
+
+test('a change that Git does not see counts too', (t) => {
+  const files = { '.gitattributes': '* text=auto\n', 'a.txt': 'a\n' }
+  const ends = { 'sync:ends': "printf 'a\\r\\n' > a.txt" }
+  const first = trial(t, { files, scripts: ends, ours: '' })
+  assert.deepEqual([first.run().old, first.read('a.txt')], [['a.txt'], 'a\n'])
+  const undone = { 'sync:ends': "printf 'a\\n' > a.txt" }
+  assert.throws(trial(t, { files, scripts: undone, ours: "fs.writeFileSync('a.txt','a\\r\\n')" }).run, /change files of ours: a\.txt/)
+  const right = trial(t, { files, scripts: { 'sync:right': 'chmod 755 a.txt' }, ours: '' })
+  execFileSync('git', ['-C', right.tree, 'config', 'core.fileMode', 'false'])
+  assert.deepEqual([right.run().old, statSync(join(right.tree, 'a.txt')).mode & 0o100], [['a.txt'], 0])
+  const blind = trial(t, { files, scripts: { 'sync:a': 'cat words.txt > a.txt' }, ours: "fs.writeFileSync('words.txt','two')" })
+  execFileSync('git', ['-C', blind.tree, 'update-index', '--assume-unchanged', 'a.txt'])
+  assert.deepEqual(blind.run().again, ['a.txt', 'list.ts'])
+  const moved = trial(t, { files: { 'd/x': 'x' }, scripts: { 'sync:d': '[ -L d ] || { mv d e; ln -s e d; }' }, ours: "fs.writeFileSync('d/own','ours')" })
+  assert.throws(moved.run, /change files of ours: d\/own/)
+})
+
+test('a step through a place that is not looked at still reaches the made file', (t) => {
+  // The program that reads the store comes before the one that fills it.
+  for (const store of ['node_modules/.client', '$TMPDIR/client']) {
+    const scripts = { 'sync:a': `[ ! -e "${store}" ] || cat "${store}" > a.txt`, 'sync:b': `mkdir -p node_modules; cat words.txt > "${store}"`, 'generate:list': undefined, 'generate:count': undefined }
+    const { run, read } = trial(t, { files: { 'a.txt': 'one' }, scripts, ours: "fs.writeFileSync('words.txt','two')" })
+    assert.deepEqual([run().again, read('a.txt')], [['a.txt'], 'two'], store)
+  }
+})
+
+test('a program that asks Git for its files sees a file that was just made', (t) => {
+  const scripts = { 'sync:all': "git ls-files '*.md' > all.txt", 'sync:new': '[ "$(cat words.txt)" = one ] || echo x > new.md' }
+  const { run, read } = trial(t, { files: { 'all.txt': '' }, scripts, ours: "fs.writeFileSync('words.txt','two')" })
+  run()
+  assert.equal(read('all.txt'), 'new.md\n')
+})
+
+test('a program that cannot start stops the release and not this process', (t) => {
+  const { run } = trial(t, { scripts: { 'sync:long': `: ${'x'.repeat(3 << 20)}` }, ours: '' })
+  assert.throws(run, /already: sync:long \(it does not start: E2BIG\)/)
+})
+
+test('a file that does not come back as Orca ships it stops', (t) => {
+  const scripts = { 'sync:old': 'echo new > old.txt' }
+  const ends = trial(t, { files: { 'old.txt': 'old\n' }, scripts, ours: "fs.writeFileSync('.gitattributes','*.txt text eol=crlf\\n')" })
+  assert.throws(ends.run, /cannot be taken back to what Orca ships: old\.txt/)
+  const link = { 'sync:d': '[ -L d ] || { rm -r d; ln -s e d; }' }
+  const { run } = trial(t, { files: { 'd/x': 'd', 'e/y': 'y' }, scripts: link, ours: "fs.writeFileSync('.gitignore','d\\n');fs.writeFileSync('e/x','ours')" })
+  assert.throws(run, /cannot be taken back to what Orca ships: .*e\/x/)
+})
+
+test('a program that fails and leaves a file half made stops', (t) => {
+  const scripts = { 'generate:far': 'cat words.txt > far.txt; exit 7', 'verify:far': 'true' }
+  const { run } = trial(t, { files: { 'far.txt': 'one' }, scripts, ours: "fs.writeFileSync('words.txt','two')" })
+  assert.throws(run, /generate:far \(it gives no reason\) and leaves files half made: far\.txt/)
+})
+
+test('no hook of the release runs when a file is taken back', (t) => {
+  const { run, tree } = trial(t, { files: { 'count.ts': '5' }, ours: '' })
+  mkdirSync(join(tree, '.git/hooks'), { recursive: true })
+  writeFileSync(join(tree, '.git/hooks/post-checkout'), '#!/bin/sh\necho hook > hook.txt\n')
+  chmodSync(join(tree, '.git/hooks/post-checkout'), 0o755)
+  assert.deepEqual(run().old, ['count.ts'])
+  assert.equal(existsSync(join(tree, 'hook.txt')), false)
+})
+
+test('the reason of Git is given, and a long list is cut', (t) => {
+  const broken = trial(t, { ours: '' })
+  writeFileSync(join(broken.tree, '.git/config'), '[core\n')
+  assert.throws(broken.run, /Git fails in the release: fatal: bad config/)
+  const many = { 'sync:many': 'for n in $(seq 1 30); do echo x >> m$n.txt; done' }
+  assert.throws(trial(t, { scripts: many, ours: '' }).run, /rounds: (m\d+\.txt, ){19}m\d+\.txt and 10 more$/)
 })
 
 test('a file that we delete stays away, and one that a program makes again stops', (t) => {
