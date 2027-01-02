@@ -1,5 +1,5 @@
 // Which programs of this computer are ready. The questions and the rules stand in programs.json, and ikarus doctor reads the same list.
-import list from '#shared/ikarus/programs.json'
+import list from '../../shared/ikarus/programs.json'
 import type { ProgramState, ReadyProgram } from '#shared/ikarus/ready'
 
 type Rule = { text: string; state: ProgramState | 'next'; checked?: boolean }

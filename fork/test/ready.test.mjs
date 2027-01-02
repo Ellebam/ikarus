@@ -18,7 +18,7 @@ const answers = (globalThis.answers = {})
 const standIn = (names) => `data:text/javascript,${encodeURIComponent(names.map((name) => `export const ${name} = (...words) => globalThis.answers.${name}?.(...words)`).join('\n'))}`
 registerHooks({
   resolve: (name, context, next) => {
-    if (name === '#shared/ikarus/programs.json') return { url: `data:text/javascript,${encodeURIComponent(`export default ${JSON.stringify({ programs })}`)}`, shortCircuit: true }
+    if (name === '../../shared/ikarus/programs.json') return { url: `data:text/javascript,${encodeURIComponent(`export default ${JSON.stringify({ programs })}`)}`, shortCircuit: true }
     if (!context.parentURL?.startsWith(pathToFileURL(tree).href) || /^(node|file|data):/.test(name)) return next(name, context)
     if (/(^|\/)ready(-here)?$/.test(name)) return next(pathToFileURL(path.join(tree, 'src/main/ikarus', `${path.basename(name)}.ts`)).href, context)
     const source = fs.readFileSync(fileURLToPath(context.parentURL), 'utf8')
