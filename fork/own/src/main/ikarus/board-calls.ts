@@ -4,11 +4,12 @@ import { join } from 'node:path'
 import { ipcMain } from 'electron'
 import { BRAND } from '#shared/ikarus/brand'
 import type { BoardBridge, BoardDraft } from '#shared/ikarus/board-answer'
-import { boardAddress, openBoard } from './board'
+import { boardAddress, noticeKey, openBoard } from './board'
 import { boardPage } from './board-page'
 import { boardPicture } from './board-picture'
 import { onlyOurWindow } from './only-our-window'
 import { registerQuestionLink } from './question-link'
+import { questionsComeFrom } from './question-notices'
 
 export function registerBoardCalls(): void {
   const folder = join(homedir(), BRAND.folders.user.replace('~/', ''))
@@ -36,4 +37,5 @@ export function registerBoardCalls(): void {
     return boardPicture(boardAddress(folder), number, position)
   })
   registerQuestionLink()
+  questionsComeFrom(() => openBoard(boardAddress(folder)).waiting(noticeKey))
 }

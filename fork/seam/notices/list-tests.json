@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/http/push-server-harness.test-fixture.ts",
+  "line": "fcmProjectId: 'onorca-cloud',",
+  "text": [
+    "fcmProjectId: 'onorca-cloud',",
+    "computers: { has: () => true },"
+  ],
+  "reason": "The tests of the release make a new computer each time.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/computers.test.ts"
+}

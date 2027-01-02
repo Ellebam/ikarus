@@ -1,0 +1,10 @@
+{
+  "file": "src/main/runtime/push/desktop-push-service.ts",
+  "line": "this.dispatcher.start()",
+  "text": [
+    "this.dispatcher.start()",
+    "this.endQuestions = reportQuestions(this.client, this.registry)"
+  ],
+  "reason": "The phone hears of each question that waits on the board.",
+  "test": "fork/notices/questions.test.mjs"
+}

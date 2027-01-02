@@ -1,0 +1,7 @@
+{
+  "file": "src/main/runtime/push/desktop-push-service.ts",
+  "line": "if (!keypair || !registry) {",
+  "text": "if (!options.gatewayUrl || !keypair || !registry) {",
+  "reason": "Without an address of ours no sender starts.",
+  "test": "fork/notices/computer.test.mjs"
+}

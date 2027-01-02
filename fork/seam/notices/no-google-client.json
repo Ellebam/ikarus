@@ -1,0 +1,7 @@
+{
+  "file": "cloud/apps/push/src/push-server.ts",
+  "line": "fcm: new FcmClient({",
+  "text": "fcm: config.fcmProjectId === undefined ? undefined : new FcmClient({",
+  "reason": "Without a project at Google nothing is asked there.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/computers.test.ts"
+}

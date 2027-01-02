@@ -114,8 +114,7 @@ if (process.argv[2] === '--write') {
     const { resolvePushGatewayOrigin } = await import(pathToFileURL(path.join(room, 'push.ts')).href)
     rmSync(room, { recursive: true })
     const byUser = { ORCA_PUSH_GATEWAY_URL: 'https://push.set-by-user.net' }
-    const off = calls.filter((call) => call.word === 'off').flatMap((call) => call.to)
-    assert.ok(callIsOff(off, resolvePushGatewayOrigin(byUser, true)), 'without an address of ours it is the one of the makers, which the gate refuses')
+    assert.equal(resolvePushGatewayOrigin(byUser, true), '', 'without an address of ours there is none')
     const mark = Symbol.for('ikarus.ours')
     globalThis[mark] = { ORCA_PUSH_GATEWAY_URL: 'https://push.ikarus-check.net' }
     assert.equal(resolvePushGatewayOrigin(byUser, true), 'https://push.ikarus-check.net')

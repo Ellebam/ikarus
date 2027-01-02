@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/push-server.ts",
+  "line": "const ready = createPushReadiness(database, { now })",
+  "text": [
+    "const ready = createPushReadiness(database, { now })",
+    "const questions = new Questions(shared, devices, now, dispatcher)"
+  ],
+  "reason": "One place decides which phone hears of a question.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/questions.test.ts"
+}

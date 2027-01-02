@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/config.ts",
+  "line": "fcmProjectId: string",
+  "text": [
+    "fcmProjectId?: string",
+    "computers: Computers"
+  ],
+  "reason": "Only computers on the list may use the server.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/computers.test.ts"
+}

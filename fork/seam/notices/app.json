@@ -1,0 +1,7 @@
+{
+  "file": "cloud/packages/push-contract/src/push-limits.ts",
+  "line": "apnsTopic: 'com.stably.orca.mobile',",
+  "text": "apnsTopic: 'ae.ikarus.mobile',",
+  "reason": "Notices go to our app on the phone.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/computers.test.ts"
+}

@@ -1,0 +1,38 @@
+# Runs the tests of the server for notices, those of the release and ours, with our changes in it. Then a computer of ours sends to it.
+# No notice leaves. Apple and Google are stand-ins, and no key is needed.
+name: fork-notices
+on:
+  pull_request:
+    paths: ["fork/apply.mjs", "fork/brand.json", "fork/fetch.sh", "fork/source.mjs", "fork/steps.sh", "fork/calls.json", "fork/notices/**", "fork/own/cloud/**", "fork/own/mobile/ikarus/builds.json", "fork/own/src/main/ikarus/**", "fork/own/src/shared/ikarus/**", "fork/seam/**", "orca/cloud/**", "orca/src/main/runtime/push/**", "orca.lock", ".github/workflows/fork-notices.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fork-notices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Take the release out of this repository and put our changes in
+        run: fork/fetch.sh "$RUNNER_TEMP/orca"
+      - name: Test the server
+        run: |
+          set -euo pipefail
+          . fork/steps.sh
+          corepack enable
+          cd "$RUNNER_TEMP/orca/cloud"
+          step packages pnpm install --frozen-lockfile --filter '@orca-cloud/push...'
+          step tests pnpm --filter @orca-cloud/push run test
+          step types pnpm --filter @orca-cloud/push run typecheck
+          step build pnpm --filter @orca-cloud/push run build
+      - name: Let computers send to the server
+        run: IKARUS_TREE="$RUNNER_TEMP/orca" node --disable-warning=ExperimentalWarning --test "fork/notices/*.test.mjs"
