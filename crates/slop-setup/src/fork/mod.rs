@@ -286,7 +286,7 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
     let branch = format!("refs/heads/{BRANCH}");
     if root.join(FOLDER).symlink_metadata().is_ok() || git(root, &["rev-parse", &branch]).is_ok() {
         return Err(bad(format!(
-            "{FOLDER}/ or the branch {BRANCH} exists without {LOCK}. After a stopped import, {PAGE} says how to go back"
+            "{FOLDER}/ or the branch {BRANCH} exists without {LOCK}. When another worktree or branch brought a release in, take that branch in first. After a stopped import, {PAGE} says how to go back"
         )));
     }
     let (dir, mut lock) = fetch(source, release, true)?;
@@ -295,7 +295,7 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
     carry(root, dir.path(), &lock)?;
     let text = format!("Orca {release}");
     lock.import = git(root, &["commit-tree", "-m", &text, &lock.tree])?;
-    git(root, &["update-ref", &branch, &lock.import, ""])?;
+    advance(root, &branch, &lock.import, "")?;
     if let Err(e) = place(root, dir.path(), &lock) {
         // Only the index can hold something now. Another Git can keep it locked.
         let index = ["rm", "-rqf", "--sparse", "--cached", "--ignore-unmatch"];
@@ -314,6 +314,20 @@ fn import(root: &Path, source: &str, release: &str) -> io::Result<String> {
         lock.commit,
         lock.tree
     ))
+}
+
+/// Moves the branch of the releases to `new`, but only from `old`.
+fn advance(root: &Path, branch: &str, new: &str, old: &str) -> io::Result<()> {
+    let Err(e) = git(root, &["update-ref", branch, new, old]) else {
+        return Ok(());
+    };
+    let now = git(root, &["rev-parse", "-q", "--verify", branch]).unwrap_or_default();
+    Err(match now == old {
+        true => e,
+        false => bad(format!(
+            "the branch {BRANCH} moved during the import, try again"
+        )),
+    })
 }
 
 /// The place of a part of Git, which is somewhere else in a worktree.
@@ -368,7 +382,9 @@ fn place(root: &Path, from: &Path, lock: &Lock) -> io::Result<()> {
 
 fn load(root: &Path) -> io::Result<Lock> {
     if !git(root, &["status", "--porcelain", "--", LOCK])?.is_empty() {
-        return Err(bad(format!("{LOCK} has changes without a commit")));
+        return Err(bad(format!(
+            "{LOCK} has changes without a commit. After a stopped import, {PAGE} says how to go back"
+        )));
     }
     let text = git(root, &["cat-file", "blob", &format!("HEAD:{LOCK}")]).map_err(|_| {
         bad(format!(

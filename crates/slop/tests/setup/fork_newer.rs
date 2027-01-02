@@ -433,7 +433,7 @@ fn two_imports_at_once_never_take_a_release_off_the_branch() {
         write_program(&tool, git, 0o700);
         t.check(
             &["fork", "import", "v1.0.10", "--from", path(&from)],
-            "ends with another commit than orca.lock names. Unless another worktree",
+            "ends with another commit than orca.lock names. When another worktree",
         );
         fs::remove_file(&tool).unwrap();
         fs::remove_file(t.cwd.join(".git/ready")).unwrap();
@@ -493,4 +493,88 @@ fn a_refusal_names_the_next_step() {
         }
     }
     panic!("nothing was left");
+}
+
+/// After a race the loser can run the commands of the page. The release of the other worktree stays on the branch.
+#[test]
+fn the_way_back_leaves_the_release_of_another_worktree_alone() {
+    let clean = |t: &Setup, at: &Path, heading: &str| {
+        let mut sh = t.cmd("/bin/sh");
+        sh.current_dir(at).args(["-ec", &page(heading)]);
+        t.run(sh, "", "");
+    };
+    let run = |t: &Setup, at: &Path, args: &[&str]| {
+        let out = t.cmd(&t.slop).current_dir(at).args(args).output().unwrap();
+        let text = [out.stdout, out.stderr].concat();
+        (out.status.success(), String::from_utf8(text).unwrap())
+    };
+
+    // A newer release, first only staged and then committed on the branch of the other worktree.
+    let (t, from) = two();
+    let other = t.root.join("other");
+    t.git(&["worktree", "add", "-q", "-b", "other", path(&other)]);
+    let import = ["fork", "import", "v1.0.10", "--from", path(&from)];
+    let (done, text) = run(&t, &other, &import);
+    assert!(done, "{text}");
+    let tip = t.git(&["rev-parse", "orca-releases"]);
+    t.check(&import, "take that branch in first");
+    clean(&t, &t.cwd, "### Back to the older release");
+    assert_eq!(t.git(&["rev-parse", "orca-releases"]), tip);
+    t.git(&["-C", path(&other), "commit", "-qm", "Newer"]);
+    t.git(&["worktree", "remove", "--force", path(&other)]);
+    clean(&t, &t.cwd, "### Back to the older release");
+    assert_eq!(t.git(&["rev-parse", "orca-releases"]), tip);
+
+    // A first release.
+    let t = ours();
+    let from = release(&t);
+    let other = t.root.join("other");
+    t.git(&["worktree", "add", "-q", "-b", "other", path(&other)]);
+    let import = ["fork", "import", "v1.0.0", "--from", path(&from)];
+    let (done, text) = run(&t, &other, &import);
+    assert!(done, "{text}");
+    let tip = t.git(&["rev-parse", "orca-releases"]);
+    t.check(&import, "take that branch in first");
+    clean(&t, &t.cwd, "### Back to no release");
+    assert_eq!(t.git(&["rev-parse", "orca-releases"]), tip);
+}
+
+#[test]
+fn a_locked_index_keeps_the_trace_of_a_stopped_import() {
+    let (t, from) = two();
+    let import = ["fork", "import", "v1.0.10", "--from", path(&from)];
+    fs::create_dir(t.cwd.join(".orca-left")).unwrap();
+    fs::write(t.cwd.join(".git/index.lock"), "").unwrap();
+    let mut sh = t.cmd("/bin/sh");
+    sh.args(["-c", &page("### Back to the older release")]);
+    assert!(!sh.output().unwrap().status.success());
+    assert!(t.cwd.join(".orca-left").exists());
+    fs::remove_file(t.cwd.join(".git/index.lock")).unwrap();
+    t.check(&import, "a stopped one left .orca-left");
+
+    // Stopped before the folder stands there, only the lock can be staged.
+    let t = ours();
+    let from = release(&t);
+    fs::write(t.cwd.join("orca.lock"), "").unwrap();
+    t.git(&["add", "orca.lock"]);
+    let import = ["fork", "import", "v1.0.0", "--from", path(&from)];
+    t.check(&import, "docs/orca-import.md says how to go back");
+}
+
+#[test]
+fn a_branch_that_moves_at_the_last_call_gets_one_sentence() {
+    let (t, from) = two();
+    let tool = t.root.join("tools/git");
+    let other = t.git(&["commit-tree", "-m", "Other", "HEAD:orca"]);
+    let git = format!(
+        "#!/bin/sh\ncase \"$*\" in *update-ref*orca-releases*) /usr/bin/git update-ref refs/heads/orca-releases {other};; esac\nexec /usr/bin/git \"$@\"\n"
+    );
+    write_program(&tool, git, 0o700);
+    t.check(
+        &["fork", "import", "v1.0.10", "--from", path(&from)],
+        "the branch orca-releases moved during the import, try again",
+    );
+    fs::remove_file(&tool).unwrap();
+    assert_eq!(t.git(&["rev-parse", "orca-releases"]), other);
+    assert_eq!(t.git(&["diff", "--cached", "--name-only"]), "");
 }

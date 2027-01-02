@@ -100,22 +100,34 @@ When a later step fails, the older release comes back with its files, its index 
 A program that is stopped in the middle cannot clean up, whether by Ctrl-C, by `kill` or because the computer goes off. A folder `.orca-` with a random ending then stays, and the next import names it. The same commands also take back a finished import that you have not committed. Run them at the top of the repository.
 
 ```sh
-git restore --source=HEAD --staged --worktree orca orca.lock fork/brand.json
-git clean -ffdxq orca
-git update-ref refs/heads/orca-releases "$(sed -n 's/^import = "\(.*\)"$/\1/p' orca.lock)"
-rm -rf .orca-*
+git restore --source=HEAD --staged --worktree orca orca.lock fork/brand.json &&
+git clean -ffdxq orca &&
+rm -rf .orca-* &&
+tip=$(git rev-parse -q --verify refs/heads/orca-releases || echo none) &&
+if { git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r tree; do cat "$tree/orca.lock"; done; git grep -h '^import = ' $(git for-each-ref --format='%(refname)' refs/heads refs/remotes) -- orca.lock; } 2>/dev/null | grep "\"$tip\"" >/dev/null; then
+  echo "An orca.lock names the end of orca-releases, so the branch stays."
+else
+  git update-ref refs/heads/orca-releases "$(sed -n 's/^import = "\(.*\)"$/\1/p' orca.lock)"
+fi
 ```
 
-The second command deletes every file in `orca/` that is not part of the release. When Git says that `index.lock` exists and no other Git runs, delete that file first.
+The second command deletes every file in `orca/` that is not part of the release. The last step sets the branch back only when no `orca.lock` in any worktree or branch names its end, because otherwise the release belongs to somebody else. Run this only while no other import runs in any worktree.
+
+When Git says that `index.lock` exists and no other Git runs, delete that file and run all commands again. A stopped import can also leave its copy of the release in the temporary folder of the computer, in a folder whose name starts with `.tmp`.
 
 ### Back to no release
 
-When the first import was stopped, `orca.lock` is not in the last commit. Only then use these commands.
+When the first import was stopped, `orca.lock` is not in the last commit. Only then use these commands. They follow the same rule for the branch.
 
 ```sh
-git rm -rfq --cached --sparse --ignore-unmatch orca orca.lock
-if git rev-parse -q --verify refs/heads/orca-releases; then git update-ref -d refs/heads/orca-releases; fi
-rm -rf orca orca.lock .orca-*
+git rm -rfq --cached --sparse --ignore-unmatch orca orca.lock &&
+rm -rf orca orca.lock .orca-* &&
+tip=$(git rev-parse -q --verify refs/heads/orca-releases || echo none) &&
+if { git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r tree; do cat "$tree/orca.lock"; done; git grep -h '^import = ' $(git for-each-ref --format='%(refname)' refs/heads refs/remotes) -- orca.lock; } 2>/dev/null | grep "\"$tip\"" >/dev/null; then
+  echo "An orca.lock names the end of orca-releases, so the branch stays."
+elif [ "$tip" != none ]; then
+  git update-ref -d refs/heads/orca-releases "$tip"
+fi
 ```
 
 ## Verify

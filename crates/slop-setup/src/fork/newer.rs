@@ -49,7 +49,7 @@ fn tip(root: &Path, old: &Lock) -> io::Result<String> {
     if other(&here) {
         let import = old.import.escape_debug();
         return Err(bad(format!(
-            "the branch {BRANCH} {why}. Unless another worktree brings a release in, set it back with `git update-ref refs/heads/{BRANCH} {import}`"
+            "the branch {BRANCH} {why}. When another worktree or branch brought a release in, take that branch in first. Otherwise set it back with `git update-ref refs/heads/{BRANCH} {import}`"
         )));
     }
     if other(&there) {
@@ -220,7 +220,7 @@ pub(super) fn import(root: &Path, source: &str, release: &str, old: &Lock) -> io
         for (name, text) in &texts {
             fs::write(root.join(name), text)?;
         }
-        git(root, &["update-ref", &branch, &lock.import, &here])?;
+        advance(root, &branch, &lock.import, &here)?;
         back.branch = Some([branch.clone(), lock.import.clone(), here.clone()]);
         install(&index, &before, &ready)
     };
