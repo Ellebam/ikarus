@@ -22,14 +22,11 @@ fn without_a_person_there_is_no_bot_and_the_run_says_so() {
     let t = onboard::empty();
     let out = t.ok(&["onboard", "--headless"]);
     assert!(row(&out).starts_with("Bots: none"), "{out}");
-    assert!(
-        out.contains("No bot was chosen without a question"),
-        "{out}"
-    );
+    assert!(out.contains("so no bot was set up"), "{out}");
     assert!(settings(&t).contains(LINE), "{}", settings(&t));
     let first = snapshot(&t.home);
     let again = t.ok(&["onboard", "--headless"]);
-    assert!(!again.contains("without a question"), "{again}");
+    assert!(!again.contains("Nobody was at the keyboard"), "{again}");
     assert!(row(&again).starts_with("Bots: none"), "{again}");
     assert!(first == snapshot(&t.home), "the second run changed a file");
     assert!(t.ok(&["doctor"]).contains("bots: ok, switched off"));
@@ -109,7 +106,7 @@ fn a_computer_with_bots_gets_no_question_and_no_line() {
         for out in [t.ok(&["onboard", "--headless"]), talk(&t, &[], "")] {
             assert!(row(&out).starts_with("Bots: "), "{file}: {out}");
             assert!(!out.contains(BOTS), "{file}: {out}");
-            assert!(!out.contains("No bot was chosen"), "{file}: {out}");
+            assert!(!out.contains("no bot was set up"), "{file}: {out}");
         }
         assert!(!settings(&t).contains("bots ="), "{file}: {}", settings(&t));
     }
@@ -124,10 +121,7 @@ fn settings_of_a_person_get_no_line_without_their_word() {
         "[features]\ncore = true\n",
     );
     let out = t.ok(&["onboard", "--headless"]);
-    assert!(
-        out.contains("No bot was chosen without a question"),
-        "{out}"
-    );
+    assert!(out.contains("so no bot was set up"), "{out}");
     assert_eq!(settings(&t), "[features]\ncore = true\n");
     talk(&t, &[], "");
     assert!(settings(&t).contains(LINE));
@@ -155,4 +149,74 @@ fn a_no_by_hand_stays_until_a_bot_is_wanted() {
         "slopmeister",
     ]);
     assert!(settings(&t).contains("bots = true"), "{}", settings(&t));
+}
+
+/// A word that is neither yes nor no asks once more, and no answer at all saves nothing.
+#[test]
+fn only_a_clear_answer_is_saved() {
+    let open = "nothing was saved. The next run asks again";
+    for (answers, asked, saved) in [
+        ("yep|n", 2, true),
+        ("yep|ja", 2, false),
+        ("\u{4}", 1, false),
+        ("maybe|\u{4}", 2, false),
+    ] {
+        let t = onboard::empty();
+        let out = talk(&t, &[""], answers);
+        assert_eq!(out.matches(BOTS).count(), asked, "{answers:?}: {out}");
+        assert_eq!(out.contains(open), !saved, "{answers:?}: {out}");
+        assert_eq!(settings(&t).contains(LINE), saved, "{answers:?}: {out}");
+        // The next run asks exactly when nothing was saved.
+        let again = talk(&t, &[], "n");
+        assert_eq!(again.contains(BOTS), !saved, "{answers:?}: {again}");
+        assert!(settings(&t).contains(LINE), "{answers:?}");
+    }
+    let t = onboard::empty();
+    let out = talk(&t, &[""], "sure|y");
+    assert_eq!(out.matches("Which bot should").count(), 1, "{out}");
+}
+
+/// A planet that is not there is named with the way to one, and a step that fails gives the computer no name.
+#[test]
+fn a_bot_step_that_fails_changes_nothing() {
+    let t = onboard::empty();
+    let step = [
+        "onboard",
+        "--headless",
+        "--step",
+        "bots",
+        "--bot",
+        "Dispatcher",
+    ];
+    let host = t.home.join(".config/ikarus/host");
+    let run = |planet, error| t.check(&[&step[..], &[planet]].concat(), error);
+    run(
+        "my-project",
+        "There is no planet my-project. A planet is a project that Ikarus knows. `ikarus plots declare` makes one",
+    );
+    assert!(!host.exists());
+    let job = t
+        .home
+        .join(".config/ikarus/overlay/bots/Dispatcher/SOUL.md");
+    put(&job, "my own text");
+    for dir in job.ancestors().skip(1).take(4) {
+        mode(dir, 0o700);
+    }
+    run("slopmeister", "bot job already exists");
+    assert!(!host.exists());
+    fs::remove_file(job).unwrap();
+    t.ok(&["onboard", "--headless"]);
+    assert!(settings(&t).contains(LINE), "{}", settings(&t));
+}
+
+/// A switch with a wrong value names its file and line.
+#[test]
+fn a_switch_that_is_no_switch_is_named() {
+    let t = onboard::empty();
+    let file = t.home.join(".config/ikarus/config.toml");
+    for value in ["\"false\"", "0", "no"] {
+        put(&file, format!("# mine\n[features]\nbots = {value}\n"));
+        let step = ["onboard", "--headless", "--step", "bots"];
+        t.check(&step, "config.toml line 3: ");
+    }
 }
