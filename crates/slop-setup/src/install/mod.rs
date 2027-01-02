@@ -108,10 +108,11 @@ mod files;
 mod hooks;
 mod rollback;
 mod settings;
-pub(crate) use files::{HELD, atomic, parents, sweep, temporary, temporary_name};
+pub(crate) use files::{HELD, atomic, parents, sweep};
 use files::{PAYLOAD, existing};
 pub use hooks::delivered;
 use rollback::{Change, Entry, Snapshot};
+pub(crate) use slop_core::paths::{temporary, temporary_name};
 
 impl Install {
     fn report(&mut self, verb: &str, path: &Path) {

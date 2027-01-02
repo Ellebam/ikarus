@@ -89,12 +89,21 @@ fn status(
     Ok((row, missing > 0 || duplicated > 0 || collisions > 0))
 }
 
-pub(super) fn rows(home: &Path, source: &crate::install::Distribution) -> io::Result<Vec<String>> {
+pub(super) fn rows(
+    home: &Path,
+    source: &crate::install::Distribution,
+    on: bool,
+) -> io::Result<Vec<String>> {
     let manifest = &source.manifest;
     let roster = crate::install::bots::Roster::new(home, manifest.as_ref(), true)?;
     skills::complete(&roster.refused)?;
     if roster.homes.is_empty() && roster.pending.is_empty() {
-        return Ok(vec!["bots: ok, no bots configured".into()]);
+        let why = if on {
+            "no bots configured"
+        } else {
+            "switched off"
+        };
+        return Ok(vec![format!("bots: ok, {why}")]);
     }
     let inventory = skills::inventory(home, &source.dist);
     let mut repos = std::cell::OnceCell::new();

@@ -404,16 +404,11 @@ fn two_places(home: &Path, cellar: &Path) -> Option<String> {
     ))
 }
 
-fn has_context(cellar: &Path) -> bool {
-    if cellar.read_dir().is_err() {
-        return false;
-    }
-    cellar.join("CONTEXT.md").is_file()
-        || cellar.join("fields").read_dir().is_ok_and(|fields| {
-            fields
-                .flatten()
-                .any(|field| field.path().join("CONTEXT.md").is_file())
-        })
+/// Ikarus takes any folder of notes as it is, so an empty one and one that cannot be read are wrong.
+fn holds_notes(cellar: &Path) -> bool {
+    cellar
+        .read_dir()
+        .is_ok_and(|mut entries| entries.any(|entry| entry.is_ok()))
 }
 
 // The agy guard refuses every command when it cannot read its settings or evaluate one rule,
@@ -482,7 +477,7 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
             "mainframe: ok, switched off"
         } else if let Some(text) = &two {
             text
-        } else if has_context(Path::new(cellar)) {
+        } else if holds_notes(Path::new(cellar)) {
             "mainframe: ok"
         } else if args.get_one::<String>("cellar").is_none()
             && config.source("paths.cellar") == Some(slop_core::config::Source::Default)
@@ -526,7 +521,7 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
     rows.extend(
         source
             .as_ref()
-            .and_then(|s| bots::rows(&home, s).ok())
+            .and_then(|s| bots::rows(&home, s, config.bots()).ok())
             .unwrap_or_else(|| vec!["bots: unknown, check source inventory and bot homes".into()]),
     );
     rows.extend(declared(&paths, modules));
@@ -534,19 +529,14 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
 }
 
 #[test]
-fn cellar_accepts_root_or_field_context() {
+fn any_folder_with_something_in_it_holds_notes() {
     let temp = tempfile::tempdir().unwrap();
     let cellar = temp.path().join("cellar");
-    assert!(!has_context(&cellar));
+    assert!(!holds_notes(&cellar));
     std::fs::create_dir(&cellar).unwrap();
-    assert!(!has_context(&cellar));
-    let field = cellar.join("fields/example");
-    std::fs::create_dir_all(&field).unwrap();
-    std::fs::write(cellar.join("fields/CONTEXT.md"), "# Index").unwrap();
-    assert!(!has_context(&cellar));
-    std::fs::write(field.join("CONTEXT.md"), "# Example").unwrap();
-    assert!(has_context(&cellar));
-    assert!(has_context(&field));
+    assert!(!holds_notes(&cellar));
+    std::fs::write(cellar.join("note.txt"), "mine").unwrap();
+    assert!(holds_notes(&cellar));
 }
 
 #[test]

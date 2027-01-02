@@ -1,3 +1,6 @@
+mod edit;
+pub use edit::set;
+
 use crate::paths::{self, Paths};
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
@@ -151,6 +154,10 @@ impl Config {
     /// Whether this computer uses the notes. Without the setting it does.
     pub fn mainframe(&self) -> bool {
         self.get("features.mainframe").and_then(Value::as_bool) != Some(false)
+    }
+    /// Whether this computer has bots. Without the setting a text may name one, as before the setting existed.
+    pub fn bots(&self) -> bool {
+        self.get("features.bots").and_then(Value::as_bool) != Some(false)
     }
     pub fn source(&self, key: &str) -> Option<Source> {
         self.sources

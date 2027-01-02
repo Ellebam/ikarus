@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState } from 'react'
+import { answerForm } from '#shared/ikarus/board-answer'
+import type { BoardDraft, BoardOutcome, BoardQuestion } from '#shared/ikarus/board-answer'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { AnswerChoices } from './AnswerChoices'
+import { dropDraft, keepDraft, readDraft } from './drafts'
+
+// A click meant for the page before must not land on a button of this one.
+const SETTLE_MS = 600
+
+const SAID: Record<BoardOutcome, string> = {
+  stored: 'Saved.',
+  taken: 'Not saved. This question already has an answer.',
+  removed: 'Not saved. This question was removed.',
+  gone: 'Not saved. This question is gone.',
+  invalid: 'Not saved. The board did not accept this answer. Load the question again.',
+  refused: 'Not saved. The board does not know this app yet. Answer on the board page.',
+  unclear: 'No clear reply came, so this may or may not be saved. You can send again, the board takes only one answer.',
+  incomplete: 'Choose an option or write an answer first.',
+  'too-long': 'Not sent. The text is longer than the board takes.'
+}
+const CLOSED: readonly BoardOutcome[] = ['stored', 'taken', 'removed', 'gone']
+
+type Action = { kind: string; target: Record<string, unknown>; text?: string; command: string }
+
+/** Parts that this screen cannot show yet. Nobody should answer a question without seeing all of it. */
+const needsBoardPage = (question: BoardQuestion): boolean =>
+  question.context.startsWith('#!opendil/') || (Array.isArray(question.images) && question.images.length > 0)
+
+function Table({ headers, rows }: { headers: string[]; rows: string[][] }) {
+  return (
+    <div className="overflow-x-auto rounded-md border border-border" tabIndex={0} role="region" aria-label="Table of this question">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr>{headers.map((cell, index) => <th key={index} className="border-b border-border px-3 py-2 font-medium">{cell}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index}>{row.map((cell, place) => <td key={place} className="px-3 py-2 align-top">{cell}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+const CODE = 'overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap wrap-anywhere'
+
+export type AnswerScreenProps = {
+  question: BoardQuestion
+  send: (number: number, draft: BoardDraft) => Promise<BoardOutcome>
+  onClose: () => void
+  onSaved?: () => void
+}
+
+/** One question of the board with its answer. "Saved" stands here only after the board said so. */
+export function AnswerScreen({ question, send, onClose, onSaved }: AnswerScreenProps) {
+  const [draft, setDraft] = useState(() => readDraft(question))
+  const [outcome, setOutcome] = useState<BoardOutcome | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [settled, setSettled] = useState(false)
+  const sending = useRef(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  const closed = outcome !== null && CLOSED.includes(outcome)
+  const elsewhere = needsBoardPage(question)
+  const locked = busy || closed
+  const change = (part: BoardDraft): void => {
+    const next = { ...draft, ...part }
+    setDraft(next)
+    keepDraft(question, next)
+    setOutcome(null)
+  }
+  const submit = async (whole: BoardDraft): Promise<void> => {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    setOutcome(null)
+    const said = await send(question.number, whole).catch((): BoardOutcome => 'unclear')
+    sending.current = false
+    setBusy(false)
+    setOutcome(said)
+    if (said === 'stored') {
+      dropDraft(question)
+      onSaved?.()
+    }
+  }
+  const { action: _pressed, ...words } = draft
+  const ready = 'form' in answerForm(question, words, '')
+  const actions = question.actions as Action[] | null
+  const table = question.table as { headers: string[]; rows: string[][] } | null | undefined
+  const note = draft.note ?? ''
+
+  return (
+    <div className="h-full min-h-0 overflow-y-auto">
+    <article aria-labelledby="ikarus-question" className="mx-auto grid w-full max-w-2xl gap-5 px-4 py-6">
+      <header className="grid gap-1">
+        <p className="text-xs text-muted-foreground tabular-nums">Question {question.number}</p>
+        <h1 id="ikarus-question" className="text-lg leading-6 font-semibold wrap-anywhere">{question.title}</h1>
+      </header>
+      {elsewhere ? (
+        <p role="note" className="text-sm">This question has a document or pictures. Read and answer it on the board page.</p>
+      ) : (
+        <>
+          {question.context ? <p className="text-sm leading-6 whitespace-pre-wrap wrap-anywhere">{question.context}</p> : null}
+          {table ? <Table {...table} /> : null}
+          {question.recommendation ? (
+            <div className="border-l-2 border-border pl-3 text-sm leading-6 wrap-anywhere">
+              <p className="text-xs text-muted-foreground">Recommendation</p>
+              {question.recommendation}
+            </div>
+          ) : null}
+          {actions ? (
+            <div className="grid gap-4">
+              {actions.map((action, index) => (
+                <section key={index} aria-label={`Action ${index + 1}`} className="grid gap-2 rounded-md border border-border p-3">
+                  <h2 className="text-sm font-medium">{index + 1}. {action.kind}</h2>
+                  <dl className="grid gap-1 text-sm">
+                    {Object.entries(action.target).map(([name, value]) => (
+                      <div key={name} className="flex flex-wrap gap-x-2">
+                        <dt className="text-muted-foreground">{name}</dt>
+                        <dd className="min-w-0 wrap-anywhere">{String(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {action.text ? <pre className={CODE}>{action.text}</pre> : null}
+                  <pre className={CODE}>{action.command}</pre>
+                  <Button type="button" variant="outline" className="justify-self-start" disabled={locked || !settled} onClick={() => void submit({ note, action: index + 1 })}>
+                    Approve {index + 1}
+                  </Button>
+                </section>
+              ))}
+              {question.approve_all ? (
+                <Button type="button" variant="outline" className="justify-self-start" disabled={locked || !settled} onClick={() => void submit({ note, action: 'all' })}>
+                  Approve all
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <AnswerChoices question={question} draft={draft} change={change} disabled={locked} />
+          )}
+          <label className="grid gap-1.5 text-sm">
+            <span className="text-muted-foreground">Your own words</span>
+            <Textarea rows={3} value={note} readOnly={locked} onChange={(event) => change({ note: event.target.value })} />
+          </label>
+        </>
+      )}
+      <p role="status" className="min-h-5 text-sm leading-5">{busy ? 'Sending' : outcome ? SAID[outcome] : ''}</p>
+      <footer className="flex flex-wrap gap-2">
+        {elsewhere || closed ? null : (
+          <Button type="button" disabled={locked || !settled || !ready} onClick={() => void submit(words)}>
+            {actions ? 'Send note without approval' : 'Send answer'}
+          </Button>
+        )}
+        <Button type="button" variant="ghost" onClick={onClose}>Back</Button>
+      </footer>
+    </article>
+    </div>
+  )
+}

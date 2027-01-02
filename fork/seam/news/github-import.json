@@ -1,0 +1,10 @@
+{
+  "file": "src/main/automations/bot-automation-service-wiring.ts",
+  "line": "import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'",
+  "text": [
+    "import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'",
+    "import { hearGitHub } from '../ikarus/hear-github-runtime'"
+  ],
+  "reason": "The makers of Orca listen to GitHub on their servers. Ikarus does not call them, so it looks itself, and for now only writes down what it hears.",
+  "test": "fork/test/hear-github.test.mjs"
+}

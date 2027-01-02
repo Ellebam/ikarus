@@ -14,7 +14,17 @@ pub const COMMANDS: &[Command] = &[Command {
         (
             "step",
             1,
-            "Do only this step, `bots`, `browser` or `install`",
+            "Do only this step, `bots`, `browser`, `install`, `service` or `service-off`",
+        ),
+        (
+            "from",
+            1,
+            "Server package on this computer, with --step service",
+        ),
+        (
+            "checksum",
+            1,
+            "SHA-256 that the package must have, with --from",
         ),
         ("bot", 2, "Name of a bot and its planet, repeatable"),
     ],
@@ -96,6 +106,8 @@ pub(crate) fn browser(home: &Path, apply: bool) -> io::Result<()> {
 mod adopt;
 mod bots;
 mod computer;
+mod notes;
+mod service;
 use bots::job;
 
 pub(crate) fn ask(text: &str) -> io::Result<String> {
@@ -138,6 +150,18 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
         return adopt::run(&home, args);
     }
     let step = args.get_one::<String>("step").map_or("all", String::as_str);
+    let package = match (
+        args.get_one::<String>("from"),
+        args.get_one::<String>("checksum"),
+    ) {
+        (Some(file), Some(sum)) if step == "service" => Some((Path::new(file), sum.as_str())),
+        (None, None) => None,
+        _ => {
+            return Err(io::Error::other(
+                "a package needs --step service --from FILE --checksum SHA256",
+            ));
+        }
+    };
     let interactive =
         !args.get_flag("headless") && io::stdin().is_terminal() && !args.get_flag("json");
     let wanted = args
@@ -146,13 +170,23 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
         .unwrap_or_default();
     match step {
         "all" => computer::all(&home, &wanted, interactive, modules),
+        "service" => service::Service::new(&home).set_up(package),
+        "service-off" => service::Service::new(&home).take_away(),
         "browser" => browser(&home, true).map(|()| "agent-browser: ok".into()),
         "bots" | "install" => {
             let mut results = vec![];
+            // The texts for the home follow the settings, so the answer about bots comes first.
+            let choice = match step {
+                "bots" => Some(bots::choice(&home, !wanted.is_empty(), interactive)?),
+                _ => None,
+            };
             let mut source = Source::find(&home, &mut results)?;
             let mut checks = vec![];
-            if step == "bots" {
-                checks = declare(&home, &mut source, &wanted, interactive)?;
+            if let Some(choice) = choice {
+                match declare(&home, &mut source, &wanted, choice, interactive)? {
+                    Ok(rows) => checks = rows,
+                    Err(without) => results.push(format!("Bots: {without}")),
+                }
             }
             if interactive {
                 eprintln!("{}", source.files.preview(&home)?);
@@ -168,16 +202,17 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
     }
 }
 
-/// Adds the wanted bots to the list of bots and says how each one comes to life.
+/// Adds the wanted bots to the list of bots and says how each one comes to life. Without bots it gives the line that
+/// says so as the error.
 fn declare(
     home: &Path,
     source: &mut Source,
     wanted: &[&String],
+    choice: bots::Choice,
     interactive: bool,
-) -> io::Result<Vec<String>> {
-    let listed = config::bots::path(&config::bots::overlay(home)?)?.try_exists()?;
-    if wanted.is_empty() && !interactive && !listed {
-        return Ok(vec![]);
+) -> io::Result<Result<Vec<String>, String>> {
+    if let bots::Choice::Without(text) = choice {
+        return Ok(Err(text));
     }
     let unpacked;
     let root = match &source.checkout {
@@ -190,11 +225,12 @@ fn declare(
         }
     };
     let add = |name: &str, plots: &str, ask| job(home, &root, &source.files.dist, name, plots, ask);
-    if !wanted.is_empty() {
-        for [name, plots] in wanted.as_chunks::<2>().0 {
-            add(name, plots, false)?;
-        }
-    } else if interactive {
+    let paths = Paths::new(home)?;
+    for [name, plots] in wanted.as_chunks::<2>().0 {
+        add(name, plots, false)?;
+    }
+    if matches!(choice, bots::Choice::Name) {
+        let mut some = false;
         loop {
             let name = ask(
                 "Which bot should manage planets? Use Dispatcher for the main bot. Enter to finish.",
@@ -207,10 +243,21 @@ fn declare(
                 &ask("Which planets? Separate names with commas.")?,
                 true,
             )?;
+            some = true;
+        }
+        if !some {
+            let without = bots::without(&paths)?;
+            source.files = Source::files(home, source.checkout.as_deref())?;
+            return Ok(Err(without));
         }
     }
+    // A person who wrote no bots by hand keeps that until they want one.
+    let wants = !wanted.is_empty() || matches!(choice, bots::Choice::Name);
+    if !config::load(home)?.bots() && (wants || computer::ours(&paths)) {
+        bots::set(&paths, true)?;
+    }
     source.files = Source::files(home, source.checkout.as_deref())?;
-    bots::instructions(home, &root, interactive)
+    bots::instructions(home, &root, interactive).map(Ok)
 }
 
 #[test]

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Changes the visible name in a release with our changes and checks the result, on any computer: fork/names.sh <release>
+# Changes the visible name and the pictures in a release with our changes and checks the result, on any computer: fork/names.sh <release>
 # The checks of the release itself say whether its programs still fit together and each language file still fits the code.
 set -euo pipefail
 tree=$(cd "$1" && pwd)
@@ -10,7 +10,8 @@ cd "$tree"
 
 step dependencies bash .github/scripts/install-desktop-dependencies.sh
 step names node "$fork/names.mjs" "$tree"
-step our-tests env IKARUS_TREE="$tree" node --test "$fork/test/names.test.mjs"
+step pictures node "$fork/pictures.mjs" "$tree"
+step our-tests env IKARUS_TREE="$tree" node --test "$fork/test/names.test.mjs" "$fork/test/pictures.test.mjs" "$fork/test/star.test.mjs"
 step languages pnpm run verify:localization-catalog
 step first-language pnpm run verify:localization-runtime-catalog
 step types pnpm run typecheck

@@ -80,6 +80,18 @@ function forms(path, line, text) {
   })
 }
 
+/** Turkish endings follow the last sounds of the name, and so does the Spanish word for and. */
+const TURKISH = { 'yı': 'u', 'sı': 'u', 'nın': 'un', ya: 'a', da: 'ta', dan: 'tan', daki: 'taki', 'sında': 'unda', 'nızın': 'unuzun' }
+function sounds(path, line, text) {
+  if (path.endsWith('/es.json')) return text.replace(new RegExp(`(?<!\\p{L})([yY])(?= ${name}(?!\\p{L}))`, 'gu'), (word) => (word === 'y' ? 'e' : 'E'))
+  if (!path.endsWith('/tr.json')) return text
+  return text.replace(new RegExp(`(?<=${name}['’])\\p{L}+`, 'gu'), (ending) => {
+    if (TURKISH[ending]) return TURKISH[ending]
+    if (!Object.values(TURKISH).includes(ending)) stop(path, line, `a Turkish ending that fork/names.mjs does not know: ${short(text)}`)
+    return ending
+  })
+}
+
 /** One text of one file. `kind` says who reads it: seen, text, compared or key. `whole` is the text with the parts around it. */
 function decide(path, line, text, kind, whole = text) {
   if (kind === 'key') return text
@@ -269,7 +281,10 @@ function native(path, text) {
   }).join('\n')
 }
 function locale(path, text) {
-  return text.replace(/("(?:[^"\\]|\\.)*"\s*:\s*")((?:[^"\\]|\\.)*)"/g, (_, key, value, at) => `${key}${decide(path, () => lineOf(text, at), value, 'seen')}"`)
+  return text.replace(/("(?:[^"\\]|\\.)*"\s*:\s*")((?:[^"\\]|\\.)*)"/g, (_, key, value, at) => {
+    const line = () => lineOf(text, at)
+    return `${key}${sounds(path, line, decide(path, line, value, 'seen'))}"`
+  })
 }
 /** Every other kind of file, line by line. */
 const lines = (path, text) => text.split('\n').map((line, i) => (COMMENT.test(line) ? line : decide(path, i + 1, line, 'text'))).join('\n')
@@ -280,7 +295,17 @@ function html(path, text) {
 function main() {
   const root = resolve(process.argv[2] ?? '')
   if (!process.argv[2] || !existsSync(join(root, 'package.json'))) throw new Error('usage: node fork/names.mjs <folder of the release> [--check]')
-  const { parse } = createRequire(join(root, 'package.json'))('@babel/parser')
+  // The build of the phone app installs only its own packages, and there the parser lies one floor deeper.
+  const from = ['package.json', 'mobile/node_modules/.pnpm/package.json'].map((place) => createRequire(join(root, place)))
+  const load = from.find((one) => {
+    try {
+      return one.resolve('@babel/parser')
+    } catch {
+      return false
+    }
+  })
+  if (!load) throw new Error('install the packages of the release or of its phone app first, the parser for the code is missing')
+  const { parse } = load('@babel/parser')
   const left = (path) => words.files.find((entry) => path === entry.path || path.startsWith(`${entry.path}/`))
   const all = new Map()
   for (const path of PLACES.flatMap((place) => files(root, place))) {

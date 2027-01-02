@@ -1,0 +1,117 @@
+# Commands that look at the computer or set it up.
+
+["check"]
+exit = 1
+err = 'set SLOPMEISTER_PRIVATE_PATTERNS to a nonempty, owner-only file of valid private identifier patterns outside the repository'
+
+["codex-plugin check"]
+files = { ".codex/config.toml" = "[plugins.\"demo@example\"]\nenabled = true\n" }
+exit = 0
+out = 'no modified Codex plugin hooks'
+
+["codex-plugin sync"]
+files = { ".codex/config.toml" = "[plugins.\"demo@example\"]\nenabled = true\n" }
+exit = 0
+out = 'no modified Codex plugin hooks'
+
+["collect"]
+shallow = 'a good call would send the state of the computer without end'
+exit = 1
+err = 'Local collection unavailable'
+
+["config check"]
+exit = 0
+out = 'configuration valid'
+
+["config show"]
+exit = 0
+out = '''
+features.core = true (Default)
+paths.cellar = "<home>/.slop/cellar" (Default)
+paths.sessions = "<home>/.slop/sessions" (Default)
+paths.skills = unset'''
+
+["doctor"]
+env = { "IKARUS_PORT" = '1' }
+files = { ".config/ikarus/board.json" = '{"port":1}' }
+mac = 'the command asks other programs of the system there'
+exit = 0
+out = '''
+tool:git: ok
+[...]tool:op: ok
+[...]orca:runtime: problem, start Orca
+orca:hooks: unknown, check Orca
+[...]command:ikarus: problem, follow First install in docs/releases.md
+[...]bots: ok, no bots configured
+[...]'''
+calls = [
+    'agy login --status',
+    'claude auth status',
+    'gh auth status',
+    'git -C <home> config --get user.name',
+    'glab auth status',
+    'node --version',
+    'orca-ide status --json',
+    'rclone listremotes',
+    'tailscale status --json',
+    '[...]',
+]
+
+["install"]
+args = ['--diff', 'gitconfig']
+exit = 1
+err = 'unknown managed install path'
+
+["install clean"]
+exit = 0
+out = 'no legacy entries'
+
+["install drift"]
+exit = 1
+err = 'no matching rendered files'
+
+["node gc"]
+exit = 0
+out = 'kept 0 releases, removed 0'
+
+["node schedule"]
+args = ['weekly']
+exit = 1
+err = 'weekly has no settings file <home>/.config/ikarus/weekly.json, to pause the job create weekly-paused beside it'
+
+["node status"]
+files = { ".config/ikarus/host" = "demo-host\n" }
+exit = 1
+err = 'missing bots host'
+
+["node units"]
+args = ['--check']
+exit = 0
+out = '0 enabled units'
+
+["onboard"]
+args = ['--headless', '--step', 'bots']
+exit = 0
+out = '''
+[...]install .claude/settings.json
+[...]'''
+
+["quality"]
+exit = 1
+err = 'set SLOPMEISTER_PRIVATE_PATTERNS to a nonempty, owner-only file of valid private identifier patterns outside the repository'
+
+["receive"]
+args = ['a', 'b']
+env = { "SSH_ORIGINAL_COMMAND" = 'x' }
+exit = 1
+err = 'Snapshot refused'
+
+["render"]
+args = ['--rollback']
+exit = 1
+err = 'no previous overlay'
+
+["update"]
+args = ['--rollback']
+exit = 1
+err = 'no previous release'

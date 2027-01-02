@@ -201,6 +201,10 @@ mod adopt;
 mod hooks;
 #[path = "setup/names.rs"]
 mod names;
+#[path = "setup/no_bots.rs"]
+mod no_bots;
+#[path = "setup/notes.rs"]
+mod notes;
 #[path = "setup/onboard.rs"]
 mod onboard;
 #[path = "setup/overlay.rs"]

@@ -133,15 +133,11 @@ pub(super) fn apply(
             )?;
         }
     }
-    let installed = home.join(".local/bin/slop");
-    for executable in [
-        "slop",
-        binary.to_str().ok_or("invalid release path")?,
-        installed.to_str().ok_or("invalid install path")?,
-        "~/.local/bin/slop",
-    ]
-    .into_iter()
-    .flat_map(names::both)
+    let programs = slop_policy::rules::programs(home, Some(binary));
+    for executable in programs
+        .map_err(|_| "invalid release or install path")?
+        .iter()
+        .flat_map(|program| names::both(program))
     {
         add(vec![&executable, "deliver"], ship, proof)?;
         add(vec![&executable, "--json", "deliver"], ship, proof)?;

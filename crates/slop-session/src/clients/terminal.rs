@@ -1,11 +1,14 @@
-use super::{orca, quote};
+use super::{ask, orca, quote};
 use crate::{
-    claims::Claim,
+    claims::{Claim, LOST},
     launch::{Options, pin::ensure, sheet},
     repository, workspace,
 };
 use serde_json::{Value, json};
-use slop_core::api::state;
+use slop_core::api::{
+    app::{self, App},
+    state,
+};
 use slop_spine::profile::Resolved;
 use std::{
     fs,
@@ -121,7 +124,10 @@ pub(super) fn resolved_records(home: &Path) -> Result<PathBuf, String> {
 
 /// The terminal that the launcher files of this name belong to.
 fn bound(home: &Path, name: &str) -> Result<Option<String>, String> {
-    let file = records(home).join(format!("{name}.orca"));
+    owner(&records(home).join(format!("{name}.orca")))
+}
+
+fn owner(file: &Path) -> Result<Option<String>, String> {
     if !file
         .symlink_metadata()
         .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
@@ -141,10 +147,64 @@ fn bound(home: &Path, name: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// The app that opened the tab of this start.
+pub(super) fn opener(start: &Value) -> Result<&'static App, String> {
+    let name = start["app"].as_str();
+    app::named(name).ok_or_else(|| {
+        let name = super::sanitize_text(name.unwrap_or_default(), 64);
+        format!("this program does not know the app {name} of the worker. Update Ikarus")
+    })
+}
+
+/// The last start of this workspace and its app. Without a start it is the app of the caller.
+fn last(ws: &Path) -> Result<(Value, &'static App), String> {
+    // The owner of a proof session is asked for by its name alone.
+    let named = ws.as_os_str().is_empty();
+    let dir = (!named).then(|| workspace::location(ws).ok()).flatten();
+    let start = dir.and_then(|dir| state::load::<Value>(&dir.join("pending.json")).ok());
+    match start {
+        Some(start) => opener(&start).map(|app| (start, app)),
+        None => Ok((Value::Null, app::current())),
+    }
+}
+
+/// Whether the launcher ended before it knew the tab of this start. Then the tab names itself. Older releases wrote no
+/// app, and their tabs do not do that.
+pub(super) fn open(start: &Value) -> bool {
+    start["app"].is_string() && start["terminal"].is_null()
+}
+
+/// Whether the tab of such a start can still be on its way.
+fn arriving(start: &Value) -> bool {
+    let age = crate::worker::now().checked_sub(start["time"].as_u64().unwrap_or(0));
+    let young = open(start) && age.is_some_and(|ms| ms < 10_000);
+    if young {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    young
+}
+
+/// Gives a start to the first tab that asks and returns the tab that has it.
+pub(super) fn take(file: &Path, handle: &str) -> Result<String, String> {
+    let dir = file.parent().ok_or("missing launcher storage")?;
+    let save = || {
+        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+        tmp.write_all(handle.as_bytes())?;
+        tmp.persist_noclobber(file).map_err(|e| e.error)
+    };
+    match save() {
+        Ok(_) => Ok(handle.into()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            owner(file)?.ok_or("the terminal record is gone".into())
+        }
+        Err(e) => Err(format!("cannot save the terminal record: {e}")),
+    }
+}
+
 /// The saved terminal of a worker, as the sender of a job that has none. Orca also takes a closed one.
 pub(crate) fn sender(ws: &Path, home: &Path, name: &str) -> Result<String, String> {
     let handle = bound(home, name)?.ok_or("the worker has no saved terminal")?;
-    let list = orca(&["terminal", "list", "--limit", "1000"])?;
+    let list = ask(last(ws)?.1, &["terminal", "list", "--limit", "1000"])?;
     let mut rows = list["terminals"].as_array().into_iter().flatten();
     if rows.any(|r| r["handle"] == handle && r["worktreePath"] != serde_json::json!(ws)) {
         return Err("the saved terminal belongs to another workspace now".into());
@@ -162,8 +222,21 @@ pub(crate) fn taken(ws: &Path, home: &Path, name: &str) -> Result<bool, String> 
 }
 
 pub(crate) fn known(ws: &Path, home: &Path, name: &str) -> Result<Option<String>, String> {
+    let (start, app) = last(ws)?;
+    loop {
+        let found = listed(app, ws, home, name);
+        let unowned = |e: &String| e.starts_with(UNOWNED);
+        if !found.as_ref().is_err_and(unowned) || !arriving(&start) {
+            return found;
+        }
+    }
+}
+
+const UNOWNED: &str = "unowned terminal";
+
+fn listed(app: &App, ws: &Path, home: &Path, name: &str) -> Result<Option<String>, String> {
     let handle = bound(home, name)?;
-    let list = orca(&["terminal", "list", "--limit", "1000"])?;
+    let list = ask(app, &["terminal", "list", "--limit", "1000"])?;
     if list["truncated"] != false {
         return Err("incomplete terminal list".into());
     }
@@ -190,7 +263,8 @@ pub(crate) fn known(ws: &Path, home: &Path, name: &str) -> Result<Option<String>
                 .collect();
             let shown = repository::sanitize(&format!("{id} \"{title}\""));
             return Err(format!(
-                "unowned terminal {shown} in workspace. Look at it, close it in Orca, then repeat this command"
+                "{UNOWNED} {shown} in workspace. Look at it, close it in {}, then repeat this command",
+                app.name
             ));
         }
     }
@@ -375,6 +449,10 @@ pub(crate) fn new_worker(o: &Options, start: &str, repo: Option<&Path>, saved: &
     } else if o.tool() == "opencode" {
         parts.push("--model <provider/model>".into());
     }
+    if let Some(home) = std::env::var_os("HOME") {
+        let file = records(Path::new(&home)).join(format!("{}.tier", o.name));
+        parts.extend(crate::launch::tier::again(o, &file));
+    }
     for (key, option) in [
         ("weekly_update", "--weekly-update"),
         ("weekly_housekeeping", "--weekly-housekeeping"),
@@ -455,10 +533,15 @@ pub(crate) fn format_post_write(
     format!("{cause}; exists: {exists}; retry: {retry}")
 }
 
+/// A later look found that another worker has the issue.
+const KEPT: &str = ". This worker goes on. Look who has the issue. When its label is gone, confirm again or use --abandon with a handoff";
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct StartMode {
     pub(crate) remote: bool,
     pub(crate) probe: bool,
+    /// What the switch for the notes said at the check. A restart follows the mark of its worker instead, so it has none.
+    pub(crate) notes: Option<bool>,
 }
 
 fn repo_list() -> Result<Value, String> {
@@ -495,6 +578,18 @@ pub(crate) fn preflight_start(
     Ok(())
 }
 
+/// Ends a start that can still get its tab. The last look of that tab finds no sheet then.
+pub(crate) fn retract(ws: &Path) -> Result<bool, String> {
+    let (mut start, _) = last(ws)?;
+    let cut = open(&start);
+    if cut {
+        start["sheet"] = Value::Null;
+        let file = workspace::location(ws)?.join("pending.json");
+        state::save(&file, &start).map_err(|_| "cannot end the pending launch")?;
+    }
+    Ok(cut)
+}
+
 pub(crate) fn stop(ws: &Path, home: &Path, name: &str, caller: Option<&str>) -> Result<(), String> {
     let closed = close(ws, home, name, caller)?;
     settle(ws, home, name, closed)
@@ -514,7 +609,12 @@ pub(crate) fn close(
             return Err("foreign identity".into());
         }
     }
-    let saved = known(ws, home, name)?;
+    let (start, app) = last(ws)?;
+    let mut saved = known(ws, home, name)?;
+    // The tab can come later than the end of its launcher, and the app can list it later still.
+    while saved.is_none() && arriving(&start) {
+        saved = known(ws, home, name)?;
+    }
     if caller.is_some() && caller != saved.as_deref() {
         return Err("calling terminal changed".into());
     }
@@ -524,7 +624,7 @@ pub(crate) fn close(
     if caller.is_none() && std::env::var("ORCA_TERMINAL_HANDLE").ok().as_ref() == Some(&handle) {
         return Err("live or current terminal".into());
     }
-    let closed = orca(&["terminal", "close", "--terminal", &handle])?;
+    let closed = ask(app, &["terminal", "close", "--terminal", &handle])?;
     if closed["close"]["handle"] != handle || closed["close"]["ptyKilled"] != true {
         return Err("unconfirmed terminal stop".into());
     }
@@ -613,7 +713,7 @@ fn create_terminal_with<F>(
     ws: &Path,
     directory: bool,
     title: &str,
-    command: &Path,
+    command: &str,
     window: std::time::Duration,
     sleep_step: std::time::Duration,
     mut call: F,
@@ -625,7 +725,6 @@ where
     // The window limits when a call may start. Each call keeps its full time.
     let deadline = Instant::now() + window;
     let selector = format!("path:{}", ws.display());
-    let quoted = quote(&command.to_string_lossy());
     let mut retries = 0u32;
     loop {
         match call(
@@ -637,7 +736,7 @@ where
                 "--title",
                 title,
                 "--command",
-                &quoted,
+                command,
             ],
             Duration::from_secs(30),
         ) {
@@ -675,7 +774,7 @@ fn create_terminal(
     ws: &Path,
     directory: bool,
     title: &str,
-    command: &Path,
+    command: &str,
 ) -> Result<(String, u32), super::OrcaError> {
     create_terminal_with(
         ws,
@@ -745,7 +844,11 @@ pub(crate) fn start(
     (login, policy): (&Path, super::Policy),
     (branches, mode): (Option<std::collections::BTreeSet<String>>, StartMode),
 ) -> Result<(Value, Value), String> {
-    let StartMode { remote, probe } = mode;
+    let StartMode {
+        remote,
+        probe,
+        notes,
+    } = mode;
     let home = PathBuf::from(std::env::var_os("HOME").ok_or("missing HOME")?);
     let ws = Path::new(s["worktree"].as_str().ok_or("missing workspace")?);
     let wrap = |cause: String, terminal_note: &str, phase: RetryPhase| {
@@ -757,7 +860,7 @@ pub(crate) fn start(
     };
     // Where a restart would refuse the change too, a new worker goes on.
     let stale = |cause: String, terminal_note: &str| {
-        if sheet::restarts(ws, s) {
+        if sheet::restarts(ws, s, notes) {
             return wrap(cause, terminal_note, RetryPhase::Redispatch);
         }
         let given = claim.map_or(Ok(()), |claim| claim.give_back(ws));
@@ -783,14 +886,21 @@ pub(crate) fn start(
     if o.has("confirm") {
         let refuse = |cause: &str| wrap(cause.into(), "nothing to confirm", RetryPhase::Redispatch);
         start = state::load(&pending).map_err(|_| refuse("no pending launch"))?;
-        let Some(open) = known(ws, &home, &o.name)? else {
+        let Some(tab) = known(ws, &home, &o.name)? else {
             return Err(refuse("the launch has no open terminal"));
         };
+        let cut = open(&start);
+        if cut {
+            start["terminal"] = json!(tab);
+        }
         if start["workspace"] != json!(ws)
             || start["tool"] != o.tool()
-            || start["terminal"] != json!(open)
+            || start["terminal"] != json!(tab)
         {
             return Err(refuse("pending launch mismatch"));
+        }
+        if cut {
+            state::save(&pending, &start).map_err(|_| refuse("cannot bind terminal"))?;
         }
     } else {
         register(ws, s["directory"] == true)
@@ -851,18 +961,26 @@ pub(crate) fn start(
         write(&file("command"), &line, 0o700)
             .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
         // A refusal here leaves no claim, no record of a try and no terminal.
-        sheet::look(ws, s, &file("md")).map_err(|e| stale(e, "no terminal started"))?;
+        sheet::look(ws, s, notes, &file("md")).map_err(|e| stale(e, "no terminal started"))?;
         if let Some(claim) = claim {
             claim
                 .pending(ws, &o.plot, &file("md"))
                 .map_err(|e| wrap(e, "no terminal started", RetryPhase::Redispatch))?;
         }
-        start = json!({"workspace":ws,"task":o.name,"session":session,"tool":o.tool(),"kickoff_sha256":s["sheet"]["kickoff_sha256"],"sheet":sheet::digest(s),"checked":sheet::checked(s),"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
+        start = json!({"workspace":ws,"task":o.name,"session":session,"tool":o.tool(),"kickoff_sha256":s["sheet"]["kickoff_sha256"],"sheet":sheet::digest(s),"checked":sheet::checked(s),"notes":notes,"app":app::current().name,"time":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()});
         if let Some(branches) = branches {
             if o.has("redispatch") {
                 start["worker"] = json!(chosen);
             }
             start["tier"] = crate::launch::tier::entry(o, chosen, branches, &file("tier"));
+        }
+        // No tab is open now. The first tab of this start writes the record again, and it has the start.
+        match fs::remove_file(file("orca")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                let cause = "cannot retire previous terminal".into();
+                return Err(wrap(cause, "no terminal started", RetryPhase::Redispatch));
+            }
+            _ => (),
         }
         state::save(&pending, &start).map_err(|_| {
             wrap(
@@ -871,8 +989,9 @@ pub(crate) fn start(
                 RetryPhase::Redispatch,
             )
         })?;
+        let tab = quote(&file("command").to_string_lossy()) + " " + &start["time"].to_string();
         let (handle, retries) =
-            match create_terminal(ws, s["directory"] == true, &o.name, &file("command")) {
+            match create_terminal(ws, s["directory"] == true, &o.name, tab.as_str()) {
                 Ok(created) => created,
                 Err(err) => {
                     let cause = format!("orca terminal create failed ({})", err.reason());
@@ -897,14 +1016,18 @@ pub(crate) fn start(
                 }
             };
         create_retries = retries;
-        write(&file("orca"), &handle, 0o600).map_err(|e| {
+        let owner = take(&file("orca"), &handle).map_err(|e| {
             wrap(
                 e,
                 &format!("terminal {handle} created in Orca"),
                 RetryPhase::Inspect,
             )
         })?;
-        start["terminal"] = json!(handle);
+        if owner != handle {
+            // The tab of an earlier start came late and took this one. The new tab starts no agent.
+            let _ = orca(&["terminal", "close", "--terminal", &handle]);
+        }
+        start["terminal"] = json!(owner);
         state::save(&pending, &start).map_err(|_| {
             wrap(
                 "cannot bind terminal".into(),
@@ -978,9 +1101,22 @@ pub(crate) fn start(
         }
     }
     if let Some(claim) = claim {
-        claim
-            .confirm(ws, &proof)
-            .map_err(|e| wrap(e, &confirmed_note, RetryPhase::Confirm))?;
+        claim.confirm(ws, &proof).map_err(|e| {
+            // Only the call that started the worker may end it. A later one can meet a worker amid its work.
+            if e != LOST || o.has("confirm") {
+                let way = if e == LOST { KEPT } else { "" };
+                return wrap(e + way, &confirmed_note, RetryPhase::Confirm);
+            }
+            let ended = stop(ws, &home, &o.name, None).and_then(|()| claim.lose(ws));
+            let (end, note) = match ended {
+                Ok(()) => ("its own worker is stopped".into(), "no terminal"),
+                Err(e) => (
+                    format!("its own worker could not be stopped: {e}"),
+                    &*confirmed_note,
+                ),
+            };
+            wrap(format!("{e}, {end}"), note, RetryPhase::Inspect)
+        })?;
     }
     let mut output = json!({"workspace":ws,"task":o.name,"tool":o.tool(),"session":proof["session"],"orca_session":proof["orca_session"],"terminal":start["terminal"],"release":s["release"],"pid":proof["pid"],"evidence":proof["evidence"],"confirmed":true});
     if create_retries > 0 {
@@ -996,7 +1132,7 @@ mod tests {
     #[test]
     fn selector_not_found_stops_at_deadline_and_never_retries_other_errors() {
         let ws = Path::new("/tmp/repo/.worktrees/slopmeister-test");
-        let cmd = Path::new("/tmp/test.command");
+        let cmd = "'/tmp/test.command' 1";
         // Only the second create call outlasts the window, so a slow host still gets two.
         let window = std::time::Duration::from_secs(2);
         let mut seen = Vec::new();
@@ -1135,7 +1271,7 @@ mod tests {
 
     #[test]
     fn a_new_worker_keeps_the_kind_of_the_saved_one() {
-        let opts = Options {
+        let mut opts = Options {
             repo: None,
             plot: "shop".into(),
             name: "shop-1".into(),
@@ -1173,5 +1309,14 @@ mod tests {
                 format!("{want} < <kickoff-file>")
             );
         }
+        let light = ["light", "a small one"].map(String::from);
+        opts.flags.insert("tier".into(), light.into());
+        opts.flags.insert("kind".into(), vec!["bounded".into()]);
+        assert_eq!(
+            new_worker(&opts, "shop", repo, &json!({})),
+            format!(
+                "ikarus launch {start} --kind bounded --tier light 'a small one' < <kickoff-file>"
+            )
+        );
     }
 }

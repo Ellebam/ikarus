@@ -24,6 +24,10 @@ fn units(home: &Path, pins: &mut BTreeSet<String>) -> io::Result<()> {
             if !["slop-", "ikarus-"].iter().any(|p| name.starts_with(p)) {
                 continue;
             }
+            // What a person adds to the service of the app, which has its own program.
+            if name == "ikarus-serve.service.d" {
+                continue;
+            }
             let meta = p.symlink_metadata()?;
             if !meta.is_file()
                 || meta.uid() != rustix::process::getuid().as_raw()
@@ -33,6 +37,9 @@ fn units(home: &Path, pins: &mut BTreeSet<String>) -> io::Result<()> {
                 return Err(invalid());
             }
             let text = fs::read_to_string(&p)?;
+            if name == "ikarus-serve.service" && text.starts_with("# Managed by Ikarus ") {
+                continue;
+            }
             for suffix in text.split("/releases/").skip(1) {
                 let (id, tail) = suffix.split_once('/').ok_or_else(invalid)?;
                 if !tail.starts_with("slop") {
