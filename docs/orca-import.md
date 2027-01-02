@@ -20,7 +20,7 @@ Three commands look at a release of Orca, copy it untouched into this repository
 
 The tag and the history of Orca stay outside, so a tag of Orca never starts a release of Ikarus.
 
-Our Mac app does not start from `orca/` yet. GitHub builds it from a release it fetches itself, and there is no guide for your own Mac. Never build inside `orca/`, because that changes its files.
+Every build of ours starts from a copy of `orca/`, as [the page for the Mac](mac-app.md) and [the page for the phone](phone-app.md) show. Never build inside `orca/`, because that changes its files.
 
 ## Check before it goes public
 
@@ -31,7 +31,7 @@ ikarus fork check <folder with the release>
 ikarus fork check
 ```
 
-The first command reads the whole folder. The second one reads what your branch brings into `orca/`, in the index, in each commit since `main` and on the disk. `task quality` runs it in every pull request. Each finding is one line with the path, the rule and the reason. What was found there is never printed.
+The first command reads the whole folder. The second one reads what your branch brings into `orca/`, in the index, in each commit since `main` and on the disk. It compares with `main` and needs the whole history, so after a clone with `--depth 1` run `git fetch --unshallow origin` first. `task quality` runs it in every pull request. Each finding is one line with the path, the rule and the reason. What was found there is never printed.
 
 | Rule | What it looks for |
 |---|---|
@@ -55,7 +55,7 @@ Entries for the rule `private` never go into that file. It is public, and entrie
 
 The path starts inside `orca/`. An entry counts for these bytes at this path and for the rules it names, never for a folder or a kind of file. When the file changes, it is open again. `ikarus quality` reads the same entries for its private words and keys, and only for files in `orca/`. When a branch changes the list, the check reads every file in `orca/` again.
 
-The check has limits. It knows the shapes of common keys and the usual fields for a name, so a new shape passes. The bare word Orca in code is no finding, because about 10,000 files use it. Pictures count as covered by the licence of the whole release, also logos of other companies. The list of private words exists only on our computers, and the public build has an invented one, so run the check on your computer before the first push. Without that list it says so and fails.
+The check has limits. It knows the shapes of common keys and the usual fields for a name, so a new shape passes. The bare word Orca in code is no finding, because about 10,000 files use it. Pictures count as covered by the licence of the whole release, also logos of other companies. Our list of private words exists only on our computers, and the checks at GitHub use an invented one, so run the check on your computer before the first push. Without a list it says so and fails. [Run the tests](../CONTRIBUTING.md#run-the-tests) has the lines that create one with a made-up word.
 
 ## Import
 
@@ -137,16 +137,34 @@ fi
 
 ## Verify
 
-`verify` needs the branch `orca-releases`. A normal clone has it. After a clone with `--depth 1`, fetch it first, with its name on both sides.
+`verify` needs the branch `orca-releases`. A full clone of this repository has it. A clone with `--depth 1` and a clone of your own fork can lack it, so fetch it first, with its name on both sides.
 
 ```sh
-git fetch origin orca-releases:orca-releases
+git fetch https://github.com/Ellebam/ikarus.git orca-releases:orca-releases
 ikarus fork verify
 ```
 
 `ikarus fork verify` asks the source again and compares the tag, the branch, the folder in the last commit and each file on the disk. It reads bytes, rights and links itself, because Git hides a changed line end when a rule of the release allows it. It names up to 20 differences. Files in `orca/` that Git does not track, such as a build result, are not looked at.
 
 A worker's checkout lacks the instruction files of other tools, such as `.claude`, because the launcher delivers its own. `verify` counts them and compares them in Git only. Any other missing file is an error.
+
+## What a build was made of
+
+`node fork/source.mjs out <new folder>` copies the release as the last commit holds it, never as the files lie on the disk, and fetches nothing. It stops when `orca/`, `orca.lock` and `fork/brand.json` do not name the same release. `node fork/source.mjs values` prints what goes into the build.
+
+| Value | What it is |
+|---|---|
+| `release`, `releaseCommit` | The release and its commit at the makers |
+| `tree` | The Git tree of `orca/`, one number for all its files |
+| `commit` | Our commit |
+| `changes` | The Git tree of `fork/`, one number for all our changes |
+| `open` | Files in `fork/` that were changed or are new and not committed, also those that Git ignores. An official build has none |
+
+| Build | Where it says so |
+|---|---|
+| Mac app | The window "About Ikarus", and `Contents/Resources/ikarus-source.json` without a start |
+| Server | Its log, each time it is ready |
+| Phone app | `IkarusSource` in its `Info.plist` |
 
 ## See whether our changes fit another release
 
