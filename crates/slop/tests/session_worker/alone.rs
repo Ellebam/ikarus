@@ -339,6 +339,11 @@ fn what_the_person_writes_behind_the_line_stays() {
     a.went_on();
     a.look(Some("working"));
     assert_eq!((a.marks(), a.line().as_str()), (1, own));
+    // A saved line that Ikarus never writes counts for nothing.
+    save(&a.ws.join(".slopmeister-config/card.json"), &["--"]).unwrap();
+    fs::remove_file(a.file()).unwrap();
+    a.look(Some("working"));
+    assert_eq!(a.line(), own);
     // A line that only begins like one of Ikarus is not one.
     for own in [own, "Ikarus: ask Bob about it"] {
         fs::write(a.card(), own).unwrap();

@@ -18,6 +18,7 @@ fn written(ws: &Path) -> Vec<String> {
     let mut lines: Vec<String> = file
         .and_then(|file| state::load(&file).ok())
         .unwrap_or_default();
+    lines.retain(|line| line.starts_with(OWN));
     lines.extend(LINES.map(|line| format!("{OWN}{line}")));
     lines
 }
