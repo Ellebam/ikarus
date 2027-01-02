@@ -521,7 +521,7 @@ pub(crate) fn run(args: &clap::ArgMatches, modules: &[Module]) -> io::Result<Str
     rows.extend(
         source
             .as_ref()
-            .and_then(|s| bots::rows(&home, s).ok())
+            .and_then(|s| bots::rows(&home, s, config.bots()).ok())
             .unwrap_or_else(|| vec!["bots: unknown, check source inventory and bot homes".into()]),
     );
     rows.extend(declared(&paths, modules));

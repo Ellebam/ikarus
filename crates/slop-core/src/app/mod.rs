@@ -6,11 +6,13 @@ use serde_json::Value;
 use std::{
     env,
     ffi::{OsStr, OsString},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     process::Command,
     sync::OnceLock,
     time::Duration,
 };
+
+pub mod words;
 
 /// The old Node collector of the Star Map reads the same file.
 const TABLE: &str = include_str!("../../../../host/ikarus/apps.json");
@@ -63,6 +65,11 @@ pub fn orca() -> &'static App {
     &all()[0]
 }
 
+/// The app that a saved record names. Only Orca was there when a record had no name.
+pub fn named(name: Option<&str>) -> Option<&'static App> {
+    name.map_or(Some(orca()), |name| all().iter().find(|a| a.name == name))
+}
+
 impl App {
     pub fn new(name: &str, program: &str, data: &str, bots: &str) -> Self {
         let each = |text: &str| Each {
@@ -81,6 +88,11 @@ impl App {
 
     pub fn program(&self) -> &str {
         self.program.here()
+    }
+
+    /// Its program on each system.
+    pub fn programs(&self) -> [&str; 2] {
+        [&self.program.darwin, &self.program.linux]
     }
 
     /// The command as a person types it.
@@ -106,6 +118,10 @@ impl App {
         if other.is_some_and(|app| !std::ptr::eq(app, self)) {
             cmd.env_remove("ORCA_CLI_COMMAND");
         }
+        // The terminal of another app can name the data of that one, and then the call would reach it.
+        if !std::ptr::eq(self, current()) {
+            cmd.env_remove("ORCA_USER_DATA_PATH");
+        }
         cmd
     }
 }
@@ -121,6 +137,9 @@ pub fn called(name: &str) -> bool {
 /// that is the folder of its program, on Linux one in its data folder. The value only picks an app of the table, so it
 /// cannot name a program.
 fn marked<'a>(apps: &'a [App], bin: &Path, data: &Path) -> Option<&'a App> {
+    if bin.components().any(|part| part == Component::ParentDir) {
+        return None;
+    }
     apps.iter().find(|app| {
         Path::new(app.program()).parent() == Some(bin) || bin.starts_with(data.join(&app.data))
     })
@@ -143,8 +162,11 @@ fn owner(bin: &Path) -> Option<&'static App> {
     marked(all(), bin, &data(Path::new(&env::var_os("HOME")?)))
 }
 
+/// A server without a window has its command in any folder, but it names its data folder too.
 fn terminal() -> Option<&'static App> {
-    owner(Path::new(&env::var_os("ORCA_CLI_BIN_DIR")?))
+    ["ORCA_CLI_BIN_DIR", "ORCA_USER_DATA_PATH"]
+        .into_iter()
+        .find_map(|name| owner(Path::new(&env::var_os(name)?)))
 }
 
 /// The app this command speaks to. A service or a plain terminal belongs to no app and speaks to Orca.
@@ -158,7 +180,11 @@ pub fn stand_in() -> Option<OsString> {
 }
 
 pub fn program() -> OsString {
-    stand_in().unwrap_or_else(|| current().program().into())
+    program_of(current())
+}
+
+pub fn program_of(app: &App) -> OsString {
+    stand_in().unwrap_or_else(|| app.program().into())
 }
 
 /// For a caller that finds Orca through the PATH. Only the terminal of another app changes that.
@@ -288,6 +314,7 @@ mod tests {
     fn a_terminal_names_its_app_and_a_neighbour_folder_names_none() {
         let apps = apps();
         let orca = Path::new(apps[0].program()).parent().unwrap();
+        let ikarus = cfg!(target_os = "linux").then_some("Ikarus");
         for (bin, name) in [
             (orca, Some("Orca")),
             (Path::new("/data/orca/cli/bin"), Some("Orca")),
@@ -297,6 +324,9 @@ mod tests {
             (Path::new("/opt/second"), None),
             (Path::new("/opt/second/bin/more"), None),
             (Path::new("second/bin"), None),
+            (Path::new("/data/second/../orca/cli/bin"), None),
+            (Path::new("/data/second"), Some("Second")),
+            (Path::new("/opt/Ikarus/resources/bin"), ikarus),
             (Path::new(""), None),
         ] {
             let found = marked(&apps, bin, Path::new("/data")).map(|a| a.name.as_str());
@@ -311,7 +341,29 @@ mod tests {
             .map(|app| app.data(Path::new("/home/sample")))
             .collect::<Vec<_>>();
         let base = data(Path::new("/home/sample"));
-        assert_eq!(found, [base.join("orca"), base.join("second")]);
+        let expected = ["orca", "ikarus-desktop", "second"].map(|dir| base.join(dir));
+        assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn the_table_names_the_places_that_the_app_is_built_with() {
+        let brand: Value =
+            serde_json::from_str(include_str!("../../../../fork/brand.json")).unwrap();
+        let [darwin, linux] = all()[1].programs();
+        assert_eq!(brand["command"], json!({"darwin":darwin, "linux":linux}));
+        assert_eq!(brand["name"], all()[1].name);
+        assert_eq!(
+            brand["folders"]["user"],
+            format!("~/{}", all()[1].bots.trim_end_matches("/bots"))
+        );
+        for folder in brand["folders"]["data"].as_object().unwrap().values() {
+            assert!(
+                folder
+                    .as_str()
+                    .unwrap()
+                    .ends_with(&format!("/{}", all()[1].data))
+            );
+        }
     }
 
     #[test]

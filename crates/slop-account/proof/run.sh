@@ -7,7 +7,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 name=${IKARUS_PROOF_NAME:-ikarus-account-proof}
 parts=("$@")
-[ ${#parts[@]} -gt 0 ] || parts=(round clock lost skew:pc1 skew:service skew:relay theft moved cross doors full key kill:start kill:yes kill:code kill:sign-in kill:renewal kill:relay kill:sign-out)
+first=(round clock lost skew:pc1 skew:service skew:relay theft moved cross doors full key kill:start kill:yes kill:code kill:sign-in kill:renewal kill:relay kill:sign-out)
+# A plus sign runs a part with the second proof. The yes takes longest there, so it runs in three pieces.
+second=("${first[@]/#/+}")
+second=("${second[@]/#+kill:yes/+kill:yes:writes}" +kill:yes:syncs +kill:yes:sends)
+[ ${#parts[@]} -gt 0 ] || parts=("${first[@]}" accounts second passes away push attack calls-out "${second[@]}")
 base() { sed -n "s/^    \"$1\": \"\(.*\)\".*/\1/p" "$root/fork/brand.json"; }
 
 program=${IKARUS_PROOF_PROGRAM:-}
@@ -20,8 +24,8 @@ out=$(mktemp -d)
 trap 'rm -rf "${out:?}"' EXIT
 
 part() {
-  docker run --rm --name "$name-${1/:/-}" --network none --tmpfs /t/small:size=1m --memory 4g --cpus 4 --pids-limit 2000 \
-    --add-host login.ikarus.test:127.0.0.1 --add-host relay.ikarus.test:127.0.0.1 --add-host private.ikarus.test:127.0.0.2 \
+  docker run --rm --name "$name-${1//[:+]/-}" --network none --tmpfs /t/small:size=1m --memory 4g --cpus 4 --pids-limit 2000 \
+    --add-host login.ikarus.test:127.0.0.1 --add-host relay.ikarus.test:127.0.0.1 --add-host private.ikarus.test:127.0.0.2 --add-host project.ikarus.test:127.0.0.3 \
     -v "$here:/t/proof:ro" -v "$program:/t/ikarus-account:ro" "$name" "$1" >"$out/$1" 2>&1
 }
 

@@ -113,6 +113,16 @@
     },
     {
       "word": "allowed",
+      "what": "News for the rules of the bots: issues, pull requests, comments and merges of the projects that a rule names, asked by gh",
+      "when": "every minute while a rule listens to GitHub",
+      "program": "window, server",
+      "to": [
+        "api.github.com"
+      ],
+      "also": "Reads only, with the sign-in of gh. An answer that did not change does not count at GitHub."
+    },
+    {
+      "word": "allowed",
       "what": "The code host of the user's projects, also his own server",
       "when": "a project from there is open",
       "program": "window, server",
@@ -271,7 +281,7 @@
     {
       "word": "allowed",
       "what": "The form of a settings file, so the editor can check it",
-      "when": "the user opens such a file",
+      "when": "the user switched this on and opens such a file",
       "program": "window",
       "to": [
         "json.schemastore.org",

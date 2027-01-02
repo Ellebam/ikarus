@@ -155,6 +155,10 @@ impl Config {
     pub fn mainframe(&self) -> bool {
         self.get("features.mainframe").and_then(Value::as_bool) != Some(false)
     }
+    /// Whether this computer has bots. Without the setting a text may name one, as before the setting existed.
+    pub fn bots(&self) -> bool {
+        self.get("features.bots").and_then(Value::as_bool) != Some(false)
+    }
     pub fn source(&self, key: &str) -> Option<Source> {
         self.sources
             .get(&key.split('.').map(str::to_owned).collect::<Vec<_>>())

@@ -4,11 +4,13 @@ const path = require('node:path')
 const {execFileSync} = require('node:child_process')
 const {TEST_WS:ws, TEST_OWNER:owner, PLOT_SESSION_STATE_DIR:base, CODEX_HOME:codex} = process.env
 const key = process.argv.slice(2,4).join(' ')
-const handle = owner ? 'term_proof' : 'term_fixture'
+// TEST_TAB names the tab that this app opens. Then it lists no tab of another app.
+const handle = process.env.TEST_TAB || (owner ? 'term_proof' : 'term_fixture')
 const session = '00000000-0000-4000-8000-00000000000' + (owner ? 2 : process.env.TEST_SESSION || 1)
 const live = base+'/live'
 // A test writes the row of a tab that has another handle by now.
 const tab = () => ({handle,...JSON.parse(fs.readFileSync(live,'utf8') || '{}')})
+const open = () => fs.existsSync(live) && (!process.env.TEST_TAB || tab().handle === handle)
 // What Orca says otherwise about the tab or its screen, after this word in TEST_FIELD.
 const said = word => (process.env.TEST_FIELD || '').startsWith(word) ? JSON.parse(process.env.TEST_FIELD.slice(word.length)) : {}
 const bot = process.env.TEST_BOT || 'sample'
@@ -64,7 +66,7 @@ switch (key) {
       process.exit(1)
     }
     result = {truncated:false,terminals:[]}
-    if (fs.existsSync(live)) result.terminals.push({title:'worker',worktreePath:ws,...tab()})
+    if (open()) result.terminals.push({title:'worker',worktreePath:ws,...tab()})
     if (owner) result.terminals.push({handle:'term_fixture',worktreePath:owner})
     break
   // TEST_FIELD names what stands in the tab of an OpenCode worker, or what Orca says otherwise.
@@ -138,7 +140,7 @@ switch (key) {
           throw Error('missing hook trust at terminal creation')
       }
     }
-    fs.writeFileSync(live,'')
+    fs.writeFileSync(live,process.env.TEST_TAB ? JSON.stringify({handle}) : '')
     // The tool runs but leaves no transcript, so the start is never confirmed.
     if (process.env.TEST_SILENT) break
     if (process.env.TEST_TOOL) execFileSync(base+'/'+name+'.command',[],{
@@ -175,7 +177,7 @@ switch (key) {
     const asked = base+'/asked'
     const turn = fs.existsSync(asked) ? turns.at(-1) : turns[0]
     if (turns.length > 1) fs.writeFileSync(asked,'')
-    const agents = fs.existsSync(live) ? [{orcaSessionId:session,hasLivePty:true,agentType:process.env.TEST_TOOL || 'codex',
+    const agents = open() ? [{orcaSessionId:session,hasLivePty:true,agentType:process.env.TEST_TOOL || 'codex',
       state:turn,agentWait:null,updatedAt:1}] : []
     result = {truncated:false,worktrees:[{path:ws,agents}]}
     break

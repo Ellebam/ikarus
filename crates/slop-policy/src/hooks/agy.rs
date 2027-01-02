@@ -3,14 +3,15 @@ use crate::render;
 use crate::rules::{self, Policy};
 use regex::Regex;
 use serde_json::{Value, json};
-use slop_core::api::app;
+use slop_core::api::app::{self, App};
 use std::path::Path;
 
-pub(super) fn bot(cwd: &Path, home: &Path) -> bool {
+/// Whether this is the folder of a bot of this app.
+pub(super) fn bot(app: &App, cwd: &Path, home: &Path) -> bool {
     if !cwd.is_absolute() || !cwd.is_dir() {
         return false;
     }
-    let bots = app::orca().bots(home);
+    let bots = app.bots(home);
     let (Ok(dir), Ok(root)) = (cwd.canonicalize(), bots.canonicalize()) else {
         return false;
     };
@@ -92,7 +93,7 @@ pub(super) fn decision(
         Ok(rules) => rules,
         Err(reason) => return deny(reason),
     };
-    let extra: Vec<String> = serde_json::from_str(session.unwrap_or("[]")).ok()?;
+    let mut extra: Vec<String> = serde_json::from_str(session.unwrap_or("[]")).ok()?;
     let commands = shell::commands(line)?;
     if commands
         .iter()
@@ -112,7 +113,14 @@ pub(super) fn decision(
     }
     // The generated patterns cannot tell a path from a word. A plain read was judged above.
     let judged = read.map_or_else(Vec::new, |_| render::api_words(policy));
-    let bot = bot(cwd, home);
+    // The home settings know the names of Orca only. Another app brings its own, which only its own bots may use.
+    let app = app::current();
+    if !std::ptr::eq(app, app::orca()) && !bot(app, cwd, home) {
+        let input = policy.entries().filter(|(_, rule)| rule.terminal_input);
+        let named = input.map(|(prefix, _)| format!("command({prefix})"));
+        extra.extend(named.filter(|rule| !home_rules.contains(rule)));
+    }
+    let bot = bot(app::orca(), cwd, home);
     // Keep Python's command order, compiling each rule only once.
     let mut remaining = commands.as_slice();
     let mut refused = None;

@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Builds the server of Ikarus and tries it as a service beside Orca in a closed container: no network, no mount, no secret.
+# It needs the program ikarus, built by CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -p slop, or another one in IKARUS_PROGRAM.
 # Usage: fork/linux/run.sh [faults], where faults also shows that every check turns red
 set -euo pipefail
 fork=$(cd "$(dirname "$0")/.." && pwd)
 name=${IKARUS_CONTAINER:-ikarus-fork-linux-$$}
+program=${IKARUS_PROGRAM:-$fork/../target/debug/slop}
+[ -x "$program" ] || { echo "$program is missing, build it first" >&2; exit 1; }
 work=$(mktemp -d)
 made=
 finish() {
@@ -22,18 +25,27 @@ docker run -d --name "$name" --hostname closed --network none --cgroupns=private
     --security-opt writable-cgroups=true --tmpfs /run --tmpfs /run/lock --tmpfs /tmp "$name:run" >/dev/null
 made=yes
 # A process that docker puts in while systemd starts keeps it from switching the memory groups on, so look from outside.
-for _ in $(seq 100); do
-    docker top "$name" | grep systemd-logind >/dev/null && break
-    sleep 0.3
-done
-# Each case has its own account with its own address, so all run at the same time.
+started() {
+    for _ in $(seq 200); do
+        docker top "$name" | grep systemd-logind >/dev/null && return
+        sleep 0.3
+    done
+}
+started
+docker cp -q "$program" "$name:/usr/local/bin/ikarus"
+# Each case has its own account with its own address, so several run at the same time. Each takes up to 3 GB.
+try() {
+    docker exec "$name" timeout 600 node /src/fork/linux/service.mjs "$1" >"$work/$1" 2>&1 || echo "$1" >>"$work/failed"
+    cat "$work/$1"
+}
+export -f try
+export name work
+printf '%s\n' memory plain twice changed signout restart killed-{start,restart}-{all,main} killed-update commands notes port groups reboot |
+    xargs -P "${IKARUS_CASES:-4}" -I{} bash -c 'try {}'
+docker restart -t 20 "$name" >/dev/null
+started
+try rebooted
 failed=0
-jobs=()
-for case in groups memory; do
-    docker exec "$name" timeout 600 node /src/fork/linux/service.mjs "$case" >"$work/$case" 2>&1 &
-    jobs+=($!)
-done
-for job in "${jobs[@]}"; do wait "$job" || failed=1; done
-cat "$work/groups" "$work/memory"
+[ ! -e "$work/failed" ] || failed=1
 [ "${1:-}" != faults ] || docker exec "$name" node /src/fork/linux/faults.mjs || failed=1
 exit "$failed"
