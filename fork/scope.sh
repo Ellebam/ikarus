@@ -1,7 +1,7 @@
 #!/bin/bash
 # Says whether a change needs the build for the Mac, and the start beside Orca: fork/scope.sh <event> <true when the change is from this repository>
 # A pull request from outside gets only the checks on Linux. So does a change that no program of the app reads, and a merge to main.
-# The start beside Orca takes one more Mac, so a pull request gets it only when it changes that part.
+# The start beside Orca takes several minutes more on the Mac, so a pull request gets it only when it changes that part.
 set -euo pipefail
 say() { echo "build=$1"; echo "beside=$2"; exit 0; }
 if [ "$2" != true ] || [ "$1" = push ]; then say no no; fi
