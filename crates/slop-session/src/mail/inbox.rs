@@ -31,7 +31,11 @@ pub(super) fn manager(ws: &Path) -> Result<String> {
             return Ok(target.to_owned());
         }
     }
-    Err("no manager_run in saved session state; pass --to explicitly")
+    Err(if super::bots() {
+        "no manager_run in saved session state; pass --to explicitly"
+    } else {
+        "nothing was sent, because this session has no manager and this computer has no bots. Put the question or the result in the last message of your chat"
+    })
 }
 
 pub(crate) fn current(ws: &Path, handle: &str) -> Result<String> {

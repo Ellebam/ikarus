@@ -1,22 +1,9 @@
 use super::*;
+use slop_core::paths::{RANDOM, TEMPORARY};
 use std::os::unix::fs::PermissionsExt;
 /// The line for a shared file whose part of Ikarus somebody changed.
 pub(crate) const HELD: &str = "preserve changed part of Ikarus, replace it with ikarus install, in";
-const TEMPORARY: &str = ".ikarus-tmp-";
 pub(super) const PAYLOAD: &str = "payload";
-
-/// Nobody writes a name with this many random letters by hand.
-const RANDOM: usize = 24;
-
-/// A temporary name carries the process that made it, so that a later run knows what a stopped one left.
-pub(crate) fn temporary() -> tempfile::Builder<'static, 'static> {
-    let mut builder = tempfile::Builder::new();
-    builder.rand_bytes(RANDOM);
-    builder
-}
-pub(crate) fn temporary_name() -> String {
-    format!("{TEMPORARY}{}-", std::process::id())
-}
 
 /// Clears what stopped runs left in this folder. In a folder of a person it takes only what `commit` and `atomic` put there.
 pub(crate) fn sweep(dir: &Path, own: bool) -> io::Result<()> {

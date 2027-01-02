@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/onboarding/landing/Landing.tsx",
+  "line": "const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'",
+  "text": "const ORCA_GITHUB_URL = 'https://github.com/Ellebam/ikarus'",
+  "reason": "The star button of the first page opens our repository.",
+  "test": "fork/test/star.test.mjs"
+}

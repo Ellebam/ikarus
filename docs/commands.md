@@ -672,7 +672,7 @@ Check a command of agy before it runs.
 
 ### `ikarus hook notice`
 
-Tell the manager that a worker waits for an approval.
+Tell the manager, if there is one, that a worker waits for an approval.
 
 ### `ikarus hook state`
 
