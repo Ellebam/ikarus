@@ -1,0 +1,153 @@
+// The answer screen in a browser, with invented questions. The first test sends its answers to the real board program.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { operatorProxy, startBoard } from '../../host/ikarus/real-board.fixture.mjs'
+import { EACH, faultsOf, inLanes, load, openPages, picture, tree } from './open-page.mjs'
+
+const { APP_SENDER, openBoard } = await load('main/ikarus/board.ts')
+const SCREEN = 'ikarus/questions/AnswerScreen'
+const WORDS = 'Ä "quoted" & a=b + 100%\n\n  second line, <b>not bold</b> 🙂'
+const press = (page, name) => page.getByRole('button', { name, exact: true }).click()
+const tick = (page, name) => page.getByText(name, { exact: true }).click()
+const write = (page, words = WORDS) => page.getByLabel('Your own words').fill(words)
+const status = (page) => page.getByRole('status')
+const keys = async (page, name, ...pressed) => {
+  await page.getByRole('slider', { name }).focus()
+  for (const key of pressed) await page.keyboard.press(key)
+}
+
+const OPTIONS = { options: ['Blue', 'Green', 'Red'] }
+const REVIEW = { kind: 'review', target: { task: 'one', stage: 'end', used: 2 } }
+const PULL = (n) => ({ kind: 'merge', target: { forge: 'github', repository: 'github.com/example/calendar', pull_request: n, branch: 'main', head: 'a'.repeat(40), base: 'b'.repeat(40) } })
+// Each kind by option, by own words and by both. `wants` is what the board must hold afterwards.
+const KINDS = [
+  ['single by option', OPTIONS, (p) => tick(p, 'Green'), { choice: 2, option: 'Green', note: '' }],
+  ['single by words', OPTIONS, (p) => write(p), { choice: null, note: WORDS }],
+  ['single by both', OPTIONS, async (p) => { await tick(p, 'Red'); await write(p) }, { choice: 3, note: WORDS }],
+  ['single taken back', OPTIONS, async (p) => { await tick(p, 'Red'); await press(p, 'Clear choice'); await write(p) }, { choice: null, note: WORDS }],
+  ['multiple by option', { ...OPTIONS, input: { type: 'multiple' } }, async (p) => { await tick(p, 'Red'); await tick(p, 'Green'); await tick(p, 'Blue'); await tick(p, 'Green') }, { value: [1, 3], note: '' }],
+  ['multiple by words', { ...OPTIONS, input: { type: 'multiple' } }, (p) => write(p), { value: null, note: WORDS }],
+  ['multiple by both', { ...OPTIONS, input: { type: 'multiple' } }, async (p) => { await tick(p, 'Green'); await write(p) }, { value: [2], note: WORDS }],
+  ['rank by option', { ...OPTIONS, input: { type: 'rank' } }, async (p) => { await press(p, 'Move up: Red'); await press(p, 'Move down: Blue') }, { value: [3, 1, 2], note: '' }],
+  ['rank as it stands', { ...OPTIONS, input: { type: 'rank' } }, (p) => tick(p, 'Use this order'), { value: [1, 2, 3], note: '' }],
+  ['rank by words', { ...OPTIONS, input: { type: 'rank' } }, (p) => write(p), { value: null, note: WORDS }],
+  ['rank by both', { ...OPTIONS, input: { type: 'rank' } }, async (p) => { await press(p, 'Move up: Green'); await write(p) }, { value: [2, 1, 3], note: WORDS }],
+  ['number by option', { input: { type: 'number', min: 1, max: 9 } }, (p) => keys(p, 'Value', 'ArrowRight', 'ArrowRight'), { value: 3, note: '' }],
+  ['number at its start', { input: { type: 'number', min: 1, max: 9 } }, (p) => tick(p, 'Use 1'), { value: 1, note: '' }],
+  ['number by words', { input: { type: 'number', min: 1, max: 9 } }, (p) => write(p), { value: null, note: WORDS }],
+  ['number by both', { input: { type: 'number', min: 1, max: 9 } }, async (p) => { await keys(p, 'Value', 'End'); await write(p) }, { value: 9, note: WORDS }],
+  ['range by option', { input: { type: 'range', min: 10, max: 20 } }, async (p) => { await keys(p, 'From', 'ArrowRight'); await keys(p, 'To', 'ArrowLeft', 'ArrowLeft') }, { value: [11, 18], note: '' }],
+  ['range by words', { input: { type: 'range', min: 10, max: 20 } }, (p) => write(p), { value: null, note: WORDS }],
+  ['range by both', { input: { type: 'range', min: 10, max: 20 } }, async (p) => { await keys(p, 'From', 'ArrowRight'); await write(p) }, { value: [11, 20], note: WORDS }],
+  ['only words', {}, (p) => write(p), { choice: null, note: WORDS }],
+  ['approval by button', { actions: [REVIEW] }, null, { matched: REVIEW, note: '' }, 'Approve 1'],
+  ['approval by both', { actions: [REVIEW] }, (p) => write(p), { matched: REVIEW, note: WORDS }, 'Approve 1'],
+  ['approval by words alone', { actions: [REVIEW] }, (p) => write(p), { matched: null, note: WORDS }, 'Send note without approval'],
+  ['the second of two', { actions: [PULL(1), PULL(2)], approve_all: true }, null, { matched: [PULL(2)], note: '' }, 'Approve 2'],
+  ['approve all', { actions: [PULL(1), PULL(2)], approve_all: true }, null, { matched: [PULL(1), PULL(2)], note: '' }, 'Approve all']
+]
+
+test('the answer screen', { timeout: 600_000 }, async (t) => {
+  const show = await openPages(t)
+  const own = (outcome, work) => {
+    const sent = []
+    const question = { number: 7, title: 'Which colour?', context: '', recommendation: '', options: ['Blue', 'Green'], input: { type: 'single' }, table: null, actions: null, approve_all: false, images: [] }
+    const bridge = { questions: () => ({ state: 'ready', questions: [question] }), answer: async (...words) => (sent.push(words), outcome(sent.length)) }
+    return show({ id: `${SCREEN}:live`, query: { number: '7' }, bridge }, (page) => work(page, sent))
+  }
+  const again = async (page) => {
+    await page.reload({ timeout: 90_000 })
+    await page.getByRole('heading', { level: 1 }).waitFor()
+  }
+
+  await t.test('each kind arrives at the real board, once and unchanged, in light and dark', async (t) => {
+    const { call, remote } = await startBoard(t, true, {}, APP_SENDER)
+    const { origin } = await operatorProxy(t, remote)
+    const board = openBoard(origin)
+    const plain = (action) => action && { kind: action.kind, target: action.target }
+    await inLanes(['light', 'dark'].flatMap((theme) => KINDS.map((kind) => [theme, ...kind])), async ([theme, name, more, act, wants, button = 'Send answer']) => {
+      const label = `${name}, ${theme}`
+      const { number, error } = call('post', { question: { title: `Which one, ${name}?`, ...more } })
+      assert.ok(number, `${label}: ${error}`)
+      await show({ id: `${SCREEN}:live`, theme, query: { number: String(number) }, bridge: board }, async (page) => {
+        await page.getByRole('heading', { name: `Which one, ${name}?` }).waitFor()
+        await act?.(page)
+        assert.equal(await status(page).textContent(), '', `${label}: nothing is said before it is sent`)
+        await press(page, button)
+        await status(page).getByText('Saved.', { exact: true }).waitFor()
+      })
+      const { answer } = call('take', { number, expect: more.approve_all ? more.actions : more.actions?.[0] })
+      assert.equal(answer.source, more.actions ? undefined : 'mac', label)
+      for (const [part, want] of Object.entries(wants)) {
+        const got = part !== 'matched' ? answer[part] : Array.isArray(answer.matched) ? answer.matched.map(plain) : plain(answer.matched)
+        assert.deepEqual(got, want, `${label}: ${part}`)
+      }
+    })
+  })
+
+  await t.test('only the word of the board makes it saved, and the text stays until then', async () => {
+    const source = readFileSync(path.join(tree, 'src/shared/ikarus/board-answer.ts'), 'utf8')
+    const outcomes = source.match(/type BoardOutcome = (.*)/)[1].match(/[a-z-]+(?=')/g)
+    assert.ok(outcomes.length >= 9)
+    await inLanes([...outcomes.filter((one) => one !== 'stored'), 'throws'], async (outcome) => {
+      const replies = (time) => {
+        if (time === 1 && outcome === 'throws') throw new Error('lost')
+        return time === 1 ? outcome : 'stored'
+      }
+      await own(replies, async (page, sent) => {
+        await tick(page, 'Green')
+        await write(page)
+        await press(page, 'Send answer')
+        await status(page).filter({ hasText: /\w/, hasNotText: 'Sending' }).waitFor()
+        assert.doesNotMatch(await status(page).textContent(), /^Saved/, outcome)
+        assert.equal(sent.length, 1, `${outcome}: nothing is sent again by itself`)
+        await again(page)
+        assert.equal(await page.getByLabel('Your own words').inputValue(), WORDS, outcome)
+        assert.ok(await page.getByRole('radio', { name: 'Green' }).isChecked(), outcome)
+        await press(page, 'Send answer')
+        await status(page).getByText('Saved.', { exact: true }).waitFor()
+        assert.deepEqual(sent[1], [7, { choice: 2, note: WORDS }], outcome)
+        assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('ikarus.'))), [], `${outcome}: nothing stays after it was saved`)
+      })
+    })
+  })
+
+  await t.test('a click for the page before, Enter and a double click do no harm', () =>
+    own(() => new Promise((done) => setTimeout(done, 300, 'taken')), async (page, sent) => {
+      await page.evaluate(() => localStorage.setItem('ikarus.draft.7', JSON.stringify({ title: 'Which colour?', draft: { choice: 1 } })))
+      // Notes the state of the button in the moment when it comes up.
+      await page.evaluate(() => {
+        window.first = new Promise((done) => {
+          new MutationObserver(() => {
+            const button = [...document.querySelectorAll('button')].find((one) => one.textContent === 'Send answer')
+            if (button) done(button.disabled)
+          }).observe(document.body, { childList: true, subtree: true })
+        })
+        return window.__orcaComponentFixtureHost.render(new URLSearchParams(location.search).get('id'), 'light')
+      })
+      assert.equal(await page.evaluate(() => window.first), true, 'the button waits a moment after the page came up')
+      assert.ok(await page.getByRole('radio', { name: 'Blue' }).isChecked())
+      await page.getByLabel('Your own words').press('Enter')
+      await page.getByRole('radio', { name: 'Blue' }).press('Enter')
+      assert.equal(sent.length, 0)
+      await page.getByRole('button', { name: 'Send answer' }).dblclick()
+      await status(page).getByText(/already/).waitFor()
+      assert.equal(sent.length, 1)
+    }))
+
+  await t.test('nothing is cut off at 390 and 1440, in light and dark', async () => {
+    const source = readFileSync(path.join(tree, `src/renderer/src/${SCREEN}.fixture.tsx`), 'utf8')
+    const names = [...source.matchAll(/^export const (\w+)/gm)].map(([, name]) => name).filter((name) => name !== 'live')
+    assert.ok(names.length >= 9)
+    await inLanes(EACH.flatMap((size) => names.map((name) => ({ name, ...size }))), ({ name, theme, width }) =>
+      show({ id: `${SCREEN}:${name}`, theme, width }, async (page) => {
+        // The buttons of a new page sleep for 0.6 seconds, and a sleeping button hides what covers it.
+        await page.waitForTimeout(700)
+        await picture(page, `answer-${name}-${width}-${theme}`)
+        assert.deepEqual(await faultsOf(page), [], `${name}, ${width}, ${theme}`)
+      })
+    )
+  })
+})
