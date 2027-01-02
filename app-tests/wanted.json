@@ -8,11 +8,21 @@
       "src/main/node-runtime/managed-runtime-installation.test.ts": [
         "keeps its backoff across host restarts, so a failing update is not fetched on every start",
         "keeps the older release on failure and backs off before retrying",
-        "leaves sign-in files beside the releases untouched",
         "limits on automatic attempts downloads a release that keeps failing at most three times in thirty days of restarts",
         "limits on automatic attempts gives up after one whole archive whose hash differs, which recurs",
         "limits on automatic attempts still publishes and runs the next install when the result callback throws",
         "updates an older Orca install to the pinned release without a click"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/calls/agent-copies.json"
+    ],
+    "reason": "The test renews an agent program by itself, and Ikarus renews one only after a click. The click takes the same step, and each run tries here without our change that this step leaves the sign-in files alone.",
+    "tests": {
+      "src/main/node-runtime/managed-runtime-installation.test.ts": [
+        "leaves sign-in files beside the releases untouched"
       ]
     }
   },
@@ -162,7 +172,7 @@
       "fork/seam/identity/managed-settings.json"
     ],
     "reason": "The test expects the company settings of Orca on a Mac, and Ikarus reads only those made for Ikarus.",
-    "guard": "none",
+    "guard": "not guarded yet",
     "tests": {
       "src/main/orca-profiles/managed-policy/managed-policy-reader.test.ts": [
         "managed-policy-paths orders machine-level macOS managed prefs first and rejects path-traversal usernames"
@@ -202,7 +212,7 @@
       "fork/seam/service/unit-title.json"
     ],
     "reason": "The test expects the service file orca-serve, and the one of Ikarus has a name, a title and a memory group of its own.",
-    "guard": "none",
+    "guard": "not guarded yet",
     "tests": {
       "src/cli/server/serve-service.test.ts": [
         "installServeService systemd unit protection installs a hash-marked stock unit and allows reinstalling over stock or legacy stock units",
@@ -217,7 +227,7 @@
       "fork/seam/places/server-unit-removal.json"
     ],
     "reason": "The test removes the service orca-serve, and Ikarus removes only its own and leaves the one of Orca.",
-    "guard": "none",
+    "guard": "not guarded yet",
     "tests": {
       "src/main/uninstall/orca-uninstall-background-processes.test.ts": [
         "app uninstall background service refuses to remove a stale fallback unit when the manager directory changed after planning",
@@ -364,7 +374,7 @@
       "fork/seam/temporary/screen-own.json"
     ],
     "reason": "The test expects the temporary files of Orca to be cleaned up, and Ikarus cleans up only its own.",
-    "guard": "none",
+    "guard": "not guarded yet",
     "tests": {
       "src/main/startup/linux-display/abandoned-xauth-files.test.ts": [
         "abandoned Xauthority files removes a file only once its creator and every process naming it are gone"

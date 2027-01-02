@@ -42,7 +42,7 @@ Each entry of `app-tests/wanted.json` has these fields:
 |---|---|
 | `changes` | The paths below `fork/seam/` that turn the test red, no more and no fewer |
 | `reason` | One or two sentences: what the test expects, and what Ikarus does on purpose |
-| `guard` | Only when the test protects something, such as data, rights or secrets: the test of ours that guards our own version, or `none`. Ask before you add such an entry |
+| `guard` | Only when the test protects something, such as data, rights or secrets: the test of ours that guards our own version, or `not guarded yet`. Ask before you add such an entry |
 | `tests` | The test files with the full names of their tests, as the run prints them |
 
 An entry does not switch its test off. Each run tries the test once more without the named changes, and there it must be green. So it still finds every other fault, but not one inside the named changes. When a test is green again with all our changes, the run is red and names the entry as out of date. Take it off then.
