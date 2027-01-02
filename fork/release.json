@@ -1,0 +1,4 @@
+{
+  "about": "Every file of a release. With one missing or one more, the release stays a draft.",
+  "files": ["Ikarus-%version%-mac-arm64.zip"]
+}

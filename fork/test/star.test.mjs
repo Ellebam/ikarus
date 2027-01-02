@@ -54,3 +54,10 @@ test('a star is given only by a click', needs, () => {
     assert.ok(uses.length > 0 && uses.every((line) => line.startsWith('onClick=')), `${path}: ${uses.join(' | ')}`)
   }
 })
+
+test('the help menu and the feedback window lead to our repository', needs, () => {
+  const places = { 'chrome/HelpMenuItems.tsx': [/^const GITHUB_URL = '(.*)'$/m, OURS], 'sidebar-feedback/SidebarFeedbackDialog.tsx': [/^const GITHUB_ISSUES_URL = '(.*)'$/m, `${OURS}/issues/`] }
+  for (const [path, [link, wanted]] of Object.entries(places)) {
+    assert.equal(link.exec(readFileSync(join(tree, 'src/renderer/src/components/sidebar', path), 'utf8'))?.[1], wanted, path)
+  }
+})

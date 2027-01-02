@@ -15,10 +15,8 @@ private=100.64.77.7
 work=$(mktemp -d "$RUNNER_TEMP/first-start.XXXXXX")
 home="$work/home"
 mkdir -p "$home/work/demo"
-fault=0
-say() { echo "== $*"; }
-bad() { echo "FAULT $*"; fault=1; }
-outside() { curl -sS -o /dev/null --max-time 8 https://github.com 2>/dev/null; }
+apps=("$app")
+. "$here/closed.sh"
 
 say "signature"
 if codesign --verify --deep --strict "$app"; then echo "the signature is whole"; else bad "the signature is broken"; fi
@@ -29,52 +27,8 @@ codesign -d -r- "$app" 2>&1 | grep -E 'designated' | sed -E 's/H"[0-9a-f]{8}[0-9
 git -C "$home/work/demo" init -q -b main
 git -C "$home/work/demo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m start
 
-# Every account on a Mac has a keychain. Without one the system opens a window at the first start and the app waits for it.
-say "keychain of the empty home"
-# Without this file the shell asks a new user its first questions and takes the typed text as an answer.
-touch "$home/.zshrc"
-chain="$home/Library/Keychains/login.keychain-db"
-mkdir -p "$home/Library/Keychains" "$home/Library/Preferences"
-keychain() { python3 -I "$here/start.py" "$home" "$work/keychain.log" /usr/bin/security "$@"; }
-keychain create-keychain -p empty "$chain" || bad "no keychain was made"
-keychain default-keychain -d user -s "$chain" || bad "the keychain is not the default one"
-keychain login-keychain -d user -s "$chain" || true
-keychain unlock-keychain -p empty "$chain" || bad "the keychain stays locked"
-keychain set-keychain-settings "$chain" || true
-keychain default-keychain -d user || true
-grep -oE 'Library/Keychains/[a-z.-]+' "$work/keychain.log" | tail -n 1 || true
-
-say "the outside"
-if outside; then echo "open before"; else echo "BROKEN no way out before the block, so the block proves nothing"; exit 3; fi
-open_again() {
-  sudo pfctl -q -d >/dev/null 2>&1 || true
-  sudo pfctl -q -f /etc/pf.conf >/dev/null 2>&1 || true
-}
-# Everything of the app goes before the way out opens, also a helper that the system started.
-stop_app() {
-  pkill -TERM -f "$app/Contents/" 2>/dev/null || true
-  sleep 2
-  pkill -KILL -f "$app/Contents/" 2>/dev/null || true
-}
-pids=()
-# shellcheck disable=SC2329 # the trap below calls it
-finish() {
-  for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done
-  stop_app
-  open_again
-}
-trap finish EXIT
-# GitHub ends a job that it cannot reach for about 100 seconds, so the way opens before that, even if this script hangs.
-# shellcheck disable=SC2016 # the inner shell fills these in
-sudo nohup sh -c 'sleep 85; pkill -KILL -f "$1/Contents/"; pfctl -d; pfctl -f /etc/pf.conf' sh "$app" >/dev/null 2>&1 &
-printf 'set skip on lo0\nblock return out quick all\n' >"$work/pf.conf"
-sudo pfctl -q -F all -f "$work/pf.conf" >/dev/null 2>&1 || true
-sudo pfctl -q -e >/dev/null 2>&1 || true
-if outside; then echo "BROKEN the block lets calls out"; exit 3; else echo "closed now"; fi
-closed=$SECONDS
-python3 -I -m http.server 18080 --bind 127.0.0.1 --directory "$work" >/dev/null 2>&1 & pids+=($!)
-for _ in $(seq 8); do curl -s -o /dev/null --max-time 2 http://127.0.0.1:18080/ && break; sleep 1; done
-curl -sS -o /dev/null --max-time 2 http://127.0.0.1:18080/ && echo "this computer itself stays open"
+make_home
+close_outside
 
 # listening <folder of the programs>: every place where they wait for a call, without the ones of this computer alone.
 listening() {
@@ -99,9 +53,7 @@ waiting() {
   echo "the app waits in:"
   sudo sample "$main" 1 -mayDie -file "$work/sample" >/dev/null 2>&1 || true
   awk '/Thread_/ { if (seen++) exit } seen' "$work/sample" 2>/dev/null | sed -E 's/^[ +!:|0-9]*//; s/ +\+ .*$//; s/ +\[0x.*$//' | tail -n 30 || true
-  echo "the app said $(wc -l <"$work/app.log" | tr -d ' ') lines, from:"
-  grep -oE '^(\[[a-z][a-z-]+\]|\[[0-9:/.]+:[A-Z]+:[a-z_/]+\.(cc|mm):[0-9]+\])' "$work/app.log" | sed -E 's/^\[[0-9:/.]+:/[/' | sort | uniq -c | head -n 20 || true
-  grep -oE "\\bE[A-Z]{4,}\\b|errSec[A-Za-z]+|ERR_[A-Z_]+" "$work/app.log" | sort | uniq -c || true
+  said "$work/app.log"
   echo "the command said $(wc -c <"$work/answer" | tr -d ' ') bytes, code $(field error.code)"
 }
 # start_app <limit in seconds> [words for the app]
