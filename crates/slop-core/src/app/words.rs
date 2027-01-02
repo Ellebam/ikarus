@@ -114,6 +114,70 @@ pub fn owner(first: &str, second: Option<&str>) -> Owner {
     if ours { Owner::Ours } else { Owner::App }
 }
 
+/// Each command of the app, one in a line. fork/test/one-command.test.mjs holds the list against the release.
+const COMMANDS: &str = include_str!("commands.txt");
+
+/// Every command of the app by its own name.
+pub fn commands() -> impl Iterator<Item = &'static str> {
+    COMMANDS.lines()
+}
+
+/// The names of the app's commands behind our program, without those that need `app` before them.
+pub fn of_app() -> impl Iterator<Item = String> {
+    commands().flat_map(|command| {
+        let mut names = forms("", command);
+        names.remove(0);
+        names.into_iter().map(|name| name.trim_start().to_owned())
+    })
+}
+
+/// Whether the app has commands below this first word. The short words of its browser still work alone.
+pub fn of_app_first(word: &str) -> bool {
+    commands().any(|command| {
+        let mut words = command.split(' ');
+        let first = words.next();
+        first == Some(word) || first == Some("browser") && words.next() == Some(word)
+    })
+}
+
+/// The name that was probably meant, or nothing when none is close. A long word may hold two mistakes, a short one one.
+pub fn meant(word: &str, names: impl Iterator<Item = String>) -> Option<String> {
+    let allowed = if word.len() > 5 { 2 } else { 1 };
+    names
+        .filter(|name| !name.is_empty())
+        .map(|name| (distance(word, &name), name))
+        .filter(|(far, _)| *far <= allowed)
+        .min()
+        .map(|(_, name)| name)
+}
+
+/// How many letters are wrong, missing, too much or in the wrong order.
+fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut rows = vec![(0..=b.len()).collect::<Vec<_>>()];
+    for i in 1..=a.len() {
+        let mut row = vec![i];
+        for j in 1..=b.len() {
+            let differs = usize::from(a[i - 1] != b[j - 1]);
+            let mut best = (rows[i - 1][j] + 1)
+                .min(row[j - 1] + 1)
+                .min(rows[i - 1][j - 1] + differs);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                best = best.min(rows[i - 2][j - 2] + 1);
+            }
+            row.push(best);
+        }
+        rows.push(row);
+    }
+    rows[a.len()][b.len()]
+}
+
+/// The long name of a short one, as the app knows it from the start.
+pub fn long(group: &str, end: &str) -> Option<String> {
+    let (_, long, ends) = SHORT.iter().find(|row| row.0 == group)?;
+    ends.contains(&end).then(|| format!("{long}{end}"))
+}
+
 /// Every way to write this command of the app behind one of our programs.
 pub fn forms(program: &str, command: &str) -> Vec<String> {
     let mut words = command.split(' ');
@@ -213,6 +277,42 @@ fn a_command_of_the_app_has_each_of_its_names_and_a_word_of_ours_needs_the_app_b
 }
 
 #[test]
+fn a_wrong_word_finds_the_one_that_was_meant() {
+    let names = || {
+        ["deliver", "terminal", "slot", "op"]
+            .map(String::from)
+            .into_iter()
+    };
+    for (word, expected) in [
+        ("delivr", Some("deliver")),
+        ("delvier", Some("deliver")),
+        ("temrinal", Some("terminal")),
+        ("slto", Some("slot")),
+        ("sltoo", None),
+        ("opp", Some("op")),
+        ("status", None),
+        ("", None),
+    ] {
+        assert_eq!(meant(word, names()).as_deref(), expected, "{word}");
+    }
+    assert!(of_app().any(|name| name == "mail check") && !of_app().any(|name| name == "check"));
+    assert!(of_app_first("terminal") && of_app_first("click") && !of_app_first("deliver"));
+    // Only the browser lends its second words. `send` stands below other groups.
+    assert!(!of_app_first("send"));
+    for (one, other, far) in [
+        ("terminal", "terminla", 1),
+        ("workspace", "workspcae", 1),
+        ("ab", "ba", 1),
+        ("abcdef", "abdcfe", 2),
+        ("kitten", "sitting", 3),
+        ("op", "", 2),
+    ] {
+        assert_eq!(distance(one, other), far, "{one} {other}");
+        assert_eq!(distance(other, one), far, "{other} {one}");
+    }
+}
+
+#[test]
 fn a_program_alone_is_no_command() {
     for command in [
         "ikarus",
@@ -235,4 +335,26 @@ fn a_program_alone_is_no_command() {
     ] {
         assert!(!bare(command), "{command}");
     }
+}
+
+#[test]
+fn the_app_has_the_same_list() {
+    let file = include_str!("../../../../fork/own/src/shared/ikarus/words.ts");
+    let (_, list) = file.split_once("WORDS = ").unwrap();
+    let pairs = |rows: &[(&str, &[&str])]| {
+        rows.iter()
+            .map(|(word, words)| ((*word).to_owned(), serde_json::json!(words)))
+            .collect::<serde_json::Map<_, _>>()
+    };
+    let short = SHORT
+        .iter()
+        .map(|(word, long, ends)| ((*word).to_owned(), serde_json::json!([long, ends])));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(list).unwrap(),
+        serde_json::json!({
+            "ours": OURS,
+            "shared": pairs(SHARED),
+            "short": short.collect::<serde_json::Map<_, _>>(),
+        })
+    );
 }

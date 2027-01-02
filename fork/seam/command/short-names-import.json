@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/specs/index.ts",
+  "line": "import { withFullRecordFlag } from './orchestration-full-record-flag'",
+  "text": [
+    "import { withFullRecordFlag } from './orchestration-full-record-flag'",
+    "import { withShortNames } from '#shared/ikarus/one-command'"
+  ],
+  "reason": "The short names behind `ikarus` are the command itself, with the same words and the same help.",
+  "test": "fork/test/one-command.test.mjs"
+}

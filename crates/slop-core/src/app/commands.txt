@@ -1,0 +1,496 @@
+account add
+account list
+account rm
+account select
+agent hooks off
+agent hooks on
+agent hooks prepare-codex
+agent hooks status
+agent installed
+agent launch
+agent list
+agent models
+agent read
+agent send
+agent show
+agent wait
+agent-context
+artifacts delete
+artifacts list
+artifacts share
+artifacts unshare
+artifacts update
+auth login
+auth logout
+auth status
+automations cancel-run
+automations create
+automations edit
+automations list
+automations remove
+automations run
+automations runs
+automations show
+automations trigger-options
+automations watch-pr
+bot asks
+bot chats
+bot chats close
+bot chats open
+bot composio events
+bot composio setup
+bot connectors
+bot create
+bot google-setup answer
+bot google-setup done
+bot google-setup fail
+bot google-setup need-user
+bot google-setup set
+bot google-setup show
+bot google-setup start
+bot google-setup step
+bot import done
+bot import plan
+bot import read
+bot import sources
+bot item add
+bot item cancel
+bot item comment
+bot item done
+bot item link
+bot item list
+bot item reassign
+bot item set
+bot item show
+bot list
+bot look-around set
+bot memory forget
+bot new-chat
+bot post
+bot reply
+bot set
+bot suggest
+bot tools
+bot tools add
+bot tools connect
+bot tools rm
+bot work forget
+bot work list
+browser back
+browser capture start
+browser capture stop
+browser check
+browser clear
+browser click
+browser clipboard read
+browser clipboard write
+browser console
+browser cookie delete
+browser cookie get
+browser cookie import
+browser cookie refresh
+browser cookie set
+browser cookie sources
+browser dblclick
+browser dialog accept
+browser dialog dismiss
+browser download
+browser drag
+browser eval
+browser exec
+browser extension list
+browser extension reload
+browser fill
+browser find
+browser focus
+browser forward
+browser full-screenshot
+browser geolocation
+browser get
+browser goto
+browser highlight
+browser hover
+browser identity get
+browser identity set
+browser inserttext
+browser intercept disable
+browser intercept enable
+browser intercept list
+browser is
+browser keypress
+browser mouse click
+browser mouse down
+browser mouse move
+browser mouse up
+browser mouse wheel
+browser network
+browser pdf
+browser reload
+browser screenshot
+browser scroll
+browser scrollintoview
+browser select
+browser select-all
+browser set credentials
+browser set device
+browser set headers
+browser set media
+browser set offline
+browser snapshot
+browser storage local clear
+browser storage local get
+browser storage local set
+browser storage session clear
+browser storage session get
+browser storage session set
+browser tab annotations
+browser tab close
+browser tab create
+browser tab current
+browser tab list
+browser tab profile clone
+browser tab profile create
+browser tab profile delete
+browser tab profile list
+browser tab profile set
+browser tab profile set-default
+browser tab profile show
+browser tab profile use-default
+browser tab show
+browser tab switch
+browser type
+browser uncheck
+browser upload
+browser viewport
+browser wait
+calendar create
+calendar delete
+calendar get
+calendar list
+calendar respond
+calendar suggest-time
+calendar update
+chat rename
+chat-app find
+chat-app post
+claude-teams
+computer capabilities
+computer click
+computer drag
+computer get-app-state
+computer hotkey
+computer launch-app
+computer list-apps
+computer list-windows
+computer paste-text
+computer perform-secondary-action
+computer permissions
+computer press-key
+computer scroll
+computer set-value
+computer type-text
+computer wait
+contacts find
+diagnostics memory
+discord read
+docs append
+docs comment
+docs create
+docs read
+docs replace
+drive list
+drive mkdir
+drive move
+drive read
+drive search
+drive share
+drive upload
+emulator attach
+emulator ax
+emulator button
+emulator close-tab
+emulator devices
+emulator exec
+emulator gesture
+emulator install
+emulator key
+emulator kill
+emulator launch
+emulator list
+emulator logcat
+emulator open-url
+emulator permissions
+emulator rotate
+emulator screenshot
+emulator shake
+emulator shutdown
+emulator tabs
+emulator tap
+emulator type
+emulator wait
+environment add
+environment cancel-stop
+environment forget
+environment list
+environment recover
+environment rm
+environment rollback
+environment show
+environment status
+environment stop
+environment update
+file diff
+file open
+file open-changed
+gmail archive
+gmail draft
+gmail label
+gmail mark-read
+gmail read
+gmail search
+gmail send
+gmail trash-draft
+google bot
+google client export
+google client import
+google connect
+google default
+google disconnect
+google status
+host list
+host name
+host rm
+jira assignee clear
+jira assignee list
+jira assignee set
+jira comment add
+jira comment list
+jira connection
+jira create
+jira issue
+jira label add
+jira label rm
+jira label set
+jira list
+jira priority clear
+jira priority list
+jira priority set
+jira project fields
+jira project list
+jira project types
+jira search
+jira status list
+jira status set
+lark attach
+lark delete
+lark edit
+lark find
+lark pin
+lark post
+lark react
+lark read
+linear assignee clear
+linear assignee set
+linear attach
+linear comment add
+linear comment delete
+linear comment edit
+linear connect
+linear create
+linear due-date clear
+linear due-date set
+linear estimate clear
+linear estimate set
+linear issue
+linear label add
+linear label remove
+linear label set
+linear list
+linear list-issues
+linear priority clear
+linear priority set
+linear project list
+linear relation add
+linear relation remove
+linear save-issue
+linear search
+linear status set
+linear team labels
+linear team list
+linear team members
+linear team states
+linear view issues
+linear view list
+linear view projects
+linear view show
+mcp connect
+mcp env
+mcp exec
+mcp list
+open
+open-url
+orchestration approve
+orchestration ask
+orchestration brief
+orchestration check
+orchestration deny
+orchestration dispatch
+orchestration dispatch-show
+orchestration gate-create
+orchestration gate-list
+orchestration gate-resolve
+orchestration inbox
+orchestration reply
+orchestration request-show
+orchestration reset
+orchestration run-create
+orchestration run-current
+orchestration run-list
+orchestration run-show
+orchestration run-use
+orchestration send
+orchestration task-create
+orchestration task-list
+orchestration task-update
+orchestration worker-abandon
+orchestration worker-keep-open
+orchestration worker-list
+orchestration worker-read
+orchestration worker-release
+orchestration worker-retain
+orchestration worker-show
+orchestration worker-start
+orchestration worker-stop
+pair
+pair devices
+pair mobile
+pair revoke
+plugin catalog add
+plugin catalog list
+plugin catalog rm
+plugin check
+plugin create
+plugin dev emit
+plugin dev hook
+plugin dev inspect
+plugin dev load
+plugin dev reload
+plugin dev request
+plugin dev unload
+plugin dev watch
+plugin disable
+plugin enable
+plugin inspect
+plugin install
+plugin list
+plugin logs
+plugin open
+plugin release-entry
+plugin restart
+plugin shot
+plugin system off
+plugin system on
+plugin test
+plugin types
+plugin uninstall
+plugin update
+plugin validate
+ports
+profile state exports
+profile state rollback
+project list
+project setup-clone
+project setup-create
+project setup-delete
+project setup-existing-folder
+project setup-update
+project setups
+reference add
+reference find
+reference list
+reference remove
+repo add
+repo hide
+repo list
+repo search-refs
+repo set
+repo set-base-ref
+repo show
+repo unhide
+search
+serve
+serve reset-identity
+serve restore resume
+serve service install
+serve service status
+serve service uninstall
+sheets append
+sheets create
+sheets read
+sheets upsert
+sheets write
+skills get
+skills install
+skills installed
+skills list
+skills share
+skills update
+slack attach
+slack canvas
+slack check
+slack delete
+slack edit
+slack find
+slack list
+slack pin
+slack post
+slack react
+slack read
+slack scheduled
+speech openai-key clear
+speech openai-key set
+speech openai-key status
+status
+tab move
+teams find
+teams post
+teams react
+teams read
+telegram attach
+telegram find
+telegram post
+telegram read
+terminal close
+terminal create
+terminal list
+terminal read
+terminal rename
+terminal send
+terminal set-pane-title
+terminal show
+terminal split
+terminal switch
+terminal wait
+terminal-daemon restart
+terminal-daemon status
+vm env doctor
+vm recipe doctor
+webhooks calls
+webhooks check
+webhooks list
+webhooks show
+window focus
+window list
+workspace cleanup preview
+workspace cleanup report
+workspace cleanup rules
+workspace cleanup rules set
+workspace cleanup run
+worktree activate
+worktree create
+worktree current
+worktree list
+worktree ps
+worktree rm
+worktree set
+worktree show

@@ -722,7 +722,7 @@ fn a_saved_start_command_runs_again_until_something_changed() {
     let run = || {
         let _ = fs::remove_file(t.home.join("agent"));
         let mut cmd = t.cmd(&t.ws, path(&command));
-        let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_other").output();
+        let out = cmd.env("ORCA_TERMINAL_HANDLE", "term_fixture").output();
         let error = String::from_utf8(out.unwrap().stderr).unwrap();
         (t.home.join("agent").exists(), error)
     };

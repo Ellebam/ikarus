@@ -1,0 +1,10 @@
+{
+  "file": "src/main/startup/cli-launch/cli-command-names.ts",
+  "line": "'mcp',",
+  "text": [
+    "'mail',",
+    "'mcp',"
+  ],
+  "reason": "The packed app gives a command to its command line only when it knows the first word.",
+  "test": "fork/test/one-command.test.mjs"
+}
