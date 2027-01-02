@@ -100,8 +100,7 @@
         "account-deletion-service treats dropped responses and infrastructure 5xx as unknown_outcome while keeping auth upstream_error distinct"
       ],
       "src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.test.ts": [
-        "Orca cloud auth config read from the installed app environment ignores ORCA_CLOUD_* env overrides in a packaged managed host",
-        "Orca cloud auth config read from the installed app environment refuses dev auth, plaintext sessions and HTTP endpoints in a packaged host"
+        "Orca cloud auth config read from the installed app environment ignores ORCA_CLOUD_* env overrides in a packaged managed host"
       ],
       "src/main/orca-profiles/cloud-auth/profile-cloud-device-reporting.test.ts": [
         "keeps device data off authorization requests and only uploads after fresh opt-in"
@@ -112,6 +111,19 @@
         "commitExchangedCloudSession retries a failed session load before revoking the saved account on sign-out",
         "commitExchangedCloudSession revokes both sessions when signing out during a replacement save",
         "commitExchangedCloudSession signs out only the expected account, and leaves a replacement and its services running"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/calls/notices.json",
+      "fork/seam/calls/sign-in.json"
+    ],
+    "reason": "The test expects the sign-in of Orca and the address of its makers for notices. Ikarus has no sign-in of its own yet, and without an address of ours it has none for notices.",
+    "guard": "fork/test/calls.test.mjs",
+    "tests": {
+      "src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.test.ts": [
+        "Orca cloud auth config read from the installed app environment refuses dev auth, plaintext sessions and HTTP endpoints in a packaged host"
       ]
     }
   },
