@@ -120,8 +120,9 @@ fn agreement(mut text: String, s: &Value, plot: &toml::Table) -> Result<String, 
     } else {
         NOTES
     };
+    let report = if s["bots"] == false { NO_BOTS } else { REPORT };
     text.push_str(&format!(
-        "\n\n{commit}\n{ship}\n{notes}\n{}{acceptance}.\n{TERMINAL_INPUT}\n",
+        "\n\n{commit}\n{ship}\n{notes}\n{}{acceptance}.\n{TERMINAL_INPUT} {report}\n",
         ACCEPTANCE[0]
     ));
     text.push_str(if s["unattended"] == true {

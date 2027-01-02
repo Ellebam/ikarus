@@ -291,8 +291,17 @@ impl Progress {
     pub fn moved_on(&self) -> bool {
         self.notices > 0 && self.latest > self.last_notice
     }
+    /// Whether the worker waits after its time. Work after the notice ends that, also with the old line in its notes.
     pub fn waits_late(&self) -> bool {
-        self.wait.as_ref().is_some_and(|wait| wait.sent)
+        self.sent_wait().is_some_and(|at| self.latest <= at)
+    }
+    /// Whether the worker went on after the notice about its wait.
+    pub fn left_wait(&self) -> bool {
+        self.sent_wait().is_some_and(|at| self.latest > at)
+    }
+    fn sent_wait(&self) -> Option<u64> {
+        let wait = self.wait.as_ref().filter(|wait| wait.sent);
+        wait.map(|wait| wait.sent_at)
     }
     /// Whether the next stall reminder is the last one.
     pub fn last_stall(&self) -> bool {
