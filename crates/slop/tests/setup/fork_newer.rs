@@ -133,6 +133,12 @@ fn a_release_that_cannot_replace_the_older_changes_nothing() {
     };
     refuse("v1.0.0", "orca/ holds v1.0.0 already");
     refuse("v0.9.0", "v0.9.0 is older than v1.0.0");
+    for odd in ["1.1.0", "vv1.1.0", "v01.1.0", "v1.1", "v1.1.0-rc.1"] {
+        source(&t, &from, &["tag", odd]);
+        refuse(odd, "give a release such as v1.2.3");
+    }
+    source(&t, &from, &["tag", "v1.1.1", "v1.0.10^{tree}"]);
+    refuse("v1.1.1", "the tag v1.1.1 is no commit in the source");
 
     put(t.cwd.join("open"), "open\n");
     refuse("v1.0.10", "commit or remove your changes first");
@@ -190,8 +196,8 @@ fn a_release_that_cannot_replace_the_older_changes_nothing() {
     );
 }
 
-#[test]
-fn a_cut_import_brings_the_older_release_back() {
+/// Each place is cut in a checkout of its own.
+fn cut(places: &[(&str, &str, &str)]) {
     let (t, from) = two();
     // The launcher hides such files, and the index remembers it.
     t.git(&["update-index", "--skip-worktree", "orca/lines.txt"]);
@@ -200,18 +206,8 @@ fn a_cut_import_brings_the_older_release_back() {
     let import = ["fork", "import", "v1.0.10", "--from", path(&from)];
     let lock = t.cwd.join(".git/index.lock");
     let touch = format!("touch '{}'", lock.display());
-    // The last two come after the folder has moved to its place.
-    for (at, what, why) in [
-        ("*' rm '*", "exit 3", "git rm failed"),
-        ("*read-tree*", "exit 3", "git read-tree failed"),
-        ("*update-index*", "exit 3", "git update-index failed"),
-        (
-            "*update-ref*orca-releases*",
-            "exit 3",
-            "git update-ref failed",
-        ),
-        ("*update-ref*orca-releases*", touch.as_str(), "another Git"),
-    ] {
+    for (at, what, why) in places {
+        let what = if *what == "touch" { &touch } else { *what };
         let git =
             format!("#!/bin/sh\ncase \" $* \" in {at}) {what};; esac\nexec /usr/bin/git \"$@\"\n");
         write_program(&tool, git, 0o700);
@@ -220,6 +216,34 @@ fn a_cut_import_brings_the_older_release_back() {
         let _ = fs::remove_file(&lock);
         assert!(before == state(&t), "not as before after a stop at {at}");
     }
+    t.ok(&import);
+}
+
+#[test]
+fn a_cut_before_the_folder_moves_brings_the_older_release_back() {
+    cut(&[
+        ("*' rm '*", "exit 3", "git rm failed"),
+        ("*read-tree*", "exit 3", "git read-tree failed"),
+        ("*update-index*", "exit 3", "git update-index failed"),
+    ]);
+}
+
+#[test]
+fn a_cut_after_the_folder_moved_brings_the_older_release_back() {
+    let at = "*update-ref*orca-releases*";
+    cut(&[
+        (at, "exit 3", "git update-ref failed"),
+        (at, "touch", "another Git"),
+    ]);
+}
+
+#[test]
+fn what_somebody_does_during_the_import_stays() {
+    let (t, from) = two();
+    t.git(&["update-index", "--skip-worktree", "orca/lines.txt"]);
+    let before = state(&t);
+    let tool = t.root.join("tools/git");
+    let import = ["fork", "import", "v1.0.10", "--from", path(&from)];
     // What somebody puts into the folder during the import stays there.
     let mine = t.cwd.join("orca/kept.log.mine");
     let git = format!(
@@ -241,4 +265,77 @@ fn a_cut_import_brings_the_older_release_back() {
     t.git(&["update-index", "--no-assume-unchanged", "own"]);
     assert!(before == state(&t));
     t.ok(&import);
+}
+
+#[test]
+fn a_file_that_names_the_release_must_be_a_plain_one() {
+    let (t, from) = two();
+    let good = t.git(&["rev-parse", "HEAD"]);
+    let refuse = |why: &str| {
+        let before = state(&t);
+        t.check(&["fork", "import", "v1.0.10", "--from", path(&from)], why);
+        assert!(before == state(&t), "changed by the refusal: {why}");
+    };
+    let brand = t.cwd.join("fork/brand.json");
+    for (name, file) in [
+        ("fork/brand.json", brand.clone()),
+        ("orca.lock", t.cwd.join("orca.lock")),
+    ] {
+        let why =
+            format!("{name} must be a plain file, the same on the disk as in the last commit");
+        // Git overlooks the link. A write would go to its target, which can lie outside.
+        let outside = t.root.join("outside");
+        let kept = text(&file);
+        t.git(&["update-index", "--skip-worktree", name]);
+        fs::rename(&file, &outside).unwrap();
+        symlink(&outside, &file).unwrap();
+        refuse(&why);
+        assert_eq!(text(&outside), kept);
+        fs::remove_file(&file).unwrap();
+        put(&file, kept.replace("v1.0.0", "v1.0.1"));
+        refuse(&why);
+        t.git(&["update-index", "--no-skip-worktree", name]);
+        t.git(&["reset", "-q", "--hard", &good]);
+    }
+    let why = "fork/brand.json must be a plain file";
+    for target in ["../missing", "../own"] {
+        fs::remove_file(&brand).unwrap();
+        symlink(target, &brand).unwrap();
+        t.git(&["commit", "-qam", "Link"]);
+        refuse(why);
+        t.git(&["reset", "-q", "--hard", &good]);
+    }
+    mode(&brand, 0o700);
+    t.git(&["commit", "-qam", "Right"]);
+    refuse(why);
+    t.git(&["reset", "-q", "--hard", &good]);
+
+    for (content, why) in [
+        (
+            "[]\n",
+            "fork/brand.json and orca.lock name different releases",
+        ),
+        ("{\n", "fork/brand.json: EOF while parsing"),
+    ] {
+        put(&brand, content);
+        t.git(&["commit", "-qam", "Other content"]);
+        refuse(why);
+        t.git(&["reset", "-q", "--hard", &good]);
+    }
+
+    t.git(&["rm", "-rfq", "orca"]);
+    t.git(&["commit", "-qm", "Lose the folder"]);
+    refuse("no whole folder orca/ in the index");
+    t.git(&["reset", "-q", "--hard", &good]);
+
+    // The branch would move under that worktree.
+    let other = t.root.join("other");
+    t.git(&["worktree", "add", "-q", path(&other), "orca-releases"]);
+    refuse("another worktree stands on the branch orca-releases");
+    t.git(&["worktree", "remove", "--force", path(&other)]);
+
+    // Without that file there is nothing to name.
+    t.git(&["rm", "-q", "fork/brand.json"]);
+    t.git(&["commit", "-qm", "No brand"]);
+    t.ok(&["fork", "import", "v1.0.10", "--from", path(&from)]);
 }

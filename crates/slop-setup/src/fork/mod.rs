@@ -107,12 +107,11 @@ fn git_with(dir: &Path, place: &[(&str, &Path)], args: &[&str]) -> io::Result<St
 /// The three numbers of a release, in an order in which ten is more than nine.
 fn numbers(release: &str) -> io::Result<[u32; 3]> {
     let parts = release.trim_start_matches('v').split('.');
-    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
-    let parts: Option<Vec<_>> = parts
-        .map(|s| s.parse().ok().filter(|_| digits(s)))
-        .collect();
+    let parts: Option<Vec<u32>> = parts.map(|s| s.parse().ok()).collect();
     parts
         .and_then(|parts| parts.try_into().ok())
+        // One release has one name, so `1.2.3` and `v01.2.3` are none.
+        .filter(|[a, b, c]: &[u32; 3]| release == format!("v{a}.{b}.{c}"))
         .ok_or_else(|| bad("give a release such as v1.2.3"))
 }
 
@@ -137,6 +136,8 @@ fn fetch(source: &str, release: &str, files: bool) -> io::Result<(tempfile::Temp
         e
     })?;
     let commit = format!("{name}^{{commit}}");
+    git(dir.path(), &["rev-parse", "-q", "--verify", &commit])
+        .map_err(|_| bad(format!("the tag {release} is no commit in the source")))?;
     let read = |format: &str| {
         git(
             dir.path(),
@@ -471,7 +472,8 @@ fn compare(
         let tree = git(root, &["rev-parse", &format!("{tip}^{{tree}}")])?;
         places.push((BRANCH, tree));
     }
-    let index = git(root, &["write-tree", &format!("--prefix={FOLDER}/")])?;
+    let index = git(root, &["write-tree", &format!("--prefix={FOLDER}/")])
+        .map_err(|_| bad(format!("no whole folder {FOLDER}/ in the index")))?;
     let commit = git(root, &["rev-parse", &format!("HEAD:{FOLDER}")])?;
     places.extend([("the commit", commit), ("the index", index)]);
     for (place, tree) in places {

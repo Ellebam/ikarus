@@ -4,13 +4,38 @@ use super::*;
 /// Names the release for the programs that build the app. Only `base` in it follows the lock.
 const BRAND: &str = "fork/brand.json";
 
+/// Reads a file that the import writes again. A link would lead the write to another place, and a change that Git
+/// overlooks would get lost. None when neither Git nor the disk has the file.
+fn plain(root: &Path, name: &str) -> io::Result<Option<String>> {
+    let (path, row) = (
+        root.join(name),
+        git(root, &["ls-files", "-sz", "--", name])?,
+    );
+    if row.is_empty() && path.symlink_metadata().is_err() {
+        return Ok(None);
+    }
+    let real = path.canonicalize().is_ok_and(|real| real == path) && path.is_file();
+    let blob = row
+        .strip_prefix("100644 ")
+        .and_then(|row| row.split(' ').next());
+    let kept = blob.and_then(|blob| git(root, &["cat-file", "blob", blob]).ok());
+    kept.filter(|kept| real && fs::read(&path).is_ok_and(|disk| disk == kept.as_bytes()))
+        .map(Some)
+        .ok_or_else(|| {
+            bad(format!(
+                "{name} must be a plain file, the same on the disk as in the last commit"
+            ))
+        })
+}
+
 /// The text of the brand file for the new release. Without the file there is nothing to write.
 fn brand(root: &Path, old: &Lock, new: &Lock) -> io::Result<Option<String>> {
-    let text = match fs::read_to_string(root.join(BRAND)) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        read => read?,
+    let Some(text) = plain(root, BRAND)? else {
+        return Ok(None);
     };
-    let base = serde_json::from_str::<serde_json::Value>(&text)?["base"].take();
+    let file: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| bad(format!("{BRAND}: {e}")))?;
+    let base = &file["base"];
     let same = base["tag"] == old.release.as_str() && base["commit"] == old.commit.as_str();
     let pairs = [(&old.release, &new.release), (&old.commit, &new.commit)];
     // The rest of the file keeps its form, so each old value must stand in it once.
@@ -23,9 +48,18 @@ fn brand(root: &Path, old: &Lock, new: &Lock) -> io::Result<Option<String>> {
     Ok(Some(pairs.into_iter().fold(text, put)))
 }
 
-/// Refuses when the folder is not the old release with nothing beside it. Git does not name an ignored file by
-/// itself, and the change of the folder would take it away.
+/// Refuses when something that the import changes is not as the old release left it. Git does not name an ignored
+/// file in the folder by itself, and the change of the folder would take it away.
 fn untouched(root: &Path, old: &Lock) -> io::Result<()> {
+    plain(root, LOCK)?;
+    brand(root, old, old)?;
+    let branch = format!("refs/heads/{BRANCH}");
+    let stands = ["for-each-ref", "--format=%(worktreepath)", &branch];
+    if !git(root, &stands)?.is_empty() {
+        return Err(bad(format!(
+            "another worktree stands on the branch {BRANCH}, switch it to another one first"
+        )));
+    }
     let other = git(root, &["ls-files", "-oz", "--", FOLDER])?;
     if let Some(name) = other.split_terminator('\0').next() {
         return Err(bad(format!(
@@ -93,7 +127,6 @@ fn install(index: &Path, before: &[u8], after: &Path) -> io::Result<()> {
 
 pub(super) fn import(root: &Path, source: &str, release: &str, old: &Lock) -> io::Result<String> {
     untouched(root, old)?;
-    brand(root, old, old)?;
     let (dir, mut lock) = fetch(source, release, true)?;
     let from = dir.path();
     let files = entries(from, &lock.tree)?;

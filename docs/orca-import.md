@@ -88,6 +88,10 @@ It stops before it changes anything in these cases.
 - A file lies in `orca/` that is not part of the release, also one that Git ignores, such as a build result. The change of the folder would delete it, so move it away.
 - The branch `orca-releases`, here or as the server had it last, does not end with the commit that `orca.lock` names. Run `git fetch origin orca-releases:orca-releases` when only yours is old.
 - `fork/brand.json` and `orca.lock` name different releases.
+- `fork/brand.json` or `orca.lock` is a link, may be run as a program, or differs on the disk from the last commit.
+- Another worktree stands on the branch `orca-releases`.
+
+It does not ask the source about the older release again. `ikarus fork verify` does that, so run it first when you want to know whether that tag moved.
 
 When a later step fails, the older release comes back with its files, its index and its branch. Only when the computer goes off in the middle can a half changed folder stay. Then run `git restore orca orca.lock fork/brand.json`, set the branch back with `git update-ref refs/heads/orca-releases <import in orca.lock>`, and delete the folder `.orca-` with its random ending.
 
