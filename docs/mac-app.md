@@ -27,7 +27,7 @@ A start by hand is `gh workflow run fork-mac.yml --ref <branch>`. It signs with 
 | `sign-trial` | Signs the app with a certificate that it makes and throws away, and looks at each signature |
 | `sign-real` | Signs with the real key and lets Apple check the app. Only for a start by hand from `main`, and a person says yes each time |
 | `try` | Starts the signed app with the outside closed and opens a terminal |
-| `beside` | Starts two builds after each other beside the untouched Orca and writes down what the Mac asks. A pull request gets it only when it changes `fork/mac`, `fork/brand.json` or the workflow |
+| `beside` | Starts two builds after each other beside the untouched Orca and writes down what the Mac asks. A window for a password is a fault. A pull request gets it only when it changes `fork/mac`, `fork/brand.json` or the workflow |
 | `release` | Packs the app, lets GitHub prove where it comes from and keeps the release a draft until all files are there |
 | `clean-up` | Deletes what the jobs handed to each other. After a fault the builds stay for one repeat |
 
