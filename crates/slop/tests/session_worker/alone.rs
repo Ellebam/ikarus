@@ -324,3 +324,29 @@ fn a_worker_that_goes_on_after_a_late_wait_is_watched_again() {
     assert_eq!(a.marks(), 2);
     assert!(a.line().starts_with(LINE), "{}", a.line());
 }
+
+#[test]
+fn what_the_person_writes_behind_the_line_stays() {
+    let a = Alone::new(false, Value::Null);
+    let (own, line) = ("Call Bob on Monday", "Ikarus: Automatic restart failed");
+    a.restart(line);
+    fs::write(a.card(), format!("{line} {own}")).unwrap();
+    // An alarm takes the place of the line before it only.
+    a.stalled();
+    assert!(a.line().starts_with(LINE), "{}", a.line());
+    assert!(a.line().ends_with(own), "{}", a.line());
+    a.went_on();
+    a.look(Some("working"));
+    assert_eq!((a.marks(), a.line().as_str()), (1, own));
+    // A line that only begins like one of Ikarus is not one.
+    for own in [own, "Ikarus: ask Bob about it"] {
+        fs::write(a.card(), own).unwrap();
+        a.notes("went on\n");
+        let marks = a.marks();
+        a.stalled();
+        assert_eq!((a.marks(), a.line().as_str()), (marks + 1, own));
+        a.went_on();
+        a.look(Some("working"));
+        assert_eq!(a.line(), own);
+    }
+}

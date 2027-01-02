@@ -16,6 +16,8 @@ const LATE: &str =
     "this worker still waits after the time it named. Open it and look at its notes.";
 const SIGN_IN: &str =
     "the Claude sign-in on this computer has ended. Sign in again, then tell this worker to go on.";
+/// The lines of this job. The check of restarts has its own.
+pub(super) const LINES: [&str; 4] = [STALLED, LOST, LATE, SIGN_IN];
 
 fn without_manager(ws: &str) -> bool {
     let file = workspace::location(Path::new(ws)).map(|dir| dir.join("state.json"));
@@ -144,11 +146,7 @@ pub(crate) fn look(dir: &Path) -> Result<(), String> {
                 && !p.waits_late()
                 && row["wait"] != SIGNED_OUT
             {
-                let lines: &[_] = if every {
-                    &[]
-                } else {
-                    &[STALLED, LOST, LATE, SIGN_IN]
-                };
+                let lines: &[_] = if every { &[] } else { &LINES };
                 marked = card::clear(Path::new(ws), lines).is_err();
             }
         }
