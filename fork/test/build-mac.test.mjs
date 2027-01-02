@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -105,7 +105,8 @@ test('the Swift of the Mac builds inside the fence', onMac, () => {
 })
 test('the packer starts no whole app for a cache on a Mac, and elsewhere it still does', async () => {
   const seam = JSON.parse(readFileSync(join(fork, 'seam/mac/code-cache.json'), 'utf8'))
-  const folder = mkdtempSync(join(tmpdir(), 'ikarus-cache-'))
+  // The temporary folder of a Mac lies behind a link, and Node remembers a file under its real path.
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'ikarus-cache-')))
   after(() => rmSync(folder, { recursive: true }))
   const resources = join(folder, 'app.app/Contents/Resources')
   const old = join(resources, 'node-compile-cache/old')
