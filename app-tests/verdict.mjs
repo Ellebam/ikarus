@@ -38,10 +38,23 @@ export function verdict({ ours, base, again, wanted }) {
   for (const one of red(ours)) {
     const entry = wanted.find(same(one))
     if (status(base, one) === 'failed') found.without.push(one)
-    else if (entry) found.wanted.push({ ...one, reason: entry.reason })
+    else if (entry) found.wanted.push({ ...one, reason: entry.reason, changes: entry.changes })
     else if (status(again, one) === 'passed') found.chance.push(one)
     else found.counts.push(one)
   }
   found.old = wanted.filter((entry) => ours.has(entry.file) && status(ours, entry) !== 'failed')
   return found
+}
+
+/** wanted.json as a list with one entry for each test. */
+export const entries = (wanted) => wanted.flatMap(({ changes, reason, tests }) => Object.entries(tests)
+  .flatMap(([file, names]) => names.map((test) => ({ file, test, reason, changes }))))
+
+/** files is a run without the changes that these wanted entries name. So a wanted red test still finds every other fault. */
+export function proven(some, files) {
+  const green = (one) => status(files, one) === 'passed'
+  return {
+    wanted: some.filter(green),
+    counts: some.filter((one) => !green(one)).map((one) => ({ ...one, message: `red also without the changes that wanted.json names: ${one.message ?? ''}` }))
+  }
 }

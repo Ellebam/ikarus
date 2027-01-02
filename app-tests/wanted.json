@@ -1,1 +1,399 @@
-[]
+[
+  {
+    "changes": [
+      "fork/seam/calls/agent-copies.json"
+    ],
+    "reason": "The test renews an agent program by itself, and Ikarus renews one only after a click.",
+    "tests": {
+      "src/main/node-runtime/managed-runtime-installation.test.ts": [
+        "keeps its backoff across host restarts, so a failing update is not fetched on every start",
+        "keeps the older release on failure and backs off before retrying",
+        "leaves sign-in files beside the releases untouched",
+        "limits on automatic attempts downloads a release that keeps failing at most three times in thirty days of restarts",
+        "limits on automatic attempts gives up after one whole archive whose hash differs, which recurs",
+        "limits on automatic attempts still publishes and runs the next install when the result callback throws",
+        "updates an older Orca install to the pinned release without a click"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/calls/agent-versions.json"
+    ],
+    "reason": "The test asks for the newest version of an agent program, and Ikarus does not ask.",
+    "tests": {
+      "src/main/agent-cli-update/agent-cli-own-install.test.ts": [
+        "a Volta shim on PATH never queries the public npm registry for private or mismatched Volta packages",
+        "leaves a nested ChatGPT-bundled Codex CLI on PATH with its app"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/calls/app-updates.json"
+    ],
+    "reason": "The test updates the app from the releases of Orca, and Ikarus never does.",
+    "tests": {
+      "src/main/updater/lifecycle/update-downloads.test.ts": [
+        "does not swap a missing pinned build for the default release",
+        "handles repo-managed Linux offers, pinned retries after errors, and stale check races",
+        "keeps retrying the offered download directly after a network error",
+        "re-checks the release feed on retry after a 404 so a newer release is offered",
+        "reveals a suppressed offer when switching automatic updates to off after first failure",
+        "stays on the perf channel when a perf offer is missing"
+      ],
+      "src/main/updater/mac-install/restart-while-staging.test.ts": [
+        "ends the waiting restart when Squirrel fails, so it cannot block the next one",
+        "installs a requested restart however long staging takes, instead of quitting for good",
+        "keeps a waiting quit when staging is reported as stuck meanwhile",
+        "never restarts by surprise once staging was reported as stuck",
+        "still lets the user quit while a restart waits"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/calls/plugin-catalogue.json"
+    ],
+    "reason": "The test fetches a plugin without starting the app, and Ikarus fetches nothing before its list of allowed addresses is loaded.",
+    "tests": {
+      "src/main/plugins/installation/plugin-git-qualified-refs.test.ts": [
+        "fully qualified plugin Git refs installs refs/heads/shared from its own namespace",
+        "fully qualified plugin Git refs installs refs/tags/shared from its own namespace"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/calls/runtime.json"
+    ],
+    "reason": "The test fetches the faster runtime of Orca, and Ikarus does not use it.",
+    "tests": {
+      "src/main/bun-runtime/bun-aot-runtime-lifecycle.test.ts": [
+        "Bun AOT bundled resolution and failure circuit breaker preserves failure markers across paused boots, resets breaker on retry, and revokes prestaged CLI markers on kill switch"
+      ],
+      "src/main/bun-runtime/bun-aot-runtime-manager.performance.test.ts": [
+        "publishes zero subscriber notifications on read-only getStatus() calls"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/calls/sign-in.json"
+    ],
+    "reason": "The test signs in at the cloud of Orca, and Ikarus has no sign-in of its own yet.",
+    "guard": "fork/test/calls.mjs",
+    "tests": {
+      "src/main/orca-profiles/cloud-auth/account-deletion-service.test.ts": [
+        "account-deletion-service maps 409 blocked, 409 already_frozen, and 401 invalid_grant without refresh retry",
+        "account-deletion-service refuses without posting when the active profile or session switches accounts after confirmation",
+        "account-deletion-service treats dropped responses and infrastructure 5xx as unknown_outcome while keeping auth upstream_error distinct"
+      ],
+      "src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.test.ts": [
+        "Orca cloud auth config read from the installed app environment ignores ORCA_CLOUD_* env overrides in a packaged managed host",
+        "Orca cloud auth config read from the installed app environment refuses dev auth, plaintext sessions and HTTP endpoints in a packaged host"
+      ],
+      "src/main/orca-profiles/cloud-auth/profile-cloud-device-reporting.test.ts": [
+        "keeps device data off authorization requests and only uploads after fresh opt-in"
+      ],
+      "src/main/orca-profiles/cloud-session/profile-cloud-session-commit.test.ts": [
+        "commitExchangedCloudSession allows only the linked account to reconnect while a legacy sealed session remains",
+        "commitExchangedCloudSession persists one unexpectedSignoutEventId per revocation, clears it on sign-in, and skips it on explicit sign-out",
+        "commitExchangedCloudSession retries a failed session load before revoking the saved account on sign-out",
+        "commitExchangedCloudSession revokes both sessions when signing out during a replacement save",
+        "commitExchangedCloudSession signs out only the expected account, and leaves a replacement and its services running"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/guard/command.json"
+    ],
+    "reason": "The test names a data folder in a variable of Orca, and Ikarus ignores it, because a terminal of Orca hands down the folder of Orca there.",
+    "tests": {
+      "src/main/runtime/rpc/methods/orchestration/federation/peer-mail.test.ts": [
+        "agent mail between paired Orca servers settles only the question a reply names when two share a thread"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/guard/command.json"
+    ],
+    "reason": "The test writes to the folder of an agent that Orca uses too, and Ikarus refuses that.",
+    "tests": {
+      "src/cli/orchestration/workers/worker-terminal-full-output.test.ts": [
+        "thrown errors keep the error shape refuses a bot tool with no session token before any request"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/identity/local-build.json"
+    ],
+    "reason": "The test expects the app to be known as Orca, and Ikarus never counts as a newer build of it.",
+    "tests": {
+      "src/main/updater/mac-install/update-reopen-guard.test.ts": [
+        "decideMacUpdateReopenGuard exits cleanly with code 0 only when the pre-ready macOS sentinel detects a collision",
+        "decideMacUpdateReopenGuard matches symlinked and percent-encoded targetBundleURL paths",
+        "decideMacUpdateReopenGuard refreshes committedAt when deferred macOS staging finishes after 95s before quit",
+        "decideMacUpdateReopenGuard refuses an active desktop restart collision without mutating park.json",
+        "decideMacUpdateReopenGuard round-trips a real park + desktopRestart commit and clears restart metadata on unpark"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/identity/mac-program.json",
+      "fork/seam/identity/no-hand-over-mac.json",
+      "fork/seam/places/command-runtime-folder-mac.json",
+      "fork/seam/places/command-runtime-mac.json"
+    ],
+    "reason": "The test expects the program Orca in the app and a runtime that a variable names. The program of Ikarus has its own name, and it ignores the variable.",
+    "tests": {
+      "config/scripts/desktop-distribution/packaged-cli.performance.test.mjs": [
+        "darwin packaged CLI reads the version once and falls back to the capital-Orca runtime",
+        "darwin packaged CLI skips version and marker probes without a Bun runtime directory"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/identity/managed-settings.json"
+    ],
+    "reason": "The test expects the company settings of Orca on a Mac, and Ikarus reads only those made for Ikarus.",
+    "guard": "none",
+    "tests": {
+      "src/main/orca-profiles/managed-policy/managed-policy-reader.test.ts": [
+        "managed-policy-paths orders machine-level macOS managed prefs first and rejects path-traversal usernames"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/identity/no-hand-over-linux.json",
+      "fork/seam/places/command-runtime-folder-linux.json",
+      "fork/seam/places/command-runtime-linux.json"
+    ],
+    "reason": "The test expects a runtime that a variable names, and the command of Ikarus ignores it, because a terminal of Orca sets it.",
+    "tests": {
+      "config/scripts/desktop-distribution/packaged-cli.performance.test.mjs": [
+        "linux packaged CLI reads the version once and falls back to the capital-Orca runtime"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/places/projects.json"
+    ],
+    "reason": "The test expects new projects in the folder orca, and Ikarus puts them in the folder ikarus.",
+    "tests": {
+      "src/main/persistence/loading-store/profile-loading/initial-home-workspace.test.ts": [
+        "never adopts an existing Home when the parent is restored before the first inspection"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/places/server-log.json",
+      "fork/seam/places/server-unit.json",
+      "fork/seam/service/unit-group.json",
+      "fork/seam/service/unit-owner.json",
+      "fork/seam/service/unit-title.json"
+    ],
+    "reason": "The test expects the service file orca-serve, and the one of Ikarus has a name, a title and a memory group of its own.",
+    "guard": "none",
+    "tests": {
+      "src/cli/server/serve-service.test.ts": [
+        "installServeService systemd unit protection installs a hash-marked stock unit and allows reinstalling over stock or legacy stock units",
+        "installServeService systemd unit protection refuses in-place edits on marked and legacy units without --force, and overwrites with --force",
+        "installServeService systemd unit protection refuses replacing a regular unit when its mode changes between snapshot and commit",
+        "installServeService systemd unit protection refuses symlinked units without --force and never overwrites or creates symlink targets even with --force"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/places/server-unit-removal.json"
+    ],
+    "reason": "The test removes the service orca-serve, and Ikarus removes only its own and leaves the one of Orca.",
+    "guard": "none",
+    "tests": {
+      "src/main/uninstall/orca-uninstall-background-processes.test.ts": [
+        "app uninstall background service refuses to remove a stale fallback unit when the manager directory changed after planning",
+        "app uninstall background service removes the unit found in the manager directory and verifies that path"
+      ],
+      "src/shared/remote-runtime/serve-supervisor/serve-service-unit-removal.test.ts": [
+        "serve service unit discovery does not select a persistent-looking directory inside XDG_RUNTIME_DIR",
+        "serve service unit discovery finds installed units in the user manager persistent directory"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/places/shortcuts.json"
+    ],
+    "reason": "The test writes the shortcuts to .orca, and Ikarus keeps them in .ikarus.",
+    "tests": {
+      "src/main/keybindings/keybinding-linked-file.test.ts": [
+        "saves a shortcut through a linked keybindings file and keeps the link"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/places/workspaces.json"
+    ],
+    "reason": "The test expects new workspaces in the folder orca, and Ikarus puts them in the folder ikarus.",
+    "tests": {
+      "src/main/persistence/loading-store/profile-loading/corrupt-workspace-dir-history-load.test.ts": [
+        "loading a corrupt workspace directory history (#14016) never places a worktree inside the repo for a blank workspace directory (#23896)"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/port/help-mobile.json"
+    ],
+    "reason": "The test expects a sentence of Orca, and the help of Ikarus says what Ikarus does.",
+    "tests": {
+      "src/shared/remote-runtime/serve-supervisor/serve-option-validation.test.ts": [
+        "getServeOptionValidationError mobilePairing bind rejects loopback --bind addresses including expanded IPv6 and IPv4-mapped spellings"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/programs/claude-import.json",
+      "fork/seam/programs/claude-remove.json",
+      "fork/seam/programs/claude-remove-all.json",
+      "fork/seam/programs/claude-write.json"
+    ],
+    "reason": "The test writes the sign-in of Claude to the key store, and Ikarus never changes it, because Orca and the agents use it too.",
+    "guard": "fork/test/leave-to-agents.test.mjs",
+    "tests": {
+      "src/main/claude-accounts/runtime-auth/keychain-approval-reads.test.ts": [
+        "re-auth snapshots the current login while an older Keychain prompt is still open"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/programs/other-computer.json",
+      "fork/seam/programs/other-computer-import.json"
+    ],
+    "reason": "The test lets the app write hooks on the other computer, and Ikarus changes no file of the agents there.",
+    "guard": "fork/test/leave-to-agents.test.mjs",
+    "tests": {
+      "src/main/agent-hooks/installation/remote/hook-text-files-remote.test.ts": [
+        "writing a linked remote config never takes over another user's linked file",
+        "writing a linked remote config refuses to publish when the link is retargeted to identical bytes during staging",
+        "writing a linked remote config updates the target and keeps the link"
+      ],
+      "src/main/antigravity/hooks/hook-entry-refresh.test.ts": [
+        "Antigravity startup hook refresh preserves a concurrent user edit during remote install and returns a race error without clobbering"
+      ],
+      "src/main/claude/hooks/claude-hook-service-cas.test.ts": [
+        "ClaudeHookService CAS retries (#18092) preserves concurrent edits across local install, statusLine retire, local remove, and remote install"
+      ],
+      "src/main/claude/hooks/posix-only-hook-location.test.ts": [
+        "Claude hook command on POSIX-only homes keeps the Windows branch when the config folder links onto a Windows drive",
+        "Claude hook command on POSIX-only homes replaces every older long form with one short command that still reaches the script"
+      ],
+      "src/main/droid/hook-service.test.ts": [
+        "Droid managed hooks fails cleanly without overwriting when remote hooks.json keeps changing on every attempt",
+        "Droid managed hooks installs settings.json hooks beside a JSONC hooks.json",
+        "Droid managed hooks installs settings.json hooks beside a malformed hooks.json",
+        "Droid managed hooks preserves composite and user-maintained commands referencing the Orca hook in hooks.json",
+        "Droid managed hooks preserves composite and user-maintained commands referencing the Orca hook in hooks/hooks.json",
+        "Droid managed hooks re-merges onto a simultaneous user edit to remote hooks.json instead of overwriting it"
+      ],
+      "src/main/gemini/hook-service.test.ts": [
+        "remote Gemini hook install re-merges onto a settings save that lands while Orca installs its hooks"
+      ],
+      "src/main/hermes/hook-service.test.ts": [
+        "HermesHookService redoes remote config edits when config.yaml changes after the initial read"
+      ],
+      "src/main/muse/muse-remote-hook-install.test.ts": [
+        "keeps settings saved while Orca installs over existing settings",
+        "keeps settings saved while Orca installs over no settings file",
+        "leaves a managed hooks path the user saves meanwhile",
+        "reports an error and keeps the last save when settings keep changing"
+      ],
+      "src/main/zcode/hook-service.test.ts": [
+        "ZCode managed hooks installs into an existing setting.json, locally and remotely, without creating one"
+      ],
+      "src/wsl-guest/commands/wsl-hook-fs-bridge.test.ts": [
+        "registerWslHookFsHandlers (WSL fs bridge) creates a missing nested hook path via mkdirpRemote while keeping parent mkdir and sibling stat blocked",
+        "registerWslHookFsHandlers (WSL fs bridge) writes through a link that stays in home, and leaves a file Windows may share alone"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/programs/updates-alone.json"
+    ],
+    "reason": "The test updates agent programs by itself, and Ikarus never does.",
+    "tests": {
+      "src/main/agent-cli-update/agent-cli-auto-update-admission.test.ts": [
+        "native CLI admission distinguishes startup suppression from a user opt-out or policy lock"
+      ],
+      "src/main/runtime/rpc/methods/host-management/agent-cli-consent.test.ts": [
+        "requires a fresh Settings choice to confirm Auto after dismissing the default notice"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/service/agent-group.json",
+      "fork/seam/service/stop-agents-first.json",
+      "fork/seam/service/stop-agents-first-import.json",
+      "fork/seam/service/terminal-group.json",
+      "fork/seam/service/terminal-group-folder.json"
+    ],
+    "reason": "The test expects the memory groups of Orca, and those of Ikarus have their own names and stop an agent before the server.",
+    "tests": {
+      "src/main/daemon/process-scopes/terminal-scopes-runtime.test.ts": [
+        "wrapProviderOwnerInTerminalScope (app side) execs via /bin/sh when env restores session vars and executable path contains ="
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/temporary/screen.json",
+      "fork/seam/temporary/screen-own.json"
+    ],
+    "reason": "The test expects the temporary files of Orca to be cleaned up, and Ikarus cleans up only its own.",
+    "guard": "none",
+    "tests": {
+      "src/main/startup/linux-display/abandoned-xauth-files.test.ts": [
+        "abandoned Xauthority files removes a file only once its creator and every process naming it are gone"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/temporary/start-scripts.json"
+    ],
+    "reason": "The test names a start script of Orca, and those of Ikarus begin with ikarus-launch.",
+    "tests": {
+      "src/main/runtime/agent-state-rules/agent-turn-idle-verdict.test.ts": [
+        "an idle pane whose agent never reported status fails when the shell refused the staged launch script: bash: line 1: /tmp/orca-launch-0123456789abcdef.sh: Permission denied",
+        "an idle pane whose agent never reported status fails when the shell refused the staged launch script: dash: 1: /tmp/orca-launch-0123456789abcdef.sh: Permission denied",
+        "an idle pane whose agent never reported status fails when the shell refused the staged launch script: zsh: permission denied: /Users/me/tmp dir/orca-launch-ee233a6e5ee6de6a.sh",
+        "an idle pane whose agent never reported status fails when the shell refused the staged launch script: zsh: permission denied: /var/folders/_f/x/T/orca-launch-ee233a6e5ee6de6a.sh"
+      ]
+    }
+  },
+  {
+    "changes": [
+      "fork/seam/terminal/folder.json"
+    ],
+    "reason": "The test expects the socket folder of Orca, and Ikarus has one of its own.",
+    "tests": {
+      "src/main/daemon/providers/lifecycle/daemon-provider-deferred-restart.test.ts": [
+        "connects on first start when the runtime dir filesystem refuses socket binds (#63885)"
+      ]
+    }
+  }
+]

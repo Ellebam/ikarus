@@ -54,24 +54,3 @@ jobs:
           name: unit-${{ strategy.job-index }}
           path: ${{ runner.temp }}/results
           retention-days: 7
-
-  # Only until the numbers are in: the same tests on the untouched release.
-  measure:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5, 6]
-    steps:
-      - *checkout
-      - run: app-tests/run.sh unit --only=base --shard=${{ matrix.part }}/6
-        env:
-          WORKERS: 4
-          RESULTS: ${{ runner.temp }}/results
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: base-${{ matrix.part }}
-          path: ${{ runner.temp }}/results
-          retention-days: 7

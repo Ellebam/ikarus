@@ -2,9 +2,10 @@
 // node app-tests/unit.mjs [--shard=1/6] [--only=base|ours] [test files]
 // With CHANGED, a list of changed files of this repository, only the tests that they reach run.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs'
-import { changedInRelease, near } from './reach.mjs'
-import { red, read, verdict } from './verdict.mjs'
+import { appendFileSync, closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { rename } from './names.mjs'
+import { changedInRelease, imports, near, untested, warning } from './reach.mjs'
+import { entries, proven, red, read, verdict } from './verdict.mjs'
 
 const TREE = '/work/orca'
 /** How many imports a test may be away from a changed file. */
@@ -22,12 +23,25 @@ if (unknown.length || !(part <= parts)) {
   console.log(`BROKEN cannot use ${unknown.join(' ') || `part ${shard}`}`)
   process.exit(2)
 }
-const wanted = JSON.parse(readFileSync(new URL('wanted.json', import.meta.url), 'utf8'))
+const wanted = entries(JSON.parse(readFileSync(new URL('wanted.json', import.meta.url), 'utf8')))
+const names = JSON.parse(readFileSync(new URL('names.json', import.meta.url), 'utf8'))
 const cache = mkdtempSync('/tmp/transforms-')
 
+/** For the log, and for the page of the job at GitHub. */
+function say(text) {
+  console.log(text)
+  appendFileSync(`${OUT}/summary.md`, `${text}\n`)
+}
 const git = (...rest) => execFileSync('git', ['-C', TREE, ...rest], { encoding: 'utf8', maxBuffer: 1 << 26 })
-function ours() {
-  process.stdout.write(execFileSync('node', ['/app/fork/apply.mjs', TREE], { encoding: 'utf8' }))
+function ours(without = []) {
+  const copy = mkdtempSync('/tmp/ours-')
+  cpSync('/app/fork', `${copy}/fork`, { recursive: true })
+  for (const change of without) rmSync(`${copy}/${change}`)
+  process.stdout.write(execFileSync('node', [`${copy}/fork/apply.mjs`, TREE], { encoding: 'utf8' }))
+  const tests = git('grep', '-lF', ...names.flatMap(({ from }) => ['-e', from]), '--', 'src/*.test.ts', 'src/*/testing/*.ts').trim().split('\n')
+  const changed = rename(names, Object.fromEntries(tests.map((file) => [file, readFileSync(`${TREE}/${file}`, 'utf8')])))
+  for (const [file, text] of Object.entries(changed)) writeFileSync(`${TREE}/${file}`, text)
+  for (const { from, to, places, files } of names) console.log(`${from} is ${to} now in ${places} places of ${files} test files`)
 }
 function untouched() {
   git('reset', '-q', '--hard')
@@ -56,7 +70,7 @@ function run(label, files) {
   const expected = split.length ? JSON.parse(readFileSync(manifest, 'utf8')).shards[part - 1].files : files
   const lost = expected.filter((file) => ![...found.keys()].some((one) => one === file || (!split.length && one.includes(file))))
   const tests = [...found.values()].reduce((sum, one) => sum + one.size, 0)
-  console.log(`${label}: ${found.size} files, ${tests} tests, ${red(found).length} red, ${Math.round((Date.now() - started) / 1000)} s, exit ${status ?? signal}`)
+  say(`${label}: ${found.size} files, ${tests} tests, ${red(found).length} red, ${Math.round((Date.now() - started) / 1000)} s, exit ${status ?? signal}`)
   if (lost.length || tests === 0) throw new Error(`${label}: ${lost.length} files gave no result: ${lost.slice(0, 5).join(', ')}`)
   if (status !== 0 && red(found).length === 0) throw new Error(`${label}: ended with ${status ?? signal} and no red test, see ${label}.log`)
   return found
@@ -72,12 +86,14 @@ const TITLES = {
 function main() {
   if (only !== 'base') ours()
   let picked = chosen
-  const changed = process.env.CHANGED === undefined ? null : changedInRelease('/app', process.env.CHANGED.split('\n').filter(Boolean))
+  const paths = process.env.CHANGED?.split('\n').filter(Boolean)
+  const changed = paths ? changedInRelease('/app', paths) : null
   if (changed) {
     // Our own files are not in the list of the release, but tests can import what imports them.
-    const all = git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((file) => /^(src|config|tests)\//.test(file))
-    picked = near(TREE, all, changed, STEPS).filter((file) => !/^(src\/packages\/xterm|tests\/e2e\/cross-version-wire)\//.test(file))
-    console.log(`${changed.length} changed files reach ${picked.length} test files`)
+    const users = imports(TREE, git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((file) => /^(src|config|tests)\//.test(file)))
+    const reached = (files) => near(users, files, STEPS).filter((file) => !/^(src\/packages\/xterm|tests\/e2e\/cross-version-wire)\//.test(file))
+    picked = reached(changed)
+    say(`${changed.length} changed files reach ${picked.length} test files over at most ${STEPS} imports.\n\n${warning(untested('/app', paths, reached))}`)
     if (!picked.length) return
   }
   const first = run(only ?? 'ours', picked)
@@ -89,11 +105,20 @@ function main() {
     ours()
     const again = files.length ? run('again', files) : new Map()
     found = verdict({ ours: first, base, again, wanted })
+    const sets = Object.entries(Object.groupBy(found.wanted, ({ changes }) => changes.join(' ')))
+    found.wanted = []
+    for (const [index, [, some]] of sets.entries()) {
+      untouched()
+      ours(some[0].changes)
+      const one = proven(some, run(`wanted-${index + 1}`, [...new Set(some.map(({ file }) => file))]))
+      found.wanted.push(...one.wanted)
+      found.counts.push(...one.counts)
+    }
   }
   for (const [kind, title] of Object.entries(TITLES)) {
     if (!found[kind]?.length) continue
-    console.log(`\n${only ? `red in the run ${only}` : title}: ${found[kind].length}`)
-    for (const { file, test, message, reason } of found[kind]) console.log(`  ${file} > ${test}\n      ${reason ?? message ?? ''}`)
+    say(`\n${only ? `red in the run ${only}` : title}: ${found[kind].length}`)
+    for (const { file, test, message, reason } of found[kind]) say(`- ${file} > ${test}\n  ${(kind === 'counts' ? message : reason ?? message) ?? ''}`)
   }
   writeFileSync(`${OUT}/verdict.json`, `${JSON.stringify({ shard, only, ...found }, null, 1)}\n`)
   if (!only && found.counts.length + found.old.length) process.exitCode = 1
@@ -102,6 +127,6 @@ function main() {
 try {
   main()
 } catch (error) {
-  console.log(`BROKEN ${error.message}`)
+  say(`BROKEN ${error.message}`)
   process.exitCode = 3
 }

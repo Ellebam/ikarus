@@ -1,7 +1,7 @@
 // Finds the tests of the release that a change of ours reaches.
 // node app-tests/reach.mjs <commit> prints for the job at GitHub which parts run: all in six parts, the reached ones in one, or none.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -15,7 +15,7 @@ export function changedInRelease(root, paths) {
     if (UNSEEN.test(path)) continue
     const here = existsSync(join(root, path))
     if (path === 'fork/calls.json') files.add('src/shared/ikarus/calls.ts')
-    else if (path === 'app-tests/wanted.json') for (const { file } of JSON.parse(readFileSync(join(root, path), 'utf8'))) files.add(file)
+    else if (path === 'app-tests/wanted.json') for (const { tests } of JSON.parse(readFileSync(join(root, path), 'utf8'))) for (const file of Object.keys(tests)) files.add(file)
     else if (here && /^fork\/seam\/.*\.json$/.test(path)) files.add(JSON.parse(readFileSync(join(root, path), 'utf8')).file)
     else if (here && path.startsWith('fork/own/')) files.add(path.slice('fork/own/'.length))
     else return null
@@ -27,10 +27,10 @@ const ENDS = ['', '.ts', '.tsx', '.mts', '.cts', '.mjs', '.cjs', '.js', '/index.
 const PLACES = [['#shared/', 'src/shared/'], ['@renderer/', 'src/renderer/src/'], ['@/', 'src/renderer/src/']]
 const IMPORT = /(?:from\s*|import\s*\(?\s*|require\(\s*|[mM]ock\(\s*|importActual(?:<[^>]*>)?\(\s*)['"]([^'"?]+)/g
 
-/** The test files that import one of these files, or import a file that does, over at most so many steps. */
-export function near(tree, files, changed, steps) {
+/** Who imports whom: file -> the files that import it. A file that nobody imports stands there too. */
+export function imports(tree, files) {
   const all = new Set(files)
-  const users = new Map()
+  const users = new Map(files.map((file) => [file, []]))
   for (const file of files) {
     if (!/\.[mc]?[jt]sx?$/.test(file)) continue
     for (const [, name] of readFileSync(join(tree, file), 'utf8').matchAll(IMPORT)) {
@@ -38,17 +38,29 @@ export function near(tree, files, changed, steps) {
       if (!place && !name.startsWith('.')) continue
       const path = posix.normalize(place ? place[1] + name.slice(place[0].length) : posix.join(posix.dirname(file), name))
       const found = [path, path.replace(/\.[mc]?js$/, '')].flatMap((one) => ENDS.map((end) => one + end)).find((one) => all.has(one))
-      if (found) users.set(found, [...(users.get(found) ?? []), file])
+      if (found) users.get(found).push(file)
     }
   }
+  return users
+}
+
+/** The test files that import one of these files, or import a file that does, over at most so many steps. */
+export function near(users, changed, steps) {
   const seen = new Set(changed)
   let edge = [...changed]
   for (let step = 0; step < steps; step++) {
     edge = [...new Set(edge.flatMap((file) => users.get(file) ?? []))].filter((file) => !seen.has(file))
     for (const file of edge) seen.add(file)
   }
-  return [...seen].filter((file) => all.has(file) && /\.test\.[mc]?[jt]sx?$/.test(file)).sort()
+  return [...seen].filter((file) => users.has(file) && /\.test\.[mc]?[jt]sx?$/.test(file)).sort()
 }
+
+/** Our changed files that reach no test. Green says nothing about them, so the job names them. */
+export function untested(root, paths, reached) {
+  return paths.filter((path) => path.startsWith('fork/') && !reached(changedInRelease(root, [path]) ?? []).length)
+}
+export const warning = (paths) => paths.length
+  ? `No unit test of the release reaches these changed files, so green says nothing about them:\n${paths.map((path) => `- ${path}`).join('\n')}\n` : ''
 
 export function parts(changed, since) {
   if (!changed) return [1, 2, 3, 4, 5, 6].map((part) => `--shard=${part}/6`)
@@ -59,5 +71,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const since = process.argv[2]
   const paths = since ? execFileSync(join(root, 'app-tests/changed.sh'), [since], { encoding: 'utf8' }).split('\n').filter(Boolean) : null
-  console.log(`parts=${JSON.stringify(parts(paths && changedInRelease(root, paths), since))}`)
+  const changed = paths && changedInRelease(root, paths)
+  console.log(`parts=${JSON.stringify(parts(changed, since))}`)
+  // With tests to run, the container writes this with what it knows about the release.
+  if (changed && !changed.length && process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `No test ran.\n\n${warning(untested(root, paths, (files) => files))}`)
 }

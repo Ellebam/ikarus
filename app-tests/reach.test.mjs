@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { changedInRelease, near, parts } from './reach.mjs'
+import { changedInRelease, imports, near, parts, untested, warning } from './reach.mjs'
 
 const folder = (files) => {
   const root = mkdtempSync(join(tmpdir(), 'reach-'))
@@ -17,7 +17,7 @@ const folder = (files) => {
 const root = folder({
   'fork/seam/port/one.json': '{"file":"src/a.ts"}',
   'fork/own/src/main/ikarus/b.ts': '',
-  'app-tests/wanted.json': '[{"file":"src/w.test.ts","test":"x","reason":"y"}]'
+  'app-tests/wanted.json': '[{"changes":[],"reason":"y","tests":{"src/w.test.ts":["x"]}}]'
 })
 
 test('a change of ours names its file in the release', () => {
@@ -44,9 +44,9 @@ test('a test is near when it is few imports away, on every way the release write
     'src/main/other.test.ts': "import './other'"
   })
   const files = ['src/shared/a.ts', 'src/main/b.ts', 'src/main/c.ts', 'src/main/a.test.ts', 'src/main/b.test.ts', 'src/main/c.test.ts', 'src/renderer/src/d.test.tsx', 'src/main/other.test.ts']
-  assert.deepEqual(near(tree, files, ['src/shared/a.ts'], 1), ['src/main/a.test.ts', 'src/renderer/src/d.test.tsx'])
-  assert.deepEqual(near(tree, files, ['src/shared/a.ts'], 3), ['src/main/a.test.ts', 'src/main/b.test.ts', 'src/main/c.test.ts', 'src/renderer/src/d.test.tsx'])
-  assert.deepEqual(near(tree, files, ['src/main/other.test.ts'], 1), ['src/main/other.test.ts'])
+  assert.deepEqual(near(imports(tree, files), ['src/shared/a.ts'], 1), ['src/main/a.test.ts', 'src/renderer/src/d.test.tsx'])
+  assert.deepEqual(near(imports(tree, files), ['src/shared/a.ts'], 3), ['src/main/a.test.ts', 'src/main/b.test.ts', 'src/main/c.test.ts', 'src/renderer/src/d.test.tsx'])
+  assert.deepEqual(near(imports(tree, files), ['src/main/other.test.ts'], 1), ['src/main/other.test.ts'])
 })
 test('all tests run in six parts, reached ones in one, and none starts no machine', () => {
   assert.equal(parts(null, 'HEAD^1').length, 6)
@@ -70,4 +70,11 @@ test('the list of changed files names both ends of a rename, and a change that w
   renameSync(join(repository, 'fork/seam/b.json'), join(repository, 'fork/seam/c.json'))
   git('add', '.')
   assert.deepEqual(list(), ['fork/seam/b.json', 'fork/seam/c.json'])
+})
+test('our changed files that reach no test are named, and only ours', () => {
+  const paths = ['fork/seam/port/one.json', 'fork/own/src/main/ikarus/b.ts', 'fork/mac/build.sh', 'docs/x.md']
+  const names = untested(root, paths, (files) => files.filter((file) => file === 'src/a.ts'))
+  assert.deepEqual(names, ['fork/own/src/main/ikarus/b.ts', 'fork/mac/build.sh'])
+  assert.match(warning(names), /green says nothing.*\n- fork\/own\/src\/main\/ikarus\/b\.ts\n- fork\/mac\/build\.sh/)
+  assert.equal(warning([]), '')
 })

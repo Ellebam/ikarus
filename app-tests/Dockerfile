@@ -5,7 +5,8 @@ SHELL ["/bin/bash", "-c"]
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends fish git-lfs jq openssh-client openssh-server ripgrep unzip xvfb zip zsh >/dev/null \
  && npm install -g --silent pnpm@12.18.0 bun@1.5.0 node-gyp@11.5.0 \
  && rm -rf /tmp/* && mkdir /work /out && chown node: /work /out
-ENV CI=1 DO_NOT_TRACK=1 npm_config_node_gyp=/usr/local/lib/node_modules/node-gyp/bin/node-gyp.js
+# Without an address of its own Ikarus listens nowhere, and no test of pairing could run.
+ENV IKARUS_BIND_ADDRESS=127.0.0.1 CI=1 DO_NOT_TRACK=1 npm_config_node_gyp=/usr/local/lib/node_modules/node-gyp/bin/node-gyp.js
 COPY fork/brand.json /app/fork/brand.json
 COPY app-tests/step.sh /usr/local/bin/step
 USER node

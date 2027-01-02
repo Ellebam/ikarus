@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { read, red, verdict } from './verdict.mjs'
+import { proven, read, red, verdict } from './verdict.mjs'
 
 /** A result as Vitest writes it: { file: { test: status } }, or a text for a file that did not load. */
 const result = (files) => read({
@@ -62,4 +62,11 @@ test('a wanted change stands on the list, and an entry that is green again must 
 test('two tests with one name are red when one of them is', () => {
   const twice = read({ testResults: [{ name: '/work/orca/a.test.ts', assertionResults: [{ fullName: 'one', status: 'failed', failureMessages: ['x'] }, { fullName: 'one', status: 'passed' }] }] }, '/work/orca')
   assert.equal(red(twice).length, 1)
+})
+
+test('a wanted red test stays one only when it is green without the changes that its entry names', () => {
+  const wanted = ['one', 'two', 'three'].map((name) => ({ file: 'a.test.ts', test: name, reason: 'our name' }))
+  const found = proven(wanted, result({ 'a.test.ts': { one: 'passed', two: 'failed' } }))
+  assert.deepEqual([names(found.wanted), names(found.counts)], [['a.test.ts > one'], ['a.test.ts > two', 'a.test.ts > three']])
+  assert.match(found.counts[0].message, /also without the changes/)
 })
