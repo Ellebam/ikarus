@@ -291,6 +291,26 @@ A release is somebody else's code, and its build runs hundreds of programs. They
 
 Three things stay as they are. The lists come from the release, so a bad package that its makers took in gets into the build, only without a way out. The finished program is not closed, so somebody has to read what changed before it is used. And the container shares the kernel of its computer.
 
+## Pick the places that somebody has to read
+
+`node fork/pick.mjs <repository> <older> <newer> <new file>` compares two releases and writes down each place that can do harm. It reads text through Git and runs nothing of the release. The file holds both commits, each piece with six lines around it and a fingerprint of all of it, so that an answer can name exactly what was read.
+
+It picks a changed line when one of these is true.
+
+- **The file belongs to the build or starts by itself:** build scripts, patches, `package.json`, settings of pnpm, cargo and the packing. Here each changed line counts.
+- **The line speaks of something dangerous:** starting programs, the network, running text as code, secrets, rights, sending data, deleting, switching something on, settings for other programs.
+- **The line holds characters that nobody sees.** The list shows them as `<U+202E>`.
+- **The line takes a program out of a file that is left out**, such as a test.
+
+It also names new links, files that may be started now, and each package that is new, has another version or has other content under the same version.
+
+It leaves out tests, documents, lists of texts, pictures, and the checks and jobs that no build of ours starts. It prints how many files that were. Comments, plain imports and lines that only moved are left out too.
+
+- **"Nobody can read this, so the update stops":** a file is no text, or a line is so long that only a program can have written it. Mostly that is a patch for a package with its built files. Somebody has to look at it or build it from its source. No list is written.
+- **In December 2026:** 18 of 38 updates stop this way, 14 of them by a patch. The others give between nothing and about 370,000 tokens to read, half of them less than 45,000.
+
+The list is a help and no proof. Harm in ordinary words is not found, nor a dangerous line that leaves one file and comes back in another one, nor a program that a style or a picture brings along.
+
 ## What Orca switches on and Ikarus leaves off
 
 The changes for it stand in `fork/seam/off/`, and `fork/test/off.test.mjs` tries each of them in the changed release.
