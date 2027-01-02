@@ -916,6 +916,7 @@ pub(crate) fn remains(ws: &Path, name: &str) -> Result<Vec<PathBuf>, String> {
             } else {
                 // A stopped write leaves a temporary file.
                 shown == ".slopmeister-config/state.json"
+                    || shown == ".slopmeister-config/pending.lock"
                     || shown.starts_with(".slopmeister-config/.tmp")
                     || shown.starts_with(".slopmeister-tmp/.tmp")
             };
