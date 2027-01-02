@@ -1,0 +1,7 @@
+{
+  "file": "config/electron-builder.config.cjs",
+  "line": "{ from: 'resources/build/Assets.car', to: 'Assets.car' },",
+  "text": "// Ikarus has no layered icon yet, so the Mac takes icon.icns.",
+  "reason": "The layered icon of Orca does not belong into our app.",
+  "test": "fork/test/pictures.test.mjs"
+}

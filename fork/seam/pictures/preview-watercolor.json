@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/settings/appearance/app-icon-urls.ts",
+  "line": "import watercolorIconUrl from '../../../assets/app-icons/orca-watercolor-preview.webp?url'",
+  "text": "import watercolorIconUrl from '../../../../../../resources/app-icons/orca-watercolor.png?url'",
+  "reason": "The settings show the icon that the app really takes.",
+  "test": "fork/test/pictures.test.mjs"
+}
