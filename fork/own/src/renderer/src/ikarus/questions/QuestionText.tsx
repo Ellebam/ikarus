@@ -7,7 +7,7 @@ type Node = { type: string; value?: string; url?: string; children?: Node[]; pos
 type Source = { toString: () => string }
 
 const text = (value: string): Node => ({ type: 'text', value })
-const sourceOf = ({ position, url = '' }: Node, file: Source): string => (position ? String(file).slice(position.start.offset, position.end.offset) : url)
+const sourceOf = ({ position, value, url = '' }: Node, file: Source): string => (position ? String(file).slice(position.start.offset, position.end.offset) : (value ?? url))
 
 const WRITTEN = ['image', 'imageReference', 'linkReference', 'footnoteReference']
 
@@ -16,7 +16,7 @@ function showHidden() {
   const walk = (node: Node, file: Source): void => {
     node.children = node.children?.map((child) => {
       const block = ['root', 'blockquote', 'listItem'].includes(node.type)
-      if (child.type === 'html') return block ? { type: 'paragraph', children: [text(child.value ?? '')] } : text(child.value ?? '')
+      if (child.type === 'html') return block ? { type: 'paragraph', children: [text(sourceOf(child, file))] } : text(sourceOf(child, file))
       if (child.type === 'definition' || child.type === 'footnoteDefinition') return { type: 'paragraph', children: [text(sourceOf(child, file))] }
       if (WRITTEN.includes(child.type) || (child.type === 'link' && !/^https:\/\//i.test(child.url ?? ''))) return text(sourceOf(child, file))
       walk(child, file)

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const tree = process.env.IKARUS_TREE ?? '/src/ikarus'
 /** Files that are taken as they are. Everything else only answers with globalThis.answers, so no package is needed. */
-const REAL = ['default-native-chat-settings', 'claude-permission-guard-skip', 'agent-permission-env', 'rpc-caller-identity', 'chat-secrets', 'cli-agent-caller-capability', 'orchestration-runtime-capabilities']
+const REAL = ['default-native-chat-settings', 'claude-permission-guard-skip', 'agent-permission-env', 'rpc-caller-identity', 'chat-secrets', 'cli-agent-caller-capability', 'orchestration-runtime-capabilities', 'release-channel', 'app-version']
 const answers = (globalThis.answers = {})
 const standIn = (names) => names.map((name) => /^[A-Z_]+$/.test(name) ? `export const ${name} = []` : `export const ${name} = Object.assign((...words) => globalThis.answers.${name}?.(...words), { toString: () => '' })`).join('\n')
 registerHooks({
@@ -156,4 +156,25 @@ test('without a yes of the user no agent approves the request of a worker', asyn
   assert.deepEqual(may('allowForSession', true), people)
   assert.deepEqual(may('allow', false), [...people, 'another computer that says its user agreed'])
   assert.deepEqual(may('allow', true), Object.keys(callers))
+})
+
+test('nothing that speaks of an update leads to a release of Orca', async () => {
+  const { getReleaseNotesUrlForVersion } = await load('shared/updater/release-channel.ts')
+  // The cards and the settings take each of their links from here, and without one they show no button.
+  for (const version of [null, '1.4.329', '1.5.0-rc.1', '1.4.160-hourly.202607281400']) assert.equal(getReleaseNotesUrlForVersion(version), '', String(version))
+  const { buildUpdateCardErrorModel } = await load('renderer/src/components/maintenance/update-card/update-card-error-model.ts')
+  const card = (status, more) => buildUpdateCardErrorModel({ status: { state: 'error', message: 'no answer', ...status }, isLocalBuild: false, cachedVersion: null, ...more }, (_, text) => text)
+  const { name } = JSON.parse(fs.readFileSync(new URL('../brand.json', import.meta.url), 'utf8'))
+  // Each look for an update fails here, because the gate refuses the releases of Orca.
+  for (const status of [{}, { messageCode: 'updateServerUnreachable' }, { messageCode: 'releaseNotReady' }]) {
+    assert.deepEqual(card(status), { title: 'No update yet', summary: `Updates of ${name} do not come through the app yet.` })
+  }
+  // A card about an update that is already known keeps its words and has no link either.
+  answers.updaterMessageText = ({ message }) => message
+  const known = [card({}, { cachedVersion: '1.4.329' }), card({ retryAction: 'install', version: '1.4.329' }), card({ state: 'downloaded', version: '1.4.329' }, { installError: 'no' })]
+  assert.deepEqual(known.map(({ title, releaseUrl }) => [title, releaseUrl]), Array(3).fill(['Update Error', '']))
+  // The help menu and the steps for a computer whose server is too old.
+  const line = (file, start) => fs.readFileSync(path.join(tree, 'src/renderer/src/components', file), 'utf8').split('\n').filter((one) => one.startsWith(start))
+  assert.deepEqual(line('sidebar/chrome/HelpMenuItems.tsx', 'const CHANGELOG_URL'), ["const CHANGELOG_URL = 'https://github.com/Ellebam/ikarus/releases'"])
+  assert.deepEqual(line('start-page/StartPageHostUpdateLine.tsx', 'const DOWNLOAD_LABEL'), ["const DOWNLOAD_LABEL = 'github.com/Ellebam/ikarus/releases'"])
 })

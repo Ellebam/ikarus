@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/sidebar/chrome/HelpMenuItems.tsx",
+  "line": "const CHANGELOG_URL = 'https://orca.dev/changelog'",
+  "text": "const CHANGELOG_URL = 'https://github.com/Ellebam/ikarus/releases'",
+  "reason": "The entry for news in the help menu opens our releases.",
+  "test": "fork/test/off.test.mjs"
+}

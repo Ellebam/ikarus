@@ -12,11 +12,13 @@ import { closesForm, noteLabel, notHere, OUTCOME_SAYS, rowsOf, tableLines, tappe
 const HINTS: Record<string, string> = { multiple: 'Tap all that fit.', rank: 'Tap them in your order, the first one first.' }
 
 /** One open question with its form. The draft lives here and nowhere else. */
-export function BoardQuestionForm({ question, page, answer, onClosed }: {
+export function BoardQuestionForm({ question, page, answer, onNote, onClosed }: {
   question: BoardQuestion
   /** The address of the board. It opens the page with all questions, because a single one has no address. */
   page: string
   answer: BoardBridge['answer']
+  /** Says whether the note is being written. */
+  onNote: (on: boolean) => void
   onClosed: (outcome: BoardOutcome) => void
 }) {
   const [draft, setDraft] = useState<BoardDraft>({})
@@ -88,7 +90,14 @@ export function BoardQuestionForm({ question, page, answer, onClosed }: {
             {numbers && type === 'range' ? (
               <TextField label={`To, at most ${max}`} value={high} onChangeText={setHigh} keyboardType="numbers-and-punctuation" />
             ) : null}
-            <TextField label={noteLabel(question)} value={draft.note ?? ''} onChangeText={(note) => setDraft({ ...draft, note })} multiline />
+            <TextField
+              label={noteLabel(question)}
+              value={draft.note ?? ''}
+              onChangeText={(note) => setDraft({ ...draft, note })}
+              onFocus={() => onNote(true)}
+              onBlur={() => onNote(false)}
+              multiline
+            />
             <Button variant="primary" label={sending ? 'Sending' : 'Send answer'} loading={sending} disabled={sending} onPress={() => void send()} />
           </View>
           {problem !== null ? <SettingsNote error>{problem}</SettingsNote> : null}

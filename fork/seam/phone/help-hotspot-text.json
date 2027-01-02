@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/diagnostics/troubleshoot-common-issues.tsx",
+  "line": "'To use Relay, sign in to Orca on your computer and pair again.'",
+  "text": "'Work and school networks may block direct connections. Try a personal hotspot.'",
+  "reason": "We have no relay, so the help names the ways that exist.",
+  "test": "fork/phone/test/links.test.mjs"
+}

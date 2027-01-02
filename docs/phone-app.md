@@ -51,12 +51,14 @@ The page about privacy and the words at the first pairing stand in `fork/own/mob
 ## Still owed
 
 - The owner reads the two texts about privacy before the first upload to Apple.
+- With the first upload, the computers write `ikarus://pair` into codes for phones, in `src/shared/remote-runtime/pairing/pairing.ts`. Codes between computers keep `orca://pair`, because older computers read nothing else. A test has to show that only codes for phones change. Until then, scan or paste the code inside the app, because a tapped link opens the app of Orca.
+- On the same day, the phone page of the Mac app leads to our test app instead of our releases, and "Not available yet" goes away. Both stand in `fork/seam/links`.
 - "We get nothing" and "Ikarus has no relay today" on that page change on the day a relay or an account of ours comes.
 - The texts of our own pages are only in English.
 
 ## Change the picture
 
-Replace `fork/icon/icon.svg` and run `fork/phone/icon.sh`. Keep the background on one line with `id="background"`. The phone leaves it out, because each build has a colour of its own in its `icon.json`.
+Replace `fork/icon/icon.svg` and run `fork/icon/render.sh` and `fork/phone/icon.sh`. Both need Chrome. Keep the background on one line with `id="background"`. The phone leaves it out, because each build has a colour of its own in its `icon.json`.
 
 ## Tests
 

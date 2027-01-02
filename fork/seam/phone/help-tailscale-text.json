@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/diagnostics/troubleshoot-common-issues.tsx",
+  "line": "'Without Relay, your phone and computer must be on the same network, or both on Tailscale.'",
+  "text": "'Addresses like 100.x.x.x or *.ts.net connect through Tailscale. Keep it on.'",
+  "reason": "We have no relay, so the help names the ways that exist.",
+  "test": "fork/phone/test/links.test.mjs"
+}

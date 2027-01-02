@@ -1,0 +1,7 @@
+{
+  "file": "mobile/src/pairing/PastePairingCodeSheet.tsx",
+  "line": "placeholder={t('app.pairScan.pasteCodePlaceholder', 'orca://pair?code=... or paste the code')}",
+  "text": "placeholder={t('app.pairScan.pasteCodeTitle', 'Paste pairing code')}",
+  "reason": "The example was a link of the makers, and it was cut off.",
+  "test": "fork/phone/test/pairing.test.mjs"
+}

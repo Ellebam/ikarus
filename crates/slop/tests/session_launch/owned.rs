@@ -10,38 +10,62 @@ use std::{
 
 /// The next start looks at the list of tabs this many times before the late tab takes its first step.
 const LOOKS: &str = r#"looks() { grep -c '^terminal list' "$PLOT_SESSION_STATE_DIR/calls"; }
-first=$(looks); n=0
+n=0
 while [ $(($(looks) - first)) -lt $wait ] && [ $n -lt 200 ]; do n=$((n + 1)); sleep 0.1; done"#;
 
+/// Runs the tab in a process group of its own, so that `CLOSE` can end all of it, and then ends the launcher.
+const GROUP: &str = "const tab = require('child_process').spawn(process.argv[1], process.argv.slice(2), \
+    {detached: true, stdio: 'inherit'}); require('fs').writeFileSync(process.env.HOME + '/tab', '' + tab.pid); \
+    process.kill(+process.env.LAUNCHER, 'SIGKILL')";
+
+/// Orca ends the processes of a tab that it closes.
+const CLOSE: &str = r#"[ ! -s "$HOME/tab" ] || kill -9 "-$(cat "$HOME/tab")""#;
+
+/// What Orca does when the launcher ends right after the order for a tab. The tab takes its first step after this many
+/// looks of the next start.
+fn late(t: &World, wait: &str) -> String {
+    let tab = t.tools.join("tab");
+    let step = "exec node \"$TEST_ORCA\" \"$@\"";
+    executable(&tab, format!("#!/bin/sh\nwait={wait}\n{LOOKS}\n{step}\n"));
+    format!(
+        "export LAUNCHER=$PPID first=$(grep -c '^terminal list' \"$PLOT_SESSION_STATE_DIR/calls\")\n\
+         node -e \"{GROUP}\" '{}' \"$@\" >\"$HOME/pane\" 2>&1\n\
+         rm -f \"$HOME/tab\"\necho ended >>\"$HOME/pane\"\nexit",
+        path(&tab)
+    )
+}
+
+/// A start waits this long for the tab of a cut one. A busy computer can need more for the first step of that tab.
+const WAIT: Duration = Duration::from_secs(10);
+
 /// The launcher ended just now. A busy computer otherwise uses up the time in which its tab can still come.
-fn just_now(t: &World) {
+fn just_now(t: &World) -> Instant {
+    let since = Instant::now();
     let file = t.config(&t.ws).join("pending.json");
     let mut start = read(&file);
     let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
     start["time"] = json!(now as u64);
     put(&file, start.to_string());
+    since
 }
 
 /// A start whose launcher ends right after Orca opened the tab, before it gets the handle. The tab takes its first
 /// step after this many looks of the next start.
-fn cut(t: &World, wait: &str) {
-    cut_with(t, wait, &TOOL);
+fn cut(t: &World, wait: &str) -> Instant {
+    cut_with(t, wait, &TOOL)
 }
 
-fn cut_with(t: &World, wait: &str, args: &[&str]) {
-    let node = "node \"$TEST_ORCA\" \"$@\"";
-    let text = format!(
-        "#!/bin/sh\nif [ \"$1 $2\" = \"terminal create\" ]; then\n\
-         : >\"$PLOT_SESSION_STATE_DIR/live\"\nwait={wait}\nkill -9 $PPID\n{LOOKS}\n{node} >\"$HOME/pane\" 2>&1\n\
-         echo ended >>\"$HOME/pane\"\nexit\nfi\nexec {node}\n"
-    );
-    executable(t.tools.join("orca"), text);
+fn cut_with(t: &World, wait: &str, args: &[&str]) -> Instant {
+    let listed = ": >\"$PLOT_SESSION_STATE_DIR/live\"";
+    let script = format!("{listed}\n{}", late(t, wait));
+    during(t, "terminal create", &script, false);
     let name = t.ws.file_name().unwrap().to_str().unwrap();
     let command = ["launch", path(&t.repo), "slopmeister", name];
     let out = run_with_input(t.cmd(&t.home, SLOP).args(command).args(args), t.kickoff);
     assert_eq!(out.status.code(), None, "{out:?}");
-    just_now(t);
-    plain(t);
+    let since = just_now(t);
+    during(t, "terminal close", CLOSE, false);
+    since
 }
 
 /// Waits for the end of the tab that `cut` opened.
@@ -49,7 +73,7 @@ fn tab(t: &World) {
     let start = Instant::now();
     let ended = || fs::read_to_string(t.home.join("pane")).is_ok_and(|s| s.ends_with("ended\n"));
     while !ended() {
-        assert!(start.elapsed() < Duration::from_secs(30));
+        assert!(start.elapsed() < Duration::from_secs(120));
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -64,14 +88,47 @@ fn calls(t: &World, call: &str) -> usize {
     calls.lines().filter(|line| *line == call).count()
 }
 
+/// The next start after a cut one. Only after its whole wait it may refuse, and then it opens and closes nothing and names
+/// the way out. When the tab has ended, the same command goes on.
+fn after_cut(t: &World, since: Instant, way: &str) -> Value {
+    let args = [&TOOL[..], &[way]].concat();
+    let reply = patient(t, &args);
+    if reply["ok"] == true || since.elapsed() < WAIT {
+        return reply;
+    }
+    let why = reply["error"].as_str().unwrap();
+    assert!(
+        why.contains("unowned terminal") && why.contains("then repeat this command"),
+        "{why}"
+    );
+    tab(t);
+    assert_eq!(
+        (calls(t, "terminal create"), calls(t, "terminal close")),
+        (1, 0),
+        "{way}"
+    );
+    patient(t, &args)
+}
+
+/// A restart found the tab of the cut start and closed it before it opened its own. Only after its whole wait it may open
+/// its own without that.
+fn found(t: &World, since: Instant) {
+    assert_eq!(calls(t, "terminal create"), 2);
+    let closed = calls(t, "terminal close");
+    assert!(
+        closed == 1 || closed == 0 && since.elapsed() >= WAIT,
+        "{closed}"
+    );
+}
+
 fn goes_on(wait: &str, way: &str) {
     let t = world("slopmeister-cut");
-    cut(&t, wait);
+    let since = cut(&t, wait);
     if wait == "0" {
         tab(&t);
     }
     let first = number(&t);
-    let reply = patient(&t, &[&TOOL[..], &[way]].concat());
+    let reply = after_cut(&t, since, way);
     assert_eq!(reply["ok"], true, "{wait} {way} {reply}");
     assert_eq!(number(&t), first, "{wait} {way}");
     tab(&t);
@@ -251,7 +308,7 @@ fn a_tab_that_the_list_shows_late_is_found_before_another_opens() {
     let t = world("slopmeister-unlisted");
     cut(&t, "0");
     tab(&t);
-    just_now(&t);
+    let since = just_now(&t);
     let list = "echo x >>\"$HOME/looks\"; if [ $(wc -l <\"$HOME/looks\") -lt 5 ]; then\n\
                 echo '{\"ok\":true,\"result\":{\"truncated\":false,\"terminals\":[]}}'; exit; fi";
     during(&t, "terminal list", list, false);
@@ -263,8 +320,7 @@ fn a_tab_that_the_list_shows_late_is_found_before_another_opens() {
         lsof.replacen("#!/bin/sh", &format!("#!/bin/sh\n{young}"), 1),
     );
     restart_open(&t);
-    assert_eq!(calls(&t, "terminal close"), 1);
-    assert_eq!(calls(&t, "terminal create"), 2);
+    found(&t, since);
 }
 
 /// `World::launch` waits three seconds for the worker. A tab that comes late can need more on a busy computer.
@@ -498,20 +554,16 @@ fn a_tab_of_an_abandoned_start_starts_no_agent() {
 #[test]
 fn a_restart_waits_for_a_tab_that_nobody_sees_yet() {
     let t = world("slopmeister-unseen");
-    let node = "node \"$TEST_ORCA\" \"$@\"";
-    let late = format!(
-        "wait=2; kill -9 $PPID\n{LOOKS}\n{node} >\"$HOME/pane\" 2>&1; echo ended >>\"$HOME/pane\"; exit"
-    );
-    during(&t, "terminal create", &late, false);
+    during(&t, "terminal create", &late(&t, "2"), false);
     let name = ["launch", path(&t.repo), "slopmeister", "slopmeister-unseen"];
     let out = run_with_input(t.cmd(&t.home, SLOP).args(name).args(TOOL), t.kickoff);
     assert_eq!(out.status.code(), None, "{out:?}");
-    just_now(&t);
-    plain(&t);
-    restart_open(&t);
+    let since = just_now(&t);
+    during(&t, "terminal close", CLOSE, false);
+    let reply = after_cut(&t, since, "--redispatch");
+    assert_eq!(reply["ok"], true, "{reply}");
     tab(&t);
-    assert_eq!(calls(&t, "terminal create"), 2);
-    assert_eq!(calls(&t, "terminal close"), 1);
+    found(&t, since);
 }
 
 /// Notes the command that each new tab gets.

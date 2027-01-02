@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BoardDraft, BoardQuestion } from '#shared/ikarus/board-answer'
 import { Button } from '@/components/ui/button'
@@ -7,14 +7,20 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Slider } from '@/components/ui/slider'
 import { QuestionLine } from './QuestionText'
 
-export type ChoiceProps = { question: BoardQuestion; draft: BoardDraft; change: (part: BoardDraft) => void; disabled: boolean }
+export type ChoiceProps = { question: BoardQuestion; draft: BoardDraft; change: (part: BoardDraft) => void; disabled: boolean; locked: boolean }
 
 const ROW = 'flex min-h-10 cursor-pointer items-start gap-3 rounded-md border border-border px-3 py-2.5 text-sm leading-5 wrap-anywhere hover:bg-accent/60'
 
 function Single({ question, draft, change, disabled }: ChoiceProps) {
   const id = useId()
+  const box = useRef<HTMLDivElement>(null)
+  const clear = (): void => {
+    change({ choice: undefined })
+    // The button goes away, and the keyboard goes on from the options.
+    box.current?.focus({ preventScroll: true })
+  }
   return (
-    <div className="grid gap-2">
+    <div ref={box} tabIndex={-1} className="grid gap-2">
       <RadioGroup aria-label="Options" disabled={disabled} value={draft.choice === undefined ? '' : String(draft.choice)} onValueChange={(value) => change({ choice: Number(value) })}>
         {question.options.map((option, index) => (
           <label key={index} htmlFor={`${id}-${index}`} className={ROW}>
@@ -24,7 +30,7 @@ function Single({ question, draft, change, disabled }: ChoiceProps) {
         ))}
       </RadioGroup>
       {draft.choice === undefined ? null : (
-        <Button type="button" variant="ghost" size="sm" className="justify-self-start" disabled={disabled} onClick={() => change({ choice: undefined })}>
+        <Button type="button" variant="ghost" size="sm" className="justify-self-start" disabled={disabled} onClick={clear}>
           Clear choice
         </Button>
       )}
@@ -105,7 +111,7 @@ function Rank({ question, draft, change, disabled }: ChoiceProps) {
   )
 }
 
-function Scale({ question, draft, change, disabled }: ChoiceProps) {
+function Scale({ question, draft, change, disabled, locked }: ChoiceProps) {
   const { type, min = 0, max = 0 } = question.input
   const range = type === 'range'
   const used = range ? draft.from !== undefined : draft.value !== undefined
@@ -121,7 +127,7 @@ function Scale({ question, draft, change, disabled }: ChoiceProps) {
   return (
     <div className="grid gap-3">
       <p className="text-sm tabular-nums">{used ? values.join(' to ') : 'Nothing chosen yet'}</p>
-      <Slider className="py-2" min={min} max={max} step={1} value={values} disabled={disabled} thumbLabels={range ? ['From', 'To'] : ['Value']} onValueChange={set} />
+      <Slider className="py-2" min={min} max={max} step={1} value={values} disabled={locked} thumbLabels={range ? ['From', 'To'] : ['Value']} onValueChange={set} />
       <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
         <span>{min}</span>
         <span>{max}</span>
