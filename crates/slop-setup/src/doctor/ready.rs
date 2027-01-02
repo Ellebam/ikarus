@@ -120,7 +120,7 @@ fn state(home: &Path, program: &Value) -> io::Result<(String, bool, bool)> {
                 count += 1;
                 match asker.ask(&[&unless[..], &[host]].concat(), true)? {
                     None => return silent(true),
-                    Some((0, text)) if text.trim() == "true" => {
+                    Some((0, text)) if text.lines().any(|line| line == "true") => {
                         return Ok(("ready".into(), true, false));
                     }
                     Some((0, _)) => {}

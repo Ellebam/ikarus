@@ -78,12 +78,12 @@
       "env": { "GLAB_CHECK_UPDATE": "false", "GLAB_SEND_TELEMETRY": "false" },
       "asks": [
         {
-          "args": ["auth", "status"], "closed": true,
-          "rules": [{ "text": "Logged in to", "state": "ready", "checked": true }, { "text": "Token found", "state": "next" }, { "text": "No token", "state": "signed-out" }, { "text": "not logged in", "state": "signed-out" }]
+          "args": ["auth", "status", "--all"], "closed": true,
+          "rules": [{ "text": "Logged in to", "state": "ready", "checked": true }, { "text": "/oauth/token", "state": "ready", "checked": false }, { "text": "Token found", "state": "next" }, { "text": "No token", "state": "signed-out" }, { "text": "not logged in", "state": "signed-out" }]
         },
         {
-          "args": ["auth", "status"], "unless": ["config", "get", "is_oauth2", "--host"],
-          "rules": [{ "text": "Logged in to", "state": "ready", "checked": true }, { "text": ": 401 {", "state": "expired" }]
+          "args": ["auth", "status", "--all"], "unless": ["config", "get", "is_oauth2", "--host"],
+          "rules": [{ "text": "Logged in to", "state": "ready", "checked": true }, { "text": "dial tcp", "state": "no-answer" }, { "text": ": 401 {", "state": "expired" }]
         }
       ]
     }
