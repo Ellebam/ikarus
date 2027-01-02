@@ -1,0 +1,10 @@
+{
+  "file": "src/main/index.ts",
+  "line": "import { sendToMainWindow } from './window/app-window-routing'",
+  "text": [
+    "import { sendToMainWindow } from './window/app-window-routing'",
+    "import { isQuestionLink, takeQuestionLinks } from './ikarus/question-link'"
+  ],
+  "reason": "A link opens one question by its number.",
+  "test": "fork/test/board-window.test.mjs"
+}

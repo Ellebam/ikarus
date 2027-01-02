@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/components/sidebar/chrome/SidebarNav.tsx",
+  "line": "{showTasksButton && !appRailVisible ? (",
+  "text": [
+    "{appRailVisible ? null : <NeedsYouButton active={highlightedPage === 'ikarus'} />}",
+    "{showTasksButton && !appRailVisible ? ("
+  ],
+  "reason": "A button leads to our pages.",
+  "test": "fork/pages/needs-you.test.mjs"
+}

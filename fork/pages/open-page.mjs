@@ -21,6 +21,8 @@ const packages = createRequire(path.join(tree, 'package.json'))
 const THEMES = ['light', 'dark']
 export const EACH = THEMES.flatMap((theme) => [390, 1440].map((width) => ({ theme, width })))
 
+const NOTHING = { take: () => null, boardPage: () => null, picture: () => null }
+
 /** Serves the examples of the pages and gives back a way to open one of them. */
 export async function openPages(t) {
   process.chdir(tree)
@@ -39,12 +41,17 @@ export async function openPages(t) {
     if (fault) throw new Error(`${id}: ${fault}`)
   }
   const idle = []
-  async function fresh() {
+  async function fresh(watch) {
     const page = await (await browser.newContext()).newPage()
-    const held = { page, bridge: {} }
-    for (const name of ['questions', 'answer']) await page.exposeFunction(`ours_${name}`, (...words) => held.bridge[name](...words))
+    watch?.(page)
+    page.setDefaultTimeout(10_000)
+    const held = { page, bridge: NOTHING }
+    for (const name of ['questions', 'answer', 'take', 'boardPage', 'picture']) await page.exposeFunction(`ours_${name}`, (...words) => held.bridge[name](...words))
     await page.addInitScript(() => {
-      window.ikarus = { board: { questions: () => window.ours_questions(), answer: (...words) => window.ours_answer(...words) } }
+      window.ikarus = {
+        board: { questions: () => window.ours_questions(), answer: (...words) => window.ours_answer(...words) },
+        links: { take: () => window.ours_take(), onArrive: (ring) => (window.ring = ring), boardPage: () => window.ours_boardPage(), picture: (...words) => window.ours_picture(...words) }
+      }
     })
     await page.goto(`${base}?worker=1`, { timeout: 90_000 })
     await ready(page, 'the empty page')
@@ -52,11 +59,11 @@ export async function openPages(t) {
   }
   // The first page keeps this process busy for seconds. A board that starts meanwhile would lose its connection.
   idle.push(await fresh())
-  /** Shows one example to the work. A page is used again for the next one, because loading it takes long. */
-  return async ({ id, theme = 'light', width = 1440, query = {}, bridge = {} }, work) => {
-    const held = idle.pop() ?? (await fresh())
+  /** Shows one example to the work. A page is used again for the next one, because loading it takes long. With `alone` it is a new one, watched from its first file. */
+  return async ({ id, theme = 'light', width = 1440, query = {}, bridge = {}, alone }, work) => {
+    const held = (alone ? null : idle.pop()) ?? (await fresh(alone))
     const { page } = held
-    held.bridge = bridge
+    held.bridge = { ...NOTHING, ...bridge }
     await page.setViewportSize({ width, height: 900 })
     await page.evaluate(
       ([address, id, theme]) => {
@@ -68,7 +75,8 @@ export async function openPages(t) {
     )
     await ready(page, id)
     await work(page)
-    idle.push(held)
+    if (alone) await page.context().close()
+    else idle.push(held)
   }
 }
 

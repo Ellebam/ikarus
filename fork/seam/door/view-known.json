@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/ui-chrome/top-level-view.ts",
+  "line": "mobile: true",
+  "text": [
+    "mobile: true,",
+    "ikarus: true"
+  ],
+  "reason": "The app knows one more page, and behind it stand all pages of ours.",
+  "test": "fork/pages/needs-you.test.mjs"
+}
