@@ -1,0 +1,7 @@
+{
+  "file": "src/main/ipc/pty/spawn/claude-plugin-update-env.ts",
+  "line": "env.FORCE_AUTOUPDATE_PLUGINS = '1'",
+  "text": "// Ikarus does not ask Claude to renew its plugins. A person can set the variable.",
+  "reason": "No new program code comes in by itself.",
+  "test": "fork/test/off.test.mjs"
+}
