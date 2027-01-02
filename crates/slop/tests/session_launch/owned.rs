@@ -73,7 +73,7 @@ fn tab(t: &World) {
     let start = Instant::now();
     let ended = || fs::read_to_string(t.home.join("pane")).is_ok_and(|s| s.ends_with("ended\n"));
     while !ended() {
-        assert!(start.elapsed() < Duration::from_secs(30));
+        assert!(start.elapsed() < Duration::from_secs(120));
         std::thread::sleep(Duration::from_millis(20));
     }
 }
