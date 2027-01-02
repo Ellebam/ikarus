@@ -65,10 +65,12 @@ if (!skip) {
       if (!from.endsWith('.ts')) return next(name, context)
       // The command asks the real gate, without a running app.
       if (from.endsWith('/cli/ikarus/ask-here-first.ts') && name.endsWith('/client.js')) return next(code('export class RuntimeClient { constructor(...to) { madeUp.to = to } call(method) { return madeUp.ask(method, this) } }'), context)
+      // Reading the file of a card needs a package, and a tree has none.
+      if (name.endsWith('/slack-card-file.js')) return next(code('export const readSlackCardFile = async () => madeUp.card; export const readSlackCardTextFile = null; export const withSlackCardText = null'), context)
       const stand = STAND_INS[path.basename(name)]
       if (stand && from.includes('/src/main/')) return next(code(stand), context)
       if (name.startsWith('#shared/')) return next(pathToFileURL(path.join(TREE, 'src/shared', `${name.slice(8)}.ts`)).href, context)
-      if (name.startsWith('.')) return /\/src\/(shared|cli)\//.test(from) || /\/shared\//.test(name) || REAL.test(name) ? next(`${name}.ts`, context) : next(yes(name, from), context)
+      if (name.startsWith('.')) return /\/src\/(shared|cli)\//.test(from) || /\/shared\//.test(name) || REAL.test(name) ? next(`${name.replace(/\.js$/, '')}.ts`, context) : next(yes(name, from), context)
       return next(/^(?:node|data|file):/.test(name) || builtinModules.includes(name) ? name : yes(name, from), context)
     },
     load: (url, context, next) =>
@@ -167,6 +169,20 @@ test('the check of the app for teams stays, with its own words', { skip }, async
   assert.equal(world.given[0], 'bots.update')
 })
 
+test('the chat of a team member goes on when the check for teams says yes', { skip }, async () => {
+  fresh()
+  const member = { kind: 'person', source: 'orca', userId: 'lea', workspaceId: null, role: 'member' }
+  for (const started of [{ actsFor: [member], triggeredBy: undefined }, { actsFor: [member], triggeredBy: { source: 'slack', event: 'message' } }]) {
+    world.started[NORMAL] = started
+    world.member = Promise.resolve(false)
+    for (const method of ['automation.create', 'automation.update', 'bots.memory.forget']) {
+      world.given = null
+      assert.equal(await call(NORMAL, method, { params: { callerSessionId: NORMAL } }), 'goes on', method)
+      assert.deepEqual(world.given?.slice(0, 2), [method, { callerSessionId: NORMAL }], 'the check for teams still hears of it')
+    }
+  }
+})
+
 /** Runs `use` as a command of this chat, with `env` as its agent got it. */
 async function inChat(chat, use, env = {}) {
   const home = mkdtempSync(path.join(tmpdir(), 'news-'))
@@ -235,6 +251,28 @@ test('a normal chat and a shell run each command as before, also without the app
   assert.deepEqual(world.asked, ['host.platform'])
   await inChat(null, () => askBeforeCommand('environment rm', here))
   assert.deepEqual(world.asked, [])
+})
+
+test('a normal chat sends a card to Slack, after the question before the command', { skip, timeout: 20_000 }, async () => {
+  fresh()
+  const { dispatch } = await from('cli/dispatch/dispatch.ts')
+  const card = { title: 'Deploy', blocks: [{ type: 'text', text: 'Checks passed.' }] }
+  world.card = card
+  const sent = []
+  const post = (home) => {
+    const app = { isRemote: false, call: async (method, params) => {
+      const answer = await call(process.env.ORCA_AGENT_SESSION_ID, method, { params })
+      if (answer !== 'goes on') throw new Error(answer)
+      sent.push([method, params.ref, params.args.card])
+      return { ok: true, result: { ok: true, result: {} } }
+    } }
+    return dispatch(['slack', 'post'], { flags: new Map([['ref', '#deploys'], ['card-file', 'card.json'], ['json', true]]), client: app, cwd: home, json: true })
+  }
+  await inChat(NORMAL, post)
+  assert.deepEqual(world.asked, ['host.platform'])
+  assert.deepEqual(sent, [['connector.act', '#deploys', card]])
+  await inChat(NEWS, (home) => assert.rejects(post(home), { message: CLOSED }))
+  assert.equal(sent.length, 1)
 })
 
 const SILENT = ['runtime_unavailable', 'runtime_timeout', 'runtime_source_mismatch', 'runtime_source_unverifiable']
