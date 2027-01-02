@@ -321,6 +321,26 @@ fn the_meter_starts_a_killed_timer_again_and_the_manager_hears_of_it() {
     timer.stop();
 }
 
+// Whoever starts a timer looks at its lease again and again until the timer holds it.
+#[test]
+fn a_look_at_the_lease_does_not_end_a_starting_timer() {
+    let w = World::new();
+    let t = Timer::new(&w);
+    private_dir(&t.folder);
+    let roster = json!({"owner":{"workspace":t.bot,"run":"bot:Demo","handle":"chat"},"workers":[]});
+    save(&t.folder.join("roster.json"), &roster).unwrap();
+    // The first start of a new program is slow and would come after the look.
+    t.worker(&["timer"]);
+    let look = slop_core::api::lock::Lock::acquire(&t.folder.join("timer-chat")).unwrap();
+    let out = thread::scope(|scope| {
+        let start = scope.spawn(|| t.command(&["worker", "timer"]).output().unwrap());
+        thread::sleep(Duration::from_millis(500));
+        drop(look);
+        start.join().unwrap()
+    });
+    assert!(out.status.success(), "{out:?}");
+}
+
 #[test]
 fn timer_accepts_only_the_verified_new_home_chat() {
     let w = World::new();

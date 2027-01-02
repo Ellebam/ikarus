@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/components/app-rail/AppRail.tsx",
+  "line": "{railDestinations.map((id) => (",
+  "text": [
+    "<NeedsYouRailButton tabStop={tabStopItem === 'ikarus'} />",
+    "{railDestinations.map((id) => ("
+  ],
+  "reason": "A button leads to our pages.",
+  "test": "fork/pages/needs-you.test.mjs"
+}

@@ -51,11 +51,11 @@ const KINDS = [
 
 test('the answer screen', { timeout: 600_000 }, async (t) => {
   const show = await openPages(t)
-  const own = (outcome, work) => {
+  const own = (outcome, work, more = {}, width = 1440) => {
     const sent = []
-    const question = { number: 7, title: 'Which colour?', context: '', recommendation: '', options: ['Blue', 'Green'], input: { type: 'single' }, table: null, actions: null, approve_all: false, images: [] }
+    const question = { number: 7, title: 'Which colour?', context: '', recommendation: '', options: ['Blue', 'Green'], input: { type: 'single' }, table: null, actions: null, approve_all: false, images: [], ...more }
     const bridge = { questions: () => ({ state: 'ready', questions: [question] }), answer: async (...words) => (sent.push(words), outcome(sent.length)) }
-    return show({ id: `${SCREEN}:live`, query: { number: '7' }, bridge }, (page) => work(page, sent))
+    return show({ id: `${SCREEN}:live`, query: { number: '7' }, width, bridge }, (page) => work(page, sent))
   }
   const again = async (page) => {
     await page.reload({ timeout: 90_000 })
@@ -137,9 +137,153 @@ test('the answer screen', { timeout: 600_000 }, async (t) => {
       assert.equal(sent.length, 1)
     }))
 
+  await t.test('an answer on its way is still shown after leaving the question', async () => {
+    for (const [said, text] of [['stored', /^Saved\.$/], ['refused', /does not know this app/]]) {
+      let arrive
+      await own(() => new Promise((done) => { arrive = () => done(said) }), async (page, sent) => {
+        await tick(page, 'Green')
+        await press(page, 'Send answer')
+        await status(page).getByText('Sending').waitFor()
+        await press(page, 'Back')
+        await page.getByText('No question').waitFor()
+        await page.evaluate(() => window.__orcaComponentFixtureHost.render(new URLSearchParams(location.search).get('id'), 'light'))
+        await page.getByRole('heading', { level: 1 }).waitFor()
+        await page.waitForTimeout(700)
+        assert.equal(await status(page).textContent(), 'Sending', said)
+        assert.ok(await page.getByRole('button', { name: 'Send answer' }).isDisabled(), said)
+        arrive()
+        await status(page).filter({ hasText: text }).waitFor()
+        assert.equal(sent.length, 1)
+      })
+    }
+  })
+
+  await t.test('an approval shows its result in sight and names what was approved', () =>
+    inLanes([390, 1440].flatMap((width) => ['stored', 'refused'].map((said) => [width, said])), ([width, said]) =>
+      own(() => said, async (page) => {
+        await press(page, 'Approve 1')
+        await status(page).filter({ hasText: said === 'stored' ? /^Saved\.$/ : /^Not saved/ }).waitFor()
+        await page.waitForTimeout(300)
+        const { y, height } = await status(page).boundingBox()
+        assert.ok(y >= 0 && y + height <= 900, `${said} at ${width} stands from ${y}`)
+        const names = await page.getByRole('button', { name: /^Approve/ }).allTextContents()
+        assert.deepEqual(names, [said === 'stored' ? 'Approved 1' : 'Approve 1', 'Approve 2', 'Approve all'])
+      }, { options: [], context: 'One line.\n\n'.repeat(12), actions: [1, 2].map((n) => ({ ...PULL(n), text: '', command: `gh pr merge ${n}` })), approve_all: true }, width)))
+
+  await t.test('a setting that is switched off and on again is the same one', async () => {
+    const use = (page) => page.getByRole('checkbox').click()
+    await own(() => 'stored', async (page, sent) => {
+      await press(page, 'Move up: Green')
+      await use(page)
+      await use(page)
+      await press(page, 'Send answer')
+      await status(page).getByText('Saved.').waitFor()
+      assert.deepEqual(sent, [[7, { picks: [2, 1] }]])
+    }, { input: { type: 'rank' } })
+    for (const [type, keep] of [['number', { value: 3 }], ['range', { from: 3, to: 9 }]]) {
+      await own(() => 'stored', async (page, sent) => {
+        await keys(page, type === 'number' ? 'Value' : 'From', 'ArrowRight', 'ArrowRight')
+        await use(page)
+        await page.getByText('Nothing chosen yet').waitFor()
+        await use(page)
+        await press(page, 'Send answer')
+        await status(page).getByText('Saved.').waitFor()
+        // An empty field does not travel.
+        assert.deepEqual(JSON.parse(JSON.stringify(sent)), [[7, keep]])
+      }, { options: [], input: { type, min: 1, max: 9 } })
+    }
+  })
+
+  await t.test('the text of an agent is drawn, loads nothing and hides nothing', () =>
+    show({ id: `${SCREEN}:marks` }, async (page) => {
+      const asked = []
+      page.on('request', (request) => asked.push(request.url()))
+      const main = page.getByRole('article')
+      await main.getByText('What happens', { exact: true }).waitFor()
+      assert.equal(await main.locator('strong', { hasText: 'weight' }).count(), 1)
+      assert.equal(await page.getByRole('heading', { level: 1 }).locator('code').textContent(), 'calendar.json')
+      assert.equal(await main.getByRole('listitem').filter({ hasText: /^(one|two)$/ }).count(), 2)
+      assert.equal(await main.getByRole('cell', { name: 'All' }).locator('strong').count(), 1)
+      const links = await main.getByRole('link').evaluateAll((all) => all.map((one) => [one.textContent, one.getAttribute('href'), one.title, one.target]))
+      assert.deepEqual(links, [['A page', 'https://example.com/page'], ['https://example.com/why', 'https://example.com/why']].map(([text, to]) => [text, to, to, '_blank']))
+      const text = await main.innerText()
+      for (const written of ['[another one](http://example.com/plain)', '[a bad one](javascript:alert(1))', '![A picture](https://example.com/picture.png)', '<b>tags</b>', '<!-- a hidden remark -->', '[named]: https://example.com/hidden', '1. Keep it, see [the page](https://example.com/keep)']) {
+        assert.ok(text.includes(written), `${written} stands there`)
+      }
+      assert.match(text, /First line\n+second line/)
+      assert.equal(await main.locator('img').count(), 0)
+      assert.deepEqual(asked.filter((url) => url.includes('example.com')), [])
+    }))
+
+  await t.test('the draft of one question never moves to another one', () =>
+    show({ id: `${SCREEN}:pair` }, async (page) => {
+      const title = (name) => page.getByRole('heading', { name }).waitFor()
+      await title('The first question?')
+      await write(page, 'for the first')
+      await press(page, 'Other question')
+      await title('The second question?')
+      assert.equal(await page.getByLabel('Your own words').inputValue(), '')
+      await write(page, 'for the second')
+      await press(page, 'Other question')
+      await title('The first question?')
+      assert.equal(await page.getByLabel('Your own words').inputValue(), 'for the first')
+      await press(page, 'Send answer')
+      await status(page).getByText('Saved.', { exact: true }).waitFor()
+      await press(page, 'Other question')
+      await title('The second question?')
+      assert.equal(await status(page).textContent(), '', 'nor does the reply')
+      assert.equal(await page.getByLabel('Your own words').inputValue(), 'for the second')
+    }))
+
+  await t.test('a text that is too long says so before it is sent', () =>
+    own(() => 'stored', async (page, sent) => {
+      await write(page, 'a'.repeat(5000))
+      await status(page).getByText(/longer than the board takes/).waitFor()
+      await write(page, 'short')
+      await status(page).filter({ hasNotText: /\w/ }).waitFor({ state: 'attached' })
+      await press(page, 'Send answer')
+      await status(page).getByText('Saved.', { exact: true }).waitFor()
+      assert.equal(sent.length, 1)
+    }))
+
+  await t.test('nobody answers before each picture was seen, and a document leads to the board page', async () => {
+    const question = { number: 7, title: 'Which colour?', context: '', recommendation: '', options: ['Blue', 'Green'], input: { type: 'single' }, table: null, actions: null, approve_all: false, images: [{ position: 1 }, { position: 2 }] }
+    const dot = (colour) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="90"><rect width="1400" height="90" fill="${colour}"/></svg>`)}`
+    const asked = []
+    let second = null
+    const bridge = { questions: () => ({ state: 'ready', questions: [question] }), answer: () => 'stored', picture: (...words) => (asked.push(words.join()), words[1] === 1 ? dot('red') : second), boardPage: () => 'https://board.example.com/' }
+    await show({ id: `${SCREEN}:live`, query: { number: '7' }, width: 390, bridge }, async (page) => {
+      const send = page.getByRole('button', { name: 'Send answer' })
+      await tick(page, 'Green')
+      await page.getByRole('img', { name: 'Picture 1' }).waitFor()
+      await page.getByRole('alert').getByText('Picture 2 did not load.').waitFor()
+      await page.waitForTimeout(700)
+      assert.ok(await send.isDisabled(), 'one picture is missing')
+      second = 'data:image/png;base64,AAAA'
+      await press(page, 'Try again')
+      await page.getByRole('alert').waitFor()
+      assert.ok(await send.isDisabled(), 'a picture that cannot be drawn was not seen')
+      second = dot('blue')
+      await press(page, 'Try again')
+      await page.getByRole('img', { name: 'Picture 2' }).waitFor()
+      const width = () => page.getByRole('img', { name: 'Picture 1' }).evaluate((one) => one.getBoundingClientRect().width)
+      assert.ok((await width()) < 390)
+      await press(page, 'Picture 1, show in full size')
+      assert.equal(await width(), 1400)
+      assert.deepEqual(asked.sort(), ['7,1', '7,2', '7,2', '7,2'])
+      await send.click()
+      await status(page).getByText('Saved.').waitFor()
+    })
+    Object.assign(question, { images: [], context: '#!opendil/v1\n<Text>One</Text>' })
+    await show({ id: `${SCREEN}:live`, query: { number: '7' }, bridge }, async (page) => {
+      assert.equal(await page.getByRole('link', { name: 'Open the board page' }).getAttribute('href'), 'https://board.example.com/')
+      assert.equal(await page.getByRole('button', { name: 'Send answer' }).count(), 0)
+    })
+  })
+
   await t.test('nothing is cut off at 390 and 1440, in light and dark', async () => {
     const source = readFileSync(path.join(tree, `src/renderer/src/${SCREEN}.fixture.tsx`), 'utf8')
-    const names = [...source.matchAll(/^export const (\w+)/gm)].map(([, name]) => name).filter((name) => name !== 'live')
+    const names = [...source.matchAll(/^export const (\w+)/gm)].map(([, name]) => name).filter((name) => !['live', 'pair'].includes(name))
     assert.ok(names.length >= 9)
     await inLanes(EACH.flatMap((size) => names.map((name) => ({ name, ...size }))), ({ name, theme, width }) =>
       show({ id: `${SCREEN}:${name}`, theme, width }, async (page) => {
