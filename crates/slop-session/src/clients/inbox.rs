@@ -327,7 +327,9 @@ pub(super) fn found(ws: &Path, file: &Path, start: &Value) -> Result<(), String>
         return Err("invalid inbox".into());
     }
     let _held = sheet::hold(ws)?;
-    sheet::newest(ws, Some(start))?;
+    if !sheet::last(ws, start) {
+        return Err("another start came".into());
+    }
     write(file, &format!("{id}\n"), 0o600)
 }
 

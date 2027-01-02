@@ -1308,6 +1308,9 @@ fn confirm_brings_a_lost_inbox_back_or_says_so() {
     let (mut t, _) = finished("slopmeister-inbox");
     let file = t.state.join("slopmeister-inbox.run");
     let good = text(&file);
+    // The caller can be a worker itself, and then it has the number of its own start.
+    let caller = "00000000-0000-4000-8000-00000000000a";
+    t.env.insert("PLOT_SESSION_START", caller.into());
     let row = |id: &str, tab: &str, task: &str, legacy: u8| json!({"id":id,"coordinator_handle":tab,"objective":task,"legacy":legacy});
     let own = row(good.trim(), "term_fixture", "slopmeister-inbox", 0);
     let others = [
@@ -1346,6 +1349,18 @@ fn confirm_brings_a_lost_inbox_back_or_says_so() {
             .contains("--redispatch --tool codex");
         assert_eq!(said, !found, "{reply}");
     }
+    // Another start comes while the app answers. Its inbox is not this one.
+    t.env.insert("TEST_RUN_LIST", with(&[&own]).to_string());
+    let record = path(&t.config(&t.ws).join("pending.json")).to_owned();
+    let other = format!("sed -i 's/\"number\": *\"[^\"]*\"/\"number\":\"{caller}\"/' '{record}'");
+    during(&t, "orchestration run-list", &other, false);
+    let reply = t.launch(&["--confirm"]);
+    let said = reply["result"]["inbox"].to_string();
+    assert!(
+        said.contains("another start came") && !file.exists(),
+        "{reply}"
+    );
+    plain(&t);
     // A file that is there stays, and nobody asks.
     put(&file, &good);
     let asked = calls(&t, "orchestration run-list");

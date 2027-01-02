@@ -216,6 +216,12 @@ fn this(one: &Value, other: &Value) -> bool {
     ["number", "time"].iter().all(|key| one[key] == other[key])
 }
 
+/// Whether this is still the last start, for the launcher. It can sit in a tab that has the number of another start.
+pub(crate) fn last(ws: &Path, start: &Value) -> bool {
+    let file = workspace::location(ws).map(|dir| dir.join("pending.json"));
+    file.is_ok_and(|file| state::load(&file).is_ok_and(|now| this(&now, start)))
+}
+
 /// Writes the terminal into the record of this start. Its tab can have written there too by now.
 pub(crate) fn bind(ws: &Path, start: &Value, tab: &str) -> Result<Value, String> {
     let _held = hold(ws)?;
