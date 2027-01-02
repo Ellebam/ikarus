@@ -364,6 +364,11 @@ fn disappearing_pid_is_skipped_without_failing_occupants() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert_eq!(super::born(pid).unwrap(), before);
+    // Nobody can set the clock for this note, because it counts from the start of the computer.
+    if cfg!(target_os = "linux") {
+        let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap();
+        assert!(before.unwrap().starts_with(boot.trim()));
+    }
 
     let rows = format!(
         "p{dead_pid}\ncclaude\nn{ws}\np{zombie_pid}\ncclaude\nn{ws}\np{live_pid}\ncclaude\nn{ws}\n",
