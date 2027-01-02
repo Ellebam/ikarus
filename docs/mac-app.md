@@ -62,7 +62,7 @@ Orca's release is code of others, and its build starts hundreds of programs. Non
 
 Swift normally puts a fence around itself, and the Mac refuses a second one inside ours. So `build.sh` switches that one off for the build.
 
-When a later release needs one more service, a step fails with a text such as "connection invalid". The Mac wrote down which one: `log show --last 10m --predicate 'eventMessage CONTAINS "deny(1) mach-lookup"'`. Open it in `shut.sb` only if it calls nobody outside for others.
+When a later release needs one more service, a step fails, sometimes without a clear reason. The Mac often writes down which service it was: `log show --last 10m --predicate 'eventMessage CONTAINS "deny(1) mach-lookup"'`. Open it in `shut.sb` only if it calls nobody outside for others.
 
 The fence ends with the build. It keeps nobody from reading files of this Mac, and what a program of the release leaves on the disk is still there for the steps after it. In the separate jobs the next step is a fresh Mac.
 
