@@ -69,6 +69,18 @@
       "reason": "Only for Windows."
     },
     {
+      "page": "model/orca-yaml",
+      "from": "In a multi-repository batch, each repository runs as a subroutine. Use unique label names across repositories. Orca scopes a plain `exit` to the current subroutine. Inside a nested `call :label`, `exit 0` returns to its caller and setup continues there. To end setup for that repository, run `exit /b 0` at the top level of its script.\n\n",
+      "to": "",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "model/orca-yaml",
+      "from": "Paths and shell syntax differ by platform. Use `$ORCA_WORKTREE_PATH` in Bash and `%ORCA_WORKTREE_PATH%` in `.cmd` scripts.",
+      "to": "Use `$ORCA_WORKTREE_PATH` for the path of the workspace.",
+      "reason": "Only for Windows."
+    },
+    {
       "page": "recipes/remote-worktrees",
       "from": ", managed server updates, and Windows SSH hosts",
       "to": " and managed server updates",
@@ -91,6 +103,18 @@
       "from": "complete Google's sign-in, or set up API-key authentication above.",
       "to": "complete Google's sign-in.",
       "reason": "The part above is only for Windows."
+    },
+    {
+      "page": "agents/antigravity",
+      "from": "Quote the path (with `&` in front for PowerShell), point",
+      "to": "Quote the path, point",
+      "reason": "Only for Windows."
+    },
+    {
+      "page": "agents/native-chat",
+      "from": "on local macOS, Linux, and native Windows, on",
+      "to": "on local macOS and Linux, on",
+      "reason": "Ikarus has no app for Windows."
     },
     {
       "page": "cli/overview",
@@ -121,6 +145,12 @@
       "from": " On Linux the CLI is named `orca-ide`, so the first launch is:",
       "to": " The first launch is:",
       "reason": "Our command has one name on each computer."
+    },
+    {
+      "page": "ways-to-run",
+      "from": "such as a Windows PC or a Mac mini",
+      "to": "such as a Mac mini",
+      "reason": "Ikarus has no app for Windows."
     },
     {
       "page": "cli/skills",
@@ -272,6 +302,13 @@
     {
       "text": "links.openInOrca",
       "reason": "Programs look for this name."
+    },
+    {
+      "text": "\"orca\"",
+      "pages": [
+        "settings"
+      ],
+      "reason": "The app reads this value of terminal.shortcutPriority, and no other name for it."
     },
     {
       "text": "minimumOrca",

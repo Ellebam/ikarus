@@ -17,7 +17,9 @@ The folder must be new, empty or made by this command. The command needs Node an
 | `fork/guides/blocks` | A text of ours that stands in front of a page of the makers, under the same path. |
 | `docs` | Pages of this folder that `docs` in the list below names. They appear under `ikarus/`. |
 
-Three things are left out. One is all that is only about Windows, because Ikarus has no app for it. The others are the pictures of the makers' app and their introductions in nine other languages.
+Three things are left out. One is nearly all that is only about Windows, because Ikarus has no app for it. Half a sentence on it can stay where the rest is true. The others are the pictures of the makers' app and their introductions in nine other languages.
+
+A sentence or a point that only leads to a page that is left out goes too. It comes back by itself when the page does.
 
 ## The list
 
@@ -35,7 +37,7 @@ The names that stay in the app stay here too. They are in `fork/words.json`.
 
 ## When the command stops
 
-It names each fault with its page and then writes nothing.
+It names each fault with its page and line and then writes nothing. A fault that only the list brings in is named there.
 
 | What it says | What to do |
 | --- | --- |
@@ -45,6 +47,9 @@ It names each fault with its page and then writes nothing.
 | `holds … 0 times and not once` | The makers changed the sentence. Read the page again and write the edit anew |
 | `no page needs the word` | Take the entry out of the list |
 | `leads to …, which is not there` | Repair the link, or say why the page is left out |
+| `holds a part that nobody decided about` | The pages become part of a program, so nothing in them may run. Put the text into backticks that open and close on one line, or cut it. Only `Callout`, a line break, a `span` with an `id` and links to `/docs`, `#` and `https://` may stand there |
+| `has a name that no page can have` | Use only letters, digits, `-` and `_` in the name |
+| `is no folder` | Name a folder, not a file or a link that leads nowhere |
 | `is not empty and was not made by this program` | Name another folder |
 
 A new release of Orca can bring new pages and new words. Then the command stops until somebody has decided about each of them.

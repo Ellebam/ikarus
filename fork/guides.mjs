@@ -2,10 +2,16 @@
 // The pages of Orca are only read. Ours lie in fork/guides: pages/ stands in the place of a page or is new, blocks/ stands in front of one,
 // and guides.json says what is left out, which sentences change and which pages of docs/ come in. Each entry there has its reason.
 // A page that cannot be made right stops the build, and then nothing is written. Nothing is fetched or installed.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+const words = process.argv.slice(2)
+if (words.length !== 1 || !words[0] || words[0].startsWith('-')) {
+  console.error('node fork/guides.mjs <folder>')
+  process.exit(2)
+}
+const out = resolve(words[0])
 const fork = dirname(fileURLToPath(import.meta.url))
 const root = dirname(fork)
 const SITE = join(root, 'orca/docs/site/content/docs')
@@ -19,6 +25,16 @@ const settings = read(join(OURS, 'guides.json'))
 const brand = read(join(fork, 'brand.json'))
 const problems = []
 const stop = (where, what) => problems.push(`${where}: ${what}`)
+/** The place of the first of these words that stands in one of the sources, as file:line. A word that only our list brings in is a fault there. */
+function spot(page, sources, ...words) {
+  for (const word of words) for (const [file, text] of sources) {
+    const lines = new Set()
+    for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + word.length)) lines.add(text.slice(0, at).split('\n').length)
+    if (lines.size) return `${file}:${[...lines].join(',')}`
+  }
+  return `${LIST}, for ${page}`
+}
+const PAGE = /^[\w-]+(\/[\w-]+)*\.(mdx?|json)$/
 
 /** Every file below a folder that ends so, as a path from there. */
 const files = (folder, ending) => !existsSync(folder) ? [] : readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -41,16 +57,16 @@ const HALF = [
 ]
 const SENTENCE = /(?<=[.!?][)*`]{0,3}) (?=[A-Z*[`])/
 
-/** A page as its parts: code, headings, rows of a table, points of a list and paragraphs. Blank lines are parts too. */
+/** A page as its parts: code, headings, rows of a table, points of a list and paragraphs. Blank lines are parts too. Only what a reader of Markdown takes for code is code here. */
 function parts(text) {
   const out = []
   let fence = null
   for (const line of text.split('\n')) {
-    const mark = line.match(/^\s*(`{3,}|~{3,})/)?.[1]
+    const mark = line.match(/^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/)?.[1]
     const last = out.at(-1)
     if (fence) {
       last.text += `\n${line}`
-      if (mark?.startsWith(fence) && line.trim() === mark) fence = null
+      if (mark?.startsWith(fence) && /^[ \t]*(`+|~+)[ \t]*$/.test(line)) fence = null
     } else if (mark) {
       fence = mark
       out.push({ kind: 'code', text: line })
@@ -91,8 +107,36 @@ function withoutWindows(text) {
     }
     out.push(part)
   }
-  // Where a part went, one blank line is enough. Inside of code nothing changes.
-  return out.filter((part, at) => part.kind !== 'blank' || out[at - 1]?.kind !== 'blank').map((part) => part.text).join('\n').trimEnd() + '\n'
+  return together(out)
+}
+/** Where a part went, one blank line is enough. Inside of code nothing changes. */
+const together = (all) => `${all.filter((part, at) => part.kind !== 'blank' || all[at - 1]?.kind !== 'blank').map((part) => part.text).join('\n').trimEnd()}\n`
+
+// ---- What could run ----
+/** The few parts of a page that are no plain text and run nothing. */
+const TAG = '<br />|<span id="[\\w-]+" />|</Callout>|<Callout(?: (?:title|type)="[^"{}<>]*")*>'
+const CODE = new RegExp(`\\\\.|${TAG}|(?<!\`)(\`+)(?!\`).*?(?<!\`)\\1(?!\`)`, 'g')
+/** What is left without inline code. A mark without its second one on the line, or in the cell of a table, could end anywhere, so then nothing counts as code. */
+function bare({ kind, text }) {
+  const table = kind === 'row' || /^[ \t|:>-]*-[ \t|:>-]*$/m.test(text)
+  const left = text.split(table ? /[\n|]/ : '\n').map((one) => one.replace(CODE, ''))
+  return left.some((one) => one.includes('`')) ? text : left.join('\n')
+}
+const wide = (line) => [...line.match(/^[ \t]*/)[0]].reduce((all, one) => one === '\t' ? all + 4 - all % 4 : all + 1, 0)
+/** The pages of the makers become part of a program. So each part that could run there, or that only looks like code, is found here. */
+function* running(text) {
+  for (const [found] of text.matchAll(/.*\r/g)) yield found.trim()
+  for (const part of parts(text)) {
+    if (part.kind === 'code') {
+      // Code inside of a list ends with the list.
+      const [first, ...rest] = part.text.split('\n')
+      const less = rest.find((line) => line.trim() && wide(line) < wide(first))
+      if (less) yield less.trim()
+      continue
+    }
+    for (const [found] of part.text.matchAll(/^[ \t]*(?:import|export)\b.*|^[ \t]*\[[^\]\n]+\]:.*|\]\((?!(?:\/docs|#|https:\/\/)[^\s()`<>{}]*\))[^\s)]*/gm)) yield found.trim()
+    for (const [found] of bare(part).matchAll(/<[^\s>]*>?|[{}][^\s{}]*\}?|`{3,}|~{3,}/g)) yield found
+  }
 }
 
 // ---- Names ----
@@ -117,10 +161,11 @@ const OWN_WORDS = [
 const NAME = /[^\s`"'()[\]*]*(?:orca|stably|lovecast)[^\s`"'()[\]*]*/gi
 const TOGETHER = /\bOrca[ \n]([A-Z]\w*)/g
 /** Said of a service that nobody runs, in whatever form. */
-const NOT_OURS = new RegExp(`\\b${brand.name}(?:'s)?[\\s*_\`-]+Cloud\\b`, 'i')
+const NOT_OURS = new RegExp(`\\b${brand.name}(?:'s)?[\\s*_\`-]+Cloud\\b`, 'gi')
 
 /** The text with our names. Each other place with an old name is a fault with its line in the source. Our own pages say it right from the start. */
 function named(page, text, file, source, ours = false) {
+  const place = (...words) => spot(page, [[file, source]], ...words)
   const held = []
   const hold = (found) => `\uE000${held.push(found) - 1}\uE001`
   text = text.replace(LINK, hold)
@@ -134,15 +179,13 @@ function named(page, text, file, source, ours = false) {
     for (let at = held.length - 1; at >= 0; at--) some = some.replaceAll(`\uE000${at}\uE001`, () => held[at])
     return some
   }
-  const fault = (word, why) => {
-    const lines = source.split('\n').flatMap((line, at) => line.includes(word) ? [at + 1] : [])
-    stop(lines.length ? `${file}:${lines.join(',')}` : `${LIST}, for ${page}`, `${why}: ${word}`)
-  }
+  const fault = (word, why) => stop(place(word), `${why}: ${word.replace('\n', ' ')}`)
   for (const [pair, next] of new Map([...text.matchAll(TOGETHER)].map((one) => [one[0], one[1]]))) if (!settings.together.includes(next)) fault(pair, 'nobody decided about this name')
   if (!ours) for (const [from, to] of OWN_WORDS) text = text.replace(from, () => to)
   for (const word of new Set([...text.matchAll(NAME)].map((one) => back(one[0]).replace(/[.,:;]+$/, '')))) fault(word, 'an old name that is not on the list')
   text = back(text)
-  if (NOT_OURS.test(text)) stop(file, `speaks of ${brand.name} Cloud, and there is no such service`)
+  // The source can still have the old name there.
+  for (const word of new Set(text.match(NOT_OURS))) stop(place(word, word.replace(/^ikarus/, 'orca').replace(/^Ikarus/, 'Orca')), `speaks of ${brand.name} Cloud, and there is no such service`)
   return text
 }
 
@@ -164,6 +207,8 @@ const address = (path) => `/docs/${name(path)}`.replace(/\/index$/, '')
 
 // ---- The pages ----
 const pages = new Map()
+/** Where the text of each page comes from, as pairs of a file and what stands in it. */
+const sources = new Map()
 const theirs = new Map(files(SITE, /\.mdx$/).map((path) => [path, readFileSync(join(SITE, path), 'utf8')]))
 const known = (page) => theirs.has(`${page}.mdx`) || stop(LIST, `no page is called ${page}`)
 for (const page of Object.keys(settings.leave)) known(page)
@@ -174,6 +219,7 @@ const split = (text) => {
   const [head] = text.match(/^---\n[\s\S]*?\n---\n\s*(?:import .*\n\s*)*/) ?? ['']
   return [head, text.slice(head.length)]
 }
+const USES = /^\n+import \{ (?:Callout|ImagePlaceholder|, )+ \} from '@\/components\/docs\/prose'\n/
 /** The head once more, with each part of a page that the page really uses. */
 function joined(head, body) {
   const used = ['Callout', 'ImagePlaceholder'].filter((one) => body.includes(`<${one}`))
@@ -196,22 +242,23 @@ for (const [path, original] of theirs) {
   // The pictures and films show the app of the makers and come from their address.
   const shown = `${body.replace(/<ImagePlaceholder\b[\s\S]*?\/>\n*/g, '').trimEnd()}\n`
   const file = `orca/docs/site/content/docs/${path}`
-  // These pages become part of a program, so what is no plain text needs a look first.
-  const words = parts(shown).filter((part) => part.kind !== 'code').map((part) => part.text).join('\n').replace(/`[^`\n]*`/g, '')
-  for (const [found] of words.matchAll(/^(?:import|export)\b.*|<(?!Callout\b)[A-Z]\w*/gm)) stop(path, `holds a part that nobody decided about: ${found}`)
   const [top, rest] = [head, shown].map((one) => named(name(path), one, file, original))
   const block = join(OURS, 'blocks', path)
   const front = existsSync(block) && readFileSync(block, 'utf8')
+  sources.set(path, [[file, original], ...(front ? [[`fork/guides/blocks/${path}`, front]] : [])])
   pages.set(path, joined(top, front ? `${named(name(path), front, `fork/guides/blocks/${path}`, front, true).trim()}\n\n${rest}` : rest))
 }
 for (const path of own) {
   const text = readFileSync(join(OURS, 'pages', path), 'utf8')
+  if (!PAGE.test(path)) stop(`fork/guides/pages/${path}`, 'has a name that no page can have')
+  sources.set(path, [[`fork/guides/pages/${path}`, text]])
   pages.set(path, named(name(path), text, `fork/guides/pages/${path}`, text, true))
 }
 for (const path of files(join(OURS, 'blocks'), /\.mdx$/)) if (!theirs.has(path) || !pages.has(path) || own.has(path)) stop(`fork/guides/blocks/${path}`, 'stands in front of no page')
 
 for (const page of settings.docs) {
   const text = readFileSync(join(root, 'docs', `${page}.md`), 'utf8')
+  sources.set(`ikarus/${page}.md`, [[`docs/${page}.md`, text]])
   const [, title, body] = text.match(/^# (.+)\n\s*([\s\S]*)$/) ?? []
   if (!title) {
     stop(`docs/${page}.md`, 'has no title')
@@ -225,21 +272,62 @@ for (const page of settings.docs) {
   pages.set(`ikarus/${page}.md`, named(`ikarus/${page}`, `---\ntitle: ${JSON.stringify(title)}\n---\n\n${led}`, `docs/${page}.md`, text))
 }
 
-const places = new Map([...pages].map(([path, text]) => [address(path), anchors(text)]))
+const placed = () => new Map([...pages].map(([path, text]) => [address(path), anchors(text)]))
+let places = placed()
 const before = new Map([...theirs].map(([path, text]) => [address(path), anchors(text)]))
+const isOurs = (path) => own.has(path) || path.startsWith('ikarus/')
+/** Where a link leads: the same place, one that got our name, '' for a place that was left out on purpose, or null for none. */
+function leads(path, to, part) {
+  const page = to || address(path)
+  const same = `${to ?? ''}${part ? `#${part}` : ''}`
+  if (places.has(page) && (!part || places.get(page).has(part))) return same
+  const renamed = part?.replace(/orca(-ide)?/g, brand.linkWord)
+  if (places.get(page)?.has(renamed)) return `${to ?? ''}#${renamed}`
+  // It led somewhere in the pages of the makers. A page of ours has to say so itself.
+  return !isOurs(path) && !own.has(`${page.slice(6) || 'index'}.mdx`) && before.has(page) && (!part || before.get(page).has(part)) ? '' : null
+}
+
+// A point or a sentence that only leads to a page that was left out says nothing without it.
+const ONE = String.raw`\[[^[\]]*\]\((\/docs(?:\/[^)#\s]*)?)(?:#([^)\s]*))?\)`
+const POINT = new RegExp(String.raw`^[ \t]*[-*] \**${ONE}\**(?=$|:| [—–-] )`)
+const LEADING = [String.raw` \(see ${ONE}\)`, String.raw` — see ${ONE}(?=\.)`, String.raw`(?:^|(?<=[.!?)*\x60])[ \n])(?:See|Full detail:) ${ONE}[^.\n[|]*\.(?=\s|$)`].map((one) => new RegExp(one, 'g'))
 for (const [path, text] of pages) {
-  const ours = own.has(path) || path.startsWith('ikarus/')
+  if (isOurs(path)) continue
+  const left = []
+  let title = null
+  for (const part of parts(text)) {
+    const [, to, place] = part.kind === 'point' && part.text.match(POINT) || []
+    const was = part.text
+    if (to && leads(path, to, place) === '') part.text = ''
+    else if (part.kind !== 'code') for (const one of LEADING) part.text = part.text.replace(one, (all, to, place) => leads(path, to, place) === '' ? '' : all)
+    if (part.text !== was && !part.text.trim()) {
+      if (title) title.empty ??= true
+      continue
+    }
+    if (part.text !== was) part.text = part.text.replace(/^ /, '')
+    if (part.kind === 'heading') {
+      if (title && part.level > title.level) title.empty = false
+      title = part
+    } else if (title && part.kind !== 'blank') title.empty = false
+    left.push(part)
+  }
+  pages.set(path, together(left.filter((part) => !part.empty)))
+}
+places = placed()
+
+for (const [path, text] of pages) {
   const led = (some) => some.replace(/\[([^[\]]*)\]\((\/docs(?:\/[^)#\s]*)?|(?=#))(?:#([^)\s]*))?\)/g, (link, words, to, part) => {
-    const page = to || address(path)
-    if (places.has(page) && (!part || places.get(page).has(part))) return link
-    const renamed = part?.replace(/orca(-ide)?/g, brand.linkWord)
-    if (places.get(page)?.has(renamed)) return `[${words}](${to}#${renamed})`
-    // It led somewhere in the pages of the makers, so what it led to was left out on purpose. A page of ours has to say so itself.
-    if (!ours && !own.has(`${page.slice(6) || 'index'}.mdx`) && before.has(page) && (!part || before.get(page).has(part))) return words
-    stop(path, `leads to ${page}${part ? `#${part}` : ''}, which is not there`)
+    const there = leads(path, to, part)
+    if (there !== null) return there ? `[${words}](${there})` : words
+    const place = part ? `#${part}` : ''
+    stop(spot(name(path), sources.get(path), `](${to}${place})`, `](${to.split('/').at(-1)}.md${place})`), `leads to ${to || address(path)}${place}, which is not there`)
     return link
   })
-  pages.set(path, parts(text).map((part) => part.kind === 'code' ? part.text : led(part.text)).join('\n'))
+  const done = parts(text).map((part) => part.kind === 'code' ? part.text : led(part.text)).join('\n')
+  pages.set(path, done)
+  if (isOurs(path)) continue
+  // The last look is at the page as it is written, below its head and the one line that this program puts there.
+  for (const found of new Set(running(done.replace(/^---\n[\s\S]*?\n---\n/, '').replace(USES, '')))) stop(spot(name(path), sources.get(path), found), `holds a part that nobody decided about: ${found}`)
 }
 
 // ---- The menu ----
@@ -248,6 +336,8 @@ for (const path of files(SITE, /^meta\.json$/)) {
   const folder = dirname(path) === '.' ? '' : `${dirname(path)}/`
   const has = (one) => /^(---|\.\.\.)/.test(one) || [...pages.keys()].some((page) => name(page) === folder + one || page.startsWith(`${folder}${one}/`))
   menu.pages = menu.pages.filter(has)
+  // A title with nothing below it goes too.
+  menu.pages = menu.pages.filter((one, at, all) => !one.startsWith('---') || !(all[at + 1] ?? '---').startsWith('---'))
   const source = readFileSync(join(SITE, path), 'utf8')
   const say = (text) => named(`${folder}meta`, text, `orca/docs/site/content/docs/${path}`, source)
   if (menu.title) menu.title = say(menu.title)
@@ -262,19 +352,22 @@ if (settings.docs.length) pages.set('ikarus/meta.json', `${JSON.stringify({ titl
 for (const one of settings.stay) if (!needed.has(one)) stop(LIST, `no page needs the word ${one.text ?? one.match}`)
 
 // ---- The folder ----
-const out = process.argv[2] && resolve(process.argv[2])
-if (!out) {
-  console.error('node fork/guides.mjs <folder>')
-  process.exit(2)
-}
-const there = existsSync(out) ? readdirSync(out, { recursive: true, withFileTypes: true }) : []
 const list = join(out, MADE)
-if (there.length && !existsSync(list)) stop(out, 'is not empty and was not made by this program')
+// A link that leads nowhere is there too, and no folder can be made in its place.
+const taken = lstatSync(out, { throwIfNoEntry: false }) && !statSync(out, { throwIfNoEntry: false })?.isDirectory()
+if (taken) stop(out, 'is no folder')
+const there = !taken && existsSync(out) ? readdirSync(out, { recursive: true, withFileTypes: true }) : []
+// Another run can be writing its list just now.
+if (there.some((one) => !(one.name.startsWith(MADE) && one.name.endsWith('.tmp'))) && !existsSync(list)) stop(out, 'is not empty and was not made by this program')
 if (there.some((one) => one.isSymbolicLink())) stop(out, 'holds a link, and a page could end up somewhere else')
 let old = []
 if (!problems.length && existsSync(list)) {
-  old = JSON.parse(readFileSync(list, 'utf8'))
-  if (!Array.isArray(old) || !old.every((path) => /^[\w-]+(\/[\w-]+)*\.(mdx?|json)$/.test(path))) stop(list, 'names something that is no page')
+  try {
+    old = JSON.parse(readFileSync(list, 'utf8'))
+  } catch {
+    old = null
+  }
+  if (!Array.isArray(old) || !old.every((path) => PAGE.test(path))) stop(list, 'names something that is no page')
 }
 if (problems.length) {
   for (const problem of problems) console.error(problem)
@@ -287,13 +380,16 @@ let written = 0
 const save = (path, text) => {
   if (existsSync(path) && readFileSync(path, 'utf8') === text) return false
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, text)
+  // Written beside and then put in its place, so nobody ever reads half a page, also when two runs write at once.
+  const beside = `${path}.${process.pid}.tmp`
+  writeFileSync(beside, text)
+  renameSync(beside, path)
   return true
 }
 // The list comes first, so a build that is stopped in the middle still knows its own pages.
 save(list, `${JSON.stringify([...new Set([...old, ...now])].sort(), null, 2)}\n`)
 for (const [path, text] of pages) if (save(join(out, path), text)) written++
 const gone = old.filter((path) => !pages.has(path) && existsSync(join(out, path)))
-for (const path of gone) rmSync(join(out, path))
+for (const path of gone) rmSync(join(out, path), { force: true })
 save(list, `${JSON.stringify(now, null, 2)}\n`)
 console.log(`${now.filter((path) => !path.endsWith('.json')).length} pages, ${written} written, ${gone.length} removed`)

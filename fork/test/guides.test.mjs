@@ -1,7 +1,7 @@
 // The guides, on small invented pages and on the real ones: node --test fork/test/guides.test.mjs
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,7 +32,7 @@ function world(files = {}, settings = {}) {
   put(`${SITE}/second.mdx`, page('Second', 'See [the first](/docs/first).'))
   for (const [path, text] of Object.entries(files)) put(path, text)
   const out = join(root, 'out')
-  const run = () => spawnSync(process.execPath, [join(root, 'fork/guides.mjs'), out], { encoding: 'utf8' })
+  const run = (...to) => spawnSync(process.execPath, [join(root, 'fork/guides.mjs'), ...(to.length ? to : [out])], { cwd: root, encoding: 'utf8' })
   const read = (path) => readFileSync(join(out, path), 'utf8')
   return { root, out, put, run, read }
 }
@@ -103,25 +103,52 @@ test('code stays as it is, also a line that looks like a heading', () => {
 })
 
 test('a page that is left out is gone from the menu, and its links lead to no dead end', () => {
-  const w = built({}, { leave: { first: 'only for others' }, after: 'second' })
+  const w = built({ [`${SITE}/second.mdx`]: page('Second', 'Read [the first](/docs/first) now.') }, { leave: { first: 'only for others' }, after: 'second' })
   assert.equal(existsSync(join(w.out, 'first.mdx')), false)
   assert.deepEqual(JSON.parse(w.read('meta.json')).pages, ['---Start---', 'second'])
-  assert.match(w.read('second.mdx'), /See the first\./)
-  refused(/second\.mdx: leads to \/docs\/nowhere/, { [`${SITE}/second.mdx`]: page('Second', '[Go](/docs/nowhere)') })
-  refused(/second\.mdx: leads to \/docs\/first#gone/, { [`${SITE}/second.mdx`]: page('Second', '[Go](/docs/first#gone)') })
+  assert.equal(w.read('second.mdx'), page('Second', 'Read the first now.'))
+  refused(/orca\/docs\/site\/content\/docs\/second\.mdx:5: leads to \/docs\/nowhere/, { [`${SITE}/second.mdx`]: page('Second', '[Go](/docs/nowhere)') })
+  refused(/second\.mdx:5: leads to \/docs\/first#gone/, { [`${SITE}/second.mdx`]: page('Second', '[Go](/docs/first#gone)') })
   refused(/fork\/guides\/guides\.json: no page is called third/, {}, { leave: { third: 'a typing mistake' } })
 })
 
 test('a link is only a link, and a dead one in our pages is never hidden', () => {
-  const text = 'Press `[` or `]`. Then read on.\n\n```md\n[Go](/docs/nowhere)\n```\n\nSee [the first](/docs/first).'
+  const text = 'Press `[` or `]`. Then read on.\n\n```md\n[Go](/docs/nowhere)\n```\n\nRead [the first](/docs/first) now.'
   const w = built({ [`${SITE}/second.mdx`]: page('Second', text) }, { leave: { first: 'only for others' }, after: 'second' })
   assert.equal(w.read('second.mdx'), page('Second', text.replace('[the first](/docs/first)', 'the first')))
-  refused(/ikarus\/board\.md: leads to \/docs\/first/, { 'docs/board.md': '# Board\n\n[First](/docs/first)\n' }, { leave: { first: 'only for others' }, after: 'second', docs: ['board'] })
+  refused(/docs\/board\.md:3: leads to \/docs\/first/, { 'docs/board.md': '# Board\n\n[First](/docs/first)\n' }, { leave: { first: 'only for others' }, after: 'second', docs: ['board'] })
+  refused(/docs\/board\.md:5: leads to \/docs\/ikarus\/mail#gone/, { 'docs/board.md': '# Board\n\nHello.\n\n[Mail](mail.md#gone)\n', 'docs/mail.md': '# Mail\n\nHello.\n' }, { docs: ['board', 'mail'] })
+  refused(/fork\/guides\/blocks\/first\.mdx:3: leads to \/docs\/nowhere/, { 'fork/guides/blocks/first.mdx': 'Wait.\n\n[Go](/docs/nowhere)\n' })
 })
 
-test('a page of the makers is only text, so a part that we do not know stops the build', () => {
-  for (const text of ["import x from './x'", 'export const a = 1', '<Player src="/a" />', 'Text with <Player>.']) refused(/first\.mdx: holds a part that nobody decided about/, { [`${SITE}/first.mdx`]: page('First', `Hello.\n\n${text}`) })
-  built({ [`${SITE}/first.mdx`]: page('First', 'Hello `<Player>`.\n\n```js\nimport x from "x"\n```') })
+test('a sentence or a point that only leads to a page that is left out goes with its link', () => {
+  const without = (text) => built({ [`${SITE}/second.mdx`]: page('Second', text) }, { leave: { first: 'only for others' }, after: 'second' }).read('second.mdx')
+  for (const [from, to] of [
+    ['Do it. See [the first](/docs/first). Go on.', 'Do it. Go on.'],
+    ['Do it. See [the first](/docs/first) for more.\n\nGo on.', 'Do it.\n\nGo on.'],
+    ['Do it (see [the first](/docs/first)).', 'Do it.'],
+    ['Do it — see [the first](/docs/first).', 'Do it.'],
+    ['Go on.\n\nFull detail: [the first](/docs/first).\n\nEnd.', 'Go on.\n\nEnd.'],
+    ['- [The first](/docs/first)\n- [Here](/docs/second)\n- **[The first](/docs/first)** — all of it', '- [Here](/docs/second)'],
+    ['- [The first](/docs/first): all of it\n  and more\n- Two', '- Two'],
+    ['Go on.\n\n## Next\n\n- [The first](/docs/first)\n\n## End\n\nBye.', 'Go on.\n\n## End\n\nBye.'],
+    ['## Next\n\nGo on.\n\n- [The first](/docs/first)\n\n## End\n\nBye.', '## Next\n\nGo on.\n\n## End\n\nBye.'],
+    // A sentence that says more stays, without its link.
+    ['- [The first](/docs/first) is good to know.', '- The first is good to know.'],
+    ['Use [the first](/docs/first) now. See [the first](/docs/first) and [here](/docs/second).', 'Use the first now. See the first and [here](/docs/second).']
+  ]) assert.equal(without(from), page('Second', to))
+})
+
+test('a page of the makers is only text, so a part that could run stops the build', () => {
+  for (const text of [
+    "import x from './x'", 'export const a = 1', "  import x from './x'", '<Player src="/a" />', 'Text with <Player>.', '<script>a()</script>', '<img src="x" onerror="a()" />',
+    '{a()}', 'Text with {a()}.', '<Callout title={a()}>Hi.</Callout>', '<Callout onClick="a">Hi.</Callout>', '<!-- a -->', '[Go](javascript:a)', '[Go](/docs/x`y) {a()} `z', '[go]: javascript:a',
+    // Each of these only looks like code.
+    '```js `x`\n{a()}\n```', '\\`{a()}`', '`a\nb` {a()} `c`', '``a` {a()} `b`', '| `a | {a()}` |\n| --- | --- |', 'a `b | {a()}` c\n--- | ---', '<Callout title="`">{a()} `</Callout>',
+    '- a\n\n  ```js\n  b\n\n{a()}', '- ```js\n  a\n  ```\n{a()}', '- ```js\n  a\n  ```\n  {a()}', '- ~~~js\n  a\n  ~~~\n  {a()}', '> ```\n> {a()}', '```\na\n```\u00a0\nb\n```\n{a()}', '```\na\n```\r{a()}\r```\n```'
+  ]) refused(/docs\/first\.mdx(:\d+(,\d+)*)?: holds a part that nobody decided about/, { [`${SITE}/first.mdx`]: page('First', `Hello.\n\n${text}`) })
+  refused(/docs\/first\.mdx:9: holds a part that nobody decided about: <script>/, { [`${SITE}/first.mdx`]: page('First', 'Hello.\n\nTwo.\n\n<script>') })
+  built({ [`${SITE}/first.mdx`]: page('First', 'Hello `<Player>`, `{a}` and \\{b\\}.<br />\n\n<span id="old-name" />\n\n<Callout title="Look" type="warn">\n  Wait.\n</Callout>\n\n```js\nimport x from "x"\n{a()}\n```\n\n| `{a}` | Two |\n| --- | --- |\n| One | `b \\| c` |') })
 })
 
 test('a changed sentence is changed once, and one that is gone stops the build', () => {
@@ -154,6 +181,11 @@ test('the pages speak of Ikarus, and our own folders and commands stand in them'
   ].join('\n')))
 })
 
+test('a part of the menu that is empty goes', () => {
+  const w = built({ [`${SITE}/meta.json`]: '{"pages":["---Start---","first","---Phone---","second","---More---","---Last---"]}' }, { leave: { second: 'gone' } })
+  assert.deepEqual(JSON.parse(w.read('meta.json')).pages, ['---Start---', 'first'])
+})
+
 test('the menu gets our name too', () => {
   const w = built({ [`${SITE}/meta.json`]: '{"title":"Orca CLI","pages":["---Use Orca---","first","second"]}' }, { together: ['CLI'] })
   assert.deepEqual(JSON.parse(w.read('meta.json')), { title: 'Ikarus CLI', pages: ['---Use Ikarus---', 'first', 'second'] })
@@ -162,7 +194,7 @@ test('the menu gets our name too', () => {
 test('each other place with an old name is named with its page and line', () => {
   for (const [text, word] of [
     ['Load orca-thing.', 'orca-thing'], ['Set ORCA_HOME.', 'ORCA_HOME'], ['See https://orca.dev/a.', 'https://orca.dev/a'], ['Ask Stably.', 'Stably'],
-    ['By Lovecast.', 'Lovecast'], ['Try Orca Teams.', 'Orca Teams'], ['The orcadaemon.', 'orcadaemon'], ['Open `~/.config/orca-old`.', 'orca-old']
+    ['By Lovecast.', 'Lovecast'], ['Try Orca\nTeams.', 'Orca Teams'], ['Try Orca Teams.', 'Orca Teams'], ['The orcadaemon.', 'orcadaemon'], ['Open `~/.config/orca-old`.', 'orca-old']
   ]) refused(new RegExp(`orca/docs/site/content/docs/first\\.mdx:7: .*${word}`), { [`${SITE}/first.mdx`]: page('First', `Hello.\n\n${text}`) })
   refused(/fork\/guides\/pages\/first\.mdx:5: .*Orca/, { 'fork/guides/pages/first.mdx': page('Ours', 'Orca.') })
   refused(/fork\/guides\/blocks\/first\.mdx:1: .*Orca/, { 'fork/guides/blocks/first.mdx': 'Orca.\n' })
@@ -180,9 +212,9 @@ test('a word on the list stays, only where its entry says, and an entry that not
 
 test('a service that we do not have is always a fault', () => {
   for (const text of ['Ikarus Cloud', 'ikarus cloud', 'Orca\nCloud', "Ikarus's Cloud", '**Ikarus** Cloud', 'Ikarus-Cloud']) {
-    refused(/first\.mdx: speaks of Ikarus Cloud/, { [`${SITE}/first.mdx`]: page('First', `Sign in to ${text}.`) }, { together: ['Cloud'], stay: [{ text: 'Ikarus Cloud', reason: 'x' }] })
+    refused(/first\.mdx:\d+: speaks of Ikarus Cloud/, { [`${SITE}/first.mdx`]: page('First', `Sign in to ${text}.`) }, { together: ['Cloud'], stay: [{ text: 'Ikarus Cloud', reason: 'x' }] })
   }
-  refused(/first\.mdx: speaks of Ikarus Cloud/, { 'fork/guides/pages/first.mdx': page('Ours', 'Ikarus Cloud') })
+  refused(/fork\/guides\/pages\/first\.mdx:5: speaks of Ikarus Cloud/, { 'fork/guides/pages/first.mdx': page('Ours', 'Ikarus Cloud') })
 })
 
 test('a link finds the heading that got our name', () => {
@@ -213,6 +245,50 @@ test('only its own folder is changed, and an old page of its own goes', () => {
   assert.equal(readFileSync(join(listed.root, 'keep.txt'), 'utf8'), 'mine')
 })
 
+test('a wrong call says how to call it and makes nothing', () => {
+  for (const words of [['--help'], ['-h'], ['one', 'two'], ['']]) {
+    const w = world()
+    const before = readdirSync(w.root)
+    const result = w.run(...words)
+    assert.equal(result.status, 2, words.join(' '))
+    assert.match(result.stderr, /node fork\/guides\.mjs <folder>/)
+    assert.deepEqual(readdirSync(w.root), before)
+  }
+})
+
+test('a folder that cannot be used is a fault with its reason', () => {
+  const file = world({ out: 'mine' })
+  assert.match(file.run().stderr, /out: is no folder\n1 faults/)
+  assert.equal(readFileSync(file.out, 'utf8'), 'mine')
+  const dead = world()
+  symlinkSync(join(dead.root, 'nowhere'), dead.out)
+  assert.match(dead.run().stderr, /out: is no folder\n1 faults/)
+  const half = built()
+  half.put('out/.ikarus-guides.json', '["first.m')
+  assert.match(half.run().stderr, /\.ikarus-guides\.json: names something that is no page\n1 faults/)
+  refused(/fork\/guides\/pages\/v2\.0\.mdx: has a name that no page can have/, { 'fork/guides/pages/v2.0.mdx': page('Ours', 'Ours.') })
+})
+
+test('two runs at once get on, and a page is never half written', async () => {
+  const w = world({ 'out/.ikarus-guides.json.1.tmp': '["fir' })
+  const codes = await Promise.all(Array.from({ length: 4 }, () => new Promise((done) => {
+    const one = spawn(process.execPath, [join(w.root, 'fork/guides.mjs'), w.out])
+    let said = ''
+    one.stderr.on('data', (data) => (said += data))
+    one.on('close', (code) => done(`${code}${said}`))
+  })))
+  assert.deepEqual(codes, ['0', '0', '0', '0'])
+  // Who reads the old page while the new one comes still has all of it.
+  for (const path of ['first.mdx', '.ikarus-guides.json']) linkSync(join(w.out, path), join(w.root, `old-${path}`))
+  const old = ['first.mdx', '.ikarus-guides.json'].map((path) => w.read(path))
+  w.put(`${SITE}/first.mdx`, page('First', 'New.'))
+  w.put('fork/guides/pages/third.mdx', page('Third', 'Ours.'))
+  assert.equal(w.run().status, 0)
+  assert.match(w.read('first.mdx'), /New/)
+  assert.deepEqual(['first.mdx', '.ikarus-guides.json'].map((path) => readFileSync(join(w.root, `old-${path}`), 'utf8')), old)
+  assert.deepEqual(readdirSync(w.out).filter((path) => path.endsWith('.tmp')), ['.ikarus-guides.json.1.tmp'])
+})
+
 test('the real pages are built twice, and nothing in orca/ changes', () => {
   const root = dirname(fork)
   const out = join(fresh(), 'guides')
@@ -222,6 +298,11 @@ test('the real pages are built twice, and nothing in orca/ changes', () => {
   assert.match(run(), /^[1-9]\d+ pages, /)
   assert.match(run(), /\b0 written, 0 removed/)
   assert.deepEqual(state(), before)
+  // A value in quotes is what the app reads, so our name never comes into one.
+  const values = (folder) => [...readFileSync(join(folder, 'settings.mdx'), 'utf8').matchAll(/^\| `([\w.]+)` .*$/gm)].map(([row, key]) => `${key} ${[...row.matchAll(/`"[^`]*"`/g)].join(' ')}`)
+  const known = values(join(root, SITE))
+  assert.ok(values(out).length > 50)
+  for (const one of values(out)) assert.ok(known.includes(one), one)
   const watched = readFileSync(join(root, '.github/workflows/fork-mac.yml'), 'utf8').match(/paths: &ours \[(.*)\]/)[1]
   for (const place of ['fork/**', 'orca/**', 'docs/*.md']) assert.ok(watched.includes(`"${place}"`), `a change of ${place} starts this test at GitHub`)
   const { leave, edits, stay } = JSON.parse(readFileSync(join(fork, 'guides/guides.json'), 'utf8'))
