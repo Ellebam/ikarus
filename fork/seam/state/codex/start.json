@@ -1,0 +1,10 @@
+{
+  "file": "src/main/agent-hooks/installation/managed-agent-hook-startup.ts",
+  "line": "const settings = host.getSettings()",
+  "text": [
+    "const settings = host.getSettings()",
+    "followCodexSwitch(isAgentStatusHooksEnabledForAgent(settings, 'codex'))"
+  ],
+  "reason": "The switch must be right from the start of the app.",
+  "test": "fork/test/agent-state.test.mjs"
+}

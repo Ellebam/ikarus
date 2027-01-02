@@ -33,9 +33,18 @@ function put(file: string, text: string): void {
   renameSync(fresh, file)
 }
 
-/** Writes the script under its checksum, so a Codex that runs keeps its own one when Ikarus brings a new one. */
+/** Without the file a Codex tells only what it reports itself, and the switch says so. */
 export function publishCodexStart(userData: string = ownFolder()): void {
   if (process.platform === 'win32') return
+  try {
+    write(userData)
+  } catch (error) {
+    console.warn('[agent-hooks] the start of Codex could not be written', error)
+  }
+}
+
+/** The script stands under its checksum, so a Codex that runs keeps its own one when Ikarus brings a new one. */
+function write(userData: string): void {
   const text = getManagedScript('posix')
   const sum = createHash('sha256').update(text).digest('hex')
   const script = join(dirname(startFile(userData)), `${sum}.sh`)
@@ -67,10 +76,11 @@ export function applyCodexStartEnv(env: Record<string, string>, opts: Terminal):
   delete env[CODEX_START]
   if (process.platform === 'win32' || opts.isWsl || !isTuiAgentEnabled('codex', opts.disabledTuiAgents)) return
   env[CODEX_START] = startFile(opts.userDataPath)
-  if (!opts.agentStatusHooksEnabled) return
-  try {
-    publishCodexStart(opts.userDataPath)
-  } catch (error) {
-    console.warn('[agent-hooks] the start of Codex could not be written', error)
-  }
+  if (opts.agentStatusHooksEnabled) publishCodexStart(opts.userDataPath)
+}
+
+/** At the start of the app and after the first set-up, so the switch is right before the first terminal. */
+export function followCodexSwitch(on: boolean): void {
+  if (on) publishCodexStart()
+  else removeCodexStart()
 }

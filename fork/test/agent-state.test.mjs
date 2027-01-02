@@ -12,14 +12,15 @@ const tree = process.env.IKARUS_TREE ?? '/src/ikarus'
 const at = (...steps) => pathToFileURL(path.join(tree, 'src', ...steps)).href
 registerHooks({
   resolve: (name, context, next) => {
-    if (name === '#shared/app-lifecycle/app-environment') return next('data:text/javascript,export const getAppEnvironment=()=>({getPath:()=>globalThis.ownData})', context)
+    if (name === '#shared/app-lifecycle/app-environment') return next('data:text/javascript,export const hasAppEnvironment=()=>true;export const getAppEnvironment=()=>({getPath:()=>globalThis.ownData})', context)
     // The list of agents below Claude is another plugin with half the app behind it.
     if (name.endsWith('/agent-view-service')) return next('data:text/javascript,export const getClaudeAgentViewService=()=>({read:()=>null})', context)
     if (name.endsWith('/windows-security-addon') || (!/^(\.|#|node:|file:|data:)/.test(name) && !isBuiltin(name))) {
       // A package is installed later, and a helper for Windows is built later. Nothing here needs what they do, so each word of it answers with itself.
       const text = fs.readFileSync(new URL(context.parentURL), 'utf8')
       const words = [...text.matchAll(/(?:import|export) ([^;'"]*?) from '([^']+)'/g)].filter((one) => one[2] === name).flatMap((one) => one[1].match(/\{([^}]*)\}/)?.[1].split(',') ?? []).map((one) => one.trim().split(' as ')[0]).filter((one) => one && !one.startsWith('type '))
-      const source = `const it = new Proxy(function () {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => '' : it), apply: () => it, construct: () => it }); export default it; ${[...new Set(words)].map((one) => `export const ${one} = it`).join(';')}`
+      for (const [, whole] of text.matchAll(/import \* as (\w+) from/g)) words.push(...[...text.matchAll(new RegExp(`\\b${whole}\\s*\\.\\s*(\\w+)`, 'g'))].map((one) => one[1]))
+      const source = `const it = new Proxy(function () {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => '' : it), apply: () => it, construct: () => it }); export default it; ${[...new Set(words)].map((one) => `export { it as ${one} }`).join(';')}`
       return next(`data:text/javascript,${encodeURIComponent(source)}`, context)
     }
     const place = name.startsWith('#shared/') ? at('shared', `${name.slice(8)}.ts`) : name.startsWith('.') && !/\.[cm]?[jt]s$/.test(name) ? new URL(`${name}.ts`, context.parentURL).href : name
@@ -292,5 +293,16 @@ test('a person who keeps chat in the first set-up gets the hooks switched on too
     }
     await startAgentHookBirthProof(store, { rootTrace: 'absent', isServeMode: false, readFootprint: async () => 'absent' })
     assert.deepEqual([settings.agentStatusHooksEnabled, settings.agentHookAdmission], [true, { version: 3, phase: 'awaiting_launch' }], agentDefaultSurface)
+  }
+})
+
+test('the start of Codex follows the switch when the app starts, before any terminal', async (t) => {
+  const { own } = await ours(t)
+  const { reconcileStartupManagedAgentHooks } = await import(at('main/agent-hooks/installation/managed-agent-hook-startup.ts'))
+  for (const agentStatusHooksEnabled of [true, false]) {
+    // Only Codex is chosen, and the release leaves it to a later step of its own.
+    const settings = { agentStatusHooksEnabled, agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['codex'] } }
+    await reconcileStartupManagedAgentHooks({ getSettings: () => settings, isQuitting: () => false, birthProof: true, shouldHydrateShellPath: false })
+    assert.equal(fs.existsSync(path.join(own, 'codex-start', 'arguments')), agentStatusHooksEnabled)
   }
 })
