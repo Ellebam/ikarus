@@ -29,6 +29,8 @@ const faults = {
   'a stopped program ends its whole terminal': { run: 'memory', ikarus: both('OOMPolicy=continue', 'OOMPolicy=stop'), red: ['many: its terminal goes on', 'many: the other terminals go on'] },
   'the limit is there from the start': { run: 'memory', plant: { first: '1G' }, red: ['without a limit the same program takes what it wants'] },
   'the limit is too wide': { run: 'memory', plant: { limit: 20 }, red: ['one: the system stopped some of them', 'many: the system stopped some of them'] },
+  'the wish for the programs gets lost': { run: 'programs', plant: { unasked: true }, red: ['each program that can be signed-out says so', 'each program that can be expired says so', 'each program that can be ready says so'] },
+  'the programs keep their way out': { run: 'programs', ikarus: [[SERVER, '="http://127.0.0.1:1",', '="http://127.0.0.1:2",']], red: ['each program that can be ready says so'] },
   'the next start does not finish the move of the terminals': { run: 'killed-update', ikarus: noMove, plant: { next: noMove }, red: ['killed when the terminals have moved to the new helper, the terminal still takes text'] },
   'a new limit starts everything again': { run: 'memory', plant: { also: ['restart', 'ikarus.slice'] }, red: ['a new limit holds at once and no terminal ends'] }
 }

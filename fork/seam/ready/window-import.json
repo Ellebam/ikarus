@@ -1,0 +1,10 @@
+{
+  "file": "src/main/ipc/preflight/preflight.ts",
+  "line": "import { runPreflightCheck } from '../../preflight/agent-detection'",
+  "text": [
+    "import { runPreflightCheck } from '../../preflight/agent-detection'",
+    "import { withPrograms } from '../../ikarus/ready-here'"
+  ],
+  "reason": "The answer of a computer holds the state of its programs.",
+  "test": "fork/test/ready.test.mjs"
+}
