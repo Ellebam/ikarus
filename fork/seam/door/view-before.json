@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/store/slices/ui/ui-slice-contract-core.ts",
+  "line": "| 'mobile'",
+  "text": [
+    "| 'mobile'",
+    "| 'ikarus'"
+  ],
+  "reason": "The app knows one more page, and behind it stand all pages of ours.",
+  "test": "fork/pages/needs-you.test.mjs"
+}
