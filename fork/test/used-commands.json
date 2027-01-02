@@ -11,7 +11,7 @@
   "agent show": {"args":["{agent}"],"exit":0,"ok":true,"result":["kind","orcaSessionId","places"]},
   "agent wait": {"args":["00000000-0000-4000-8000-000000000001","--timeout","1"],"exit":1,"ok":true,"result":["reason","requestId","status"]},
   "agent-context": {"args":[],"exit":0,"keys":["commandCount","commands","schemaVersion"]},
-  "artifacts list": {"args":[],"exit":1,"ok":false,"error":"authentication_required"},
+  "artifacts list": {"args":[],"exit":1,"ok":false,"error":"authentication_required","ikarus":{"error":"authentication_unconfigured","why":"Ikarus has no sign-in of its own yet"}},
   "auth status": {"args":[],"exit":1,"ok":true,"result":["state","storage"]},
   "automations create": {"args":["--name","one","--trigger","0 3 * * *","--prompt","demo","--provider","claude","--workspace","path:{home}/work/one"],"exit":0,"ok":true,"result":["automation"]},
   "automations edit": {"args":["{automation}","--name","two"],"exit":0,"ok":true,"result":["automation"]},

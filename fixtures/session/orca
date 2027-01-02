@@ -112,7 +112,7 @@ case "$1 $2" in
                 echo 0 >"$kept"
                 echo '{"ok":false,"error":{"code":"runtime_timeout","data":{"orchestrationRequestId":"'"$number"'","recovery":{"disposition":"outcome_unknown"}}}}'
                 exit 1 ;;
-            *" orca-down "*) printf '%s\n' '{"ok":false,"error":{"code":"runtime_unavailable","message":"Orca is not running.\nRun it again with --subject orca-down","data":{"requestSent":false,"orchestrationRequestId":"'"$number"'","recovery":{}}}}'; exit 1 ;;
+            *" orca-down "*) printf '%s\n' '{"ok":false,"error":{"code":"runtime_unavailable","message":"Orca is not running.\nRun it again with --subject orca-down\n--body '"${body-}"'","data":{"requestSent":false,"orchestrationRequestId":"'"$number"'","recovery":{}}}}'; exit 1 ;;
             *" dropped "*) reply='{"messageId":"msg_demo","delivered":false}' ;;
             *" wrong-target "*) reply='{"message":{"id":"msg_demo","to":"bot:Other"}}' ;;
             *" odd-number "*) reply='{"messageId":"private text"}' ;;

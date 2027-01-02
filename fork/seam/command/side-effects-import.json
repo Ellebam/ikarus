@@ -1,0 +1,10 @@
+{
+  "file": "src/shared/agent-session/requests/tool-call-side-effects.ts",
+  "line": "import { isOrcaCliPath, ORCA_CLI_SHELL_LAUNCHER } from '../../cli/orca-cli-display-command'",
+  "text": [
+    "import { isOrcaCliPath, ORCA_CLI_SHELL_LAUNCHER } from '../../cli/orca-cli-display-command'",
+    "import { asOrca } from '../../ikarus/one-command'"
+  ],
+  "reason": "A reading command behind `ikarus` is judged as the command of Orca that it is.",
+  "test": "fork/test/one-command.test.mjs"
+}

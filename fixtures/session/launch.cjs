@@ -9,7 +9,9 @@ const handle = process.env.TEST_TAB || (owner ? 'term_proof' : 'term_fixture')
 const session = '00000000-0000-4000-8000-00000000000' + (owner ? 2 : process.env.TEST_SESSION || 1)
 const live = base+'/live'
 // A test writes the row of a tab that has another handle by now.
-const tab = () => ({handle,...JSON.parse(fs.readFileSync(live,'utf8') || '{}')})
+// TEST_PANE names its tab and leaf, which stay when the app gives it another handle.
+const [tabId,leafId] = (process.env.TEST_PANE || '').split(':')
+const tab = () => ({handle,...leafId && {tabId,leafId},...JSON.parse(fs.readFileSync(live,'utf8') || '{}')})
 const open = () => fs.existsSync(live) && (!process.env.TEST_TAB || tab().handle === handle)
 // What Orca says otherwise about the tab or its screen, after this word in TEST_FIELD.
 const said = word => (process.env.TEST_FIELD || '').startsWith(word) ? JSON.parse(process.env.TEST_FIELD.slice(word.length)) : {}

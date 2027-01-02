@@ -1,5 +1,5 @@
 //! The list of all commands. Everything here comes from the tables and settings that the program runs and delivers.
-use crate::api;
+use crate::{api, table};
 use clap::Command;
 use serde_json::{Value, json};
 use slop_core::api::{GOING, OLD, On};
@@ -13,7 +13,11 @@ pub const COMMANDS: &[&[slop_core::api::Command]] = &[&[slop_core::api::Command 
     path: &["commands"],
     help: "Print this list of all commands, options and hooks.",
     on: On::Any,
-    flags: &[],
+    flags: &[(
+        "table",
+        0,
+        "Print one table with these and the commands of the app instead",
+    )],
 }]];
 
 /// Names that this program can be started by, the next word and the command that both stand for.
@@ -64,7 +68,7 @@ pub fn program(name: &str, word: &str) -> Option<(&'static [&'static str], bool)
         .or_else(|| of("").map(|row| (row.2, false)))
 }
 
-fn tables() -> impl Iterator<Item = &'static slop_core::api::Command> {
+pub fn tables() -> impl Iterator<Item = &'static slop_core::api::Command> {
     api::MODULES.iter().flat_map(|m| m.0).copied().flatten()
 }
 
@@ -120,15 +124,25 @@ fn calls(text: &str) -> Vec<String> {
     found
 }
 
+/// The words of a command as its help shows them, where a table still has an old one.
+pub fn shown<'a>(cli: &'a Command, path: &[&str]) -> Result<Vec<&'a str>, &'static str> {
+    let mut node = cli;
+    let mut words = Vec::new();
+    for word in path {
+        node = node.find_subcommand(word).ok_or("missing command")?;
+        words.push(node.get_name());
+    }
+    Ok(words)
+}
+
 fn list(cli: &Command) -> Result<Value, String> {
     let commands: Vec<_> = tables()
         .map(|entry| {
-            let mut node = cli;
-            let mut words = Vec::new();
-            for word in entry.path {
-                node = node.find_subcommand(word).ok_or("missing command")?;
-                words.push(node.get_name());
-            }
+            let words = shown(cli, entry.path)?;
+            let node = words
+                .iter()
+                .try_fold(cli, |node, word| node.find_subcommand(word));
+            let node = node.ok_or("missing command")?;
             let options: Vec<_> = node
                 .get_arguments()
                 // The page names these two once for all commands.
@@ -167,10 +181,11 @@ fn list(cli: &Command) -> Result<Value, String> {
         .iter()
         .map(|(word, help)| json!({"words":word,"help":help}))
         .collect();
-    // A command of its own has only these two.
+    // A command of its own has only these two beside the table.
     let node = cli.find_subcommand("commands").ok_or("missing command")?;
     let everywhere: Vec<_> = node
         .get_arguments()
+        .filter(|arg| arg.get_id() != "table")
         .filter_map(|arg| {
             Some(json!({"name":format!("--{}", arg.get_long()?),
                 "help":arg.get_help().map(ToString::to_string)}))
@@ -282,8 +297,14 @@ fn page(list: &Value) -> Result<String, std::fmt::Error> {
     Ok(out)
 }
 
-pub fn run(cli: &Command, as_json: bool) -> ExitCode {
-    let result = list(cli).and_then(|list| {
+pub fn run(cli: &Command, as_json: bool, as_table: bool) -> ExitCode {
+    type Page = fn(&Value) -> Result<String, std::fmt::Error>;
+    let (list, page): (_, Page) = if as_table {
+        (table::rows(cli), table::page)
+    } else {
+        (list(cli), page)
+    };
+    let result = list.and_then(|list| {
         if as_json {
             Ok(format!(
                 "{}\n",
