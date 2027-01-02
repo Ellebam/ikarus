@@ -35,4 +35,8 @@ together "${jobs[@]}"
 # The plain signature: no key, no account, nothing that leaves this computer.
 step electron pnpm run ensure:electron-runtime
 step pack pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dir "--$(node -p process.arch)" -c.mac.identity=- --publish never
-node "$fork/handover.mjs" give app "$(dirname "$(echo "$tree"/dist/mac*/Ikarus.app)")" "$box" >>"${GITHUB_OUTPUT:-/dev/stdout}"
+app=$(echo "$tree"/dist/mac*/Ikarus.app)
+echo "the packed app was made of:"
+cat "$app/Contents/Resources/ikarus-source.json"
+cmp "$tree/src/shared/ikarus/source.json" "$app/Contents/Resources/ikarus-source.json"
+node "$fork/handover.mjs" give app "$(dirname "$app")" "$box" >>"${GITHUB_OUTPUT:-/dev/stdout}"

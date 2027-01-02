@@ -1,9 +1,9 @@
-# Builds the server of Ikarus from Orca's public release and our changes, and tries it as a service beside Orca in a closed container.
+# Builds the server of Ikarus from the release in orca/ and our changes, and tries it as a service beside Orca in a closed container.
 # Nobody gets the build: no artifact, no cache. The log holds our own lines and no text of Orca's files.
 name: fork-linux
 on:
   pull_request:
-    paths: ["fork/**", ".github/workflows/fork-linux.yml", "crates/slop-setup/src/onboard/**"]
+    paths: ["fork/**", "orca/**", "orca.lock", ".github/workflows/fork-linux.yml", "crates/slop-setup/src/onboard/**"]
   workflow_dispatch:
 permissions:
   contents: read
