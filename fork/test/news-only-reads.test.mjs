@@ -68,7 +68,12 @@ const NORMAL = '22222222-2222-4222-8222-222222222222'
 const LATER = '33333333-3333-4333-8333-333333333333'
 const github = { triggeredBy: { source: 'github', event: 'comment' } }
 const fresh = () => Object.assign(world, { started: { [NEWS]: github, [NORMAL]: { triggeredBy: undefined } }, cleared: {}, records: {}, chats: [], loading: null, broken: false, member: false, given: null })
-const runtime = { parts: { orchestration: { getOrchestrationDb: () => ({}) } } }
+/** As in the app, the database cannot be had before its code is loaded. */
+const openDb = () => {
+  if (world.loading) throw new Error('still loading')
+  return {}
+}
+const runtime = { parts: { orchestration: { getOrchestrationDb: openDb } } }
 const registry = { get: (name) => ({ name, permission: 'workspace', handler: () => null }) }
 const CLOSED = 'News from GitHub started this chat, so it can only read and write its answer here.'
 
@@ -134,7 +139,7 @@ test('when nobody can read who started a chat, it changes nothing', { skip }, as
   world.loading = new Promise((done) => (opened = done))
   world.loading.then(() => (world.loading = null))
   const answer = call(NEWS, 'agent.send')
-  opened()
+  setTimeout(opened, 20)
   assert.equal(await answer, CLOSED, 'right after a start of the app')
   world.broken = true
   assert.notEqual(await call(NORMAL, 'agent.send'), 'goes on')

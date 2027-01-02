@@ -344,6 +344,19 @@ test('a start that fails stands on the list with its reason and holds up no othe
   assert.deepEqual(seen.rows.map((row) => `${row.automationId} ${row.outcome} ${row.reason ?? ''}`), ['bad not started disk full', 'good started '])
 })
 
+test('news that one rule refuses or that are too late for it start only the other one', async () => {
+  const late = { missedRunGraceMinutes: 1, bot: ALONE }
+  const seen = look([automation([rule('comment', { from: ['9'] })], { id: 'refuses', bot: ALONE }), automation([rule('comment')], { id: 'late', ...late }), automation([rule('comment')], { id: 'good', bot: ALONE })])
+  const started = []
+  seen.on = ['comment']
+  seen.start = async (id) => (started.push(id), { outcome: 'started', runId: 'x' })
+  await seen.look()
+  seen.world.comment(seen.now + 1000)
+  await seen.look(10 * MINUTE)
+  assert.deepEqual(started, ['good'])
+  assert.deepEqual(seen.rows.map((row) => `${row.automationId} ${row.outcome}`), ['refuses skipped', 'late would miss', 'good started'])
+})
+
 test('switching a kind on does not bring the past back', async () => {
   const seen = look([automation([rule('comment')], { bot: ALONE })])
   const started = []
