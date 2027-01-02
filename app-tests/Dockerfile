@@ -12,7 +12,8 @@ COPY orca.lock /app/orca.lock
 COPY --chown=node:node orca /work/orca
 USER node
 WORKDIR /work/orca
-RUN git init -q && git add -Af && git -c user.name=build -c user.email=build commit -qm release \
+# Without gc.auto=0 git starts to tidy up in the background, is cut off with this step and leaves its lock here.
+RUN git init -q && git config gc.auto 0 && git add -Af && git -c user.name=build -c user.email=build commit -qm release \
  && { test "$(git rev-parse 'HEAD^{tree}')" = "$(sed -n 's/^tree = "\(.*\)"$/\1/p' /app/orca.lock)" || { echo "the folder orca/ here is not the release that orca.lock names"; exit 1; }; }
 RUN step dependencies pnpm install --frozen-lockfile --ignore-scripts && step bun pnpm rebuild bun
 RUN step packages pnpm run build:packages \
