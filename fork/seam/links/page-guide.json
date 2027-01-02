@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/components/mobile/MobileAndroidInstallHelp.tsx",
+  "line": "type=\"button\"",
+  "text": [
+    "type=\"button\"",
+    "hidden"
+  ],
+  "reason": "The guide of the makers installs their Android app.",
+  "test": "fork/test/links.test.mjs"
+}
