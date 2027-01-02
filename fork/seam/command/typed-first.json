@@ -1,0 +1,10 @@
+{
+  "file": "src/cli/runtime/app-launch/packaged-cli-interpreter.ts",
+  "line": "import { stripInternalCompileCacheEnv } from '#shared/runtime/internal-compile-cache-env'",
+  "text": [
+    "import { stripInternalCompileCacheEnv } from '#shared/runtime/internal-compile-cache-env'",
+    "import { typedMark } from '#shared/ikarus/typed'"
+  ],
+  "reason": "Each command reads this file before it starts anything, so the marks of the call end here.",
+  "test": "fork/test/one-command.test.mjs"
+}

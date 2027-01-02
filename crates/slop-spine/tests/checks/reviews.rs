@@ -1434,6 +1434,8 @@ fn each_stage_gets_two_reviews_and_the_second_sees_the_repair() {
         let input = fs::read_to_string(w.home.join("input")).unwrap();
         assert!(input.contains(".git/repair.diff") && input.contains(prompt));
         assert!(input.contains("not the full test suite"), "{input}");
+        // Nothing was fetched here, so the base is unknown.
+        assert!(input.contains("The base of the task is unknown"), "{input}");
         fs::remove_file(&repair).unwrap();
     }
     let used = calls();
@@ -1444,6 +1446,109 @@ fn each_stage_gets_two_reviews_and_the_second_sees_the_repair() {
         assert!(next.contains("needs its own workspace"), "{next}");
     }
     assert_eq!(calls(), used);
+}
+
+/// Puts a file on the default branch and joins it with the branch of the task.
+fn join(w: &World, file: &str, text: &str) {
+    w.git(&["checkout", "-q", "main"]);
+    fs::write(w.repo.join(file), text).unwrap();
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-qm", "Change the default branch"]);
+    w.git(&["push", "-q", "origin", "main"]);
+    w.git(&["fetch", "-q", "origin"]);
+    w.git(&["remote", "set-head", "origin", "main"]);
+    w.git(&["checkout", "-q", "feature"]);
+    w.git(&["merge", "-q", "--no-edit", "main"]);
+}
+fn change(w: &World, files: &[(&str, &str)]) {
+    for (file, text) in files {
+        fs::write(w.repo.join(file), text).unwrap();
+    }
+    w.git(&["commit", "-qam", "Change the task"]);
+    w.slop(&["candidate", "freeze"]);
+}
+/// The files in the difference that the reviewer got, and that difference.
+fn shown(w: &World) -> (Vec<String>, String) {
+    let text = fs::read_to_string(w.home.join("repair")).unwrap();
+    let names = text.lines().filter_map(|l| l.strip_prefix("diff --git a/"));
+    let names = names.map(|l| l.split(' ').next().unwrap().into());
+    (names.collect(), text)
+}
+
+#[test]
+fn the_second_review_leaves_out_what_only_the_default_branch_changed() {
+    // A record of an older program has no base.
+    for older in [false, true] {
+        let (w, _) = counting();
+        join(&w, "shared", "main\n");
+        change(&w, &[("shared", "own\n")]);
+        w.slop(DIFF);
+        let path = w.dir.join("stages.json");
+        let mut stages: Vec<Value> = state::load(&path).unwrap();
+        let last = stages.last_mut().unwrap().as_object_mut().unwrap();
+        let base = w.git(&["rev-parse", "main"]);
+        assert_eq!(last["bases"], json!([base]));
+        if older {
+            last.remove("bases");
+            state::save(&path, &stages).unwrap();
+            // The session went on with a branch that already had its change.
+            let path = w.dir.join("state.json");
+            let mut launch: Value = state::load(&path).unwrap();
+            launch["baseline"] = json!(w.git(&["rev-parse", "HEAD"]));
+            state::save(&path, &launch).unwrap();
+        }
+        join(&w, "foreign", "foreign\n");
+        // The repair takes one file back to the state of the default branch.
+        change(&w, &[("change", "two"), ("shared", "main\n")]);
+        w.slop(DIFF);
+        let (names, text) = shown(&w);
+        assert_eq!(names, ["change", "shared"], "{text}");
+        assert!(text.contains("\n-own\n+main\n"), "{text}");
+        let input = fs::read_to_string(w.home.join("input")).unwrap();
+        assert!(input.contains("both then and now are left out"), "{input}");
+    }
+}
+
+#[test]
+fn only_a_large_difference_of_the_task_itself_stops_the_second_review() {
+    let (w, calls) = counting();
+    w.slop(DIFF);
+    w.slop(END);
+    let large = "x".repeat(33 << 20);
+    join(&w, "foreign", &large);
+    change(&w, &[("change", "two")]);
+    w.slop(END);
+    assert_eq!(shown(&w).0, ["change"]);
+    let used = calls();
+    change(&w, &[("change", &large)]);
+    w.fails(DIFF, "since the last review in work is larger than 32 MiB");
+    assert_eq!(calls(), used);
+    change(&w, &[("change", "three")]);
+    w.slop(DIFF);
+    assert_eq!(shown(&w).0, ["change"]);
+}
+
+#[test]
+fn the_second_review_shows_only_the_changes_of_the_task_in_each_repository() {
+    let (w, _) = counting();
+    let other = World::new("");
+    let rows = json!([{"worktree":w.repo},{"worktree":other.repo}]);
+    let inventory = json!({"v":1,"exit_code":0,"ok":true,"result":{"repositories":rows}});
+    fs::write(w.home.join("inventory"), inventory.to_string()).unwrap();
+    let path = w.dir.join("state.json");
+    let mut launch: Value = state::load(&path).unwrap();
+    launch["repositories"] = rows;
+    state::save(&path, &launch).unwrap();
+    join(&other, "shared", "main\n");
+    change(&other, &[("shared", "own\n")]);
+    w.slop(DIFF);
+    join(&w, "foreign", "foreign\n");
+    join(&other, "alien", "alien\n");
+    change(&w, &[("change", "two")]);
+    change(&other, &[("shared", "main\n")]);
+    w.slop(DIFF);
+    let (names, text) = shown(&w);
+    assert_eq!(names, ["change", "shared"], "{text}");
 }
 
 #[test]

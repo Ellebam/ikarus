@@ -1031,6 +1031,20 @@ fn proof_permission_modes() {
         let reply = t.launch(&[&args[..], native].concat());
         assert_eq!(reply["ok"], true, "{reply}");
         assert!(text(t.state.join(format!("{owner}.command"))).contains(flag));
+        // No planet here has the old switch `unattended`. Only `permissions.mode` decides.
+        assert!(
+            !text(
+                t.home
+                    .join(".config/slop/overlay/plots/slopmeister/plot.toml")
+            )
+            .contains("unattended")
+        );
+        let state = read(t.config(&t.ws).join("state.json"));
+        assert_eq!(state["unattended"], full);
+        let access = read(t.ws.join(".claude/access-settings.json"));
+        assert_eq!(access["permissions"].get("ask").is_none(), full, "{access}");
+        let rules = text(t.ws.join(".codex/rules/permissions.rules"));
+        assert_eq!(rules.contains(r#"decision="prompt""#), !full);
         fs::remove_file(t.state.join("live")).unwrap();
         t.env.insert("TEST_OWNER", path(&t.ws).into());
         t.ws = t.repo.join(".worktrees/slopmeister-proof");

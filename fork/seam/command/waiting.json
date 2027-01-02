@@ -1,0 +1,7 @@
+{
+  "file": "src/shared/cli/orca-cli-invocations.ts",
+  "line": "const binary = tokens[index]",
+  "text": "tokens.splice(index, tokens.length, ...asOrca(tokens.slice(index)))\n    const binary = tokens[index]",
+  "reason": "A command behind `ikarus` is found in a line as the command of Orca that it is.",
+  "test": "fork/test/one-command.test.mjs"
+}
