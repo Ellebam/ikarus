@@ -26,6 +26,8 @@ A question with an [OpenDIL document](board-data.md#opendil-documents) cannot be
 
 The link `ikarus://question/<number>` opens one question. It carries a number and nothing else, so it can neither choose nor send an answer.
 
+Tests cover the link, but no link from the system itself has opened the installed app yet. Try one on a Mac and one on Linux in the first hour of the app.
+
 ## Compare the workers
 
 The app hears from each agent what it is doing. To find out whether that is as reliable as `ikarus worker status`, the app compares both five minutes after its start and then each hour. It writes one line to `ikarus-workers.jsonl` in its data folder on this computer. The comparison changes no agent, and the list "Needs you" does not show it.
