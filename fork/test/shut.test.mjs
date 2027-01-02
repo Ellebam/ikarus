@@ -86,6 +86,19 @@ int main(int n, char **names) { for (int i = 1; i < n; i++) { mach_port_t to; pu
   assert.deepEqual(ask(), ['open', 'open', 'open', 'open'], 'without the fence all four answer')
   assert.deepEqual(ask('/usr/bin/sandbox-exec', '-D', `own=${folder}`, '-f', join(mac, 'shut.sb')), ['closed', 'closed', 'closed', 'closed'])
 })
+test('no program in the fence takes hold of one outside', onMac, () => {
+  const folder = fresh()
+  // Asks only for the name of the other one. The same rule holds the whole control, and for that the Mac could ask the person at the screen.
+  writeFileSync(join(folder, 'hold.c'), `#include <mach/mach.h>
+#include <stdio.h>
+#include <stdlib.h>
+int main(int n, char **words) { mach_port_t to; puts(task_name_for_pid(mach_task_self(), atoi(words[1]), &to) ? "closed" : "open"); }`)
+  const made = spawnSync('/usr/bin/clang', ['-o', join(folder, 'hold'), join(folder, 'hold.c')], { encoding: 'utf8' })
+  assert.equal(made.status, 0, made.stderr)
+  const hold = (...front) => spawnSync([...front, join(folder, 'hold')][0], [...front.slice(1), ...(front.length ? [join(folder, 'hold')] : []), String(process.pid)], { encoding: 'utf8' }).stdout.trim()
+  assert.equal(hold(), 'open')
+  assert.equal(hold('/usr/bin/sandbox-exec', '-D', `own=${folder}`, '-f', join(mac, 'shut.sb')), 'closed')
+})
 test('no program gets another one started outside the fence', onMac, async () => {
   const folder = fresh()
   const app = join(folder, 'A.app/Contents')
