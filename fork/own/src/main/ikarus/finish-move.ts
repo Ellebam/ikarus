@@ -57,9 +57,12 @@ async function ask(folder: string, id: string, uid: number): Promise<Left | unde
     const file = await lstat(at.pidPath).catch(() => undefined)
     const record = file?.isFile() && file.uid === uid ? parseDaemonPidOwner(await readFile(at.pidPath, 'utf8')) : null
     const running = record ? await inspectDaemonProcessIdentity(record.pid, { ...at, recorded: record }) : 'mismatch'
+    if (gone && running !== 'match') {
+      // After a restart of the computer the number in its file can be the one of any process.
+      return undefined
+    }
     if (!record || running === 'mismatch') {
-      // A wrong number does not make a helper that still listens go away.
-      return gone ? undefined : { name, unclear: 'it runs, but its file does not name its process' }
+      return { name, unclear: 'it runs, but its file is missing or does not name its process' }
     }
     name = `${record.pid} (.ho-${id})`
     const [key, socket] = await Promise.all([lstat(at.tokenPath), lstat(at.socketPath)])
@@ -111,7 +114,7 @@ export async function finishMove(folder: string, address: Address): Promise<void
   let left: Left[] = []
   try {
     const names = uid === undefined ? [] : await readdir(folder)
-    const ids = new Set(names.flatMap((name) => /^\.ho-([0-9a-f]{8})\.(?:pid|tok)$/.exec(name)?.[1] ?? []))
+    const ids = new Set(names.flatMap((name) => /^\.ho-([0-9a-f]{8})\.(?:pid|tok|sock)$/.exec(name)?.[1] ?? []))
     if (uid === undefined || ids.size === 0) {
       return
     }
@@ -125,10 +128,10 @@ export async function finishMove(folder: string, address: Address): Promise<void
     } else if (open.length > 0) {
       const why = free ? 'it is not sure which terminal helper goes on' : 'another terminal helper has the address or has not ended yet'
       const each = open.map((one) => `${one.name}: ${one.unclear ?? `it has open terminals (${one.serving?.terminals.length})`}`)
-      say(`An update was cut off and ${why}, so nothing was changed. Terminals of these helpers run on but may be out of reach, and each start of the server looks again. ${each.join('; ')}`)
+      say(`An update was cut off and ${why}, so nothing was changed. If these helpers have open terminals, they run on but may be out of reach. Each start of the server looks again. ${each.join('; ')}`)
     }
   } catch (error) {
-    say(`An update was cut off and its last step failed again. Terminals of these helpers run on but may be out of reach: ${left.map((one) => one.name).join(', ') || 'unknown'}. ${errorMessage(error)}`)
+    say(`An update was cut off and its last step failed again. If these helpers have open terminals, they run on but may be out of reach: ${left.map((one) => one.name).join(', ') || 'unknown'}. ${errorMessage(error)}`)
   } finally {
     left.forEach((one) => one.serving?.client.disconnect())
   }

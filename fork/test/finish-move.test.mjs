@@ -124,7 +124,7 @@ test('without a left helper the start does not even ask', linux, async (context)
 
 test('files of another account are not taken', linux, async (context) => {
   for (const end of ['pid', 'tok', 'sock']) {
-    untouched(await start(context, ONE, { owner: (path) => path.endsWith(end) && { uid: 1 } }), /\.ho-aaaaaaaa.*: (it runs, but its file does not name its process|its process or its files are not surely ours)$/)
+    untouched(await start(context, ONE, { owner: (path) => path.endsWith(end) && { uid: 1 } }), /\.ho-aaaaaaaa.*: (it runs, but its file is missing or does not name its process|its process or its files are not surely ours)$/)
   }
 })
 
@@ -155,15 +155,19 @@ test('files of a helper that is gone are no doubt', linux, async (context) => {
   untouched(await start(context, { bbbbbbbb: two.bbbbbbbb }, (world) => ({ ...silent('bbbbbbbb')(world), process: dead })))
   const world = await start(context, two, (world) => ({ ...silent('bbbbbbbb')(world), process: dead }))
   assert.equal(world.helpers.get(world.address.socketPath).pid, 11)
+  // After a restart of the computer its number can be the one of another account.
+  const other = await start(context, two, (world) => ({ ...silent('bbbbbbbb')(world), process: (pid) => (pid === 12 ? 'unknown' : 'match') }))
+  assert.equal(other.helpers.get(other.address.socketPath).pid, 11)
   // An empty file of a dead helper does not block the good one.
   const empty = await start(context, two, (world) => (writeFileSync(join(world.folder, '.ho-bbbbbbbb.pid'), 'null'), silent('bbbbbbbb')(world)))
   assert.equal(empty.helpers.get(empty.address.socketPath).pid, 11)
 })
 
 test('a helper that listens is named also when its file is wrong or missing', linux, async (context) => {
-  const words = /\.ho-aaaaaaaa: it runs, but its file does not name its process$/
+  const words = /\.ho-aaaaaaaa: it runs, but its file is missing or does not name its process$/
   untouched(await start(context, ONE, { process: () => 'mismatch' }), words)
   untouched(await start(context, ONE, (world) => (rmSync(join(world.folder, '.ho-aaaaaaaa.pid')), {})), words)
+  untouched(await start(context, ONE, (world) => (rmSync(join(world.folder, '.ho-aaaaaaaa.pid')), rmSync(join(world.folder, '.ho-aaaaaaaa.tok')), {})), words)
 })
 
 test('a helper that does not answer or refuses the key stays', linux, async (context) => {
