@@ -350,3 +350,30 @@ fn what_the_person_writes_behind_the_line_stays() {
         assert_eq!(a.line(), own);
     }
 }
+
+/// Damage costs at most the clocks. It never ends the alarms.
+#[test]
+fn a_damaged_memory_starts_anew_and_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+    for damage in ["empty", "cut", "mode", "row"] {
+        let a = Alone::new(false, Value::Null);
+        a.look(Some("working"));
+        let text = fs::read_to_string(a.file()).unwrap();
+        match damage {
+            "empty" => fs::write(a.file(), "").unwrap(),
+            "cut" => fs::write(a.file(), &text[..text.len() / 2]).unwrap(),
+            "mode" => fs::set_permissions(a.file(), fs::Permissions::from_mode(0o644)).unwrap(),
+            _ => {
+                let mut data: Value = load(&a.file()).unwrap();
+                data["workers"][0]["stall"] = "no clock".into();
+                save(&a.file(), &data).unwrap();
+            }
+        }
+        let agent = json!({"agentType":"codex","orcaSessionId":SESSION,"hasLivePty":true,"state":"working","agentWait":null,
+            "lastAssistantMessage":"text","stateStartedAt":1,"updatedAt":10});
+        let said = a.run(json!([{"path":a.ws,"hostId":"local","agents":[agent]}]));
+        assert!(said.contains("alone.json"), "{damage}: {said}");
+        a.stalled();
+        assert_eq!(a.marks(), 1, "{damage}");
+    }
+}

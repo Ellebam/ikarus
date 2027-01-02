@@ -73,12 +73,39 @@ fn trouble(
     })
 }
 
+/// What the last run saw. Damage costs the clocks of the workers, but it never ends the alarms.
+fn remembered(file: &Path) -> Result<Value, String> {
+    let anew = |what: &str| {
+        let file = file.display();
+        eprintln!("{file} was damaged, so the clocks of {what} start anew.");
+    };
+    let mut data = match load(file) {
+        Ok(data) => data.unwrap_or_default(),
+        Err(_) => {
+            std::fs::remove_file(file)
+                .map_err(|e| format!("{} is damaged and stays: {e}", file.display()))?;
+            anew("all workers");
+            Value::Null
+        }
+    };
+    let mut rows = match data["workers"].take() {
+        Value::Array(rows) => rows,
+        _ => vec![],
+    };
+    let all = rows.len();
+    rows.retain(|row| Progress::load_row(row).is_ok());
+    if rows.len() < all {
+        anew("some workers");
+    }
+    Ok(json!({"workers":rows}))
+}
+
 pub(crate) fn look(dir: &Path) -> Result<(), String> {
     if crate::mail::bots() {
         return Ok(());
     }
     let file = dir.join("alone.json");
-    let previous = load(&file)?.unwrap_or_else(|| json!({"workers":[]}));
+    let previous = remembered(&file)?;
     let saved = |ws: &str| {
         let rows = previous["workers"].as_array();
         rows.and_then(|rows| rows.iter().find(|r| r["workspace"] == ws))
