@@ -347,12 +347,14 @@ await phase('restart of the first computer', () => restart(one))
 await phase('each task once', counts)
 
 await phase('the way back', async () => {
+  const ready = await one.step('ready')
   await plant('own-command')
   const button = await one.step('removal')
   check('way back: the button that removes the app leaves Orca alone', button.ended === 'committed' && button.command === null && !/orca/i.test(button.advice ?? '') && button.changed.length === 0 && button.scripts > 0, button)
   await each(both, async (near) => {
     await status(near, 'way back', ['off'])
-    await near.step('leave', { kind: near.kind })
+    const gone = await near.step('leave', { kind: near.kind, unlock: !FAULTS.has('no-unlock') })
+    if (near === one) check('way back: Git still held a folder that Ikarus had made ready', ready.locked > 0 && gone.held > 0, { ready, gone })
     await plant('a-rest', near)
     await plant('a-file', near)
     if (FAULTS.has('orca-off') && near === one) await near.step('stop', { app: 'orca' })

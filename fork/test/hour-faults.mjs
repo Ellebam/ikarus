@@ -15,6 +15,7 @@ const runs = {
     'no-writers': [[/^shared places: writers on (one|two) came and were held/, 2], [/^off, ikarus on two: the open task Open\d+ ends/, 1], [/^Open\d+ in ikarus from one to two: one of its (answers|results):/, 2]],
     'a-call': [[/^calls: nothing on one outside the list: planted\.example/, 1]],
     'a-rest': [[/^restart of (one|two): no program ran on/, 2], [/^way back: no program of Ikarus runs on (one|two)/, 2]],
+    'no-unlock': [[/^way back: nothing of Ikarus is left on one/, 1]],
     'slow-back': [[/^off, (orca|ikarus) on (one|two): back within a minute/, 4]],
     AskTwice: [on('AskTwice', 'questions')]
   },

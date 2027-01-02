@@ -96,6 +96,9 @@ function earlierBoot(who) {
   return records
 }
 
+/** How many folders of Ikarus Git holds locked in the project. */
+const locked = (who) => as(who, ['git', '-C', 'work/demo', 'worktree', 'list', '--porcelain']).stdout.split('\n\n').filter((one) => one.includes('/ikarus/') && /^locked/m.test(one)).length
+
 const steps = {
   /** A person who has used Orca for a while, with the hooks of the agents in place, a project and notes. */
   async prepare() {
@@ -233,6 +236,16 @@ const steps = {
     return { running, records: running ? 0 : earlierBoot(who) }
   },
 
+  /** An open "New workspace" readies a folder before anybody asks for it, and locks it. Git then keeps it in its list after the folder is gone. */
+  async ready() {
+    const who = person()
+    const projects = JSON.parse(await inWindow(DOOR, 'window.api.repos.list().then(JSON.stringify)'))
+    const mine = projects.find((project) => project.path === `${who.home}/work/demo`)
+    await inWindow(DOOR, `window.api.worktrees.prefetchCreateBase({ repoId: ${JSON.stringify(mine?.id)} }).then(() => 'asked')`)
+    for (let i = 0; i < 120 && !locked(who); i++) await wait(250)
+    return { locked: locked(who) }
+  },
+
   /** The button of the app that removes what the app added. It may not take the command, the hooks or the scripts of Orca, and name no command that removes Orca. */
   async removal() {
     const who = person()
@@ -245,7 +258,7 @@ const steps = {
   },
 
   /** The way back, as the page says it. Each folder has its full name, because the command ikarus also keeps files below /tmp/ikarus-. */
-  async leave({ kind }) {
+  async leave({ kind, unlock }) {
     const who = person()
     const before = processes(who, 'ikarus').length
     await steps.stop({ app: 'ikarus' })
@@ -253,8 +266,11 @@ const steps = {
     for (let i = 0; i < 40 && processes(who, 'ikarus').length; i++) await wait(250)
     for (const folder of ['.config/ikarus-desktop', '.local/share/ikarus-desktop', '.cache/ikarus-desktop', '.ikarus', 'ikarus'].map((one) => path.join(who.home, one))) fs.rmSync(folder, { recursive: true, force: true })
     for (const folder of [`.ikarus-daemon-${who.uid}`, `ikarus-clipboard-files-${who.uid}`, 'ikarus-jcode'].map((one) => path.join('/tmp', one))) if (fs.existsSync(folder) && fs.lstatSync(folder).uid === who.uid) fs.rmSync(folder, { recursive: true })
+    const held = locked(who)
+    // The lines of the page, in the folder of the project.
+    if (unlock) as(who, ['sh', '-c', `cd work/demo && git worktree list --porcelain | sed -n "s|^worktree \\(.*/ikarus/workspaces/.*\\)|\\1|p" | while read -r folder; do git worktree unlock "$folder"; done`])
     as(who, ['git', '-C', 'work/demo', 'worktree', 'prune'])
-    return { kind, before }
+    return { kind, before, held }
   },
   async left() {
     const who = person()
