@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/push-server.ts",
+  "line": "if (!authenticatedHosts.allow(session.hostFingerprint))",
+  "text": [
+    "if (!config.computers.has(session.hostFingerprint)) return context.json({ error: 'not_listed' }, 403)",
+    "if (!authenticatedHosts.allow(session.hostFingerprint))"
+  ],
+  "reason": "A session of a computer that left the list does nothing any more.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/computers.test.ts"
+}

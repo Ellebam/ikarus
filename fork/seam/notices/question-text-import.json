@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/delivery/alert-text-memory.ts",
+  "line": "import type { PushNotification } from '@orca-cloud/push-contract/send-messages'",
+  "text": [
+    "import type { PushNotification } from '@orca-cloud/push-contract/send-messages'",
+    "import { isQuestion } from '../ikarus/question-notice.js'"
+  ],
+  "reason": "Used by question-text.json.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/questions.test.ts"
+}

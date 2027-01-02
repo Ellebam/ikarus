@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/push-server.ts",
+  "line": "observability.record('session_issued')",
+  "text": [
+    "if (!config.computers.has(verification.hostFingerprint)) return context.json({ error: 'not_listed' }, 403)",
+    "observability.record('session_issued')"
+  ],
+  "reason": "A computer that is not on the list gets no session.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/computers.test.ts"
+}

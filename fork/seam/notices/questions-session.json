@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/push-server.ts",
+  "line": "app.use('/v1/send', limitAuthenticatedIp, bearerSession)",
+  "text": [
+    "app.use('/v1/send', limitAuthenticatedIp, bearerSession)",
+    "app.use('/v1/questions', limitAuthenticatedIp, bearerSession)"
+  ],
+  "reason": "The list of questions needs the session of a computer on the list.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/questions.test.ts"
+}

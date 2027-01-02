@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/database/push-schema.ts",
+  "line": "import { DURABLE_PUSH_SCHEMA } from './durable-push-schema.js'",
+  "text": [
+    "import { DURABLE_PUSH_SCHEMA } from './durable-push-schema.js'",
+    "import { QUESTIONS_SCHEMA } from '../ikarus/questions-schema.js'"
+  ],
+  "reason": "Used by questions-tables.json.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/questions.test.ts"
+}

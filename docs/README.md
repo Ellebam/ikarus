@@ -113,6 +113,7 @@ Start with [Contributing](../CONTRIBUTING.md).
 | Know how the app for the Mac is built and signed | [The app for the Mac](mac-app.md) |
 | Make the guides for the people who use the app | [The guides](guides.md) |
 | Build our own phone app and try it in the simulator | [Phone app](phone-app.md) |
+| Hear on my phone that a question waits | [Notices on the phone](phone-notices.md) |
 | Read how computers will sign in at our own relay | [Account service](account-service.md) |
 | Look up a command, an option or a hook | [All commands](commands.md) |
 | See whose command it is, where it runs and who must agree | [One table](command-table.md) |

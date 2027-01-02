@@ -1,0 +1,7 @@
+{
+  "file": "cloud/apps/push/src/delivery/push-queue-accept.ts",
+  "line": "now + PUSH_LIMITS.notificationTtlSeconds * 1000",
+  "text": "now + lifeOf(notification)",
+  "reason": "A question waits until somebody answers it, so a phone without network still hears of it.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/questions.test.ts"
+}

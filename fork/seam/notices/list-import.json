@@ -1,0 +1,10 @@
+{
+  "file": "cloud/apps/push/src/config.ts",
+  "line": "import { z } from 'zod'",
+  "text": [
+    "import { z } from 'zod'",
+    "import { readComputers, type Computers } from './ikarus/computers.js'"
+  ],
+  "reason": "Used by list-type.json and list-read.json.",
+  "test": "fork/own/cloud/apps/push/src/ikarus/computers.test.ts"
+}
