@@ -25,6 +25,7 @@ const FAULTS = [
   ['a picture changed in one icon only', 'mobile/ikarus/icons/dev.icon/Assets/logo.svg', '#ffd166', '#000000', 'builds', 'all three icons show'],
   ['a word for links that all builds share', SETTINGS, 'addGeneratedScheme: false', 'addGeneratedScheme: true', 'builds', 'no build shares a word for links'],
   ['the door for developers comes back', SETTINGS, "'./ikarus/no-developer.cjs', ", '', 'builds', 'no build looks for a computer'],
+  ['an app that does not say what it was made of', SETTINGS, 'IkarusSource: {', 'Source: {', 'builds', 'each build names the release'],
   ['a build for Android', SETTINGS, "platforms: ['ios']", "platforms: ['ios', 'android']", 'builds', 'only the iPhone is built'],
   ['every build reaches test servers', SERVERS, '=== builds.dev.id', "!== 'x'", 'servers', 'the prod build'],
   ['no build reaches test servers', SERVERS, '=== builds.dev.id', "=== 'x'", 'servers', 'the dev build'],

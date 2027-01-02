@@ -27,6 +27,7 @@ same('the icon', info.CFBundleIcons?.CFBundlePrimaryIcon?.CFBundleIconName, kind
 // Expo adds the id as a second word for links.
 const links = (info.CFBundleURLTypes ?? []).flatMap((entry) => entry.CFBundleURLSchemes).filter((link) => link !== wanted.id)
 same('the words for links', links.sort().join(' '), wanted.link)
+if (['releaseCommit', 'tree', 'commit', 'changes'].some((key) => !/^[0-9a-f]{40}$/.test(info.IkarusSource?.[key] ?? '')) || !info.IkarusSource.release) find('it does not say what it was made of')
 if ('ITSAppUsesNonExemptEncryption' in info) find('it answers the question about encryption, which is answered by hand')
 if (JSON.stringify(info.NSBonjourServices ?? '').includes('_expo')) find('it looks for a computer of a developer in the network')
 

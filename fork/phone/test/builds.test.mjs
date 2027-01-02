@@ -114,3 +114,8 @@ test('no build looks for a computer of a developer', needsTree, async () => {
     assert.equal(infoPlist.NSBonjourServices, undefined, build)
   }
 })
+
+test('each build names the release, its tree, our commit and our changes', needsTree, () => {
+  const { open, ...source } = JSON.parse(readFileSync(path.join(tree, 'src/shared/ikarus/source.json'), 'utf8'))
+  for (const build of Object.keys(WANTED)) assert.deepEqual(read(build).ios.infoPlist.IkarusSource, { ...source, openFiles: open.length })
+})

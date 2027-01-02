@@ -1,0 +1,7 @@
+{
+  "file": "config/scripts/build-identity/build-source-commit.mjs",
+  "line": "commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()",
+  "text": "commit = JSON.parse(readFileSync(new URL('../../../src/shared/ikarus/source.json', import.meta.url), 'utf8')).releaseCommit",
+  "reason": "The skills of Orca are fetched at this commit from its makers, so it must be theirs. Git would name a commit that they do not have.",
+  "test": "fork/test/made-of.test.mjs"
+}

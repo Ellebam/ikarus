@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/store/slices/right-sidebar/right-sidebar-visibility.ts",
+  "line": "'mobile',",
+  "text": [
+    "'mobile',",
+    "'ikarus',"
+  ],
+  "reason": "The files of a workspace do not stand beside our pages.",
+  "test": "fork/pages/needs-you.test.mjs"
+}

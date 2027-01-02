@@ -40,6 +40,12 @@ impl Paths {
             config.strip_prefix(&self.0).unwrap_or(&config).display()
         )
     }
+    /// The whole command that declares an own planet, from whatever folder. `dir` is the settings folder as shown.
+    pub fn declare_shown(dir: &str, words: &str) -> String {
+        format!(
+            "(umask 077; mkdir -p {dir}/overlay/plots) && cd {dir}/overlay && ikarus plots declare {words}"
+        )
+    }
     pub fn overlay(&self) -> PathBuf {
         self.config().join("overlay")
     }

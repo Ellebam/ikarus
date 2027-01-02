@@ -36,17 +36,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
-      - name: Fetch the release and compare its commit
+      - name: Take the release out of this repository and put our changes in
+        run: fork/fetch.sh "$EAS_PROJECT_ROOT"
+      - name: Packages of the phone app, our name and our pictures
         run: |
-          read -r url tag commit < <(node -p 'const b=require("./fork/brand.json").base; [b.repository,b.tag,b.commit].join(" ")')
-          git init -q "$EAS_PROJECT_ROOT"
-          git -C "$EAS_PROJECT_ROOT" fetch -q --depth 1 "$url" "refs/tags/$tag"
-          test "$(git -C "$EAS_PROJECT_ROOT" rev-parse 'FETCH_HEAD^{commit}')" = "$commit"
-          git -C "$EAS_PROJECT_ROOT" checkout -q --detach FETCH_HEAD
-          echo "$tag is $commit"
-      - name: Put our changes and our name in
-        run: |
-          node fork/apply.mjs "$EAS_PROJECT_ROOT"
           corepack enable
           (cd "$EAS_PROJECT_ROOT/mobile" && pnpm install --frozen-lockfile --ignore-scripts > "$RUNNER_TEMP/install.log" 2>&1) || { grep -oE 'ERR_[A-Z_]+' "$RUNNER_TEMP/install.log" | sort | uniq -c; exit 1; }
           node fork/names.mjs "$EAS_PROJECT_ROOT"

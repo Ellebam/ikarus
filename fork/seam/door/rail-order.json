@@ -1,0 +1,10 @@
+{
+  "file": "src/renderer/src/components/app-rail/AppRail.tsx",
+  "line": "...railDestinations,",
+  "text": [
+    "'ikarus',",
+    "...railDestinations,"
+  ],
+  "reason": "The arrow keys also reach our button.",
+  "test": "fork/pages/needs-you.test.mjs"
+}

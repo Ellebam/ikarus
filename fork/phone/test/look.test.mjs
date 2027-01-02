@@ -61,7 +61,8 @@ function look(kind, change = () => {}, languages = LANGUAGES) {
     CFBundleDisplayName: name,
     CFBundleIcons: { CFBundlePrimaryIcon: { CFBundleIconName: kind } },
     CFBundleURLTypes: [{ CFBundleURLSchemes: [link, id] }],
-    NSCameraUsageDescription: 'Allow Ikarus to use the camera.'
+    NSCameraUsageDescription: 'Allow Ikarus to use the camera.',
+    IkarusSource: { release: 'v1.0.0', releaseCommit: 'a'.repeat(40), tree: 'b'.repeat(40), commit: 'c'.repeat(40), changes: 'd'.repeat(40), openFiles: 0 }
   }
   const texts = Object.fromEntries(languages.map((language) => [language, { NSCameraUsageDescription: 'Ikarus' }]))
   const config = { name, scheme: link, ios: { bundleIdentifier: id } }
@@ -85,6 +86,8 @@ test('a good app of each build passes', () => {
 })
 
 const FAULTS = {
+  'no word about what it was made of': [(info) => delete info.IkarusSource, /what it was made of/],
+  'one value too few': [(info) => delete info.IkarusSource.changes, /what it was made of/],
   'the id of another build': [(info) => (info.CFBundleIdentifier = builds.prod.id), /the id is/],
   'the name of the makers': [(info) => (info.CFBundleDisplayName = 'Orca'), /the name under the icon is/],
   'the icon of another build': [(info) => (info.CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName = 'icon'), /the icon is/],
