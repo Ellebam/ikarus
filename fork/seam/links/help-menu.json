@@ -1,0 +1,7 @@
+{
+  "file": "src/renderer/src/components/sidebar/chrome/HelpMenuItems.tsx",
+  "line": "const GITHUB_URL = 'https://github.com/stablyai/orca'",
+  "text": "const GITHUB_URL = 'https://github.com/Ellebam/ikarus'",
+  "reason": "The entry GitHub in the help menu opens our repository.",
+  "test": "fork/test/star.test.mjs"
+}
