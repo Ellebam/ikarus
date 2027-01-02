@@ -73,6 +73,9 @@ fn a_bot_that_comes_later_switches_them_on() {
         row(&out).contains("bot create") || out.contains("bot create"),
         "{out}"
     );
+    // What only the person can do stands in the list, and then nothing else is left to say here.
+    let rules = out.lines().find(|line| line.starts_with("Rules, "));
+    assert_eq!(rules, Some("Rules, hooks and skills: no changes"), "{out}");
     assert!(settings(&t).contains("bots = true"), "{}", settings(&t));
     let first = snapshot(&t.home);
     for out in [t.ok(&["onboard", "--headless"]), talk(&t, &[], "")] {
@@ -176,6 +179,22 @@ fn only_a_clear_answer_is_saved() {
     assert_eq!(out.matches("Which bot should").count(), 1, "{out}");
 }
 
+/// Somebody copies the command of the hint into a shell, so only a plain name stands in it.
+#[test]
+fn a_planet_name_that_is_not_plain_stays_out_of_the_command() {
+    let t = onboard::empty();
+    let make = "overlay && ikarus plots declare NAME";
+    for name in ["x\u{1b}[31m';touch PWN #", "My Project", "$(id)"] {
+        let step = ["onboard", "--headless", "--step", "bots"];
+        let mut cmd = t.cmd(&t.slop);
+        let out = cmd.args(step).args(["--bot", "Dispatcher", name]).output();
+        let said = String::from_utf8(out.unwrap().stderr).unwrap();
+        assert!(said.trim_end().ends_with(make), "{said}");
+        assert!(said.contains("`plots/NAME/target.md`"), "{said}");
+        assert!(!said.contains('\u{1b}'), "{said}");
+    }
+}
+
 /// A planet that is not there is named with the way to one, and a step that fails gives the computer no name.
 #[test]
 fn a_bot_step_that_fails_changes_nothing() {
@@ -190,11 +209,21 @@ fn a_bot_step_that_fails_changes_nothing() {
     ];
     let host = t.home.join(".config/ikarus/host");
     let run = |planet, error| t.check(&[&step[..], &[planet]].concat(), error);
-    run(
-        "my-project",
-        "There is no planet my-project. A planet is a project that Ikarus knows. `ikarus plots declare` makes one",
-    );
+    run("my-project", "There is no planet my-project.");
     assert!(!host.exists());
+    // The command of the hint works as it stands, whatever folder the person is in.
+    let out = t.cmd(&t.slop).args(step).arg("my-project").output();
+    let said = String::from_utf8(out.unwrap().stderr).unwrap();
+    let line = said.lines().find(|line| line.contains("plots declare"));
+    let mut shell = t.cmd("/bin/sh");
+    shell.args(["-c", line.unwrap()]);
+    let tool = t.root.join("tools/ikarus");
+    std::os::unix::fs::symlink(&t.slop, tool).unwrap();
+    t.run(shell, "manual\nno\nyes\n", "");
+    let plot = t.home.join(".config/ikarus/overlay/plots/my-project");
+    assert!(plot.join("plot.toml").exists(), "{said}");
+    assert!(said.contains("`plots/my-project/target.md`"), "{said}");
+    put(plot.join("target.md"), "The project of this session.\n");
     let job = t
         .home
         .join(".config/ikarus/overlay/bots/Dispatcher/SOUL.md");

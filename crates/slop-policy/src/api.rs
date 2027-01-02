@@ -1,7 +1,10 @@
 use slop_core::api::{Unavailable, doctor::Check, units::Unit};
 use std::{ffi::OsString, path::Path};
 
-pub use crate::COMMANDS;
+pub use crate::{
+    COMMANDS,
+    rules::{Yes, asked},
+};
 pub const CHECKS: &[Check] = &[];
 pub const UNITS: &[Unit] = &[];
 

@@ -23,6 +23,8 @@ git diff --no-renames --name-only -z HEAD^1 HEAD >"$changed"
 build=no
 while IFS= read -r -d '' path; do
   case "$path" in
+    # Also a page of the release, because the app names the tree of all its files.
+    orca/* | orca.lock) build=yes ;;
     fork/mac/*.md) ;;
     fork/mac/* | fork/brand.json | .github/workflows/fork-mac.yml) say yes yes ;;
     # The programs for the phone and for a Linux server build nothing of this app. What they put into the release does, and that lies in own and seam.

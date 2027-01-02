@@ -539,3 +539,31 @@ fn a_reading_that_fails_leaves_no_process_behind() {
     }
     assert!(!left);
 }
+
+#[test]
+fn the_quality_task_goes_through_the_commits_once() {
+    let t = minimal();
+    init(&t, "sha1", "main");
+    put(t.cwd.join("fork/brand.json"), r#"{"name": "Ikarus"}"#);
+    let calls = t.root.join("calls");
+    let git = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\nexec /usr/bin/git \"$@\"\n",
+        calls.display()
+    );
+    write_program(&t.root.join("tools/git"), git, 0o700);
+    let tasks = include_str!("../../../../taskfiles/check.yml");
+    let task = tasks.split_once("\n  quality:\n").unwrap().1;
+    let task = task.split("\n\n").next().unwrap();
+    for line in task.lines() {
+        match line.strip_prefix("      - target/debug/slop ") {
+            Some("check") => t.lean_check(),
+            Some(args) => drop(t.ok(&args.split(' ').collect::<Vec<_>>())),
+            None => {}
+        }
+    }
+    // Both the disk and the commits are scanned, and only the one call for the commits names this format.
+    let calls = text(&calls);
+    let count = |part: &str| calls.lines().filter(|l| l.contains(part)).count();
+    assert_eq!(count("log --no-show-signature"), 1, "{calls}");
+    assert_eq!(count("ls-files -tco"), 1, "{calls}");
+}

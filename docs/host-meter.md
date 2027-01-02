@@ -18,7 +18,7 @@ On a computer with [`bots = false`](home-install.md) nobody would read a mail ab
 | The Claude sign-in has ended. | The last answer of the worker is the sign-in error of the tool. |
 | Its automatic restart is refused or failed. | As described below, on the card instead of in a mail. |
 
-Each of them comes once. The card does not turn unread again after you opened it while nothing changed. Once the worker goes on, the line goes away and the next stall counts anew. A finished turn is no alarm, because the app shows it itself. Your own line on a card stays, then only the unread mark tells you. An alarm is no order to the worker, and nothing is restarted because of it. You see it only in the app that runs this worker, not on a second computer.
+Each of them comes once. The card does not turn unread again after you opened it while nothing changed. Once the worker goes on, the line goes away and the next stall counts anew. The line about a restart stays until the worker has a new chat. What you wrote behind a line stays too. A finished turn is no alarm, because the app shows it itself. A worker that waits for your permission gets no mark either, so look into its chat when nothing moves. Your own line on a card stays, then only the unread mark tells you. An alarm is no order to the worker, and nothing is restarted because of it. You see it only in the app that runs this worker, not on a second computer.
 
 ## Check recovery with ikarus
 

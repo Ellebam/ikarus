@@ -21,7 +21,7 @@ Prefer a command, a file, an API or the `browser-login` skill whenever one reach
 
 ## Use
 
-Read the command guide that matches the installed Orca once per session with `orca skills get orca-computer-use`. Use `orca`, or `/Applications/Orca.app/Contents/Resources/bin/orca` when the bare name fails.
+Read the command guide that matches the installed Orca once per session with `orca skills get orca-computer-use`. Use `orca`, or `/Applications/Orca.app/Contents/Resources/bin/orca` when the bare name fails. In a terminal of Ikarus use `ikarus` instead.
 
 Pass every `--json` result through `jq 'del(.result.screenshot.data)'`, so that a screenshot Orca could not save never reaches the session as inline data. Set `pipefail` first, so that a failed Orca command still fails after the filter. Add `--no-screenshot` to clicks and typing unless you need to see the result.
 

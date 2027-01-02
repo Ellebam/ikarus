@@ -18,14 +18,16 @@ For a quick check run `cargo test --locked -p slop --test session`. Use the [Rus
 
 ## Our own pages in the desktop app
 
-The pages that Ikarus adds to the desktop app stand in `fork/own/src/renderer/src/ikarus`. The tests in `fork/pages` open them in a browser without a window, so the app does not start. The first page is the screen that answers a question of the board. Its test answers each kind of question by option, by own words and by both in light and dark, sends the answers to the real board program with invented questions and reads there what arrived. It also looks at each example at 390 and 1440 pixels for parts that are cut off, covered or too small to tap. The [pages workflow](../.github/workflows/fork-pages.yml) runs it for each change in `fork/`.
+The pages that Ikarus adds to the desktop app stand in `fork/own/src/renderer/src/ikarus`. The tests in `fork/pages` open them in a browser without a window, so the app does not start. The first page is the screen that answers a question of the board. Its test answers each kind of question by option, by own words and by both in light and dark, sends the answers to the real board program with invented questions and reads there what arrived. The second page is the list [Needs you](needs-you.md). Its test answers a question of the real board from the list, opens one by a link, shows invented agents, bots and access requests, and loads two pages at the same time. Both tests also look at each example at 390 and 1440 pixels for parts that are cut off, covered or too small to tap. The [pages workflow](../.github/workflows/fork-pages.yml) runs it for each change in `fork/` and `orca/`.
 
-To run it yourself, put the changes into the release as that workflow does, install its packages and its browser there, and build the board with `cargo build --locked -p slop --bin slop`.
+To run it yourself, make a copy with `fork/fetch.sh <new folder>`, install the packages of the release and its browser there as that workflow does, and build the board with `cargo build --locked -p slop --bin slop`.
 
 ```sh
 npm --prefix host ci --ignore-scripts
-IKARUS_TEST_BINARY="$PWD/target/debug/slop" IKARUS_TREE=<folder of the release> node --test --test-force-exit "fork/pages/*.test.mjs"
+IKARUS_TEST_BINARY="$PWD/target/debug/slop" IKARUS_TREE=<new folder> node --test --test-force-exit "fork/pages/*.test.mjs"
 ```
+
+`IKARUS_TREE=<folder of the release> node --test fork/test/workers-compared.test.mjs` checks the [comparison of the workers](needs-you.md#compare-the-workers) with invented agents. It needs no browser.
 
 `IKARUS_PICTURES=<folder>` also keeps a picture of each example. A new page gets a file `<page>.fixture.tsx` with one example for each state.
 

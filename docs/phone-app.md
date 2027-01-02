@@ -4,7 +4,7 @@ Build our own iPhone app from a release of Orca and try it in the simulator. Not
 
 [Overview](../README.md) · [All documentation](README.md) · [Orca import](orca-import.md)
 
-Our phone app is the one of Orca with our changes. The release lies unchanged in the folder `orca/`. `node fork/apply.mjs <release>` puts our changes into a fresh copy of the release outside this repository, never into `orca/` itself, and the phone part of them lies in `fork/own/mobile/ikarus/`, `fork/seam/phone/` and `fork/phone/`.
+Our phone app is the one of Orca with our changes. The release lies unchanged in the folder `orca/`. `fork/fetch.sh` copies it into a new folder and puts our changes in there, because a build writes into its folder. Nothing may be changed in `orca/` itself. The phone part of our changes lies in `fork/own/mobile/ikarus/`, `fork/seam/phone/` and `fork/phone/`.
 
 ## Three builds
 
@@ -18,11 +18,12 @@ All three fit on one phone beside the app of Orca. Their facts stand in `fork/ow
 
 ## Build for the simulator
 
-```
-fork/phone/build.sh <release with our changes> staging
+```sh
+fork/fetch.sh <new folder>
+fork/phone/build.sh <new folder> staging
 ```
 
-The command needs a Mac with Xcode and CocoaPods, but no key and no account. At the end `fork/phone/look.mjs` looks into the finished app and stops when its id, name, icon, link word or a question for a right is not ours. The build also stops when the disk is nearly full.
+The last command needs a Mac with Xcode and CocoaPods, but no key and no account. At the end `fork/phone/look.mjs` looks into the finished app and stops when its id, name, icon, link word or a question for a right is not ours, or when the app does not say what it was made of. The entry `IkarusSource` in its `Info.plist` names the release, its tree, our commit and our changes. The build also stops when the disk is nearly full.
 
 The search for the name of Orca in all other texts of the app comes with a later change. Until then the app still shows it in places.
 
@@ -32,10 +33,11 @@ Replace `fork/icon/icon.svg` and run `fork/phone/icon.sh`. Keep the background o
 
 ## Tests
 
-```
-pnpm -C <release>/mobile install --frozen-lockfile
-IKARUS_TREE=<release> node --test "fork/phone/test/*.test.mjs"
-node fork/phone/test/faults.mjs <release>
+```sh
+corepack enable
+(cd <new folder>/mobile && pnpm install --frozen-lockfile --ignore-scripts)
+IKARUS_TREE=<new folder> node --test "fork/phone/test/*.test.mjs"
+node fork/phone/test/faults.mjs <new folder>
 ```
 
-The last command plants one fault after the other and fails when a test does not see it. On a pull request the job `fork-phone` runs all three on Linux. They need Node and Python 3, but no Mac. A finished app is only looked into where it is built.
+The last command plants one fault after the other and fails when a test does not see it. On a pull request that changes the phone app or what it is built from, the job `fork-phone` runs these tests on Linux. They need Node 24 and Python 3, but no Mac. `corepack` comes with Node 24 and takes the version of pnpm that the release names, but only inside its folder. A finished app is only looked into where it is built.

@@ -55,7 +55,7 @@ Build from source on other computers, which automated tests do not cover, and fo
 git clone https://github.com/Ellebam/ikarus.git
 cd ikarus
 cargo build --locked --bin ikarus
-export PATH="$PWD/target/debug:$PATH"   # again in each new terminal
+export PATH="$PWD/target/debug:$PATH"   # again in each new terminal, in this folder
 ikarus --version
 ```
 

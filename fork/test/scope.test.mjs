@@ -33,11 +33,11 @@ function both(files, event = 'pull_request', ours = 'true', moved = {}) {
 const answer = (...all) => both(...all)[0]
 
 test('a change that the app is built from gets a build', () => {
-  for (const path of ['fork/names.mjs', 'fork/seam/calls/a.json', 'fork/own/mobile/ikarus/a.png', 'fork/seam/phone/a.json', 'fork/brand.json', '.github/workflows/fork-mac.yml']) assert.equal(answer([path]), 'build=yes', path)
+  for (const path of ['fork/names.mjs', 'fork/seam/calls/a.json', 'fork/own/mobile/ikarus/a.png', 'fork/seam/phone/a.json', 'fork/brand.json', 'orca/src/main/index.ts', 'orca/README.md', 'orca.lock', '.github/workflows/fork-mac.yml']) assert.equal(answer([path]), 'build=yes', path)
   assert.equal(answer(['fork/test/a.test.mjs', 'fork/names.mjs', ...Array.from({ length: 3000 }, (_, i) => `docs/${i}.md`)]), 'build=yes')
 })
 test('a change of tests, pages or other programs gets none', () => {
-  for (const files of [['fork/test/a.test.mjs'], ['fork/phone/build.sh', 'fork/phone/test/faults.mjs'], ['fork/linux/run.sh'], ['fork/icon/README.md'], ['crates/a.rs'], ['x/fork/a.mjs'], []]) assert.equal(answer(files), 'build=no', files.join())
+  for (const files of [['fork/test/a.test.mjs'], ['fork/phone/build.sh', 'fork/phone/test/faults.mjs'], ['fork/linux/run.sh'], ['fork/icon/README.md'], ['crates/a.rs'], ['x/fork/a.mjs'], ['x/orca/a.ts'], ['docs/orca.lock'], []]) assert.equal(answer(files), 'build=no', files.join())
 })
 test('a merge to main gets the checks on Linux and no build', () => {
   assert.equal(answer(['fork/names.mjs'], 'push'), 'build=no')

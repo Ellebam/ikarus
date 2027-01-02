@@ -51,6 +51,18 @@ pub fn second() -> bool {
 /// Whether the saved rules of a session know the second name. A session from before it can hold back or allow `slop`
 /// alone. A ban for OpenCode or agy stands in no file, so this asks whether the rules know the name at all.
 fn ruled(dir: &Path) -> bool {
+    holds(dir, &format!("\"Bash({} ", NAMES[1]))
+}
+
+/// Whether the rules of the calling session know the commands of the app behind `ikarus`. Without a session there are
+/// no rules of ours. A session that began in Orca has none for these names, so a refused command would pass.
+pub fn app_known() -> bool {
+    let caller = std::env::var_os("SLOPMEISTER_SESSION_WORKSPACE").filter(|dir| !dir.is_empty());
+    let rule = format!("\"Bash({} {} ", NAMES[1], crate::app::words::APP);
+    caller.is_none_or(|dir| holds(Path::new(&dir), &rule))
+}
+
+fn holds(dir: &Path, rule: &str) -> bool {
     paths::read_mode(
         &dir.join(".claude/access-settings.json"),
         1024 * 1024,
@@ -58,7 +70,7 @@ fn ruled(dir: &Path) -> bool {
     )
     .ok()
     .and_then(|bytes| String::from_utf8(bytes).ok())
-    .is_some_and(|text| text.contains(&format!("\"Bash({} ", NAMES[1])))
+    .is_some_and(|text| text.contains(rule))
 }
 
 /// Whether the calling session and the session of this workspace both know the second name. They can be two sessions.

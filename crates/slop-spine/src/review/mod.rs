@@ -38,6 +38,7 @@ mod evidence;
 pub(crate) mod members;
 pub(crate) mod models;
 pub(crate) mod runner;
+use crate::receipt::carry::paths;
 use crate::{Result, arg, candidate, digest, lock::Session, read_text, stage::Stage};
 use members::Group;
 use regex::Regex;
@@ -60,7 +61,7 @@ const GUIDE: &str = "support-guide.md";
 const REPAIR: &str = "repair.diff";
 /// How many plan checks, support reviews and end reviews a pull request gets, each.
 const LIMIT: usize = 2;
-const NEXT: &str = "This review is used up for the task. No reviewer started, and this is no approval. If lost data, a leaked secret or an opened permission is still open, do not ship, mail your manager. Otherwise repair once, run the affected tests, list what stays open as known limits and go on to deliver. Only the operator can allow one more review, then add --allowed-by with the words of the operator.";
+const NEXT: &str = "This review is used up for the task. No reviewer started, and this is no approval. If lost data, a leaked secret or an opened permission is still open, do not ship, mail your manager or tell the operator. Otherwise repair once, run the affected tests, list what stays open as known limits and go on to deliver. Only the operator can allow one more review, then add --allowed-by with the words of the operator.";
 const EXEMPT: &str = "The plan says that this change has no observable behavior. If the diff does change something a user sees or an AI reply, report that as a finding.";
 
 const RUN: &str = "review-run.json";
@@ -340,6 +341,42 @@ fn earlier(s: &Session, mode: &str, allowed: bool) -> Result<Result<Vec<Stage>>>
     }
     Ok(Ok(rows))
 }
+/// The newest commit of the default branch that this commit holds, as far as it is fetched.
+fn base(s: &Session, commit: &str) -> Option<String> {
+    let found = s.git(&["merge-base", commit, "refs/remotes/origin/HEAD"]);
+    found.ok().filter(|id| candidate::oid(id))
+}
+/// What changed between two reviewed trees in the files that differ from their base, and whether
+/// both bases were known. Without them it shows every file, so it never hides one.
+fn repair(s: &Session, old: (&str, &str), new: (&str, &str)) -> Result<(String, bool)> {
+    let changed = paths(s, old.1, new.1)?;
+    let own =
+        |(base, tree): (&str, &str)| candidate::oid(base).then(|| paths(s, base, tree).ok())?;
+    // A file that went back to the state of the default branch differs only in the old tree.
+    let own = own(old)
+        .zip(own(new))
+        .map(|(old, new)| BTreeSet::from_iter(old.into_iter().chain(new)));
+    let shown: Vec<_> = changed
+        .iter()
+        .filter(|path| own.as_ref().is_none_or(|own| own.contains(*path)))
+        .map(String::as_str)
+        .collect();
+    let mut text = String::new();
+    // One command line holds only so many bytes.
+    for part in shown.chunks(200) {
+        let diff = ["--literal-pathspecs", "diff", "--no-ext-diff", old.1, new.1];
+        text += &s.git(&[&diff[..], &["--"], part].concat()).map_err(|e| {
+            if e.contains("output exceeded") {
+                let limit = crate::ship::GIT_OUTPUT_LIMIT >> 20;
+                format!("the difference since the last review in {} is larger than {limit} MiB, so no reviewer started and no review was used", s.label())
+            } else {
+                e
+            }
+        })?;
+        text.push('\n');
+    }
+    Ok((text, own.is_some()))
+}
 /// Whether a stage of this session has no review left, so that a question can be open.
 pub(crate) fn used_up(s: &Session) -> bool {
     crate::stage::all(s).is_ok_and(|rows| {
@@ -572,6 +609,7 @@ pub(crate) fn run(group: &Group, args: &clap::ArgMatches, ask: Ask) -> Result<se
     };
     let mut required = BTreeSet::new();
     let mut trees = Vec::new();
+    let mut bases = Vec::new();
     let cwd = if s.launch.directory {
         if mode == "plan"
             && let Some(body) = directory_plan(s)?
@@ -591,21 +629,36 @@ pub(crate) fn run(group: &Group, args: &clap::ArgMatches, ask: Ask) -> Result<se
         candidate::checkout(s, &c, &checkout)?;
         for member in s.members() {
             trees.push(snapshot(member, mode)?.tree);
+            bases.push(base(member, "HEAD").unwrap_or_default());
         }
         let mut focus = String::new();
-        if let Some(old) = reviewed
+        if let Some(last) = reviewed
             .last()
-            .map(|r| &r.trees)
-            .filter(|old| !old.is_empty() && old.iter().all(|t| candidate::oid(t)))
+            .filter(|r| !r.trees.is_empty() && r.trees.iter().all(|t| candidate::oid(t)))
         {
-            let mut repair = String::new();
-            for ((member, old), new) in s.members().zip(old).zip(&trees) {
-                repair += &member.git(&["diff", "--no-ext-diff", old, new])?;
-                repair.push('\n');
+            let mut text = String::new();
+            let mut known = true;
+            for (n, ((member, old), new)) in s.members().zip(&last.trees).zip(&trees).enumerate() {
+                // An earlier review without a known base counts from the base of the session start.
+                let from = last.bases.get(n).filter(|id| candidate::oid(id)).cloned();
+                let start = member
+                    .launch
+                    .baseline
+                    .as_deref()
+                    .filter(|id| candidate::oid(id));
+                let from = from.or_else(|| base(member, start?)).unwrap_or_default();
+                let (part, both) = repair(member, (&from, old), (&bases[n], new))?;
+                text += &part;
+                known &= both;
             }
-            private_file(&checkout, REPAIR, &repair)?;
+            private_file(&checkout, REPAIR, &text)?;
+            let scope = if known {
+                "It holds the files that the task changes against its base. Files that equal the default branch under the task both then and now are left out."
+            } else {
+                "The base of the task is unknown, so it can also hold files that only the default branch changed."
+            };
             focus = format!(
-                "\nThe change had its full review. Now only its repair counts, the difference since that review in .git/{REPAIR}. Check it against the findings it repairs and report no findings about other code."
+                "\nThe change had its full review. Now only its repair counts, the difference since that review in .git/{REPAIR}. {scope} Check it against the findings it repairs and report no findings about other code."
             );
         }
         prompt.push_str(&focus);
@@ -750,6 +803,7 @@ pub(crate) fn run(group: &Group, args: &clap::ArgMatches, ask: Ask) -> Result<se
         duration_s: Some(outcome.duration.as_secs()),
         allowed_by: words.map(Into::into),
         trees,
+        bases,
         no_verdict,
         ..Stage::default()
     };
