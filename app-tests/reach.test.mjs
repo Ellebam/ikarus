@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { changedInRelease, imports, near, parts, triedToo, untested, warning } from './reach.mjs'
+import { filesSafeToShareWorker } from '../orca/config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
+import { ALONE, alone, changedInRelease, imports, near, parts, triedToo, untested, warning } from './reach.mjs'
 
 const folder = (files) => {
   const root = mkdtempSync(join(tmpdir(), 'reach-'))
@@ -57,6 +58,20 @@ test('a test is near when it is few imports away, on every way the release write
   assert.deepEqual(near(imports(tree, files), ['src/shared/a.ts'], 1), ['src/main/a.test.ts', 'src/renderer/src/d.test.tsx'])
   assert.deepEqual(near(imports(tree, files), ['src/shared/a.ts'], 3), ['src/main/a.test.ts', 'src/main/b.test.ts', 'src/main/c.test.ts', 'src/renderer/src/d.test.tsx'])
   assert.deepEqual(near(imports(tree, files), ['src/main/other.test.ts'], 1), ['src/main/other.test.ts'])
+})
+test('a test file that switches our guard on gets a process of its own, by the rule of Orca itself', () => {
+  const guard = 'src/shared/ikarus/stop-at-foreign-folders.ts'
+  const text = "import { it } from 'vitest'\nimport '../cli/index'"
+  const tests = { 'src/cli/far.test.ts': "import { it } from 'vitest'\nimport '../main/a'", 'src/main/near.test.ts': text, 'src/main/other.test.ts': "import { it } from 'vitest'\nimport './b'" }
+  const files = { [guard]: '', 'src/shared/ikarus/check.ts': "import './stop-at-foreign-folders'", 'src/cli/index.ts': "import '#shared/ikarus/check'", 'src/main/a.ts': "import '../cli/index'", 'src/main/b.ts': '', ...tests }
+  const tree = folder(files)
+  const shared = () => [...filesSafeToShareWorker(tree, Object.keys(tests))].sort()
+  assert.deepEqual(shared(), Object.keys(tests).sort())
+  const found = alone(imports(tree, Object.keys(files)))
+  assert.deepEqual(found, ['src/cli/far.test.ts', 'src/main/near.test.ts'])
+  for (const file of found) appendFileSync(join(tree, file), ALONE)
+  assert.deepEqual(shared(), ['src/main/other.test.ts'])
+  assert.throws(() => alone(new Map()), /stop-at-foreign-folders/)
 })
 test('all tests run in six parts, reached ones in one, and none starts no machine', () => {
   assert.equal(parts(null, 'HEAD^1').length, 6)

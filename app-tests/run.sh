@@ -12,6 +12,8 @@ if [ "$kind" != unit ]; then
     exit 2
 fi
 shift
+minutes=${MINUTES:-35}
+[[ $minutes =~ ^[1-9][0-9]{0,3}$ ]] || { echo "BROKEN cannot use MINUTES=$minutes, it takes 1 to 9999"; exit 2; }
 changed=()
 case ${1:-} in
     --since=*)
@@ -38,7 +40,7 @@ if ! docker build --progress plain -t ikarus-app-tests -f "$here/app-tests/Docke
     exit 3
 fi
 echo "build: $((SECONDS - started)) s"
-left=$((${MINUTES:-35} * 60 - SECONDS + started))
+left=$((minutes * 60 - SECONDS + started))
 if [ "$left" -le 0 ]; then
     echo "BROKEN the build used up all the time"
     exit 3
@@ -48,7 +50,7 @@ docker run --name "$name" --init --network none --shm-size 1g -e WORKERS="${WORK
     ikarus-app-tests timeout -k 30 "$left" node "/app/app-tests/$kind.mjs" "$@" || code=$?
 docker cp -q "$name:/out/." "$results"
 if [ "$code" = 124 ] || [ "$code" = 137 ]; then
-    echo "BROKEN stopped after ${MINUTES:-35} minutes" | tee -a "$results/summary.md"
+    echo "BROKEN stopped after $minutes minutes" | tee -a "$results/summary.md"
     code=3
 fi
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "$results/summary.md" ]; then
