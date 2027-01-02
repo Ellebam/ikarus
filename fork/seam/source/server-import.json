@@ -1,0 +1,10 @@
+{
+  "file": "src/main/server/serve-readiness.ts",
+  "line": "import { describePtyProcessCeiling } from '../../shared/terminal/pty/native-process/pty-process-ceiling-state'",
+  "text": [
+    "import { describePtyProcessCeiling } from '../../shared/terminal/pty/native-process/pty-process-ceiling-state'",
+    "import { madeOf } from '../../shared/ikarus/made-of'"
+  ],
+  "reason": "The next change says what the server was made of.",
+  "test": "fork/test/made-of.test.mjs"
+}
