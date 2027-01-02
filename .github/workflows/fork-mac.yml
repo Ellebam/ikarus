@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      # The release in orca comes along, and orca.lock as every file at the top does. Two tests read a page of docs and the other workflows.
+      # The release in orca comes along, and orca.lock as every file at the top does. Three tests read a page of docs, the other workflows and the list of commands in our program.
       - &checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -78,6 +78,7 @@ jobs:
             orca
             docs
             .github/workflows
+            crates/slop-core/src/app
       - &node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
