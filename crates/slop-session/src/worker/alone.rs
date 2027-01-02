@@ -128,7 +128,19 @@ pub(crate) fn look(dir: &Path) -> Result<(), String> {
     } else {
         observe("local", Some(&places))?.0
     };
-    let mut workers = vec![];
+    // An app that just started can show less for a moment. The others keep what was known.
+    let listed = |ws: &str| {
+        let trees = trees["worktrees"].as_array();
+        trees.is_some_and(|trees| trees.iter().any(|tree| tree["path"] == ws))
+    };
+    let known = previous["workers"].as_array().into_iter().flatten();
+    let mut workers: Vec<_> = known
+        .filter(|row| {
+            let ws = row["workspace"].as_str();
+            ws.is_some_and(|ws| !listed(ws) && without_manager(ws))
+        })
+        .cloned()
+        .collect();
     for ws in places {
         let old = saved(ws);
         let session = |v: &Value| v.as_str().unwrap_or_default().to_owned();
@@ -155,7 +167,8 @@ pub(crate) fn look(dir: &Path) -> Result<(), String> {
         let mut signed_out = old.map_or(Value::Null, |r| r["signedOut"].clone());
         // The line about a restart belongs to the chat before it, so a new chat ends each line.
         let mut every = old.is_some_and(|r| r["marked"] == "every" || same.is_none());
-        let mut marked = every || old.is_some_and(|r| r["marked"] == true);
+        // Nothing is known about a new worker, or the memory got lost. Then an old line may still stand there.
+        let mut marked = every || old.is_none_or(|r| r["marked"] == true);
         if let Some(row) = member_row(&w, &rows).filter(|r| r["activityRead"] == true) {
             let before = (p.record(&w), signed_out.clone());
             if let Some(text) = trouble(&w, row, &mut p, &mut signed_out) {

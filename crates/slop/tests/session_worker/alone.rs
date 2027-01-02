@@ -377,3 +377,28 @@ fn a_damaged_memory_starts_anew_and_says_so() {
         assert_eq!(a.marks(), 1, "{damage}");
     }
 }
+
+#[test]
+fn a_lost_memory_leaves_no_line_behind() {
+    let a = Alone::new(false, Value::Null);
+    a.stalled();
+    assert!(a.line().starts_with(LINE), "{}", a.line());
+    fs::remove_file(a.file()).unwrap();
+    a.went_on();
+    a.look(Some("working"));
+    assert_eq!((a.marks(), a.line().as_str()), (1, ""));
+}
+
+/// An app that just started can show no worker at all for a moment.
+#[test]
+fn an_empty_answer_of_the_app_forgets_no_worker() {
+    let a = Alone::new(false, Value::Null);
+    a.stalled();
+    a.run(json!([]));
+    a.later(16);
+    a.look(Some("working"));
+    assert_eq!(a.marks(), 1, "nothing changed, so there is no second alarm");
+    a.went_on();
+    a.look(Some("working"));
+    assert_eq!(a.line(), "");
+}
